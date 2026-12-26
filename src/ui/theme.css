@@ -43,3 +43,4 @@ button.choice.on { background: #d8efe9; } button.choice.rival { border-color: va
   .goods { left: 100px; font-size: 17px; } .goods span { padding: 0 10px; } .age { font-size: 24px; } .soil { height: 260px; } .map { width: 200px; height: 160px; } .foot { left: 240px; right: 16px; bottom: 16px; } .map { left: 16px; bottom: 16px; } .help { width: 260px; font-size: 16px; }
 }
 .help { position: absolute; right: 28px; top: 128px; width: 300px; font-size: 17px; } .help h3 { font-size: 22px; }
+.sound input { accent-color: var(--teal); vertical-align: middle; } .sound label { display: block; margin-top: 10px; font-size: 17px; }

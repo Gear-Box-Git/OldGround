@@ -69,3 +69,11 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **B9. Keep, strip or free.** The captor has 20 seconds, and silence keeps the town. Stripping moves its three newest gifts into the capital's own layers and leaves a ruin with the rest. A capital with no layer gets goods instead. A free town stays on its liberator's side: it shares sight at once, never resists, makes no goods and takes no orders, and does not count as a town when deciding who is out.
 - **B10. Half of the damage to fleeing soldiers is spared,** so most of them get home to their fields.
 - **B11. Companies earn rank by men felled:** 15, 40 and 90.
+
+## Sound
+
+33. **Every sound is made in code when the game starts,** by a worker, from struck modes, filtered noise and synthetic voices (`src/audio/sounds.ts`). Nothing to license, 17 kB to download, and each recipe is tested like any other function. It takes a few seconds, so the sounds a player needs first are made first.
+34. **Crowds are loops and only single events are single sounds.** A battle of 300 soldiers plays one battle loop, turned up, and at most five new sounds a tick. That is what keeps a big war clear, and cheap.
+35. **You hear what you may see.** Sound goes through `sim/view.ts` like the screen does, so an army in a blind spot stays silent. News about your own nation is heard wherever you look, and leans towards the side it comes from.
+36. **An alarm rings once for each attack on a town.** It can ring again when no enemy has been near for 25 seconds, or when walls are still being hit a minute later.
+37. **Sound stops when another window is in front.** Players can turn that off beside the volumes.
