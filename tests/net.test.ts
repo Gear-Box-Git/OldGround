@@ -1,112 +1,10 @@
 import { expect, test } from 'vitest';
 import { Match } from '../src/app/match.ts';
-import { carryOn, Guest, type GuestStart } from '../src/net/guest.ts';
+import { carryOn } from '../src/net/guest.ts';
 import { Host } from '../src/net/host.ts';
-import { cleanLine, fromGuest, type Link, type Room } from '../src/net/wire.ts';
-import { hashWorld, type CommandBody, type World } from '../src/sim/index.ts';
-import { PretendNet, type Weather } from './net-sim.ts';
-
-const settle = async (): Promise<void> => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
-
-class Player {
-  guest!: Guest;
-  match: Match | null = null;
-  me = -1;
-  token = '';
-  lost: string | null = null;
-  said: string[] = [];
-  starts = 0;
-  link: Link | null = null;
-  reachable = true;
-  /** Hash at every tick it ran. */
-  readonly hashes = new Map<number, number>();
-  readonly table: Table;
-  readonly name: string;
-  constructor(table: Table, name: string) { this.table = table; this.name = name; this.join(); }
-  join(token = '', build = 'v1'): void {
-    this.lost = null; this.match = null;
-    this.guest = new Guest(this.name, build, async () => {
-      if (!this.reachable) throw new Error('Nobody answers');
-      const [mine, theirs] = this.table.net.pair();
-      this.table.host.connect(theirs);
-      return this.link = mine;
-    }, {
-      token: t => { this.token = t; }, said: (_f, t) => { this.said.push(t); }, lost: r => { this.lost = r; },
-      start: (s: GuestStart) => { this.starts++; this.me = s.me; this.match = new Match(s.config, { turns: s.turns, world: s.world, bots: false }); s.turns.run(this.match.world); },
-    }, token, this.table.net.clock);
-  }
-  tick(): void {
-    if (!this.match || this.match.world.outcome) return;
-    const late = this.match.turns.behind!();
-    for (let n = late > 3 ? 12 : 1; n > 0 && this.match.tick(); n--) if (this.table.keep(this.match.world.tick)) this.hashes.set(this.match.world.tick, hashWorld(this.match.world));
-  }
-}
-
-class Table {
-  readonly net: PretendNet;
-  readonly host: Host;
-  match: Match | null = null;
-  readonly hashes = new Map<number, number>();
-  readonly players: Player[] = [];
-  said: string[] = [];
-  constructor(weather?: Weather) {
-    this.net = new PretendNet(weather);
-    this.host = new Host('Ada', 'v1', { said: (_f, t) => { this.said.push(t); }, start: c => { this.match = new Match(c, { turns: this.host }); this.host.run(this.match.world); } }, this.net.clock);
-  }
-  keep(tick: number): boolean { return tick % 25 === 0; }
-  async sit(...names: string[]): Promise<Player[]> { const made = names.map(n => new Player(this, n)); this.players.push(...made); await this.run(20); return made; }
-  /** Tenths of a second. */
-  async run(tenths: number, each?: (i: number) => void): Promise<void> {
-    for (let i = 0; i < tenths; i++) {
-      this.net.pass(100);
-      if (i % 5 === 0) { this.host.pulse(); for (const p of this.players) p.guest.pulse(); }
-      await settle();
-      each?.(i);
-      if (this.match && !this.match.world.outcome && this.match.tick() && this.keep(this.match.world.tick)) this.hashes.set(this.match.world.tick, hashWorld(this.match.world));
-      for (const p of this.players) p.tick();
-    }
-  }
-  async begin(seed = 7): Promise<void> { for (const p of this.players) p.guest.choose({ ready: true }); await this.run(20); expect(this.host.start(seed)).toBeNull(); }
-  /** Every hash a guest has is the host's hash for that tick. */
-  agree(p: Player): number { for (const [t, h] of p.hashes) if (this.hashes.has(t)) expect(h, `${p.name} at tick ${t}`).toBe(this.hashes.get(t)); return p.hashes.size; }
-}
-
-test('eight players stay in step through delay, loss, broken connections and a return', async () => {
-  const t = new Table({ delay: 60, jitter: 80, loss: 0.08 });
-  const guests = await t.sit('Bo', 'Cy', 'Di', 'Ed', 'Flo', 'Gus', 'Hal');
-  expect(t.host.room.seats.map(s => s.name)).toEqual(expect.arrayContaining(['Ada', 'Bo', 'Cy', 'Di', 'Ed', 'Flo', 'Gus', 'Hal']));
-  await t.begin();
-  let picked = 0;
-  const orders = (i: number): void => {
-    for (const p of guests) if (p.match && p.guest.phase === 'match' && (i + p.me) % 9 === 0) {
-      const w = p.match.world, town = w.towns.find(o => o.owner === p.me)!, plot = town.plots.indexOf(null);
-      const body: CommandBody = i % 2 ? { type: 'set-priority', townId: town.id, priority: (['food', 'building', 'war'] as const)[picked++ % 3] } : { type: 'build', townId: town.id, plot: Math.max(0, plot), kind: 'house' };
-      p.match.turns.submit(p.me, body);
-    }
-  };
-  await t.run(250, orders);
-  guests[1].link!.close();        // the line breaks, and comes back by itself
-  guests[4].guest.close();        // closes the game
-  await t.run(250, orders);
-  const flo = guests[4].me;
-  expect(t.match!.world.players[flo].controller).toBe('computer');
-  expect(t.host.room.seats[flo].away).toBe(true);
-  guests[4].join(guests[4].token); // opens it again
-  await t.run(450, orders);
-  t.net.weather.loss = 0; t.host.pause(true);
-  await t.run(80);
-  expect(guests[1].starts).toBe(2);
-  expect(guests[4].starts).toBe(2);
-  expect(t.match!.world.players.map(p => p.controller)).toEqual(Array(8).fill('human'));
-  expect(t.match!.world.tick).toBeGreaterThan(700);
-  expect(t.host.drifts).toEqual([]);
-  expect(picked).toBeGreaterThan(50);
-  for (const p of guests) {
-    expect(t.agree(p)).toBeGreaterThan(20);
-    expect(p.match!.world.tick).toBe(t.match!.world.tick);
-    expect(hashWorld(p.match!.world)).toBe(hashWorld(t.match!.world));
-  }
-}, 60_000);
+import { cleanLine, fromGuest, type Room } from '../src/net/wire.ts';
+import { hashWorld, type World } from '../src/sim/index.ts';
+import { Player, Table } from './net-table.ts';
 
 test('computers think on the host only, and guests see the same', async () => {
   const t = new Table({ delay: 30, jitter: 10, loss: 0 }), [bo] = await t.sit('Bo');
@@ -238,8 +136,12 @@ test('anyone can pause and anyone can go on', async () => {
   const stood = t.match!.world.tick; await t.run(400);
   expect(t.match!.world.tick).toBe(stood);
   expect(cy.match!.turns.waiting!()).toBe('Paused by Bo');
+  expect([bo.starts, cy.starts]).toEqual([1, 1]);
   cy.match!.turns.pause!(false); await t.run(10);
   expect(t.match!.world.tick).toBeGreaterThan(stood);
+  await t.run(30);
+  expect([bo.starts, cy.starts]).toEqual([1, 1]);
+  expect(t.host.room.seats.some(s => s.away)).toBe(false);
   bo.match!.turns.pause!(true); await t.run(5); bo.guest.close(); await t.run(10);
   expect(t.host.waiting()).toBeNull();
 });
@@ -267,4 +169,78 @@ test('names and messages are cleaned', () => {
   expect(cleanLine('😀'.repeat(30), 20)).toBe('😀'.repeat(20));
   expect(fromGuest('{"t":"at","e":-1,"n":2}')).toBeNull();
   expect(fromGuest('{"t":"hash","e":1,"n":2,"h":4294967295}')).toMatchObject({ h: 4294967295 });
+});
+
+// ---------------------------------------------------------------- one test for each bug the review of this code proved
+
+test('a guest notices that its host has begun something new', async () => {
+  const t = new Table(), [bo] = await t.sit('Bo');
+  await t.begin(); await t.run(20);
+  const next = new Host('Ada', 'v1', {}, t.net.clock);
+  t.host.connect = l => next.connect(l);
+  bo.link!.close(); await t.run(300);
+  expect(bo.lost).toMatch(/left that match/);
+  expect(next.room.seats[1].kind).toBe('open');
+});
+
+test('one player cannot hold up the others for long, however they do it', async () => {
+  const t = new Table(), [bo] = await t.sit('Bo', 'Cy');
+  await t.begin(); await t.run(20);
+  const tick = bo.tick.bind(bo); let n = 0;
+  bo.tick = () => { if (n++ % 280 === 0) tick(); };
+  await t.run(700);
+  expect(t.said.join()).toMatch(/Bo could not keep up/);
+});
+
+test('connecting again does not give new pauses, and too many returns have to wait', async () => {
+  const t = new Table(), [bo] = await t.sit('Bo');
+  await t.begin(); await t.run(20);
+  let paused = 0;
+  for (let i = 0; i < 12; i++) {
+    bo.link!.send('{"t":"pause","on":true}'); await t.run(2);
+    if (t.host.waiting()?.startsWith('Paused')) paused++;
+    t.host.pause(false); bo.link!.close(); bo.guest.close(); bo.join(bo.token); await t.run(3);
+  }
+  expect(paused).toBeLessThanOrEqual(5);
+  expect(bo.starts).toBeLessThanOrEqual(8);
+});
+
+test('silent strangers do not keep a player out', async () => {
+  const t = new Table(), [bo] = await t.sit('Bo');
+  await t.begin(); await t.run(20);
+  for (let i = 0; i < 40; i++) t.host.connect(t.net.pair()[1]);
+  bo.guest.close(); bo.join(bo.token); await t.run(20);
+  expect(bo.lost).toBeNull(); expect(bo.starts).toBe(2);
+});
+
+test('a machine that is busy loading for half a minute keeps its seat', async () => {
+  const t = new Table(), [bo] = await t.sit('Bo');
+  t.host.start(1); bo.guest.choose({ ready: true }); await t.run(5);
+  const hold = bo.guest.tell.bind(bo.guest), later: Parameters<typeof hold>[0][] = [];
+  bo.guest.tell = m => { later.push(m); };
+  t.host.start(1); await t.run(300);
+  expect(t.host.waiting()).toBe('Waiting for Bo');
+  bo.guest.tell = hold; later.forEach(hold); await t.run(30);
+  expect(bo.starts).toBe(1); expect(t.host.room.seats[1].away).toBe(false);
+});
+
+test('whoever plays on alone gets their own nation back from the computer', () => {
+  const m = new Match({ seed: 1, map: 'two-rivers', maxAge: 2, players: [0, 1].map(i => ({ name: `${i}`, people: 'oru' as const, team: i, controller: i ? 'computer' as const : 'human' as const, difficulty: 'fair' as const })) });
+  expect(carryOn(m.world, 1).pending.map(c => [c.player, c.type === 'set-controller' && c.controller])).toEqual([[0, 'computer'], [1, 'human']]);
+});
+
+test('two copies of the game with one seat do not fight over it', async () => {
+  const t = new Table(), [bo] = await t.sit('Bo');
+  await t.begin(); await t.run(20);
+  const twin = new Player(t, 'Bo'); twin.guest.close(); twin.join(bo.token); t.players.push(twin);
+  await t.run(100);
+  expect(bo.lost).toMatch(/somewhere else/);
+  expect(twin.starts).toBe(1);
+});
+
+test('someone on a very slow line gets their seat back', async () => {
+  const t = new Table({ delay: 600, jitter: 0, loss: 0 }), [bo] = await t.sit('Bo');
+  await t.run(20); await t.begin(); await t.run(100);
+  bo.link!.close(); bo.guest.close(); bo.join(bo.token); await t.run(300);
+  expect(t.host.room.seats[1].away).toBe(false);
 });

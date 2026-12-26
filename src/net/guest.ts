@@ -8,8 +8,9 @@ import { fingerprint } from './prints.ts';
 import { LocalTurns, type TurnSource } from './turns.ts';
 import { cleanLine, fromHost, type GuestMessage, type HostMessage, type Link, type Room } from './wire.ts';
 
-const SILENT_MS = 15_000, GIVE_UP_MS = 120_000;
-/** Tell the host how far we are this often, in ticks. */
+/** Longer than the host allows a guest, because a host that is making its match is busy. */
+const SILENT_MS = 25_000, GIVE_UP_MS = 120_000;
+/** While catching up, tell the host how far we are this often, in ticks. */
 const TELL_EVERY = 5;
 const KEEP_PRINTS = 4;
 
@@ -52,7 +53,7 @@ export class GuestTurns implements TurnSource {
     const commands = this.queue.shift()!;
     this.first++;
     // Told before the tick has run, which is a tick early and does no harm.
-    if (tick % TELL_EVERY === 0) this.guest.tell({ t: 'at', e: this.epoch, n: tick });
+    if (!this.queue.length || tick % TELL_EVERY === 0) this.guest.tell({ t: 'at', e: this.epoch, n: tick });
     return commands;
   }
   report(tick: number, hash: number): void {
@@ -80,6 +81,9 @@ export class Guest {
   private tryAt = 0;
   private tries = 0;
   private dialling = false;
+  /** This connection has sent us a start. */
+  private started = false;
+  private lastPulse: number;
   private hostWaits: string | null = null;
   private readonly name: string;
   private readonly build: string;
@@ -90,7 +94,7 @@ export class Guest {
   /** `dial` opens a connection to the host, and is used again after a break. */
   constructor(name: string, build: string, dial: () => Promise<Link>, hooks: GuestHooks = {}, token = '', clock: () => number = () => performance.now()) {
     this.name = cleanLine(name, 20) || 'Guest'; this.build = build; this.dial = dial; this.hooks = hooks; this.token = token; this.clock = clock;
-    this.heard = clock();
+    this.heard = this.lastPulse = clock();
     void this.connect();
   }
 
@@ -106,6 +110,9 @@ export class Guest {
   pulse(): void {
     if (this.phase === 'over') return;
     const now = this.clock();
+    // This machine itself stood still, and what the host said meanwhile is still to be read.
+    if (now - this.lastPulse > 5000) this.heard = now;
+    this.lastPulse = now;
     if (this.link) { if (now - this.heard > SILENT_MS) this.broke(); return; }
     if (this.phase !== 'match' || this.dialling) return;
     if (now - this.lostAt > GIVE_UP_MS) this.end('The connection to the host is gone');
@@ -123,7 +130,7 @@ export class Guest {
     }
     this.dialling = false;
     if (this.phase === 'over') { link.close(); return; }
-    this.link = link; this.heard = this.clock();
+    this.link = link; this.heard = this.clock(); this.started = false;
     link.onText = raw => { if (this.link === link) this.hear(raw); };
     link.onClose = () => { if (this.link === link) this.broke(); };
     this.tell({ t: 'hello', build: this.build, name: this.name, token: this.token });
@@ -140,6 +147,8 @@ export class Guest {
       case 'no': case 'bye': this.end(m.reason); return;
       case 'welcome': this.token = m.token; this.hooks.token?.(m.token); return;
       case 'room':
+        // A host that puts us in a lobby has begun something new, and knows nothing of the match we were in.
+        if (this.phase === 'match' && !this.started) { this.end('The host has left that match'); return; }
         this.room = m.room; this.seat = m.you;
         if (this.phase === 'joining') this.phase = 'lobby';
         this.hooks.changed?.();
@@ -148,7 +157,7 @@ export class Guest {
         let world: World | undefined;
         try { if (m.world !== undefined) world = loadWorld(m.world); } catch { /* Told below. */ }
         if (m.world !== undefined && world?.version !== WORLD_VERSION) { this.end('The host sent a match that cannot be read'); return; }
-        this.phase = 'match'; this.tries = 0; this.hostWaits = null;
+        this.phase = 'match'; this.started = true; this.tries = 0; this.hostWaits = null;
         const turns = this.turns = new GuestTurns(this, m.e, world ? world.tick + 1 : 1);
         this.hooks.start?.({ config: m.config, me: m.you, turns, world });
         return;
@@ -179,5 +188,6 @@ export class Guest {
 
 /** When the host is gone for good, a guest still has the whole world, and can play on with computers in the others' places. */
 export function carryOn(world: World, me: PlayerId): LocalTurns {
-  return new LocalTurns(world.players.filter(p => p.id !== me && p.alive && p.controller === 'human').map(p => ({ type: 'set-controller', controller: 'computer', player: p.id })));
+  const wanted = (id: PlayerId): 'human' | 'computer' => (id === me ? 'human' : 'computer');
+  return new LocalTurns(world.players.filter(p => p.alive && p.controller !== wanted(p.id)).map(p => ({ type: 'set-controller', controller: wanted(p.id), player: p.id })));
 }

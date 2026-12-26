@@ -78,3 +78,24 @@ test('addresses', () => {
   for (const bad of ['', 'a b', 'a:0', 'a:99999', 'http://x', 'a/b', 'user@host', '[zz]:1', '999.1.1.1']) expect(toUrl(bad), bad).toBeNull();
   expect(isNear('192.168.0.4')).toBe(true); expect(isNear('8.8.8.8')).toBe(false);
 });
+
+test('calling off hosting or joining half way leaves nothing open', async () => {
+  const { wires } = machine(48760), other = machine(48760);
+  const hosting = wires.host(beacon); wires.stop();
+  expect(await hosting).toHaveProperty('error');
+  const first = wires.host(beacon), second = wires.host(beacon);
+  expect(await first).toHaveProperty('error'); const { port } = await second as { port: number };
+  const joining = other.wires.join(`127.0.0.1:${port}`); other.wires.stop();
+  expect(await joining).toHaveProperty('error');
+  wires.stop();
+  await expect(other.desktop.join(`127.0.0.1:${port}`)).rejects.toThrow('Nobody answers');
+});
+
+test('what a host says at once is heard in order', async () => {
+  let hear: Parameters<Bridge['listen']>[0] = () => {};
+  const d = new Desktop({ join: async () => { hear({ id: 1, type: 'text', text: 'no' }); return { id: 1 }; }, listen: (h: typeof hear) => { hear = h; } } as unknown as Bridge), heard: string[] = [];
+  const link = await d.join('x'); link.onText = t => heard.push(t); link.onClose = () => heard.push('closed');
+  hear({ id: 1, type: 'close' });
+  await new Promise(r => setTimeout(r, 5));
+  expect(heard).toEqual(['no', 'closed']);
+});

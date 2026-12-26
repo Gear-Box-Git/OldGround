@@ -50,18 +50,18 @@ export class Desktop {
   async join(address: string): Promise<Link> {
     const r = await this.bridge.join(address);
     if ('error' in r) throw new Error(r.error);
-    const link = this.add(r.id), early = this.early.get(r.id) ?? [];
-    this.early.delete(r.id);
-    // The caller gets to put its handlers on first.
-    if (early.length) setTimeout(() => early.forEach(e => this.hear(e)));
+    const link = this.add(r.id), early = this.early.get(r.id);
+    // The caller gets to put its handlers on first. Until then, what comes joins the end of the line.
+    if (early) setTimeout(() => { this.early.delete(r.id); early.forEach(e => this.hear(e)); });
     return link;
   }
 
   private add(id: number): DesktopLink { const link = new DesktopLink(this.bridge, id); this.links.set(id, link); return link; }
   private hear(e: WireEvent): void {
     if (e.type === 'open') { const link = this.add(e.id); if (this.welcome) this.welcome(link); else link.close(); return; }
-    const link = this.links.get(e.id);
-    if (!link) { this.early.set(e.id, [...this.early.get(e.id) ?? [], e]); return; }
+    const link = this.links.get(e.id), early = this.early.get(e.id);
+    if (early) { early.push(e); return; }
+    if (!link) { this.early.set(e.id, [e]); return; }
     if (e.type === 'text') link.onText(e.text); else { this.links.delete(e.id); link.onClose(); }
   }
 }

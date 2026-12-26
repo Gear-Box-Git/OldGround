@@ -12,7 +12,7 @@ export const PORT = 47624;
 const QUESTION = 'oldground: who is hosting?';
 /** A guest never has much to say. The host sends whole saved matches. */
 const FROM_GUEST = 256 * 1024, FROM_HOST = 64 * 1024 * 1024;
-const MOST_LINKS = 24, MOST_UNSENT = 96 * 1024 * 1024;
+const MOST_LINKS = 40, MOST_UNSENT = 96 * 1024 * 1024;
 
 export type WireEvent = { id: number; type: 'open' } | { id: number; type: 'text'; text: string } | { id: number; type: 'close' };
 /** What a host tells everyone on the local network. */
@@ -23,6 +23,9 @@ export type Hosting = { port: number; addresses: string[] } | { error: string };
 export class Wires {
   private readonly links = new Map<number, WebSocket>();
   private next = 1;
+  /** Goes up at each stop, so that work begun before one knows it is no longer wanted. */
+  private round = 0;
+  private readonly dialling = new Set<WebSocket>();
   private server: WebSocketServer | null = null;
   private ear: Socket | null = null;
   private port = 0;
@@ -36,8 +39,10 @@ export class Wires {
   /** Opens the door to guests, on the usual port or the next free one. */
   async host(beacon: Beacon): Promise<Hosting> {
     this.stop();
+    const { round } = this;
     for (let port = this.first; port < this.first + 10; port++) {
       const server = await listen(port);
+      if (round !== this.round) { server?.close(); return { error: 'Hosting was called off' }; }
       if (!server) continue;
       this.server = server; this.port = port; this.beacon = beacon;
       server.on('connection', ws => { if (this.links.size >= MOST_LINKS) ws.terminate(); else this.keep(ws, true); });
@@ -51,6 +56,8 @@ export class Wires {
 
   /** Shuts the door and hangs up on everyone. What was sent already still arrives. */
   stop(): void {
+    this.round++;
+    for (const ws of this.dialling) ws.terminate();
     for (const ws of this.links.values()) hangUp(ws);
     this.server?.close(); this.server = null;
     this.ear?.close(); this.ear = null;
@@ -62,9 +69,10 @@ export class Wires {
     if (!url) return Promise.resolve({ error: 'That is not an address. Try something like 192.168.1.20' });
     return new Promise(done => {
       const ws = new WebSocket(url, { handshakeTimeout: 8000, maxPayload: FROM_HOST, followRedirects: false });
-      const failed = (): void => done({ error: 'Nobody answers at that address' });
+      const failed = (): void => { this.dialling.delete(ws); done({ error: 'Nobody answers at that address' }); };
+      this.dialling.add(ws);
       ws.once('error', failed);
-      ws.once('open', () => { ws.off('error', failed); done({ id: this.keep(ws, false) }); });
+      ws.once('open', () => { this.dialling.delete(ws); ws.off('error', failed); done({ id: this.keep(ws, false) }); });
     });
   }
 

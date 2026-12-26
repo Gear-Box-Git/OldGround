@@ -14,13 +14,19 @@ import { cleanLine, fromGuest, MAX_SEATS, type GuestMessage, type HostMessage, t
 
 /** Ticks a guest may fall behind before everyone waits for them. */
 const MOST_BEHIND = 40;
-/** Ticks behind at which someone who came back counts as caught up. */
+/** Ticks behind, besides the time a message takes, at which someone who came back counts as caught up. */
 const CAUGHT_UP = 8;
-const SILENT_MS = 15_000, STUCK_MS = 30_000, LOAD_MS = 60_000, HELLO_MS = 10_000, PING_MS = 2_000;
+const SILENT_MS = 15_000, LOAD_MS = 60_000, HELLO_MS = 10_000, PING_MS = 2_000;
+/** How long everyone waits for one player in all, and how fast that comes back while nobody waits. A machine a quarter too slow can just keep its seat. */
+const PATIENCE_MS = 30_000, PATIENCE_BACK = 0.25;
+/** Each return costs the host a saved world, so a seat has this many at once and one more every ten seconds. */
+const RETURNS = 5, RETURN_MS = 10_000;
+/** Connections that have not said hello yet. */
+const STRANGERS = 8;
 /** Commands and chat a guest may send at once, and how many a second come back. */
 const BURST = 150, REFILL = 40;
 /** Someone who drifts this often in a match is not going to stop. */
-const MOST_DRIFTS = 4;
+const MOST_DRIFTS = 4, MOST_PAUSES = 5;
 const KEEP_PRINTS = 6;
 
 export interface HostHooks {
@@ -33,13 +39,15 @@ export interface HostHooks {
 }
 export interface Drift { tick: number; name: string; where: string[] }
 
+/** What a seat has used up. It belongs to the seat, so that connecting again does not wipe it clean. */
+interface Allowance { budget: number; pauses: number; drifts: number; patience: number; returns: number }
+const fresh = (): Allowance => ({ budget: BURST, pauses: 0, drifts: 0, patience: PATIENCE_MS, returns: RETURNS });
+
 interface Guest {
   link: Link;
   /** -1 until it has said hello properly. */
   seat: number;
   heard: number;
-  budget: number;
-  pauses: number;
   /** Starts sent. See GuestMessage 'at'. */
   epoch: number;
   loaded: boolean;
@@ -49,7 +57,6 @@ interface Guest {
   /** Came back or was put right, and is still running through what it missed. Nobody waits for it. */
   catching: boolean;
   pinged: number;
-  drifts: number;
 }
 
 export class Host implements TurnSource {
@@ -58,6 +65,7 @@ export class Host implements TurnSource {
   phase: 'lobby' | 'match' | 'closed' = 'lobby';
   private readonly guests = new Set<Guest>();
   private readonly tokens: string[] = Array(MAX_SEATS).fill('');
+  private readonly used: Allowance[] = Array.from({ length: MAX_SEATS }, fresh);
   /** Player in the match for each seat, or -1. */
   private players: PlayerId[] = [];
   private config: MatchConfig | null = null;
@@ -86,8 +94,11 @@ export class Host implements TurnSource {
   /** A new connection. It has to say hello before it counts. */
   connect(link: Link): void {
     const now = this.clock();
-    const g: Guest = { link, seat: -1, heard: now, budget: BURST, pauses: 0, epoch: 0, loaded: false, at: 0, moved: now, catching: false, pinged: 0, drifts: 0 };
-    if (this.phase === 'closed' || this.guests.size >= MAX_SEATS * 2) { this.refuse(g, 'There is no room left in this match'); return; }
+    const g: Guest = { link, seat: -1, heard: now, epoch: 0, loaded: false, at: 0, moved: now, catching: false, pinged: 0 };
+    if (this.phase === 'closed') { this.refuse(g, 'The host has ended the match'); return; }
+    // Silent strangers must not keep out a player who is coming back.
+    const strangers = [...this.guests].filter(o => o.seat < 0);
+    if (strangers.length >= STRANGERS) this.hangUp(strangers[0]);
     this.guests.add(g);
     link.onText = raw => { if (this.guests.has(g)) this.hear(g, raw); };
     link.onClose = () => this.lose(g, 'has left');
@@ -180,11 +191,19 @@ export class Host implements TurnSource {
     this.lastPulse = now;
     // This machine itself stood still, so nobody else was silent.
     if (passed > 5) for (const g of this.guests) { g.heard = now; g.moved = now; }
+    const slow = this.phase === 'match' && this.pausedBy < 0 ? this.slow() : [];
+    for (const u of this.used) {
+      u.budget = Math.min(BURST, u.budget + passed * REFILL);
+      u.returns = Math.min(RETURNS, u.returns + passed * 1000 / RETURN_MS);
+      u.patience = Math.min(PATIENCE_MS, u.patience + passed * 1000 * PATIENCE_BACK);
+    }
     for (const g of [...this.guests]) {
-      g.budget = Math.min(BURST, g.budget + passed * REFILL);
-      if (g.seat < 0) { if (now - g.heard > HELLO_MS) { this.guests.delete(g); g.link.close(); } continue; }
-      const late = this.phase === 'match' && (!g.loaded ? now - g.moved > LOAD_MS : g.at < this.sealed && now - g.moved > STUCK_MS);
-      if (now - g.heard > SILENT_MS || late) this.lose(g, 'has lost the connection');
+      if (g.seat < 0) { if (now - g.heard > HELLO_MS) this.hangUp(g); continue; }
+      const u = this.used[g.seat], loading = this.phase === 'match' && !g.loaded;
+      if (slow.includes(g) && g.loaded && passed <= 5) u.patience -= passed * 1000 * (1 + PATIENCE_BACK);
+      // Someone who loads is busy and cannot answer, so they are only silent once that has taken too long.
+      if (loading || g.catching ? now - g.moved > LOAD_MS : now - g.heard > SILENT_MS) this.lose(g, 'has lost the connection');
+      else if (u.patience <= 0) { u.patience = PATIENCE_MS / 2; this.lose(g, 'could not keep up'); }
     }
     if (now - this.lastPing >= PING_MS) {
       this.lastPing = now; this.pings++;
@@ -221,7 +240,7 @@ export class Host implements TurnSource {
       case 'at':
         if (m.e !== g.epoch || !g.epoch || m.n > this.sealed || (g.loaded && m.n <= g.at)) return;
         g.loaded = true; g.at = m.n; g.moved = this.clock();
-        if (g.catching && this.sealed - g.at <= CAUGHT_UP) {
+        if (g.catching && this.sealed - g.at <= CAUGHT_UP + Math.ceil(seat.ping / 100)) {
           g.catching = false;
           if (seat.away) { seat.away = false; this.hand(g.seat, 'human'); this.tellSaid(null, `${seat.name} is back`); this.tellRoom(); }
         }
@@ -235,7 +254,7 @@ export class Host implements TurnSource {
       }
       case 'pong': if (m.i === this.pings) seat.ping = Math.max(1, Math.round(this.clock() - g.pinged)); return;
       case 'say': { const line = cleanLine(m.text, 200); if (line && this.spend(g, 5)) this.tellSaid(seat.name, line); return; }
-      case 'pause': if (this.phase === 'match' && (!m.on || g.pauses++ < 5)) this.setPause(g.seat, m.on); return;
+      case 'pause': if (this.phase === 'match' && (!m.on || this.pausedBy >= 0 || this.used[g.seat].pauses++ < MOST_PAUSES)) this.setPause(g.seat, m.on); return;
     }
   }
 
@@ -244,18 +263,21 @@ export class Host implements TurnSource {
     let seat = m.token ? this.tokens.indexOf(m.token) : -1;
     if (this.phase === 'match') {
       if (seat < 0) { this.refuse(g, 'That match has started already'); return; }
-      if (!this.world || this.world.outcome) { this.refuse(g, 'That match is over'); return; }
-      // The old connection may not have noticed yet that it is dead.
-      for (const old of this.guests) if (old.seat === seat) this.lose(old, 'has lost the connection');
+      if (this.world?.outcome) { this.refuse(g, 'That match is over'); return; }
+      // Hanging up without a reason makes them try again a little later.
+      if (!this.world || this.used[seat].returns < 1) { this.hangUp(g); return; }
+      this.used[seat].returns--;
+      this.replace(seat);
       g.seat = seat; g.heard = this.clock();
       this.send(g, { t: 'welcome', token: m.token });
       this.begin(g, this.world);
       this.tellRoom();
       return;
     }
-    if (seat >= 0) for (const old of this.guests) if (old.seat === seat) { this.guests.delete(old); old.link.close(); }
+    if (seat >= 0) this.replace(seat);
     if (seat < 0) seat = this.room.seats.findIndex(s => s.kind === 'open');
     if (seat < 0) { this.refuse(g, 'There is no room left in this match'); return; }
+    this.used[seat] = fresh();
     const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
     this.tokens[seat] = token; g.seat = seat; g.heard = this.clock();
     Object.assign(this.room.seats[seat], { kind: 'human', name: this.freeName(cleanLine(m.name, 20) || 'Guest', seat), ready: false, away: false, ping: 0 });
@@ -275,7 +297,7 @@ export class Host implements TurnSource {
     if (m.e !== g.epoch || !ours || ours.hash === m.h || !this.world) return;
     const name = this.room.seats[g.seat].name;
     this.drifts.push({ tick: m.n, name, where: [] });
-    if (++g.drifts > MOST_DRIFTS) {
+    if (++this.used[g.seat].drifts > MOST_DRIFTS) {
       this.tokens[g.seat] = '';
       this.send(g, { t: 'bye', reason: 'Your game could not stay in step with the host' });
       this.lose(g, 'could not stay in step');
@@ -295,10 +317,13 @@ export class Host implements TurnSource {
     this.send(g, { t: 'wait', why: this.why });
   }
 
+  /** Those everyone has to wait for. */
+  private slow(): Guest[] { return [...this.guests].filter(g => g.seat >= 0 && !g.catching && (!g.loaded || this.sealed - g.at > MOST_BEHIND)); }
+
   private holdup(): string | null {
     const seats = this.room.seats;
     if (this.pausedBy >= 0) return `Paused by ${seats[this.pausedBy].name}`;
-    const slow = [...this.guests].filter(g => g.seat >= 0 && !g.catching && (!g.loaded || this.sealed - g.at > MOST_BEHIND));
+    const slow = this.slow();
     return slow.length ? `Waiting for ${slow.map(g => seats[g.seat].name).join(', ')}` : null;
   }
 
@@ -308,6 +333,15 @@ export class Host implements TurnSource {
     this.pausedBy = on ? seat : -1;
     this.tellWhy(this.holdup());
   }
+
+  /** A seat's owner has connected again. The old connection may not have noticed that it is dead, or it may be a second copy of the game. */
+  private replace(seat: number): void {
+    for (const old of this.guests) if (old.seat === seat) {
+      this.send(old, { t: 'bye', reason: 'You have joined this match from somewhere else' });
+      if (this.phase === 'match') this.lose(old, 'has lost the connection'); else this.hangUp(old);
+    }
+  }
+  private hangUp(g: Guest): void { this.guests.delete(g); g.link.close(); }
 
   private lose(g: Guest, how: string): void {
     if (!this.guests.delete(g)) return;
@@ -330,7 +364,7 @@ export class Host implements TurnSource {
   }
 
   private hand(seat: number, controller: 'human' | 'computer'): void { this.pending.push({ type: 'set-controller', controller, player: this.players[seat] }); }
-  private spend(g: Guest, n = 1): boolean { if (g.budget < n) return false; g.budget -= n; return true; }
+  private spend(g: Guest, n = 1): boolean { const u = this.used[g.seat]; if (u.budget < n) return false; u.budget -= n; return true; }
   private send(g: Guest, m: HostMessage): void { g.link.send(JSON.stringify(m)); }
   private refuse(g: Guest, reason: string): void { this.guests.delete(g); this.send(g, { t: 'no', reason }); g.link.close(); }
   private tellRoom(): void { for (const g of this.guests) if (g.seat >= 0) this.send(g, { t: 'room', room: this.room, you: g.seat }); this.hooks.changed?.(); }
