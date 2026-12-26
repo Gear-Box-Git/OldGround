@@ -17,11 +17,13 @@ function row(a: About, open: () => void, remove: (() => void) | null): HTMLEleme
   return el('div', 'save', b, remove && button('Remove', remove));
 }
 
-export async function savesBox(saves: Saves, open: (a: About) => void): Promise<HTMLElement> {
-  const list = el('div', 'saves'), box = el('div', 'full how', el('div', 'card', el('h2', '', 'Your saved matches'), list, el('div', 'row', button('Close', () => box.remove()))));
+export async function savesBox(saves: Saves, lasting: boolean, open: (a: About) => void, changed: () => void): Promise<HTMLElement> {
+  let removed = false;
+  const list = el('div', 'saves'), box = el('div', 'full how', el('div', 'card', el('h2', '', 'Your saved matches'), !lasting && el('p', '', 'This browser does not let the game keep anything, so these are lost when the window closes.'), list,
+    el('div', 'row', button('Close', () => { box.remove(); if (removed) changed(); }))));
   const fill = async (): Promise<void> => {
     const all = await saves.list();
-    list.replaceChildren(...all.map(a => row(a, () => { box.remove(); open(a); }, () => void saves.remove(a.id).then(fill))));
+    list.replaceChildren(...all.map(a => row(a, () => { box.remove(); open(a); }, () => { removed = true; void saves.remove(a.id).then(fill); })));
     if (!all.length) list.append(el('p', '', 'Nothing here yet. The game saves by itself every 15 seconds while you play.'));
   };
   await fill();

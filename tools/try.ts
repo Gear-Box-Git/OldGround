@@ -62,6 +62,30 @@ await page.locator('.save .choice').first().click();
 await page.getByText('Paused').waitFor();
 t = await tick(page); await page.keyboard.press('p'); await page.waitForTimeout(1500);
 check('and the match goes on from the save', await page.evaluate(() => (window as any).oldground.session.world.tick) > t && errors.length === 0, errors);
+
+// Opening another save keeps the running match first.
+const now = await tick(page);
+await page.evaluate(async () => { const o = (window as any).oldground, list = await (await o.shelf).saves.list(); await o.resume(list.at(-1)); });
+check('opening a save keeps the match that was running', await page.evaluate(async at => (await (await (window as any).oldground.shelf).saves.list()).some((a: any) => a.tick >= at), now));
+// A full disk.
+await page.evaluate(async () => { (await (window as any).oldground.shelf).saves.shelf.change = () => Promise.reject(new Error('disk full')); });
+await click(page, 'Leave the match');
+await page.getByText('This match could not be saved').waitFor();
+await click(page, 'Stay');
+check('leaving never throws a match away in silence', await page.evaluate(() => !(window as any).oldground.session.show && !!document.querySelector('.full')));
+// A picture that fails to show an event must not touch the clock.
+await page.evaluate(() => { const g = (window as any).oldground.session; g.renderer.events = () => { throw new Error('events broken on purpose'); }; });
+await page.keyboard.press('p');
+const from = await tick(page); await page.waitForTimeout(2000);
+check('a drawing error does not change the speed of the game', Math.abs(await tick(page) - from - 20) <= 6, await tick(page) - from);
+// Nothing left to open after a broken match.
+await page.evaluate(() => { const g = (window as any).oldground.session; g.match.turns.take = () => { throw new Error('broken again'); }; });
+await page.getByText('The match has stopped').waitFor();
+await page.evaluate(async () => { (await (window as any).oldground.shelf).saves.shelf.read = () => Promise.resolve(undefined); });
+await page.locator('.save .choice').first().click();
+await page.getByText('This save will not open').waitFor();
+await page.locator('.how').getByRole('button', { name: 'Close' }).click();
+check('there is always a way back to the title', await page.locator('.menu').count() === 1);
 check('settings outlast the window', await (async () => { await page.reload(); await page.waitForFunction(() => (window as any).oldground?.session); return page.evaluate(() => (window as any).oldground.session.renderer.stats().level); })() === 4);
 
 await browser.close(); await server.close();

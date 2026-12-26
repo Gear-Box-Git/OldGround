@@ -45,3 +45,4 @@ button.choice.on { background: #d8efe9; } button.choice.rival { border-color: va
 .help { position: absolute; right: 28px; top: 128px; width: 300px; font-size: 17px; } .help h3 { font-size: 22px; }
 .saves { display: grid; gap: 8px; max-height: 46vh; overflow-y: auto; margin: 12px 0; padding-bottom: 5px; } .save { display: flex; gap: 8px; } .save .choice { flex: 1; } .save button:not(.choice) { padding: 8px 14px; font-size: 16px; background: var(--brick); }
 .picks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 16px; }
+.notice { position: absolute; left: 50%; top: 150px; transform: translateX(-50%); display: flex; gap: 16px; align-items: center; border-top: 6px solid var(--red); }

@@ -12,8 +12,10 @@ export interface View { x: number; z: number; zoom: number }
 export interface About {
   id: string;
   kind: 'auto' | 'hand';
-  /** All saves of one match share this. */
+  /** The saves of one run of play share this. Going back to an older save starts another run. */
   match: string;
+  /** All runs that began as the same match share this. */
+  root: string;
   /** Milliseconds since 1970. */
   at: number;
   tick: number;
@@ -37,8 +39,12 @@ export interface Shelf {
 export const AUTOSAVE_TICKS = 150;
 /** Besides the newest, one automatic save is kept in each of these stretches of the past, in ticks, in case the newest is already in trouble. */
 const PAST: readonly [from: number, to: number][] = [[1, 600], [600, 3000], [3000, Infinity]];
-/** Automatic saves of this many matches are kept. */
-const MATCHES = 3;
+/** Automatic saves of this many matches are kept, and in each match the end of this many other runs. */
+const MATCHES = 3, RUNS = 4;
+
+/** Which match, and which run of it. */
+export interface Run { match: string; root: string }
+export const newRun = (root?: string): Run => { const match = crypto.randomUUID().slice(0, 8); return { match, root: root ?? match }; };
 
 export class Saves {
   private readonly shelf: Shelf;
@@ -50,10 +56,10 @@ export class Saves {
   private queue<T>(job: () => Promise<T>): Promise<T> { const run = this.busy.then(job); this.busy = run.catch(() => {}); return run; }
 
   /** The match is copied before this returns, so it may play on at once. */
-  save(match: Match, id: string, me: number, kind: About['kind'], view: View): Promise<void> {
+  save(match: Match, run: Run, me: number, kind: About['kind'], view: View): Promise<void> {
     const w = match.world, home = w.towns.find(t => t.owner === me && t.capital), at = this.clock();
     const about: About = {
-      id: `${kind}-${id}-${w.tick}`, kind, match: id, at, tick: w.tick, age: home?.age ?? 0, town: home?.name ?? '',
+      id: `${kind}-${run.match}-${w.tick}`, kind, match: run.match, root: run.root, at, tick: w.tick, age: home?.age ?? 0, town: home?.name ?? '',
       rivals: w.players.filter(p => p.team !== w.players[me].team).map(p => p.name), view, game: VERSION, world: WORLD_VERSION,
     };
     const text = saveMatch(match);
@@ -64,21 +70,19 @@ export class Saves {
   list(): Promise<About[]> { return this.queue(async () => (await this.shelf.list()).sort((a, b) => b.at - a.at || b.tick - a.tick)); }
   /** The match to go on with, if there is one. */
   async last(): Promise<About | undefined> { return (await this.list()).find(a => !problem(a)); }
-  /** Going on from the newest save is the same match. Going back to an older one starts another, so that nothing played since is overwritten. */
-  async load(about: About): Promise<{ match: Match; id: string }> {
+  /** Going on from the newest save is the same run. Going back to an older one starts another, so that nothing played since is overwritten. */
+  async load(about: About): Promise<{ match: Match; run: Run }> {
     const text = await this.queue(() => this.shelf.read(about.id));
     if (text === undefined) throw new Error('This save is gone');
     const newest = (await this.list()).find(a => a.match === about.match);
-    return { match: loadMatch(text), id: newest?.id === about.id ? about.match : newMatchId() };
+    return { match: loadMatch(text), run: newest?.id === about.id ? { match: about.match, root: about.root } : newRun(about.root) };
   }
   remove(id: string): Promise<void> { return this.queue(() => this.shelf.change(null, [id])); }
-  /** A finished match needs no automatic saves. Saves made by hand stay. */
+  /** A finished run needs no automatic saves. Saves made by hand stay. */
   finish(match: string): Promise<void> {
     return this.queue(async () => this.shelf.change(null, (await this.shelf.list()).filter(a => a.kind === 'auto' && a.match === match).map(a => a.id)));
   }
 }
-
-export const newMatchId = (): string => crypto.randomUUID().slice(0, 8);
 
 /** Why a save cannot be opened, or null. */
 export const problem = (a: About): string | null => (a.world === WORLD_VERSION ? null : `Made by version ${a.game}, which this one cannot read`);
@@ -93,10 +97,16 @@ export function spare(all: About[], now: About): string[] {
     const one = to === Infinity ? here.at(-1) : here[0];
     if (one) keep.add(one.id);
   }
+  // Of the same match's other runs, only the end of each: the latest few, and always the one that got furthest.
+  const ends = new Map<string, About>();
+  for (const a of autos) if (a.root === now.root && a.match !== now.match && a.tick > (ends.get(a.match)?.tick ?? -1)) ends.set(a.match, a);
+  const runs = [...ends.values()].sort((a, b) => b.at - a.at), furthest = [...runs].sort((a, b) => b.tick - a.tick)[0];
+  for (const a of [...runs.slice(0, RUNS - 1), ...(furthest ? [furthest] : [])]) keep.add(a.id);
   const others = new Map<string, number>();
-  for (const a of autos) if (a.match !== now.match) others.set(a.match, Math.max(a.at, others.get(a.match) ?? 0));
+  for (const a of autos) if (a.root !== now.root) others.set(a.root, Math.max(a.at, others.get(a.root) ?? 0));
   const live = new Set([...others].sort((a, b) => b[1] - a[1]).slice(0, MATCHES - 1).map(([m]) => m));
-  return [...mine.filter(a => !keep.has(a.id)), ...autos.filter(a => a.match !== now.match && !live.has(a.match))].map(a => a.id);
+  // Something further on in this same run can only come from a second window. It is not ours to remove.
+  return autos.filter(a => (a.root === now.root ? !keep.has(a.id) && !(a.match === now.match && a.tick > now.tick) : !live.has(a.root))).map(a => a.id);
 }
 
 /** For tests, and for browsers that refuse to store anything. */

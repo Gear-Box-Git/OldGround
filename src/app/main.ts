@@ -17,12 +17,14 @@ import { brokenBox, savesBox, settingsBox } from './boxes.ts';
 import { describeWith, report, watchErrors } from './crash.ts';
 import { Input } from './input.ts';
 import { Match, quickMatch } from './match.ts';
-import { AUTOSAVE_TICKS, newMatchId, openSaves, problem, type About, type View } from './saves.ts';
+import { AUTOSAVE_TICKS, newRun, openSaves, problem, type About, type Run, type Saves, type View } from './saves.ts';
 import { readSettings } from './settings.ts';
 
 const ui = document.getElementById('ui')!;
 let session: Session | null = null;
 const shelf = openSaves();
+let saves: Saves | null = null;
+void shelf.then(s => { saves = s.saves; });
 const settings = readSettings();
 watchErrors();
 describeWith(() => ({ ...session?.facts() }));
@@ -46,13 +48,13 @@ class Session implements Game {
   private running = true;
   over = false;
   private readonly show: boolean;
-  private readonly id: string;
+  readonly run: Run;
 
   /** `show` runs a match behind the title screen, with nothing to click. */
-  constructor(match: Match, { show = false, id = newMatchId(), view }: { show?: boolean; id?: string; view?: View } = {}) {
+  constructor(match: Match, { show = false, run = newRun(), view }: { show?: boolean; run?: Run; view?: View } = {}) {
     this.show = show;
     this.match = match;
-    this.id = id;
+    this.run = run;
     // A canvas keeps its graphics context for life, so each match gets a new one.
     const old = document.getElementById('land')!;
     this.canvas = el('canvas'); this.canvas.id = 'land'; old.replaceWith(this.canvas);
@@ -78,13 +80,15 @@ class Session implements Game {
   /** Runs ticks at once, without drawing. Tests and screenshots use it. */
   skip(ticks: number): void { for (let i = 0; i < ticks; i++) this.tick(); }
 
-  /** Keeps the match as it is now. Resolves when it is on the disk. */
+  /** Keeps the match as it is now. Resolves when it is on the disk. The copy is made at once, before another tick can change it. */
   async save(kind: About['kind']): Promise<void> {
+    if (!saves) await shelf;
     if (this.show || this.over) return;
     const { focus, zoom } = this.renderer;
-    await (await shelf).saves.save(this.match, this.id, this.me, kind, { x: focus.x, z: focus.z, zoom });
+    await saves!.save(this.match, this.run, this.me, kind, { x: focus.x, z: focus.z, zoom });
   }
-  private autosave(): void { this.save('auto').catch(e => report(e, 'saving')); }
+  autosave(): void { this.save('auto').catch(e => { report(e, 'saving'); if (!this.warned) { this.warned = true; warn('The game cannot save by itself just now. Your disk may be full.'); } }); }
+  private warned = false;
   /** For error reports. */
   facts(): Record<string, unknown> { const { config, tick } = this.world; return { seed: config.seed, map: config.map, tick, players: config.players.length, ...this.renderer.stats(), quality: settings.quality }; }
 
@@ -93,8 +97,8 @@ class Session implements Game {
     try { events = this.match.tick(); } catch (e) { this.fail(e); return false; }
     if (!events) return false;
     if (this.world.tick % AUTOSAVE_TICKS === 0) this.autosave();
-    this.renderer.events(events, this.view(0, 1));
-    for (const p of this.panels) p.events?.(events, this);
+    // Showing what happened may fail without harm to the match.
+    try { this.renderer.events(events, this.view(0, 1)); for (const p of this.panels) p.events?.(events, this); } catch (e) { report(e, 'drawing'); }
     this.ended(events);
     return true;
   }
@@ -104,7 +108,8 @@ class Session implements Game {
     this.over = this.paused = true;
     report(e, 'playing');
     if (this.show) return;
-    void shelf.then(async ({ saves }) => { const list = (await saves.list()).filter(a => a.match === this.id); ui.append(brokenBox(list, a => void resume(a), title)); });
+    // Every run of this match counts: after going back, the older saves belong to an earlier run.
+    void shelf.then(s => s.saves.list()).catch(() => []).then(list => { if (session === this) ui.append(brokenBox(list.filter(a => a.root === this.run.root), a => void resume(a), title)); });
   }
 
   private view(dt: number, blend: number) {
@@ -140,7 +145,7 @@ class Session implements Game {
     if (this.show || !(events.some(e => e.type === 'match-over') || events.some(e => e.type === 'player-out' && e.player === this.me))) return;
     if (this.over) return;
     this.over = true;
-    void shelf.then(({ saves }) => saves.finish(this.id));
+    void shelf.then(({ saves }) => saves.finish(this.run.match)).catch(e => report(e, 'saving'));
     const won = this.world.outcome?.team === this.world.players[this.me].team;
     const age = Math.max(0, ...this.world.towns.filter(t => t.owner === this.me).map(t => t.age));
     const box = el('div', 'full', el('div', 'card', el('h2', '', won ? 'The land is yours' : 'Your towns are ruins now'),
@@ -161,18 +166,54 @@ function play(seed = freshSeed()): void {
   ui.append(help);
 }
 
-/** Goes on with a saved match, paused, so that nothing happens before you have looked. */
-async function resume(about: About): Promise<void> {
-  try {
-    const { match, id } = await (await shelf).saves.load(about);
-    session?.dispose(); ui.replaceChildren(); pause = null;
-    session = new Session(match, { id, view: about.view });
-    togglePause();
-  } catch (e) { report(e, 'opening a save'); ui.append(el('div', 'full how', el('div', 'card', el('h2', '', 'This save will not open'), el('p', '', e instanceof Error ? e.message : String(e)), el('div', 'row', button('Close', () => document.querySelector('.how')?.remove()))))); }
+function warn(text: string): void { const box = el('div', 'card notice', el('p', '', text), button('Got it', () => box.remove())); ui.append(box); }
+
+/** Saves the running match, then goes on to something that ends it. Asks first when it could not be saved. */
+async function keepThen(go: () => void): Promise<void> {
+  try { await session?.save('auto'); } catch (e) {
+    report(e, 'saving');
+    const box = el('div', 'full how', el('div', 'card', el('h2', '', 'This match could not be saved'), el('p', '', 'Your disk may be full. If you leave now, you lose what you played since the last save.'),
+      el('div', 'row', button('Stay', () => box.remove()), button('Leave anyway', () => { box.remove(); go(); }))));
+    ui.append(box);
+    return;
+  }
+  go();
 }
 
-const openSavesBox = (): void => void shelf.then(({ saves }) => savesBox(saves, a => void resume(a))).then(box => ui.append(box));
-const openSettings = (): void => ui.append(settingsBox(settings, () => session?.renderer.setQuality(settings.quality)));
+let opening = false;
+/** Goes on with a saved match, paused, so that nothing happens before you have looked. */
+async function resume(about: About): Promise<void> {
+  if (opening) return;
+  opening = true;
+  const failed = (e: unknown): void => {
+    report(e, 'opening a save');
+    const box = el('div', 'full how', el('div', 'card', el('h2', '', 'This save will not open'), el('p', '', e instanceof Error ? e.message : String(e)),
+      // With no match to go back to, the title is the way on.
+      el('div', 'row', button('Close', () => { box.remove(); if (!session || session.over) title(); }))));
+    ui.append(box);
+  };
+  try {
+    // Read first: keeping the running match may clear away the very save we want.
+    const { match, run } = await (await shelf).saves.load(about);
+    await keepThen(() => {
+      try {
+        session?.dispose(); session = null; ui.replaceChildren(); pause = null;
+        session = new Session(match, { run, view: about.view });
+        togglePause();
+      } catch (e) { failed(e); }
+    });
+  } catch (e) { failed(e); } finally { opening = false; }
+}
+
+async function openSavesBox(): Promise<void> {
+  if (opening || document.querySelector('.how')) return;
+  opening = true;
+  try {
+    const { saves, lasting } = await shelf, box = await savesBox(saves, lasting, a => void resume(a), () => { if (document.querySelector('.menu')) title(); });
+    ui.append(box);
+  } catch (e) { report(e, 'opening a save'); warn('Your saves cannot be read just now.'); } finally { opening = false; }
+}
+const openSettings = (): void => { if (!document.querySelector('.how')) ui.append(settingsBox(settings, () => session?.renderer.setQuality(settings.quality))); };
 
 function title(): void {
   session?.dispose(); ui.replaceChildren();
@@ -187,8 +228,8 @@ function title(): void {
   void shelf.then(({ saves }) => saves.list()).then(list => {
     const last = list.find(a => !problem(a));
     if (last) row.prepend(button('Go on', () => void resume(last)));
-    if (list.length) row.insertBefore(button('Open a save', openSavesBox), row.lastChild);
-  });
+    if (list.length) row.insertBefore(button('Open a save', () => void openSavesBox()), row.lastChild);
+  }).catch(e => report(e, 'opening a save'));
 }
 
 function howTo(): HTMLElement {
@@ -214,14 +255,16 @@ function togglePause(): void {
   if (!s.paused) return;
   const close = (): void => { s.paused = false; pause?.remove(); pause = null; };
   const save = button('Save', () => { save.disabled = true; s.save('hand').then(() => { save.textContent = 'Saved'; }, e => { report(e, 'saving'); save.textContent = 'Could not save'; save.disabled = false; }); });
-  const leave = async (): Promise<void> => { await s.save('auto').catch(e => report(e, 'saving')); close(); title(); };
-  pause = el('div', 'full', el('div', 'card', el('h2', '', 'Paused'), el('div', 'row', button('Go on', close), save, button('Open a save', openSavesBox)), el('div', 'row', button('Settings', openSettings), button('How to play', () => ui.append(howTo())), button('Leave the match', () => void leave()))));
+  const leave = button('Leave the match', () => { leave.disabled = true; void keepThen(() => { if (session === s) { close(); title(); } }).finally(() => { leave.disabled = false; }); });
+  pause = el('div', 'full', el('div', 'card', el('h2', '', 'Paused'), el('div', 'row', button('Go on', close), save, button('Open a save', () => void openSavesBox())), el('div', 'row', button('Settings', openSettings), button('How to play', () => ui.append(howTo())), leave)));
   ui.append(pause);
 }
-// The window may be closing, or the machine going to sleep.
-document.addEventListener('visibilitychange', () => { if (document.hidden) session?.save('auto').catch(e => report(e, 'saving')); });
+// You may be about to close the window or the lid. The desktop window also calls `closing` and waits for it.
+document.addEventListener('visibilitychange', () => { if (document.hidden) session?.autosave(); });
+addEventListener('blur', () => session?.autosave());
+const closing = async (): Promise<void> => { await session?.save('auto'); };
 
 title();
 
 // Handle for screenshots and smoke tests.
-Object.assign(window, { oldground: { play, title, resume, shelf, get session() { return session; } } });
+Object.assign(window, { oldground: { play, title, resume, shelf, closing, get session() { return session; } } });

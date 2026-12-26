@@ -58,6 +58,14 @@ void app.whenReady().then(async () => {
 
   const errors: string[] = [];
   win.webContents.on('console-message', d => { if (d.level === 'error') errors.push(d.message); });
+  // Closing waits for a last save, but never for long.
+  let leaving = false;
+  win.on('close', e => {
+    if (leaving || win.webContents.isCrashed()) return;
+    e.preventDefault(); leaving = true;
+    const save = win.webContents.executeJavaScript('window.oldground?.closing()').catch(() => {});
+    void Promise.race([save, new Promise(done => setTimeout(done, 2000))]).then(() => win.destroy());
+  });
   let deaths = 0;
   win.webContents.on('render-process-gone', (_e, d) => {
     errors.push(`The window died: ${d.reason}`);
@@ -72,7 +80,7 @@ void app.whenReady().then(async () => {
   await win.loadURL('app://game/index.html');
   if (smoke) await smokeTest(win, smoke, errors);
 });
-app.on('window-all-closed', () => app.quit());
+app.on('window-all-closed', () => { if (!smoke) app.quit(); });
 
 async function smokeTest(win: BrowserWindow, file: string, errors: string[]): Promise<void> {
   const run = (code: string): Promise<unknown> => win.webContents.executeJavaScript(`(async () => { ${code} })()`), wait = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms));
@@ -92,6 +100,13 @@ async function smokeTest(win: BrowserWindow, file: string, errors: string[]): Pr
   if (back < saved || back > saved + 1) errors.push(`Saved at tick ${saved}, but went on from ${back}`);
   await run(`await fetch('/-/report', { method: 'POST', body: 'A test report' })`);
   if (!readdirSync(REPORTS).length) errors.push('No error report was written');
-  writeFileSync(file.replace(/\.png$/, '.json'), JSON.stringify({ tick, saved, back, errors }));
+  // Closing the window in the ordinary way saves too. A second window looks.
+  const end = Number(await run('const s = window.oldground.session; s.skip(37); return s.world.tick'));
+  await new Promise<void>(done => { win.once('closed', () => done()); win.close(); });
+  const next = new BrowserWindow({ show: false, webPreferences: { contextIsolation: true, sandbox: true } });
+  await next.loadURL('app://game/index.html');
+  const kept = Number(await next.webContents.executeJavaScript('window.oldground.shelf.then(s => s.saves.last()).then(a => a.tick)'));
+  if (kept < end) errors.push(`Closed at tick ${end}, but the last save is from ${kept}`);
+  writeFileSync(file.replace(/\.png$/, '.json'), JSON.stringify({ tick, saved, back, end, kept, errors }));
   app.exit(errors.length || tick <= 105 ? 1 : 0);
 }
