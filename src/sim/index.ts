@@ -3,10 +3,12 @@ import type { Command, SimEvent } from './commands.ts';
 import { makeRng } from './core/rng.ts';
 import { BALANCE } from './data/balance.ts';
 import { generateMap } from './mapgen/index.ts';
-import { addTown } from './spawn.ts';
+import { addCompany, addTown, fullWalls } from './spawn.ts';
 import { assignWorkers } from './systems/economy.ts';
 import { handlerFor, SYSTEMS } from './systems/index.ts';
 import { makeContext, type SimContext } from './systems/system.ts';
+import { shapeMound } from './geometry.ts';
+import { validateCommand } from './validate.ts';
 import type { MatchConfig, World } from './types.ts';
 
 export const WORLD_VERSION = 1;
@@ -17,21 +19,37 @@ export function createWorld(config: MatchConfig): World {
   const world: World = {
     version: WORLD_VERSION, config: structuredClone(config), tick: 0, nextId: 1, rng: makeRng(config.seed),
     map: undefined as never, land: new Uint8Array(0), players: [], towns: [], ruins: [], lookouts: [], depots: [],
-    landmarks: [], roads: [], carts: [], companies: [], tunnels: [], pacts: [], outcome: null,
+    landmarks: [], roads: [], carts: [], companies: [], tunnels: [], pacts: [], offers: [], outcome: null,
   };
   world.map = generateMap(config.map, n, config.seed, () => world.nextId++);
   const cells = world.map.size * world.map.size;
   world.land = new Uint8Array(cells);
-  world.players = config.players.map((p, id) => ({
-    ...p, id, alive: true, goods: { ...BALANCE.start.goods }, rares: [], ideas: [], pendingIdeas: [],
-    sight: new Uint8Array(cells), deepRootsSince: -1,
+  world.players = config.players.map(({ setup, ...p }, id) => ({
+    ...p, id, alive: true, goods: { ...BALANCE.start.goods, ...setup?.goods }, rares: [...setup?.rares ?? []], ideas: [...setup?.ideas ?? []], pendingIdeas: [],
+    sight: new Uint8Array(cells), known: [], deepRootsSince: -1,
   }));
-  world.players.forEach((p, i) => { const s = world.map.starts[i]; assignWorkers(addTown(world, p.id, s.x, s.z, true, BALANCE.start.people)); });
+  for (const r of config.ruins ?? []) {
+    const baseHeight = 9;
+    shapeMound(world.map, r.x, r.z, baseHeight, r.layers.length);
+    world.ruins.push({ id: world.nextId++, name: r.name, x: r.x, z: r.z, baseHeight, layers: structuredClone(r.layers) });
+  }
+  const ctx = makeContext();
+  world.players.forEach((p, i) => {
+    const s = world.map.starts[i], setup = config.players[i].setup, c = setup?.capital;
+    const town = addTown(world, p.id, s.x, s.z, true, c?.people ?? BALANCE.start.people);
+    if (c?.name) town.name = c.name;
+    if (c?.layers) { town.layers = structuredClone(c.layers); shapeMound(world.map, town.x, town.z, town.baseHeight, town.layers.length); }
+    if (c?.age) { town.age = c.age; town.walls = fullWalls(c.age); }
+    assignWorkers(town);
+    for (const v of setup?.companies ?? []) Object.assign(addCompany(world, ctx, town, v.kind, false, v.rank), { name: v.name, record: { ...v.record } });
+  });
   return world;
 }
 
 /** Why a command cannot run now, or null when it can. Safe to call at any time. */
-export function checkCommand(world: World, cmd: Command, ctx: SimContext): string | null {
+export function checkCommand(world: World, raw: Command, ctx: SimContext): string | null {
+  const cmd = validateCommand(raw);
+  if (!cmd) return 'That order makes no sense';
   if (world.outcome) return 'The match is over';
   const player = world.players[cmd.player];
   if (!player || !player.alive) return 'You are out of this match';
@@ -43,7 +61,9 @@ export function checkCommand(world: World, cmd: Command, ctx: SimContext): strin
 export function step(world: World, commands: readonly Command[], ctx: SimContext): SimEvent[] {
   ctx.events = [];
   world.tick++;
-  for (const cmd of commands) {
+  for (const raw of commands) {
+    const cmd = validateCommand(raw);
+    if (!cmd) continue;
     const reason = checkCommand(world, cmd, ctx);
     if (reason) ctx.events.push({ type: 'rejected', player: cmd.player, command: cmd.type, reason });
     else handlerFor(cmd.type)!.run(world, cmd as never, ctx);
@@ -53,6 +73,7 @@ export function step(world: World, commands: readonly Command[], ctx: SimContext
 }
 
 export { makeContext, type SimContext };
+export { validateCommand } from './validate.ts';
 export { hashWorld, loadWorld, saveWorld } from './core/state.ts';
 export type { Command, CommandBody, CommandType, SimEvent } from './commands.ts';
 export type * from './types.ts';

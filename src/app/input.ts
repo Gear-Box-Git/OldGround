@@ -4,6 +4,8 @@ import { TOWN_RADIUS } from '../sim/geometry.ts';
 import { canSee, knowsTown } from '../sim/view.ts';
 import { groundAt } from '../render/ground.ts';
 import { shownTown } from '../ui/top.ts';
+import type { Mark } from '../render/view.ts';
+import type { CommandBody } from '../sim/index.ts';
 import { el } from '../ui/dom.ts';
 import type { Game } from '../ui/panel.ts';
 
@@ -17,6 +19,7 @@ export class Input {
   private readonly groups = new Map<string, number[]>();
   private readonly off = new AbortController();
   private readonly game: Game;
+  private orders: Mark[] = [];
 
   constructor(game: Game, canvas: HTMLCanvasElement, ui: HTMLElement) {
     this.game = game;
@@ -41,7 +44,7 @@ export class Input {
     canvas.addEventListener('pointerleave', () => { this.mouse = { x: -1, y: -1 }; }, o);
     addEventListener('keydown', e => this.key(e), o);
     addEventListener('keyup', e => { this.keys.delete(e.code); if (e.code === 'Space') game.cutTown = null; }, o);
-    addEventListener('blur', () => { this.keys.clear(); this.mouse = { x: -1, y: -1 }; }, o);
+    addEventListener('blur', () => { this.keys.clear(); game.cutTown = null; this.mouse = { x: -1, y: -1 }; }, o);
   }
 
   private ground(e: { clientX: number; clientY: number }): { x: number; z: number } | null { return this.game.renderer.pick((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2); }
@@ -59,7 +62,7 @@ export class Input {
     const { game } = this, d = this.down;
     this.down = null; this.band.classList.add('hidden');
     if (!d) return;
-    if (game.placing) { const g = this.ground(e), from = game.world.towns.find(t => t.owner === game.me && t.capital); if (g && from) game.send({ type: 'found-town', fromId: from.id, x: Math.round(g.x), z: Math.round(g.z) }); game.placing = null; return; }
+    if (game.placing) { const g = this.ground(e), from = game.world.towns.find(t => t.owner === game.me && t.capital); if (!g || !from) return; const body: CommandBody = { type: 'found-town', fromId: from.id, x: Math.round(g.x), z: Math.round(g.z) }; if (game.why(body) === null) { game.send(body); game.placing = null; } return; }
     if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) {
       const [x0, x1] = [Math.min(d.x, e.clientX) / innerWidth, Math.max(d.x, e.clientX) / innerWidth], [y0, y1] = [Math.min(d.y, e.clientY) / innerHeight, Math.max(d.y, e.clientY) / innerHeight];
       const ids = game.world.companies.filter(c => { if (c.owner !== game.me) return false; const p = game.renderer.project(c.x, groundAt(game.world.map, c.x, c.z) + 1, c.z); return p && p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1; }).map(c => c.id);
@@ -78,10 +81,27 @@ export class Input {
     const companyIds = world.companies.filter(c => c.owner === me && game.selected.has(c.id)).map(c => c.id);
     if (!from || !to || !companyIds.length) return;
     const dragged = dist(from.x, from.z, to.x, to.z) > 6, id = dragged ? null : this.thingAt(e), foe = [...world.companies, ...world.towns].find(t => t.id === id && world.players[t.owner].team !== world.players[me].team);
-    if (foe) { game.send({ type: 'attack', companyIds, targetId: foe.id, queue: e.shiftKey }); return; }
+    if (foe) { this.mark('attack', foe.x, foe.z); game.send({ type: 'attack', companyIds, targetId: foe.id, queue: e.shiftKey }); return; }
     const group = world.companies.filter(c => companyIds.includes(c.id)), cx = group.reduce((n, c) => n + c.x, 0) / group.length, cz = group.reduce((n, c) => n + c.z, 0) / group.length;
     const fx = dragged ? to.x - from.x : from.x - cx, fz = dragged ? to.z - from.z : from.z - cz;
+    const l = Math.hypot(fx, fz) || 1;
+    this.mark('go', from.x, from.z, fx / l, fz / l);
     game.send({ type: 'move', companyIds, x: from.x, z: from.z, fx, fz: fx === 0 && fz === 0 ? 1 : fz, queue: e.shiftKey });
+  }
+
+  private mark(kind: Mark['kind'], x: number, z: number, fx = 0, fz = 0): void { this.orders.push({ kind, x, z, fx, fz, age: 0, size: 5 }); }
+
+  /** Signs to draw on the ground this frame. */
+  marks(dt: number): Mark[] {
+    this.orders = this.orders.filter(m => (m.age += dt) < 1.4);
+    const { game } = this, out = [...this.orders], at = { clientX: this.mouse.x, clientY: this.mouse.y };
+    if (this.aim && game.selected.size) { const g = this.ground(at), d = g ? dist(this.aim.x, this.aim.z, g.x, g.z) : 0; if (g && d > 6) out.push({ kind: 'go', x: this.aim.x, z: this.aim.z, fx: (g.x - this.aim.x) / d, fz: (g.z - this.aim.z) / d, age: 0, size: 5 }); }
+    if (game.placing) {
+      const g = this.ground(at), from = game.world.towns.find(t => t.owner === game.me && t.capital);
+      game.siteProblem = !g || !from ? 'Point at your land' : game.why({ type: 'found-town', fromId: from.id, x: Math.round(g.x), z: Math.round(g.z) });
+      if (g) out.push({ kind: game.siteProblem ? 'bad' : 'good', x: g.x, z: g.z, fx: 0, fz: 0, age: 0, size: TOWN_RADIUS + 4 });
+    }
+    return out;
   }
 
   private key(e: KeyboardEvent): void {

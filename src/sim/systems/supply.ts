@@ -1,7 +1,7 @@
 /** Bread. Companies fill up inside their own land, eat what they carry outside it, and carts follow them. */
 import { BALANCE } from '../data/balance.ts';
 import { dist } from '../core/dmath.ts';
-import { cellOf, findCompany, TICKS_PER_SECOND } from '../geometry.ts';
+import { allied, cellOf, findCompany, TICKS_PER_SECOND } from '../geometry.ts';
 import { findPath } from '../path.ts';
 import { nearestTown } from '../town.ts';
 import type { Company, World } from '../types.ts';
@@ -10,7 +10,7 @@ import { every, newId, noGoods, type System } from './system.ts';
 const B = BALANCE.bread;
 export const atHome = (world: World, c: Company): boolean => {
   const o = world.land[cellOf(world.map, c.x, c.z)];
-  return o > 0 && world.players[o - 1].team === world.players[c.owner].team;
+  return o > 0 && allied(world, o - 1, c.owner);
 };
 export const isHungry = (c: Company): boolean => c.bread < B.hungry;
 

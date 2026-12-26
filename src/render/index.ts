@@ -7,6 +7,7 @@ import { ArmyLayer } from './layers/armies.ts';
 import { BorderLayer } from './layers/borders.ts';
 import { CUT_AHEAD, CutawayLayer } from './layers/cutaway.ts';
 import { EffectLayer } from './layers/effects.ts';
+import { MarkLayer } from './layers/marks.ts';
 import { NatureLayer } from './layers/nature.ts';
 import { RoadLayer } from './layers/roads.ts';
 import { TerrainLayer } from './layers/terrain.ts';
@@ -43,7 +44,7 @@ export class Renderer {
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.25;
-    this.layers = [new TerrainLayer(world), new NatureLayer(world), new RoadLayer(), new WorkLayer(), new TownLayer(), new ArmyLayer(), new BorderLayer(), new EffectLayer(), new CutawayLayer()];
+    this.layers = [new TerrainLayer(world), new NatureLayer(world), new RoadLayer(), new WorkLayer(), new TownLayer(), new ArmyLayer(), new BorderLayer(), new MarkLayer(), new EffectLayer(), new CutawayLayer()];
     for (const l of this.layers) this.scene.add(l.root);
     const home = world.towns.find(t => t.owner === me && t.capital) ?? world.towns[0];
     this.jump(home.x, home.z);
@@ -54,6 +55,7 @@ export class Renderer {
   /** Moves by screen directions, in metres. */
   pan(right: number, up: number): void { const s = Math.sin(this.spin), c = Math.cos(this.spin); this.look(this.aim.x + right * c - up * s, this.aim.z - up * c - right * s); }
   zoomBy(factor: number): void { this.aim.zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, this.aim.zoom * factor)); }
+  zoomTo(zoom: number): void { this.aim.zoom = Math.max(this.aim.zoom, zoom); }
   setZoom(zoom: number): void { this.aim.zoom = this.zoom = zoom; }
   turnBy(angle: number): void { this.aim.spin += angle; }
 
@@ -106,6 +108,13 @@ export class Renderer {
       last = t;
     }
     return null;
+  }
+
+  /** Where a screen position meets flat ground, even off the map. */
+  overPlane(nx: number, ny: number): { x: number; z: number } {
+    this.ray.setFromCamera(new THREE.Vector2(nx, ny), this.camera);
+    const { origin: o, direction: d } = this.ray.ray, t = d.y < -0.02 ? (8 - o.y) / d.y : 2000;
+    return { x: o.x + d.x * t, z: o.z + d.z * t };
   }
 
   private readonly v = new THREE.Vector3();

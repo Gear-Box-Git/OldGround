@@ -7,13 +7,15 @@ import { cellOf, findTown, inside, moundFoot, PLOTS, seconds, shapeMound, TICKS_
 import { addRoad, addTown, fullWalls } from '../spawn.ts';
 import { countBuildings, giftLevel, homesIn, peopleOf } from '../town.ts';
 import { GIFT_KINDS, Ground, type Age, type GiftKind, type Town, type World } from '../types.ts';
-import { lacks, pay, type System } from './system.ts';
+import { ALL, lacks, pay, type System } from './system.ts';
 
-const owned = (world: World, id: number, player: number): string | null => {
+/** Why a player cannot give a town orders, or null. */
+export const owned = (world: World, id: number, player: number): string | null => {
   const t = findTown(world, id);
   if (!t) return 'That town is gone';
   if (t.owner !== player) return 'That is not your town';
-  return t.captor !== null ? 'Decide what to do with this town first' : null;
+  if (t.captor !== null) return 'Decide what to do with this town first';
+  return world.tick < t.resistsUntil ? `Its people resist for ${Math.ceil((t.resistsUntil - world.tick) / TICKS_PER_SECOND)} more seconds` : null;
 };
 const isGift = (kind: string): kind is GiftKind => (GIFT_KINDS as readonly string[]).includes(kind);
 
@@ -114,7 +116,7 @@ export const towns: System = {
       if (mend > 0) for (let i = 0; i < t.walls.length; i++) if (t.walls[i] > 0) t.walls[i] = Math.min(AGES[t.age].wall, t.walls[i] + (BALANCE.gifts.wallMend * mend) / TICKS_PER_SECOND);
 
       const pace = BALANCE.growth / (1 + 0.25 * (countBuildings(t, 'well') > 0 ? 1 : 0) + 0.25 * Math.max(0, giftLevel(t, 'well') - 1));
-      if (world.tick % seconds(pace) === 0 && world.players[t.owner].goods.grain > 0 && peopleOf(world, t) < homesIn(t) && t.captor === null) t.people++;
+      if (world.tick % seconds(pace) === 0 && !t.hungry && world.tick >= t.resistsUntil && peopleOf(world, t) < homesIn(t) && t.captor === null) t.people++;
 
       if (t.turning && --t.turning.ticksLeft <= 0) {
         const { to, bury } = t.turning;
@@ -123,6 +125,7 @@ export const towns: System = {
         t.age = to; t.turning = null; t.walls = fullWalls(to);
         shapeMound(world.map, t.x, t.z, t.baseHeight, t.layers.length);
         ctx.events.push({ type: 'turning-finished', townId: t.id, to }, { type: 'terrain-changed', x: t.x, z: t.z, radius: moundFoot(t.layers.length) + 12 });
+        for (const s of ALL) s.onTurned?.(world, ctx, t);
       }
     }
   },

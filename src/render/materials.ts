@@ -68,7 +68,7 @@ export function landMaterial(o: LandOptions = {}): THREE.MeshLambertMaterial {
           float seen = texture2D(uSight, vLand.xz / uMapWidth).r;
           float grey = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
           float clear = smoothstep(0.55, 0.95, seen);
-          vec3 dull = mix(vec3(0.20, 0.19, 0.20), vec3(grey) * vec3(0.72, 0.70, 0.74), smoothstep(0.05, 0.45, seen));
+          vec3 dull = mix(vec3(grey) * vec3(0.42, 0.44, 0.52), vec3(pow(grey, 0.9)) * vec3(0.80, 0.84, 0.95), smoothstep(0.05, 0.45, seen));
           diffuseColor.rgb = mix(dull, diffuseColor.rgb, max(clear, ${(o.keep ?? 0).toFixed(2)}));
         }`}`);
   };

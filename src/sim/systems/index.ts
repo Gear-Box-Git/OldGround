@@ -10,12 +10,14 @@ import { siege } from './siege.ts';
 import { sight } from './sight.ts';
 import { study } from './study.ts';
 import { supply } from './supply.ts';
-import type { System } from './system.ts';
+import { ALL, type System } from './system.ts';
 import { towns } from './towns.ts';
 import { tunnels } from './tunnels.ts';
 import { victory } from './victory.ts';
 
 export const SYSTEMS: readonly System[] = [towns, economy, roads, supply, movement, combat, siege, tunnels, sight, study, landmarks, pacts, victory];
+
+ALL.push(...SYSTEMS);
 
 const table = new Map<CommandType, Handler<CommandType>>();
 for (const s of SYSTEMS) for (const [type, handler] of Object.entries(s.handlers ?? {})) {

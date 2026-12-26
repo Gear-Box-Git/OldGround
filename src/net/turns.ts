@@ -15,12 +15,15 @@ export interface TurnSource {
   close?(): void;
 }
 
-/** Every command that ran, by tick: enough to replay a match from its config. */
-export interface Recording { version: 1; turns: { tick: number; commands: Command[] }[] }
+/** Every command that ran, by tick. With the match's config, or `start` when it began from a save, that is the whole match. */
+export interface Recording { version: 1; /** A saved world, as text. */ start?: string; turns: { tick: number; commands: Command[] }[] }
 
 export class LocalTurns implements TurnSource {
-  private pending: Command[] = [];
-  readonly recording: Recording = { version: 1, turns: [] };
+  /** Given but not run yet. A save must keep these too. */
+  pending: Command[];
+  readonly recording: Recording;
+
+  constructor(pending: Command[] = [], recording: Recording = { version: 1, turns: [] }) { this.pending = pending; this.recording = recording; }
 
   submit(player: PlayerId, body: CommandBody): void { this.pending.push({ ...body, player } as Command); }
   take(tick: number): Command[] {

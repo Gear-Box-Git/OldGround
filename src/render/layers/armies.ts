@@ -1,7 +1,7 @@
 /** Companies as soldiers. The simulation moves the company; here each man keeps his place in it. */
 import * as THREE from 'three';
-import { heightAt } from '../../sim/geometry.ts';
-import { UNIT_KINDS, type UnitKind } from '../../sim/types.ts';
+import { cellOf, heightAt } from '../../sim/geometry.ts';
+import { Ground, UNIT_KINDS, type UnitKind } from '../../sim/types.ts';
 import type { Company } from '../../sim/index.ts';
 import { canSee } from '../../sim/view.ts';
 import { groundAt } from '../ground.ts';
@@ -20,6 +20,9 @@ export function place(kind: UnitKind, frontage: number, men: number, i: number):
   const [gx, gz] = GAP[kind], wide = Math.min(frontage, men), row = Math.floor(i / wide), inRow = Math.min(wide, men - row * wide), rows = Math.ceil(men / wide);
   return [((i % wide) - (inRow - 1) / 2) * gx, ((rows - 1) / 2 - row) * gz];
 }
+
+/** Among trees a banner is carried high, so it can be seen. */
+const forest = (view: View, x: number, z: number): boolean => view.world.map.ground[cellOf(view.world.map, x, z)] === Ground.Forest;
 
 export class ArmyLayer implements Layer {
   readonly root = new THREE.Group();
@@ -77,7 +80,7 @@ export class ArmyLayer implements Layer {
       const moving = d > 0.12 || c.state === 'marching' || broken, turn = d > 0.9 ? Math.atan2(dx, dz) : face;
       pool.add(mx, groundAt(map, mx, mz) + (moving && c.kind !== 'siege' ? Math.abs(Math.sin(time * 8 + i * 1.7)) * 0.14 : 0), mz, turn, 1, cloth, c.state === 'fighting' ? 0.12 * Math.max(0, Math.sin(time * 5 + i * 2.1)) : 0);
     }
-    if (!broken) { const bx = x + fz * 0.6 + fx * 1.2, bz = z - fx * 0.6 + fz * 1.2; this.banners.add(bx, groundAt(map, bx, bz), bz, face + Math.sin(time * 1.3 + c.id) * 0.12, 1.15, cloth); }
+    if (!broken) { const bx = x + fz * 0.6 + fx * 1.2, bz = z - fx * 0.6 + fz * 1.2; this.banners.add(bx, groundAt(map, bx, bz), bz, face + Math.sin(time * 1.3 + c.id) * 0.12, forest(view, bx, bz) ? 2.1 : 1.2, cloth); }
     if (view.selected.has(c.id) || view.hovered === c.id) this.rings.add(x, heightAt(map, x, z) + 0.6, z, 0, c.kind === 'siege' ? 1.4 : 1, view.selected.has(c.id) ? 0xc9fff8 : 0xffffff);
   }
 }

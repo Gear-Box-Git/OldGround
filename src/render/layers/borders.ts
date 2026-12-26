@@ -71,8 +71,10 @@ function outline(world: World, player: number): number[][] {
   while (next.size) {
     const first = next.keys().next().value!, line: number[] = [];
     for (let k: number | undefined = first; k !== undefined && next.has(k);) { const p = at.get(k)!; line.push(p[0], p[1]); const to: number = next.get(k)!; next.delete(k); k = to; }
-    // Drop specks.
-    if (line.length > 40) lines.push(line);
+    // Drop specks and small blind spots.
+    let area = 0;
+    for (let i = 0; i + 3 < line.length; i += 2) area += line[i] * line[i + 3] - line[i + 2] * line[i + 1];
+    if (Math.abs(area) / 2 > 1200) lines.push(line);
   }
   return lines;
 }

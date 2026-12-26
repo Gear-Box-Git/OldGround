@@ -4,8 +4,8 @@
  * the line to it, so hills cast blind spots.
  */
 import { BALANCE } from '../data/balance.ts';
-import { CELL, heightAt, moundFoot, townEyeHeight } from '../geometry.ts';
-import type { MapState, World } from '../types.ts';
+import { CELL, cellOf, heightAt, moundFoot, sharesSight, townEyeHeight } from '../geometry.ts';
+import { Ground, type MapState, type World } from '../types.ts';
 import { every, type System } from './system.ts';
 
 const S = BALANCE.sight;
@@ -28,8 +28,9 @@ export function castSight(map: MapState, x: number, z: number, eye: number, rang
       if (cx < 0 || cz < 0 || cx >= n || cz >= n) return;
       const k = cz * w + cx, ground = Math.max(map.waterLevel, (h[k] + h[k + w + 1]) * 0.5);
       if (d < clearTo) { see(cz * n + cx, d); continue; }
-      // Judge the cell by what stands on it (2 m), and block by the bare ground.
-      if ((ground + 2 - eye) / d >= top) see(cz * n + cx, d);
+      // Judge the cell by what stands on it: a man, or a mast on the water. Bare ground blocks the view.
+      const tall = map.ground[cz * n + cx] === Ground.Water ? 8 : 2;
+      if ((ground + tall - eye) / d >= top) see(cz * n + cx, d);
       const slope = (ground - eye) / d;
       if (slope > top) top = slope;
     }
@@ -48,13 +49,15 @@ export const sight: System = {
 };
 
 function look(world: World, player: number): void {
-  const map = world.map, seen = world.players[player].sight, team = world.players[player].team;
+  const map = world.map, seen = world.players[player].sight;
   for (let i = 0; i < seen.length; i++) if (seen[i] === 2) seen[i] = 1;
   const see = (cell: number): void => { seen[cell] = 2; };
-  const ours = (owner: number): boolean => world.players[owner].team === team;
+  const ours = (owner: number): boolean => sharesSight(world, owner, player);
   for (const t of world.towns) if (ours(t.owner)) castSight(map, t.x, t.z, townEyeHeight(t), townRange(t.layers.length), see, moundFoot(t.layers.length) + 6);
   for (const l of world.lookouts) if (ours(l.owner) && l.progress >= 1) castSight(map, l.x, l.z, heightAt(map, l.x, l.z) + BALANCE.lookout.eye, BALANCE.lookout.sight, see);
   for (const c of world.companies) if (ours(c.owner)) castSight(map, c.x, c.z, heightAt(map, c.x, c.z) + S.eye, S.company, see);
+  const known = world.players[player].known;
+  for (const t of world.towns) if (seen[cellOf(map, t.x, t.z)] === 2 && !known.includes(t.id)) known.push(t.id);
 }
 
 /** Each cell goes to the town with the strongest claim: the share of its range left over at that distance. */

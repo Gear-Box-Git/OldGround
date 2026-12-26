@@ -89,6 +89,10 @@ export const capitalOf = (w: World, player: number): Town | undefined => w.towns
 export const allied = (w: World, a: number, b: number): boolean =>
   a === b || w.players[a].team === w.players[b].team || w.pacts.some(p => p.kind === 'ally' && p.brokenBy === null && ((p.a === a && p.b === b) || (p.a === b && p.b === a)));
 
+/** Whether `b` sees what `a` sees. */
+export const sharesSight = (w: World, a: number, b: number): boolean =>
+  allied(w, a, b) || w.pacts.some(p => p.kind === 'sight' && p.brokenBy === null && ((p.a === a && p.b === b) || (p.a === b && p.b === a)));
+
 /** Point `at` metres along a polyline. Writes to `out` and returns true at the end of the line. */
 export function alongLine(line: number[], at: number, out: { x: number; z: number }): boolean {
   let left = at;

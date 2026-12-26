@@ -22,3 +22,6 @@ What the design leaves open, what we chose and why. Add to the end. To change on
 13. **Land goes to the strongest claim:** the town with the larger share of its range left at that spot. Land that no town sees belongs to nobody.
 14. **A town always knows its own mound.** The rim never hides the foot of the slope.
 15. **Maps are made from a seed,** with the same distances to clay, metal and timber for every start, and fords so that no river seals a player in.
+16. **Capture cuts the roads.** A captured town keeps its layers but loses its road, and so does every town of a nation whose capital moves. Joining them up again costs timber and is the player's choice.
+17. **A captured town resists for three minutes:** no work, no growth, no building and no soldiers.
+18. **Someone who leaves a network match** is played by a computer until they return (`set-controller`, sent by the host).

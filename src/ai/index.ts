@@ -41,6 +41,7 @@ export function createBot(player: PlayerId, difficulty: 'easy' | 'fair' | 'hard'
         if (site && can({ type: 'found-town', fromId: capital.id, ...site })) out.push({ type: 'found-town', fromId: capital.id, ...site });
       }
       for (const r of world.roads) if (r.owner === player && roadLoad(world, r) >= 1 && can({ type: 'add-lane', roadId: r.id })) out.push({ type: 'add-lane', roadId: r.id });
+      if (capital) for (const t of mine) if (!t.capital && can({ type: 'build-road', fromId: t.id, toId: capital.id })) out.push({ type: 'build-road', fromId: t.id, toId: capital.id });
       runArmy(world, player, level.army, out);
       return out;
     },

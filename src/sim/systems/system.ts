@@ -1,10 +1,10 @@
 import type { Handlers, SimEvent } from '../commands.ts';
-import type { Goods, World } from '../types.ts';
+import type { Goods, PlayerId, Town, World } from '../types.ts';
 
 /**
  * What a system gets besides the world. The cache is scratch space: anything in
  * it must be rebuildable from the world alone, or a loaded save would play out
- * differently from the original.
+ * differently from the original. One context serves one world.
  */
 export interface SimContext {
   events: SimEvent[];
@@ -16,7 +16,16 @@ export interface System {
   handlers?: Handlers;
   /** Runs once a tick, in the order of systems/index.ts. */
   run?(world: World, ctx: SimContext): void;
+  /** A town has just changed hands: `town.owner` is the new owner already. */
+  onCapture?(world: World, ctx: SimContext, town: Town, from: PlayerId): void;
+  /** A town has just finished a Turning. */
+  onTurned?(world: World, ctx: SimContext, town: Town): void;
+  /** A player has just gone out. Remove what is theirs. */
+  onPlayerOut?(world: World, ctx: SimContext, player: PlayerId): void;
 }
+
+/** Every system in order. Filled once by systems/index.ts, so systems can call each other's hooks without importing each other. */
+export const ALL: System[] = [];
 
 export const makeContext = (): SimContext => ({ events: [], cache: {} });
 export const newId = (world: World): number => world.nextId++;

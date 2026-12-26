@@ -45,15 +45,17 @@ export function townModel(world: World, t: Town): BufferGeometry {
     const p = plotPosition(t, i), b = t.plots[i], x = p.x - t.x, z = p.z - t.z, ry = Math.atan2(x, z) + Math.PI;
     // Doors face the square.
     k.group({ x, y: y(x, z), z, ry }, () => {
-      if (!b) for (const [px, pz] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) k.box(0.14, 0.45, 0.14, S.wood, { x: px * 0.8, z: pz * 0.8 });
+      // From the Bronze Age on, a free plot fills up with ordinary homes until something is built there.
+      if (!b && t.age > 0 && t.people > 12) { style.home(k, i + 3); k.group({ x: 3.4, z: 2.2, ry: 0.5 }, () => style.home(k, i * 5 + 1), 0.62); }
+      else if (!b) for (const [px, pz] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) k.box(0.14, 0.45, 0.14, S.wood, { x: px * 0.8, z: pz * 0.8 });
       else if (b.progress < 1) { k.box(6, 0.4, 5, S.mud); scaffold(k, 6, 5, 4.5); }
       else style.building(k, b.kind);
     });
   }
 
   // Homes fill the ring inside the walls first, then spill down the slope and out along the roads.
-  const homes = Math.min(46, Math.floor(t.people / (t.age === 0 ? 2.2 : 2.4)));
-  const rings = t.age === 0 ? [{ r: 25.5, n: 9 }] : [{ r: 23.6, n: 15 }, { r: 38, n: 15 }, { r: 46, n: 18 }];
+  const homes = t.age === 0 ? Math.min(9, Math.floor(t.people / 1.8)) : Math.min(48, 14 + Math.floor(t.people / 2.4));
+  const rings = t.age === 0 ? [{ r: 23.5, n: 9 }] : [{ r: 23.6, n: 15 }, { r: 38, n: 15 }, { r: 46, n: 18 }];
   let left = homes, v = 0;
   for (const ring of rings) for (let i = 0; i < ring.n && left > 0; i++) {
     const j = (i * 7) % ring.n, a = ((j + 0.5 + (k.random() - 0.5) * 0.35) / ring.n) * Math.PI * 2, r = ring.r + (k.random() - 0.5) * (ring.r > 30 ? 5 : 0.8);
@@ -62,7 +64,7 @@ export function townModel(world: World, t: Town): BufferGeometry {
     const x = Math.sin(a) * r, z = Math.cos(a) * r, wx = t.x + x, wz = t.z + z;
     v++;
     if (gate < 3.6 || heightAt(map, wx, wz) < map.waterLevel + 1 || (r > 30 && t.worksites.some(s => Math.hypot(s.x - wx, s.z - wz) < 13))) continue;
-    k.group({ x, y: y(x, z) - 0.15, z, ry: r > 30 ? a : a + Math.PI }, () => style.home(k, v), 0.86);
+    k.group({ x, y: y(x, z) - 0.15, z, ry: r > 30 ? a : a + Math.PI }, () => style.home(k, v), t.age === 0 ? 1.2 : 0.86);
     left--;
   }
 

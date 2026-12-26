@@ -5,9 +5,10 @@ import { BALANCE } from '../data/balance.ts';
 import { UNITS } from '../data/units.ts';
 import { allied, findTown, heightAt, seconds, TICKS_PER_SECOND } from '../geometry.ts';
 import { addCompany } from '../spawn.ts';
-import { countBuildings, giftLevel } from '../town.ts';
+import { countBuildings, giftLevel, homesIn } from '../town.ts';
 import type { Company, World } from '../types.ts';
 import { isHungry } from './supply.ts';
+import { owned } from './towns.ts';
 import { lacks, pay, type SimContext, type System } from './system.ts';
 
 /** Centre-to-centre distance at which two companies are in contact. */
@@ -19,19 +20,21 @@ export const combat: System = {
     muster: {
       check(world, c) {
         const t = findTown(world, c.townId), u = UNITS[c.kind];
-        if (!t || t.owner !== c.player) return 'That is not your town';
+        const bad = owned(world, c.townId, c.player);
+        if (bad || !t) return bad;
         if (!u) return 'Nobody knows that trade';
         if (c.standing) return t.age < 3 ? `Standing troops need the ${AGES[3].name}` : 'Standing troops are not ready yet';
         if (t.age < u.age) return `Needs the ${AGES[u.age].name}`;
         if (countBuildings(t, u.from) === 0) return `Needs a ${u.from}`;
+        if (homesIn(t) < u.men + 4) return `Needs ${u.men + 4} people at home. Build a house first`;
         if (t.people < u.men + 4) return `Needs ${u.men + 4} people at home`;
         return lacks(world.players[c.player].goods, u.cost);
       },
-      run(world, c) {
+      run(world, c, ctx) {
         const t = findTown(world, c.townId)!, u = UNITS[c.kind];
         pay(world.players[c.player].goods, u.cost);
         t.people -= u.men;
-        const company = addCompany(world, t, c.kind, c.standing, Math.min(3, giftLevel(t, 'barracks')));
+        const company = addCompany(world, ctx, t, c.kind, c.standing, Math.min(3, giftLevel(t, 'barracks')));
         company.state = 'mustering'; company.timer = seconds(BALANCE.muster.seconds);
         if (countBuildings(t, 'shrine') > 0) company.nerve = 115;
       },

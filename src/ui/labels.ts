@@ -1,19 +1,35 @@
 /** Name tags pinned to the land, and the news. */
-import { heightAt } from '../sim/geometry.ts';
+import { cellOf, heightAt, WALL_RADIUS } from '../sim/geometry.ts';
 import { AGES } from '../sim/data/ages.ts';
 import type { SimEvent } from '../sim/index.ts';
 import { GIFTS } from '../sim/data/buildings.ts';
 import { roadLoad } from '../sim/systems/roads.ts';
-import { canSee, knownTowns } from '../sim/view.ts';
+import { sectionAngle, STORM_TICKS } from '../sim/systems/siege.ts';
+import { UNITS } from '../sim/data/units.ts';
+import { canSee, knownTowns, visibleCompanies } from '../sim/view.ts';
 import { roomPosition } from '../render/layers/cutaway.ts';
 import { el, setText } from './dom.ts';
 import type { Game, Panel } from './panel.ts';
+
+const SIDES = ['South', 'South-east', 'East', 'North-east', 'North', 'North-west', 'West', 'South-west'];
 
 export class LabelPanel implements Panel {
   readonly root = el('div');
   private readonly tags = new Map<string, HTMLElement>();
   private readonly news = el('div', 'news');
+  private warned = -1e9;
   constructor() { this.root.append(this.news); }
+
+  /** Says so when enemies walk onto your land, at most every twenty seconds. */
+  update(game: Game): void {
+    const { world, me } = game, team = world.players[me].team;
+    if (world.tick - this.warned < 200) return;
+    const raider = visibleCompanies(world, me).find(c => world.players[c.owner].team !== team && c.state !== 'broken' && world.land[cellOf(world.map, c.x, c.z)] === me + 1);
+    if (!raider) return;
+    this.warned = world.tick;
+    const near = world.towns.filter(t => t.owner === me).sort((a, b) => Math.hypot(a.x - raider.x, a.z - raider.z) - Math.hypot(b.x - raider.x, b.z - raider.z))[0];
+    this.tell(near ? `Enemies are near ${near.name}` : 'Enemies are in your land', true, () => game.renderer.look(raider.x, raider.z));
+  }
 
   frame(game: Game): void {
     const { world, me, renderer } = game, used = new Set<string>(), w = innerWidth, h = innerHeight;
@@ -33,8 +49,15 @@ export class LabelPanel implements Panel {
       for (const t of knownTowns(world, me)) {
         const rival = world.players[t.owner].team !== world.players[me].team, y = heightAt(world.map, t.x, t.z) + [8, 13, 13, 13, 13, 13, 13][t.age];
         if (t.turning && canSee(world, me, t)) pin(`t${t.id}`, `${t.name}, new ${AGES[t.turning.to].hall}, ${Math.round(100 - t.turning.ticksLeft / 4)}%`, t.x, y, t.z, rival ? 'red' : 'dark');
+        else if (t.storm && canSee(world, me, t)) pin(`t${t.id}`, `${t.name} is falling, ${Math.round((t.storm.ticks / STORM_TICKS) * 100)}%`, t.x, y, t.z, rival ? 'dark' : 'red');
         else pin(`t${t.id}`, t.name + (rival ? ', rival town' : t.capital ? ', capital' : ''), t.x, y, t.z, rival ? 'red' : '');
       }
+      for (const t of knownTowns(world, me)) if (canSee(world, me, t)) t.walls.forEach((h, i) => {
+        const full = AGES[t.age].wall;
+        if (h <= 0 || h > full * 0.97) return;
+        const a = sectionAngle(i), x = t.x + Math.sin(a) * WALL_RADIUS, z = t.z + Math.cos(a) * WALL_RADIUS;
+        pin(`w${t.id}.${i}`, `${SIDES[i]} wall, ${Math.ceil((h / full) * 100)}%`, x, heightAt(world.map, x, z) + 7, z, world.players[t.owner].team === world.players[me].team ? 'red' : 'dark');
+      });
       for (const r of world.roads) if (r.owner === me) {
         const i = Math.floor(r.line.length / 4) * 2, x = r.line[i], z = r.line[i + 1];
         if (r.laneProgress >= 0) pin(`r${r.id}`, `New lane, ${Math.round(r.laneProgress * 100)}%`, x, heightAt(world.map, x, z) + 3, z, 'dark');
@@ -57,6 +80,8 @@ export class LabelPanel implements Panel {
       else if (e.type === 'turning-finished' && ours(e.townId)) this.tell(`${town(e.townId)} has reached the ${AGES[e.to].name}`);
       else if (e.type === 'turning-started' && !ours(e.townId)) this.tell('A rival has begun a Turning. Its gates stand open', true);
       else if (e.type === 'town-captured') this.tell(e.by === me ? `You hold ${town(e.townId)}` : e.from === me ? `${town(e.townId)} has fallen` : `${town(e.townId)} has changed hands`, e.from === me);
+      else if (e.type === 'storming' && ours(e.townId)) this.tell(`${town(e.townId)} is falling. Get soldiers into the square`, true);
+      else if (e.type === 'mustered') { const c = world.companies.find(c => c.id === e.companyId); if (c?.owner === me) this.tell(`${UNITS[c.kind].name} are ready. Press F to pick everyone`, false, () => { game.select([c.id]); game.renderer.look(c.x, c.z); }); }
       else if (e.type === 'cart-lost' && e.owner === me) this.tell('A cart was lost on the road', true);
       else if (e.type === 'hungry' && e.owner === me) this.tell('A company is running out of bread', true);
       else if (e.type === 'broke') this.tell(e.owner === me ? 'One of your companies broke' : 'An enemy company broke', e.owner === me);
@@ -64,9 +89,11 @@ export class LabelPanel implements Panel {
     }
   }
 
-  tell(text: string, bad = false): void {
+  /** `go` runs when the player clicks the message. */
+  tell(text: string, bad = false, go?: () => void): void {
     if ([...this.news.children].some(c => c.textContent === text)) return;
     const d = el('div', `card${bad ? ' bad' : ''}`, text);
+    if (go) { d.style.cursor = 'pointer'; d.addEventListener('click', go); }
     this.news.append(d);
     while (this.news.children.length > 4) this.news.firstChild!.remove();
     setTimeout(() => d.remove(), 5000);

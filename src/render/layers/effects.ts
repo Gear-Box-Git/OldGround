@@ -38,7 +38,7 @@ export class EffectLayer implements Layer {
       if (e.type === 'clash' && sightAt(world, me, e.x, e.z) === 2) this.puff(e.x, groundAt(map, e.x, e.z) + 0.5, e.z, 0.7, 1.1, 0xd8c39a, 0.7, 5);
       else if (e.type === 'cart-lost' && sightAt(world, me, e.x, e.z) === 2) for (let i = 0; i < 9; i++) this.puff(e.x, groundAt(map, e.x, e.z) + 1, e.z, 1.1, 2.6, i % 3 ? 0x4c433e : 0xe88a2a, 2, 2);
       else if (e.type === 'wall-hit') { const t = world.towns.find(t => t.id === e.townId)!, a = (e.section / 8) * Math.PI * 2; if (sightAt(world, me, t.x, t.z) === 2) { const x = t.x + Math.sin(a) * 28, z = t.z + Math.cos(a) * 28; this.puff(x, groundAt(map, x, z) + 2, z, 1, 1.4, 0xcdbfa5, 1, 7); } }
-      else if (e.type === 'turning-finished') { const t = world.towns.find(t => t.id === e.townId)!; for (let i = 0; i < 70; i++) { const a = i * 0.09 * 7, r = 18 + (i % 5) * 5; this.puff(t.x + Math.sin(a) * r, groundAt(map, t.x, t.z) - 2, t.z + Math.cos(a) * r, 2.4, 3, 0xcbb28a, 1.4, 3); } }
+      else if (e.type === 'turning-finished') { const t = world.towns.find(t => t.id === e.townId)!; for (let i = 0; i < 70; i++) { const a = i * 0.09 * 7, r = 18 + (i % 5) * 5; this.puff(t.x + Math.sin(a) * r, groundAt(map, t.x, t.z) - 2, t.z + Math.cos(a) * r, 1.3, 2.2, 0xe2d0ae, 1.2, 3); } }
       else if (e.type === 'volley') {
         const c = world.companies.find(c => c.id === e.companyId), t = world.companies.find(c => c.id === e.targetId);
         if (c && t && canSee(world, me, c)) for (let i = 0; i < Math.min(12, c.men); i++) {

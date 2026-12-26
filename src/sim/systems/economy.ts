@@ -34,7 +34,9 @@ export const economy: System = {
       if (every(world, TICKS_PER_SECOND, t.id)) assignWorkers(t);
       const store = world.players[t.owner].goods;
       const eaters = Math.max(0, t.people - (giftLevel(t, 'granary') > 0 ? BALANCE.gifts.freeEaters + BALANCE.gifts.freeEatersAgain * (giftLevel(t, 'granary') - 1) : 0));
-      store.grain = Math.max(0, store.grain - eaters * BALANCE.eats * perTick);
+      const meal = eaters * BALANCE.eats * perTick;
+      t.hungry = store.grain < meal;
+      store.grain = Math.max(0, store.grain - meal);
       if (t.captor !== null || world.tick < t.resistsUntil) continue;
       const into = t.capital ? store : t.waiting;
       for (const s of t.worksites) {

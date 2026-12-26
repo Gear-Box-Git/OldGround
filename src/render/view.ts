@@ -2,6 +2,8 @@
 import type * as THREE from 'three';
 import type { SimEvent, World } from '../sim/index.ts';
 
+export interface Mark { kind: 'go' | 'attack' | 'good' | 'bad'; x: number; z: number; /** Facing, or 0, 0 for none. */ fx: number; fz: number; age: number; size: number }
+
 export interface View {
   world: World;
   /** Whose eyes we look through. */
@@ -13,6 +15,8 @@ export interface View {
   blend: number;
   selected: ReadonlySet<number>;
   hovered: number | null;
+  /** Signs on the ground: orders just given, and the site under the mouse. `age` is in seconds. */
+  marks: readonly Mark[];
   /** Town being cut open, or null. */
   cutTown: number | null;
   camera: THREE.PerspectiveCamera;

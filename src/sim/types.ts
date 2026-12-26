@@ -80,6 +80,8 @@ export interface Player {
   pendingIdeas: { townId: EntityId; options: [string, string] }[];
   /** One value per cell: 0 never seen, 1 seen before, 2 in sight now. */
   sight: Uint8Array;
+  /** Towns this player has seen. Towns do not move, so one seen stays known. */
+  known: EntityId[];
   /** Tick when the Deep roots clock started, or -1. */
   deepRootsSince: number;
 }
@@ -136,6 +138,12 @@ export interface Town {
   turning: Turning | null;
   /** The town works for nobody until this tick, after capture. */
   resistsUntil: number;
+  /** Enemies holding the square, and for how many ticks. It falls at STORM_TICKS (systems/siege.ts). */
+  storm: { by: PlayerId; ticks: number } | null;
+  /** People went without bread this tick, so nobody new arrives. */
+  hungry: boolean;
+  /** Scholars at work below. */
+  study: { layer: number; slot: number; ticksLeft: number } | null;
   /** Set while the captor chooses to keep, strip or free it. */
   captor: PlayerId | null;
 }
@@ -156,13 +164,13 @@ export interface Landmark {
 export interface Road {
   id: EntityId;
   owner: PlayerId;
-  /** Town ids. Goods flow from `a` to `b`, towards the capital. */
+  /** Town ids. Goods flow from `a` to `b`, and `b` is the capital. */
   a: EntityId; b: EntityId;
   /** x0, z0, x1, z1, ... from a to b. */
   line: number[];
   length: number;
   lanes: number;
-  /** 0 to 1 while a lane is being laid, else -1. A new road starts with 0 lanes. */
+  /** 0 to 1 while a lane is being laid, else -1. A new road starts with one lane. */
   laneProgress: number;
   /** Tick when each lane can take the next cart. */
   laneFreeAt: number[];
@@ -193,7 +201,8 @@ export type Order =
   | { type: 'move'; x: number; z: number; fx: number; fz: number }
   | { type: 'attack'; targetId: EntityId }
   | { type: 'guard'; targetId: EntityId }
-  | { type: 'dig'; townId: EntityId }
+  | { type: 'dig'; townId: EntityId; layer: number; slot: number }
+  | { type: 'counter-dig'; tunnelId: EntityId }
   | { type: 'home' };
 
 /**
@@ -249,15 +258,29 @@ export interface Tunnel {
 // ---------------------------------------------------------------- diplomacy and ending
 
 export interface Pact { a: PlayerId; b: PlayerId; kind: 'trade' | 'sight' | 'ally'; since: number; brokenBy: PlayerId | null }
+/** Waiting for an answer until the tick `until`. */
+export interface Offer { from: PlayerId; to: PlayerId; kind: Pact['kind']; until: number }
 export type Victory = 'conquest' | 'deep-roots' | 'long-view' | 'last-standing';
-export interface Outcome { how: Victory; team: number; tick: number }
+/** `team` is null when nobody is left standing. */
+export interface Outcome { how: Victory; team: number | null; tick: number }
+
+/** What a player brings into a match, for the campaign. Everything left out starts as usual. */
+export interface Setup {
+  goods?: Partial<Goods>;
+  ideas?: string[];
+  rares?: Rare[];
+  capital?: { name?: string; age?: Age; layers?: Layer[]; people?: number };
+  companies?: Pick<Company, 'kind' | 'name' | 'rank' | 'record'>[];
+}
 
 export interface MatchConfig {
   seed: number;
   map: MapKind;
   /** Last age anyone can reach. 2 makes the 20-minute match. */
   maxAge: Age;
-  players: { name: string; people: PeopleKind; team: number; controller: 'human' | 'computer'; difficulty: 'easy' | 'fair' | 'hard' }[];
+  players: { name: string; people: PeopleKind; team: number; controller: 'human' | 'computer'; difficulty: 'easy' | 'fair' | 'hard'; setup?: Setup }[];
+  /** Old mounds on the map: the campaign's ruins. */
+  ruins?: { name: string; x: number; z: number; layers: Layer[] }[];
 }
 
 export interface World {
@@ -281,5 +304,6 @@ export interface World {
   companies: Company[];
   tunnels: Tunnel[];
   pacts: Pact[];
+  offers: Offer[];
   outcome: Outcome | null;
 }
