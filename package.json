@@ -1,7 +1,7 @@
 {
   "name": "oldground",
   "productName": "Old Ground",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "A real-time strategy game on a land that remembers every town you ever built on it.",
   "author": "Gear-Box-Git",
   "license": "UNLICENSED",
@@ -22,6 +22,7 @@
     "bench": "tsx tools/bench.ts",
     "shots": "tsx tools/shots.ts",
     "soak": "tsx tools/soak.ts",
+    "together": "tsx tools/together.ts",
     "matches": "tsx tools/matches.ts",
     "try": "tsx tools/try.ts",
     "ui": "tsx tools/ui.ts",

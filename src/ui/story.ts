@@ -83,7 +83,7 @@ function column(t: Town, w: World): HTMLElement {
   return soil;
 }
 
-export function endBox(w: World, me: number, story: Story, buttons: { again(): void; look(): void; leave(): void }): HTMLElement {
+export function endBox(w: World, me: number, story: Story, buttons: { /** Null when there is no such match to start again. */ again: (() => void) | null; look(): void; leave(): void; /** What leaving is called. */ leaving?: string }): HTMLElement {
   const team = w.players[me].team, won = w.outcome !== null && w.outcome.team === team, over = w.outcome !== null;
   const tallest = [...w.towns].sort((a, b) => b.layers.length - a.layers.length || Number(b.owner === me) - Number(a.owner === me)).filter(t => t.layers.length).slice(0, 4);
   const lines = el('ol', 'tale', ...story.told().map(l => { const li = el('li', '', el('em', '', clock(l.tick)), l.text); if (l.who !== null) li.style.borderColor = hex(TEAMS[l.who].cloth); return li; }));
@@ -93,6 +93,6 @@ export function endBox(w: World, me: number, story: Story, buttons: { again(): v
   const text = won ? `You hold every rival capital after ${clock(w.tick)}. This is how it went.` : over ? `The land belongs to someone else after ${clock(w.tick)}. This is how it went.` : 'You have no town left, and someone else will build on top of yours. This is how it went.';
   const box = el('div', 'full end', el('div', 'card', el('h2', '', won ? 'The land is yours' : 'Your towns are ruins now'), el('p', '', text),
     el('div', 'endgrid', lines, el('div', '', tallest.length ? el('div', 'columns', ...tallest.map(t => column(t, w))) : null, table)),
-    el('div', 'row', button('Play again', () => { box.remove(); buttons.again(); }), button('Look at the land', () => { box.remove(); buttons.look(); }), button('Title', () => { box.remove(); buttons.leave(); }))));
+    el('div', 'row', buttons.again && button('Play again', () => { box.remove(); buttons.again!(); }), button(over ? 'Look at the land' : 'Watch the others', () => { box.remove(); buttons.look(); }), button(buttons.leaving ?? 'Title', () => { box.remove(); buttons.leave(); }))));
   return box;
 }

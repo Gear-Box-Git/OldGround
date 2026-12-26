@@ -254,7 +254,11 @@ export class Host implements TurnSource {
       }
       case 'pong': if (m.i === this.pings) seat.ping = Math.max(1, Math.round(this.clock() - g.pinged)); return;
       case 'say': { const line = cleanLine(m.text, 200); if (line && this.spend(g, 5)) this.tellSaid(seat.name, line); return; }
-      case 'pause': if (this.phase === 'match' && (!m.on || this.pausedBy >= 0 || this.used[g.seat].pauses++ < MOST_PAUSES)) this.setPause(g.seat, m.on); return;
+      case 'pause':
+        if (this.phase !== 'match') return;
+        if (m.on && this.pausedBy < 0 && this.used[g.seat].pauses++ >= MOST_PAUSES) { if (this.spend(g, 5)) this.send(g, { t: 'said', from: null, text: 'You have used all five of your pauses' }); return; }
+        this.setPause(g.seat, m.on);
+        return;
     }
   }
 
