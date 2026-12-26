@@ -1,52 +1,80 @@
 /**
- * Plays whole matches between computers and looks for trouble: npm run soak -- [how many] [minutes].
- * Each is saved and opened again halfway, and both copies must end alike. The matches are shared out over the processors.
+ * Plays one network match on several machines at once, as fast as it will go:
+ * npm run soak -- [players] [minutes] [seed]
+ * Each player is a process of its own with real sockets, delay, and a line that breaks now and then.
  */
-import { availableParallelism } from 'node:os';
-import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
-import { loadMatch, Match, quickMatch, saveMatch } from '../src/app/match.ts';
-import { hashWorld, type World } from '../src/sim/index.ts';
+import { fork } from 'node:child_process';
+import { Wires } from '../electron/wires.ts';
+import { createBot } from '../src/ai/index.ts';
+import { Match } from '../src/app/match.ts';
+import { Desktop, type Bridge } from '../src/net/desktop.ts';
+import { Guest } from '../src/net/guest.ts';
+import { Host } from '../src/net/host.ts';
+import type { Link } from '../src/net/wire.ts';
+import { hashWorld } from '../src/sim/index.ts';
 
-interface Result { seed: number; minutes: string; how: string; winner: string; slowest: string; trouble: string[] }
+const [players = 8, minutes = 60, seed = 7, role = -1] = process.argv.slice(2).map(Number);
+const PORT = 48800, goal = minutes * 600;
 
-function look(w: World): string | null {
-  const bad = (v: unknown, path: string): string | null => {
-    if (typeof v === 'number') return Number.isFinite(v) ? null : `${path} is ${v}`;
-    if (v instanceof Uint8Array || typeof v !== 'object' || v === null) return null;
-    if (v instanceof Float32Array) return v.every(Number.isFinite) ? null : `${path} holds a broken number`;
-    for (const [k, x] of Object.entries(v)) { const b = bad(x, `${path}.${k}`); if (b) return b; }
-    return null;
-  };
-  for (const p of w.players) for (const [g, n] of Object.entries(p.goods)) if (n < -1e-6) return `player ${p.id} owes ${-n} ${g}`;
-  return bad(w, 'world');
+let hear: Parameters<Bridge['listen']>[0] = () => {};
+const wires = new Wires(e => hear(e), PORT);
+const desktop = new Desktop({ host: b => wires.host(b), join: a => wires.join(a), find: () => wires.find(), describe: b => wires.describe(b), stop: () => wires.stop(), send: (i, t) => wires.send(i, t), close: i => wires.close(i), listen: h => { hear = h; } });
+const pause = (ms = 0): Promise<void> => new Promise(r => { if (ms) setTimeout(r, ms); else setImmediate(r); });
+const clock = (tick: number): string => `${Math.floor(tick / 600)}:${String(Math.floor(tick / 10) % 60).padStart(2, '0')}`;
+
+/** Holds everything back for a while, in order. */
+function slow(link: Link, ms: number): Link {
+  const out: Link = { send: t => { setTimeout(() => link.send(t), ms); }, close: () => link.close(), onText: () => {}, onClose: () => {} };
+  link.onText = t => { setTimeout(() => out.onText(t), ms); };
+  link.onClose = () => { setTimeout(() => out.onClose(), ms); };
+  return out;
 }
 
-function play(seed: number, minutes: number): Result {
-  const config = quickMatch(seed, { map: (['two-rivers', 'broken-ridge', 'seven-ruins'] as const)[seed % 3] });
-  for (const p of config.players) p.controller = 'computer';
-  const m = new Match(config), w = m.world, trouble: string[] = [], end = minutes * 600;
-  let slowest = 0, copy: Match | null = null;
-  try {
-    while (w.tick < end && !w.outcome) {
-      const t = performance.now(); m.tick(); slowest = Math.max(slowest, performance.now() - t);
-      if (copy) { copy.tick(); if (w.tick % 500 === 0 && hashWorld(copy.world) !== hashWorld(w)) { trouble.push(`the saved copy went its own way by tick ${w.tick}`); copy = null; } }
-      if (w.tick === end / 2) copy = loadMatch(saveMatch(m));
-      if (w.tick % 200 === 0) { const b = look(w); if (b) { trouble.push(`tick ${w.tick}: ${b}`); break; } }
-    }
-  } catch (e) { trouble.push(`tick ${w.tick}: ${e instanceof Error ? e.stack : e}`); }
-  return { seed, minutes: (w.tick / 600).toFixed(1), how: w.outcome?.how ?? 'no winner yet', winner: w.players.find(p => p.team === w.outcome?.team)?.name ?? '-', slowest: `${slowest.toFixed(0)} ms`, trouble };
+async function lead(): Promise<void> {
+  let match: Match | null = null;
+  const host = new Host('Host', 'soak', { start: c => { match = new Match(c, { turns: host }); host.run(match.world); }, said: (_f, t) => console.log(match ? clock(match.world.tick) : 'lobby', t) });
+  host.setMatch({ map: 'seven-ruins' });
+  await desktop.host({ name: 'Host', build: 'soak', players: 1, seats: 8 }, link => host.connect(link));
+  const ends = new Map<number, { tick: number; hash: number }>();
+  for (let i = 1; i < players; i++) fork(process.argv[1], [String(players), String(minutes), String(seed), String(i)], { execArgv: process.execArgv }).on('message', m => ends.set(i, m as { tick: number; hash: number }));
+  while (host.room.seats.filter(s => s.kind === 'human' && s.ready).length < players) { host.pulse(); await pause(50); }
+  console.log(host.start(seed) ?? `${players} players, ${minutes} minutes, seed ${seed}`);
+  const m = match as unknown as Match, bot = createBot(0, 'fair'), began = performance.now();
+  let next = 6000;
+  while (m.world.tick < goal && !m.world.outcome) {
+    host.pulse();
+    // One tick for each turn of the event loop, so the sockets get their share.
+    if (m.tick()) for (const body of bot.think(m.world, m.ctx)) host.submit(0, body);
+    if (m.world.tick >= next) { console.log(clock(m.world.tick), `towns ${m.world.towns.length}, companies ${m.world.companies.length}, alive ${m.world.players.filter(p => p.alive).length}`); next += 6000; }
+    await pause(host.waiting() ? 2 : 0);
+  }
+  const hash = hashWorld(m.world), wait = performance.now();
+  while (ends.size < players - 1 && performance.now() - wait < 60_000) { host.pulse(); await pause(20); }
+  const same = [...ends.values()].filter(e => e.tick === m.world.tick && e.hash === hash).length;
+  console.log(`${same + 1} of ${players} ended at ${clock(m.world.tick)} with hash ${hash}. Out of step on the way: ${host.drifts.length}. ${((performance.now() - began) / 1000).toFixed(0)} s.`, m.world.outcome ?? '');
+  for (const d of host.drifts) console.log(d);
+  host.close(); await pause(500);
+  process.exit(same === players - 1 && !host.drifts.length ? 0 : 1);
 }
 
-if (isMainThread) {
-  const count = Number(process.argv[2] ?? 12), minutes = Number(process.argv[3] ?? 25), results: Result[] = [];
-  let next = 1;
-  await Promise.all(Array.from({ length: Math.min(count, availableParallelism()) }, () => new Promise<void>((done, fail) => {
-    const w = new Worker(new URL(import.meta.url), { workerData: minutes });
-    const more = (): void => { if (next <= count) w.postMessage(next++); else void w.terminate().then(() => done()); };
-    w.on('message', (r: Result) => { results.push(r); more(); }); w.on('error', fail); more();
-  })));
-  results.sort((a, b) => a.seed - b.seed);
-  console.table(results.map(({ trouble, ...r }) => ({ ...r, trouble: trouble.length })));
-  for (const r of results) for (const t of r.trouble) console.log(`seed ${r.seed}: ${t}`);
-  process.exit(results.some(r => r.trouble.length) ? 1 : 0);
-} else parentPort!.on('message', (seed: number) => parentPort!.postMessage(play(seed, workerData as number)));
+async function follow(): Promise<void> {
+  let match: Match | null = null, me = 0, link: Link | null = null, bot = createBot(0, 'fair'), told = false;
+  const guest = new Guest(`Guest ${role}`, 'soak', async () => link = slow(await desktop.join(`127.0.0.1:${PORT}`), 10 + role * 8), {
+    start: s => { match = new Match(s.config, { turns: s.turns, world: s.world, bots: false }); s.turns.run(match.world); me = s.me; bot = createBot(me, 'fair'); },
+    lost: r => { if (!told) console.log(`Guest ${role}: ${r}`); process.exit(0); },
+  });
+  let breaks = goal / 8 * role;
+  for (;;) {
+    guest.pulse();
+    if (guest.phase === 'lobby' && !guest.room!.seats[guest.seat].ready) { guest.choose({ ready: true }); await pause(100); }
+    const m = match as Match | null;
+    if (m && !told) {
+      let ran = 0;
+      while (ran < 20 && m.tick()) { ran++; for (const body of bot.think(m.world, m.ctx)) m.turns.submit(me, body); }
+      if (m.world.tick >= breaks && link) { breaks = Infinity; (link as Link).close(); }
+      if ((m.world.tick >= goal || m.world.outcome) && !m.turns.behind!()) { told = true; process.send!({ tick: m.world.tick, hash: hashWorld(m.world) }); }
+      await pause(ran ? 0 : 2);
+    } else await pause(20);
+  }
+}
+await (role < 0 ? lead() : follow());

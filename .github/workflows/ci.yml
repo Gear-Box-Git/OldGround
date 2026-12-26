@@ -33,8 +33,8 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm }
       - run: npm ci
-      - run: npm run soak
-      - run: npm run bench
+      - run: npm run matches
+      - run: npm run bench -- 40 --limit
   windows:
     runs-on: windows-latest
     timeout-minutes: 30

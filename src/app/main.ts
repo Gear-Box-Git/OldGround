@@ -3,6 +3,7 @@ import '@fontsource/grenze-gotisch/700.css';
 import '@fontsource/alegreya-sans/400.css';
 import '@fontsource/alegreya-sans/700.css';
 import '../ui/theme.css';
+import { Sound } from '../audio/index.ts';
 import { Renderer } from '../render/index.ts';
 import { AGES } from '../sim/data/ages.ts';
 import { checkCommand, type Command, type CommandBody, type SimEvent } from '../sim/index.ts';
@@ -12,6 +13,7 @@ import { button, el } from '../ui/dom.ts';
 import { LabelPanel } from '../ui/labels.ts';
 import { MinimapPanel } from '../ui/minimap.ts';
 import type { Game, Panel } from '../ui/panel.ts';
+import { soundCard } from '../ui/sound.ts';
 import { TopPanel } from '../ui/top.ts';
 import { brokenBox, savesBox, settingsBox } from './boxes.ts';
 import { describeWith, report, watchErrors } from './crash.ts';
@@ -43,6 +45,7 @@ class Session implements Game {
   speed = 1;
   readonly renderer: Renderer;
   readonly match: Match;
+  private readonly sound: Sound;
   private readonly panels: Panel[] = [];
   private readonly input: Input | null = null;
   private last = performance.now();
@@ -63,6 +66,7 @@ class Session implements Game {
     const old = document.getElementById('land')!;
     this.canvas = el('canvas'); this.canvas.id = 'land'; old.replaceWith(this.canvas);
     this.renderer = new Renderer(this.canvas, this.world, this.me);
+    this.sound = new Sound(this.world, this.me, show);
     if (!show) {
       this.panels = [new LabelPanel(), new TopPanel(this), new MinimapPanel(this), new DockPanel()];
       for (const p of this.panels) ui.append(p.root);
@@ -77,7 +81,7 @@ class Session implements Game {
 
   get world() { return this.match.world; }
   private readonly fit = (): void => this.renderer.resize(innerWidth, innerHeight, devicePixelRatio);
-  send(body: CommandBody): void { this.match.turns.submit(this.me, body); }
+  send(body: CommandBody): void { this.sound.ordered(body); this.match.turns.submit(this.me, body); }
   why(body: CommandBody): string | null { return checkCommand(this.world, { ...body, player: this.me } as Command, this.match.ctx); }
   select(ids: Iterable<number>): void { const next = [...ids]; this.selected.clear(); for (const id of next) this.selected.add(id); }
 
@@ -102,7 +106,7 @@ class Session implements Game {
     if (!events) return false;
     if (this.world.tick % AUTOSAVE_TICKS === 0) this.autosave();
     // Showing what happened may fail without harm to the match.
-    try { this.renderer.events(events, this.view(0, 1)); for (const p of this.panels) p.events?.(events, this); } catch (e) { report(e, 'drawing'); }
+    try { this.renderer.events(events, this.view(0, 1)); this.sound.events(events); for (const p of this.panels) p.events?.(events, this); } catch (e) { report(e, 'drawing'); }
     this.ended(events);
     return true;
   }
@@ -143,6 +147,8 @@ class Session implements Game {
     if (this.show) this.renderer.turnBy(dt * 0.03);
     this.input?.update(dt);
     this.renderer.draw(this.view(dt, Math.min(1, this.owed)));
+    const { focus, zoom, spin } = this.renderer;
+    this.sound.frame(dt, { x: focus.x, z: focus.z, zoom, spin, cut: this.cutTown !== null }, this.paused);
     this.sinceUi += dt;
     if (this.sinceUi > 0.1 || dt === 0) { this.sinceUi = 0; for (const p of this.panels) p.update?.(this); }
     for (const p of this.panels) p.frame?.(this);
@@ -162,7 +168,7 @@ class Session implements Game {
   }
 
   stop(): void { this.running = false; }
-  dispose(): void { this.stop(); this.input?.dispose(); for (const p of this.panels) p.root.remove(); removeEventListener('resize', this.fit); this.renderer.dispose(); }
+  dispose(): void { this.stop(); this.input?.dispose(); for (const p of this.panels) p.root.remove(); removeEventListener('resize', this.fit); this.sound.dispose(); this.renderer.dispose(); }
 }
 
 const freshSeed = (): number => Math.floor(Math.random() * 1e9);
@@ -229,7 +235,7 @@ function title(): void {
   for (const p of config.players) p.controller = 'computer';
   session = new Session(new Match(config), { show: true });
   session.renderer.setZoom(170);
-  const row = el('div', 'row', button('Play', () => play()), button('How to play', () => ui.append(howTo())), button('Settings', openSettings));
+  const row = el('div', 'row', button('Play', () => play()), button('How to play', () => ui.append(howTo())), button('Sound', openSound), button('Settings', openSettings));
   const menu = el('div', 'full menu', el('h1', '', 'Old Ground'), row);
   ui.append(menu);
   // Only when there is something to open.
@@ -239,6 +245,8 @@ function title(): void {
     if (list.length) row.insertBefore(button('Open a save', () => void openSavesBox()), row.lastChild);
   }).catch(e => report(e, 'opening a save'));
 }
+
+function openSound(): void { const card = soundCard(() => card.remove()); ui.append(card); }
 
 function howTo(): HTMLElement {
   const rows: [string, string][] = [['Left click or drag', 'Select a town or companies'], ['Right click', 'March, or attack what is there. Drag to choose the facing'], ['Shift', 'Add to the selection, or queue an order'], ['WASD or screen edge', 'Move. Wheel zooms, Q and E turn'], ['Hold Space', 'Cut the ground open'], ['F, H', 'All companies, home'], ['Ctrl + 1 to 9', 'Name a group. 1 to 9 picks it'], ['P, Esc', 'Pause']];
@@ -266,7 +274,7 @@ function togglePause(): void {
   // A network match lives on every player's machine, so it cannot be kept by one.
   save.disabled = !canSave(s.match);
   const leave = button('Leave the match', () => { leave.disabled = true; void keepThen(() => { if (session === s) { close(); title(); } }).finally(() => { leave.disabled = false; }); });
-  pause = el('div', 'full', el('div', 'card', el('h2', '', 'Paused'), el('div', 'row', button('Go on', close), save, button('Open a save', () => void openSavesBox())), el('div', 'row', button('Settings', openSettings), button('How to play', () => ui.append(howTo())), leave)));
+  pause = el('div', 'full', el('div', 'card', el('h2', '', 'Paused'), el('div', 'row', button('Go on', close), save, button('Open a save', () => void openSavesBox())), el('div', 'row', button('Settings', openSettings), button('Sound', openSound), button('How to play', () => ui.append(howTo())), leave)));
   ui.append(pause);
 }
 // You may be about to close the window or the lid. The desktop window also calls `closing` and waits for it.

@@ -7,6 +7,7 @@ import { mulberry } from '../random.ts';
 import { AGES } from '../../sim/data/ages.ts';
 import { BALANCE } from '../../sim/data/balance.ts';
 import { heightAt, moundFoot, plotPosition, PLOTS, seconds, WALL_RADIUS, WALL_SECTIONS } from '../../sim/geometry.ts';
+import { gates, WALL_PARTS } from '../../sim/path.ts';
 import type { Age, BuildingKind, Town, World } from '../../sim/types.ts';
 import { groundAt } from '../ground.ts';
 import { Kit } from '../kit.ts';
@@ -35,29 +36,10 @@ export interface AgeStyle {
 /** Later ages borrow the newest style there is until the art area draws them. */
 export const STYLES: Record<Age, AgeStyle> = { 0: reed, 1: bronze, 2: road, 3: road, 4: road, 5: road, 6: road };
 
-const WALL_PARTS = WALL_SECTIONS * 3;
 /** How a building site is drawn, in steps, so the model is not made again every tick. */
 const STAGES = 4;
 /** 0 fallen, 1 battered, 2 whole. */
 const wallState = (t: Town, section: number): number => (t.walls[section] <= 0 ? 0 : t.walls[section] < AGES[t.age].wall * 0.5 ? 1 : 2);
-
-/** Parts of the wall ring with a gate: one due south, and one wherever a road comes in. */
-export function gates(world: World, t: Town): number[] {
-  const parts = [0], turn = (a: number): number => ((Math.round((a / (Math.PI * 2)) * WALL_PARTS) % WALL_PARTS) + WALL_PARTS) % WALL_PARTS;
-  for (const r of world.roads) {
-    if (r.a !== t.id && r.b !== t.id) continue;
-    const l = r.line, n = l.length / 2;
-    // The first point of the road beyond the wall, seen from this town, or its far end.
-    for (let i = 0; i < n; i++) {
-      const j = r.a === t.id ? i : n - 1 - i, dx = l[j * 2] - t.x, dz = l[j * 2 + 1] - t.z;
-      if (Math.hypot(dx, dz) < WALL_RADIUS && i < n - 1) continue;
-      const g = turn(Math.atan2(dx, dz));
-      if (parts.every(p => { const d = Math.abs(p - g); return Math.min(d, WALL_PARTS - d) > 1; })) parts.push(g);
-      break;
-    }
-  }
-  return parts;
-}
 
 /** Changes when, and only when, the town must be drawn again. */
 export function townKey(world: World, t: Town, people = t.people): string {
