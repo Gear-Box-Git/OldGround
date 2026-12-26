@@ -8,7 +8,7 @@ import { groundAt } from '../ground.ts';
 import { landMaterial } from '../materials.ts';
 import { boulder, cypress, palm, reeds, tree } from '../models/nature.ts';
 import { Pool } from '../pool.ts';
-import type { Layer } from '../view.ts';
+import type { Layer, View } from '../view.ts';
 
 export class NatureLayer implements Layer {
   readonly root = new THREE.Group();
@@ -45,7 +45,7 @@ export class NatureLayer implements Layer {
   }
 
   events(events: readonly SimEvent[]): void { if (events.some(e => e.type === 'terrain-changed' || e.type === 'town-founded')) this.plant(); }
-  update(): void { /* Trees stand still. */ }
+  update(view: View): void { for (const p of [...this.trees, ...this.rocks, ...Object.values(this.others)]) p.show(view.camera); }
 }
 
 function toSegment(x: number, z: number, l: number[], i: number): number {

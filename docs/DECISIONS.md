@@ -10,6 +10,14 @@ What the design leaves open, what we chose and why. Add to the end. To change on
 4. **Every machine runs the whole match and shares only commands.** Eight players and thousands of soldiers then need almost no bandwidth. Peers compare hashes to spot a mismatch. Bots run on the host and send commands like people do.
 5. **All models are made in code.** Nothing to license, and team colours, ages and damage are just parameters.
 
+## Saving and speed
+
+- **I1.** **Saves live in the browser engine's own database,** in the desktop game too. A write there happens whole or not at all, which files do not promise. The game saves every 15 seconds, and keeps a few older automatic saves in case the newest already holds the fault. It also saves when the window loses focus or closes. Going back to an older save starts a new branch, so nothing played since is lost.
+- **I2.** **When the simulation throws, that world is over.** It may be half changed, so it is not saved again, and the player picks a save to go on from. An error while drawing is only reported.
+- **I3.** **Error reports stay on the player's machine.** The desktop game writes them to a folder that the settings can open. Nothing is sent.
+- **I4.** **A release raises `WORLD_VERSION` when the world's shape has changed since the last one.** Older saves are then listed but cannot be opened. Before 1.0 we do not convert them.
+- **I5.** **The picture gets lighter by itself on a slow machine:** fewer pixels, then shadows drawn every other frame, then none. If that does not help, the picture was not what was slow, and it goes back to fine.
+
 ## Rules
 
 6. **Gifts belong to the town that holds them,** and a town's gifts work for that town: its walls mend, its people eat free, its companies start trained. That makes the oldest town the best prize, as the design says, and keeps "eighteen gifts" a matter of one capital.
@@ -37,10 +45,11 @@ What the design leaves open, what we chose and why. Add to the end. To change on
 25. **Conquest is holding every rival's first capital for three minutes.** The clock starts when the last of them is taken and stops if one is won back. A nation with no town left is out at once, as before. Without this rule a beaten nation moved its capital and the match went on for another ten minutes.
 26. **Gifts are balanced by lot.** `npm run balance -- 200 --gifts` puts random gifts into each first Turning. Each kind should win between 40% and 60% of the matches it is in, whatever the computer would have chosen.
 
-## Saving and speed
+## How it looks
 
-27. **Saves live in the browser engine's own database,** in the desktop game too. A write there happens whole or not at all, which files do not promise. The game saves every 15 seconds, and keeps a few older automatic saves in case the newest already holds the fault. It also saves when the window loses focus or closes. Going back to an older save starts a new branch, so nothing played since is lost.
-28. **When the simulation throws, that world is over.** It may be half changed, so it is not saved again, and the player picks a save to go on from. An error while drawing is only reported.
-29. **Error reports stay on the player's machine.** The desktop game writes them to a folder that the settings can open. Nothing is sent.
-30. **A release raises `WORLD_VERSION` when the world's shape has changed since the last one.** Older saves are then listed but cannot be opened. Before 1.0 we do not convert them.
-31. **The picture gets lighter by itself on a slow machine:** fewer pixels, then shadows drawn every other frame, then none. If that does not help, the picture was not what was slow, and it goes back to fine.
+27. **People are drawn a third to a half larger than life.** At true size a man is a speck beside his house. The concept pictures enlarge them too. Only the drawing changes: distances in the rules stay in metres.
+28. **Gates stand where roads arrive.** The rules only care whether the wall holds. The picture puts one gate due south and one wherever a road meets the wall, so carts do not drive through stone.
+29. **Boats, landings and the crowd in the square are scenery.** They follow the number of people and the water nearby, but carry nothing and cannot be hurt. Docks and trade ships will be real ones in stage 2.
+30. **Straw, brick, stone and tile are drawn by one shader,** chosen by the paint a shape is given. A new model gets its grain for free by using a colour from `STUFF`.
+31. **A rival's town out of sight stays as you last saw it.** Drawing its walls and houses as they are now would tell you what your scouts have not.
+32. **The fallen lie for 14 seconds, 320 at most.** Long enough to show where the line stood, short enough that a long war stays fast.
