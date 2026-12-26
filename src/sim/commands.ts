@@ -81,6 +81,14 @@ export type SimEvent =
   | { type: 'destroyed'; companyId: EntityId; owner: PlayerId; x: number; z: number }
   | { type: 'hungry'; companyId: EntityId; owner: PlayerId }
   | { type: 'wall-hit'; townId: EntityId; section: number; health: number }
+  /** A wall section has just fallen. */
+  | { type: 'breach'; townId: EntityId; section: number }
+  /** Townspeople throw stones from the wall at a company below. */
+  | { type: 'stones'; townId: EntityId; targetId: EntityId }
+  /** A company has earned a higher rank. */
+  | { type: 'ranked'; companyId: EntityId; rank: number }
+  /** What the captor decided. After 'strip' the town is gone and `ruinId` is the mound it left. */
+  | { type: 'capture-decided'; townId: EntityId; by: PlayerId; choice: 'keep' | 'strip' | 'free'; ruinId: EntityId | null }
   | { type: 'tunnel-spotted'; tunnelId: EntityId; townId: EntityId }
   | { type: 'gift-lost'; townId: EntityId; layer: number; slot: number }
   | { type: 'town-captured'; townId: EntityId; from: PlayerId; by: PlayerId }

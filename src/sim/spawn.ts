@@ -17,7 +17,7 @@ export function addTown(world: World, owner: number, x: number, z: number, capit
   const town: Town = {
     id: newId(world), owner, name: names[used % names.length], x, z, baseHeight: heightAt(world.map, x, z), capital, age: 0,
     layers: [], plots: Array(PLOTS).fill(null), worksites: [], people, priority: 'building',
-    waiting: noGoods(), walls: [], turning: null, resistsUntil: 0, storm: null, hungry: false, study: null, captor: null,
+    waiting: noGoods(), walls: [], repairs: 0, free: false, turning: null, resistsUntil: 0, storm: null, hungry: false, study: null, captor: null,
   };
   shapeMound(world.map, x, z, town.baseHeight, 0);
   world.towns.push(town);

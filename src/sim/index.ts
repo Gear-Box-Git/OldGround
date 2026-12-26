@@ -11,7 +11,7 @@ import { shapeMound } from './geometry.ts';
 import { validateCommand } from './validate.ts';
 import type { MatchConfig, World } from './types.ts';
 
-export const WORLD_VERSION = 1;
+export const WORLD_VERSION = 2;
 
 export function createWorld(config: MatchConfig): World {
   const n = config.players.length;
@@ -19,7 +19,7 @@ export function createWorld(config: MatchConfig): World {
   const world: World = {
     version: WORLD_VERSION, config: structuredClone(config), tick: 0, nextId: 1, rng: makeRng(config.seed),
     map: undefined as never, land: new Uint8Array(0), players: [], towns: [], ruins: [], lookouts: [], depots: [],
-    landmarks: [], roads: [], carts: [], companies: [], tunnels: [], pacts: [], offers: [], outcome: null,
+    landmarks: [], roads: [], carts: [], companies: [], tunnels: [], pathQueue: [], pacts: [], offers: [], outcome: null,
   };
   world.map = generateMap(config.map, n, config.seed, () => world.nextId++);
   const cells = world.map.size * world.map.size;
