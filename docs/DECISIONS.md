@@ -90,3 +90,10 @@ These carry a letter, so that areas writing at the same time do not fight over n
 37. **Sound stops when another window is in front.** Players can turn that off beside the volumes.
 38. **An instrument is lost with its layer.** Each age brings one: reed flute, drum, strings, bells, brass, piano, radio. The capital's own age always plays. An older one plays while its layer lies under the capital with at least one of its three gifts unbroken. A new instrument is introduced by playing the main tune.
 39. **The music is written as it plays, from tunes composed for this game** (`src/audio/score.ts`). It has four moods: peace, someone near, war and the Turning. In peace it falls silent for a while after every few tunes, so that an hour of it does not wear thin.
+
+## The land
+
+- **Every map is the same turned half way round.** The first half of the players and the second half have identical land, so no seed favours a side. Half of all maps are also laid on their side, so they do not all look alike.
+- **Two Rivers is three strips.** Each side starts behind its own river, and the land between the rivers belongs to whoever crosses first. Fords are ankle deep and drawn paler than deep water. Two lone hills by each start hide what stands behind them until the town has risen a layer or two.
+- **Small gaps in your land are closed.** Lines of sight leave ragged edges. A cell goes the way of most of its neighbours, and patches under 45 cells (about 27 m across) join the land around them. Real blind spots are larger and stay.
+- **A new road moves the fields in its way** to the nearest free ground. If there is none, the field stays.

@@ -3,7 +3,7 @@ import { AGES } from './data/ages.ts';
 import { BALANCE } from './data/balance.ts';
 import { PEOPLES } from './data/peoples.ts';
 import { UNITS } from './data/units.ts';
-import { dcos, dist, dsin, TAU } from './core/dmath.ts';
+import { clamp, dcos, dist, dsin, TAU } from './core/dmath.ts';
 import { alongLine, cellOf, cellX, cellZ, heightAt, inside, lineLength, moundFoot, PLOTS, shapeMound, WALL_SECTIONS } from './geometry.ts';
 import { canStand, findPath } from './path.ts';
 import { newId, noGoods, type SimContext } from './systems/system.ts';
@@ -44,16 +44,49 @@ function addWorksites(world: World, town: Town): void {
     if (camp >= 0) add('timber', cellX(map, camp), cellZ(map, camp), BALANCE.places.timber);
   }
 
-  let fields = 0;
-  for (const radius of [50, 58, 70]) for (let i = 0; i < 20 && fields < 4; i++) {
+  for (let fields = 0; fields < 4; fields++) {
+    const spot = fieldSpot(world, town);
+    if (spot) add('grain', spot.x, spot.z, BALANCE.places.grain);
+  }
+}
+
+/** Metres between a road and the middle of a field: half a field and half a wide road. */
+const FIELD_CLEAR = 13;
+/** Distance from a point to a line of way points. */
+function toLine(line: number[], x: number, z: number): number {
+  let best = Infinity;
+  for (let i = 0; i + 3 < line.length; i += 2) {
+    const dx = line[i + 2] - line[i], dz = line[i + 3] - line[i + 1], l = dx * dx + dz * dz;
+    const t = l > 0 ? clamp(((x - line[i]) * dx + (z - line[i + 1]) * dz) / l, 0, 1) : 0;
+    best = Math.min(best, dist(x, z, line[i] + dx * t, line[i + 1] + dz * t));
+  }
+  return best;
+}
+
+/** The nearest flat, open ground for one more field, clear of towns, worksites and roads. */
+function fieldSpot(world: World, town: Town): { x: number; z: number } | null {
+  const map = world.map;
+  for (const radius of [50, 58, 70, 82]) for (let i = 0; i < 20; i++) {
     const a = (i / 20) * TAU + radius, x = town.x + dsin(a) * radius, z = town.z + dcos(a) * radius;
-    if (!inside(map, x, z, 16) || taken(x, z, 21)) continue;
+    if (!inside(map, x, z, 16) || world.towns.some(t => dist(t.x, t.z, x, z) < 42 || t.worksites.some(s => dist(s.x, s.z, x, z) < 21))) continue;
+    if (world.roads.some(r => toLine(r.line, x, z) < FIELD_CLEAR)) continue;
     let flat = true;
     for (const [ox, oz] of [[-7, -6], [7, -6], [-7, 6], [7, 6], [0, 0]]) {
       const g = map.ground[cellOf(map, x + ox, z + oz)];
       if (g !== Ground.Grass || Math.abs(heightAt(map, x + ox, z + oz) - heightAt(map, x, z)) > 2.2) flat = false;
     }
-    if (flat) { add('grain', x, z, BALANCE.places.grain); fields++; }
+    if (flat) return { x, z };
+  }
+  return null;
+}
+
+/** A new road never runs over a field: the farmers plough another one, where there is room. */
+function clearFields(world: World, road: Road): void {
+  for (const t of world.towns) for (const s of t.worksites) {
+    if (s.good !== 'grain' || toLine(road.line, s.x, s.z) >= FIELD_CLEAR) continue;
+    const spot = fieldSpot(world, t);
+    // A new id, so whoever draws the land takes the old field away.
+    if (spot) Object.assign(s, spot, { id: newId(world) });
   }
 }
 
@@ -95,6 +128,7 @@ export function addRoad(world: World, ctx: SimContext, from: Town, to: Town): Ro
     lanes: 1, laneProgress: -1, laneFreeAt: [0], cutUntil: 0,
   };
   world.roads.push(road);
+  clearFields(world, road);
   return road;
 }
 

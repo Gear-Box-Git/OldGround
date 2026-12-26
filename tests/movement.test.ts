@@ -10,8 +10,8 @@ import { addCompany, addRoad, addTown } from '../src/sim/spawn.ts';
 import type { Company, UnitKind } from '../src/sim/types.ts';
 import { Bench } from './helpers.ts';
 
-/** On seed 7 of Two Rivers a ford lies near (335, 280), with a river to cross both ways. */
-const WEST = [260, 300] as const, EAST = [410, 300] as const;
+/** On seed 12 of Two Rivers the rivers run north to south, and a ford lies near (192, 258) between these two places. */
+const RIVERS = 12, WEST = [135, 255] as const, EAST = [258, 172] as const;
 const peace = (b: Bench): Bench => { for (const p of b.world.players) p.goods.grain = 1e6; return b; };
 const squad = (b: Bench, n: number, [x, z]: readonly [number, number], kind: UnitKind = 'spears', town = 0): Company[] =>
   Array.from({ length: n }, (_, i) => Object.assign(addCompany(b.world, b.ctx, b.world.towns[town], kind, false, 0), { x: x + ((i % 6) - (Math.min(n, 6) - 1) / 2) * 14, z: z + Math.floor(i / 6) * 12 }));
@@ -26,7 +26,7 @@ function formed(who: Company[], x: number): void {
 }
 
 test('a line of twelve crosses a ford and forms up again', () => {
-  const b = peace(new Bench(7)), who = squad(b, 12, WEST);
+  const b = peace(new Bench(RIVERS)), who = squad(b, 12, WEST);
   b.run(1, go(who, EAST, 1, 0));
   let spread = 0;
   const t = until(b, () => {
@@ -40,14 +40,14 @@ test('a line of twelve crosses a ford and forms up again', () => {
 });
 
 test('two armies of one side pass each other in a ford', () => {
-  const b = peace(new Bench(7)), east = squad(b, 8, EAST), west = squad(b, 8, WEST);
+  const b = peace(new Bench(RIVERS)), east = squad(b, 8, EAST), west = squad(b, 8, WEST);
   b.run(1, go(west, EAST, 1, 0), go(east, WEST, -1, 0));
   expect(until(b, () => resting(west) && resting(east), 1200)).toBeLessThan(1000);
   formed(west, EAST[0]);
 });
 
 test('a mixed group stays together, with archers behind spears and riders on the wings', () => {
-  const b = peace(new Bench(7)), who = [...squad(b, 4, [250, 300]), ...squad(b, 4, [250, 312], 'archers'), ...squad(b, 2, [250, 324], 'riders')];
+  const b = peace(new Bench(RIVERS)), who = [...squad(b, 4, WEST), ...squad(b, 4, [WEST[0], WEST[1] - 12], 'archers'), ...squad(b, 2, [WEST[0], WEST[1] - 24], 'riders')];
   b.run(1, go(who, EAST, 1, 0));
   b.run(150);
   expect(Math.max(...who.map(c => c.x)) - Math.min(...who.map(c => c.x))).toBeLessThan(75);
@@ -159,7 +159,7 @@ test('a mass order is spread over ticks, and a save in the middle of it plays on
 });
 
 test('one search for a group finds ways as good as searching for each', () => {
-  const b = new Bench(7), f = new Finder(b.world, b.ctx), g = f.grid(0, 'spears', ...EAST);
+  const b = new Bench(RIVERS), f = new Finder(b.world, b.ctx), g = f.grid(0, 'spears', ...EAST);
   const time = (x: number, z: number, path: number[]): number => { let sum = 0; for (let i = 0; i < path.length; i += 2) { sum += f.line(g, x, z, path[i], path[i + 1]); x = path[i]; z = path[i + 1]; } return sum; };
   for (let i = 0; i < 12; i++) {
     const x = 200 + (i % 4) * 25, z = 240 + Math.floor(i / 4) * 40;
@@ -172,14 +172,14 @@ test('one search for a group finds ways as good as searching for each', () => {
 // One test for each bug the review of this work proved.
 
 test('one friend standing in a gate or a ford stops nobody', () => {
-  const b = peace(new Bench(7)), t = b.town;
+  const b = peace(new Bench(RIVERS)), t = b.town;
   const pass = (from: readonly [number, number], to: readonly [number, number], friend: [number, number]): void => {
     b.world.companies = [];
     squad(b, 1, friend); const who = squad(b, 1, from);
     b.run(1, go(who, to, 1, 0));
     expect(until(b, () => resting(who), 1200), `friend at ${friend}`).toBeLessThan(1200);
   };
-  for (const x of [325, 335, 340, 345]) for (const z of [275, 285]) pass(WEST, EAST, [x, z]);
+  for (const x of [180, 187, 194, 201]) for (const z of [253, 262]) pass(WEST, EAST, [x, z]);
   t.age = 1; t.walls = Array(8).fill(300);
   for (const off of [-4, 0, 4]) for (const r of [24, 27, 30]) pass([t.x, t.z], [t.x, t.z + 60], [t.x + off, t.z + r]);
 });
@@ -197,7 +197,7 @@ test('in a war round many walled towns, a save plays on the same', () => {
 });
 
 test('a march into a shut enemy town ends at the wall, and the next order follows', () => {
-  const b = peace(new Bench(7)), e = b.world.towns[1], [c] = squad(b, 1, [e.x, e.z + 70]);
+  const b = peace(new Bench(RIVERS)), e = b.world.towns[1], [c] = squad(b, 1, [e.x, e.z + 70]);
   e.age = 1; e.walls = Array(8).fill(300);
   b.run(1, go([c], [e.x, e.z], 0, -1), { ...go([c], [e.x, e.z + 80], 0, 1), queue: true } as Command);
   expect(until(b, () => resting([c]) && !c.queue.length, 600)).toBeLessThan(500);

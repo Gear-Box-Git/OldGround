@@ -4,111 +4,174 @@ import { fbm, makeRng, noise2, rand, randRange } from '../core/rng.ts';
 import { CELL, shapeMound, TOWN_RADIUS } from '../geometry.ts';
 import { Ground, type Good, type MapKind, type MapState } from '../types.ts';
 
-const WATER = 4;
+const WATER = 4, PLAIN = 8.5;
+/** River bed at a ford: ankle deep. */
+const FORD = WATER - 0.35;
 
-export interface MapSpec { name: string; about: string; hills: number; ridge: number; river: boolean; ruins: number }
+export interface MapSpec { name: string; about: string; /** Height of the rolling ground. */ hills: number; ridge: number; river: boolean; /** Lone hills by each start, and across the middle. */ knolls: number; ruins: number }
 export const MAPS: Record<MapKind, MapSpec> = {
-  'two-rivers': { name: 'Two Rivers', about: 'A flat delta where every metre of height counts. Good for learning.', hills: 7, ridge: 14, river: true, ruins: 0 },
-  'broken-ridge': { name: 'The Broken Ridge', about: 'Hills everywhere, so blind spots decide the match.', hills: 20, ridge: 34, river: false, ruins: 0 },
-  'seven-ruins': { name: 'Seven Ruins', about: 'Empty mounds dot the map, each with unknown gifts inside.', hills: 11, ridge: 20, river: true, ruins: 7 },
+  'two-rivers': { name: 'Two Rivers', about: 'A flat delta where every metre of height counts. Good for learning.', hills: 4, ridge: 0, river: true, knolls: 2, ruins: 0 },
+  'broken-ridge': { name: 'The Broken Ridge', about: 'Hills everywhere, so blind spots decide the match.', hills: 20, ridge: 34, river: false, knolls: 1, ruins: 0 },
+  'seven-ruins': { name: 'Seven Ruins', about: 'Empty mounds dot the map, each with unknown gifts inside.', hills: 11, ridge: 20, river: true, knolls: 1, ruins: 7 },
 };
 
 /** Cells along a side: 128 (512 m) for two players, up to 256 (1 km) for eight. */
 export const mapSizeFor = (players: number): number => (players <= 2 ? 128 : players <= 4 ? 176 : 256);
 
+interface Spot { x: number; z: number }
+interface Hill extends Spot { r: number; h: number; /** Longer along x or z. */ sx: number; sz: number }
+
+/**
+ * Every map looks the same when it is turned half way round, so the first half of
+ * the players and the second half have exactly the same land. Plans are drawn with
+ * the rivers running north to south, then half of all maps are laid on their side.
+ */
 export function generateMap(kind: MapKind, players: number, seed: number, takeId: () => number): MapState {
-  const spec = MAPS[kind], size = mapSizeFor(players), w = size + 1, width = size * CELL;
+  const spec = MAPS[kind], size = mapSizeFor(players), w = size + 1, width = size * CELL, mid = width / 2;
   const rng = makeRng(seed ^ 0x51ed27);
   const map: MapState = {
     kind, size, height: new Float32Array(w * w), ground: new Uint8Array(size * size),
     waterLevel: WATER, version: 1, deposits: [], starts: [],
   };
+  const flip = rand(rng) < 0.5, swap = rand(rng) < 0.5;
+  /** From the plan to the map, and back: the same step both ways. */
+  const lay = (s: Spot): Spot => (flip ? { x: s.z, z: s.x } : s);
+  const turned = (s: Spot): Spot => ({ x: width - s.x, z: width - s.z });
 
-  // Starts stand on a ring, evenly spaced, with the ring turned by the seed.
-  const turn = rand(rng) * TAU, ring = width * (players <= 2 ? 0.31 : 0.35);
-  for (let i = 0; i < players; i++) {
-    const a = turn + (i / players) * TAU;
-    map.starts.push({
-      x: Math.round(width / 2 + dsin(a) * ring), z: Math.round(width / 2 + dcos(a) * ring),
-    });
+  // Half the starts stand down one side. The others are the same half, turned.
+  const half = Math.ceil(players / 2), plan: Spot[] = [];
+  for (let i = 0; i < half; i++) {
+    const z = half === 1 ? randRange(rng, 0.35, 0.65) : 0.16 + (i / (half - 1)) * 0.68 + randRange(rng, -0.025, 0.025);
+    plan.push({ x: Math.round(width * (half === 1 ? 0.2 : 0.16)), z: Math.round(width * z) });
+  }
+  if (swap) for (let i = 0; i < half; i++) plan[i] = turned(plan[i]);
+  const all = [...plan, ...plan.map(turned)];
+  map.starts = all.slice(0, players).map(lay);
+  const startGap = (x: number, z: number): number => { let d = Infinity; for (const s of all) d = Math.min(d, dist(x, z, s.x, s.z)); return d; };
+
+  // One river is drawn; the other is the same river, turned.
+  const crossings = Math.max(3, Math.round(width / 190)), sway = 20 + width / 60;
+  const fords: number[] = [], islands: number[] = [];
+  for (let i = 0; i < crossings; i++) fords.push(width * ((i + 0.5) / crossings) + randRange(rng, -14, 14));
+  for (let i = 0; i + 1 < crossings; i++) islands.push((fords[i] + fords[i + 1]) / 2 + randRange(rng, -8, 8));
+  const riverX = (z: number): number => {
+    let bend = noise2(z / 88, 3.5, seed + 5) * sway + noise2(z / 34, 8.5, seed + 6) * 7, near = 0;
+    for (const s of all) if (s.x < mid) near = Math.max(near, 1 - smoothstep(50, 140, Math.abs(z - s.z)));
+    // Beside a town it bends away more than towards it.
+    if (bend < 0) bend *= 1 - near * 0.6;
+    return width * 0.375 + bend;
+  };
+  /** Height of the ground after the river has cut through it. */
+  const carve = (h: number, x: number, z: number): number => {
+    const cx = riverX(z), lean = (riverX(z + 4) - riverX(z - 4)) / 8, d = Math.abs(x - cx) / Math.sqrt(1 + lean * lean);
+    if (d > 60) return h;
+    let ford = 0, wide = 11 + noise2(z / 46, 1.5, seed + 7) * 3, isle = 0;
+    for (const f of fords) ford = Math.max(ford, 1 - smoothstep(8, 21, Math.abs(z - f)));
+    for (const i of islands) {
+      const along = Math.abs(z - i);
+      wide += 11 * (1 - smoothstep(12, 46, along));
+      isle = Math.max(isle, 1 - smoothstep(0.55, 1.15, Math.sqrt(((x - cx) * (x - cx)) / 81 + (along * along) / 784) + noise2(x / 9, z / 9, seed + 8) * 0.12));
+    }
+    wide *= 1 + ford * 0.25;
+    // Steep under water, a short beach, then the bank. Fords have long easy banks.
+    const bed = 1 + ford * (FORD - 1), shore = 1 - smoothstep(wide - 4, wide + 7 + ford * 9, d);
+    h += (Math.min(h, bed) - h) * shore;
+    return h + (6.6 - h) * isle * (h < 6.6 ? 1 : 0);
+  };
+
+  // Lone hills. One stands near enough to each start to hide what is behind it.
+  const hills: Hill[] = [];
+  const hill = (x: number, z: number, r: number, h: number): void => {
+    const long = randRange(rng, 0.8, 1.25), a: Hill = { x, z, r, h, sx: long, sz: 1 / long };
+    hills.push(a, { ...a, ...turned(a) });
+  };
+  for (const p of plan) for (let i = 0; i < spec.knolls; i++) {
+    const s = p.x < mid ? p : turned(p), side = i % 2 ? -1 : 1, r = randRange(rng, 25, 30), away = randRange(rng, 84, 94), a = randRange(rng, -0.45, 0.45), up = s.z + side * dcos(a) * away;
+    const z = up < 36 || up > width - 36 ? s.z - side * dcos(a) * away * 1.25 : up, bank = spec.river ? riverX(z) - r - 20 : mid;
+    hill(clamp(s.x + dsin(a) * away, 30, Math.max(30, bank)), z, r, randRange(rng, 12, 15));
+  }
+  if (spec.river) {
+    // Between the rivers, where there is room for them.
+    for (let i = 0; i < half; i++) {
+      const z = mid - width * (0.2 + 0.26 * ((i + 0.5) / half)), west = riverX(z) + 16, east = width - riverX(width - z) - 16, r = Math.min(randRange(rng, 26, 32), (east - west) / 2);
+      if (r > 14) hill(clamp(mid + randRange(rng, -16, 16), west + r, east - r), z, r, r * randRange(rng, 0.38, 0.46));
+    }
+    hill(mid, mid, 32, 8);
   }
 
-  // Rivers run beside the starts, never through them.
-  const rivers = spec.river ? [0.2, 0.5] : [];
-  const riverSide = rand(rng) < 0.5 ? 1 : -1;
-  const riverX = (r: number, z: number): number => {
-    let x = width / 2 + riverSide * (r - 0.35) * width * 1.15 + noise2(z / 95, r * 31, seed + 5) * 34 + noise2(z / 38, r * 17, seed + 6) * 9;
-    for (const s of map.starts) {
-      const gap = x - s.x, keep = 74 * (1 - smoothstep(60, 150, Math.abs(z - s.z)));
-      if (Math.abs(gap) < keep) x = s.x + (gap < 0 ? -keep : keep);
-    }
-    return x;
+  /** Noise that is the same when the map is turned half way round, with no seam in the middle. */
+  const even = (f: (x: number, z: number) => number, x: number, z: number): number => {
+    const t = smoothstep(-70, 70, x - mid);
+    return (t < 1 ? f(x, z) * (1 - t) : 0) + (t > 0 ? f(width - x, width - z) * t : 0);
   };
-  /** 1 at a ford, where the river is shallow enough to walk and drive across. */
-  const ford = (r: number, z: number): number => {
-    let f = 0;
-    for (const at of [0.2, 0.5, 0.8]) f = Math.max(f, 1 - smoothstep(9, 20, Math.abs(z - (at + (r - 0.35) * 0.3) * width)));
-    return f;
-  };
-
-  for (let iz = 0; iz < w; iz++) for (let ix = 0; ix < w; ix++) {
-    const x = ix * CELL, z = iz * CELL;
-    const rolling = fbm(x / 110, z / 110, seed + 1, 4);
-    const ridges = 1 - Math.abs(noise2(x / 150, z / 150, seed + 2)) * 2;
-    let h = 9 + rolling * spec.hills + smoothstep(0.35, 1, ridges) * spec.ridge * smoothstep(-0.3, 0.6, noise2(x / 190, z / 190, seed + 3));
-    let start = Infinity;
-    for (const s of map.starts) start = Math.min(start, dist(x, z, s.x, s.z));
-    h = 8.5 + (Math.max(h, 6.2) - 8.5) * smoothstep(TOWN_RADIUS, TOWN_RADIUS + 75, start);
-    for (const r of rivers) {
-      const bank = 1 - smoothstep(9, 27, Math.abs(x - riverX(r, z)));
-      const bed = 1.2 + ford(r, z) * (WATER + 0.35 - 1.2);
-      h += (Math.min(h, bed) - h) * bank;
+  const land = (x: number, z: number): number => {
+    let h = 9 + fbm(x / 110, z / 110, seed + 1, 4) * spec.hills;
+    if (spec.ridge) {
+      const ridges = 1 - Math.abs(noise2(x / 150, z / 150, seed + 2)) * 2;
+      h += smoothstep(0.35, 1, ridges) * spec.ridge * smoothstep(-0.3, 0.6, noise2(x / 190, z / 190, seed + 3));
     }
-    map.height[iz * w + ix] = h;
+    return Math.max(h, 6.4);
+  };
+  for (let k = 0; k * 2 < w * w; k++) {
+    const { x, z } = lay({ x: (k % w) * CELL, z: Math.floor(k / w) * CELL }), start = startGap(x, z);
+    let h = PLAIN + (even(land, x, z) - PLAIN) * smoothstep(TOWN_RADIUS, TOWN_RADIUS + 60, start);
+    for (const l of hills) {
+      const dx = (x - l.x) / l.sx, dz = (z - l.z) / l.sz, d = Math.sqrt(dx * dx + dz * dz) / l.r;
+      if (d < 1.3) h += l.h * (1 - smoothstep(0.1, 1.15, d + even((a, b) => noise2(a / 13, b / 13, seed + 4), x, z) * 0.1));
+    }
+    if (spec.river) h = carve(carve(h, x, z), width - x, width - z);
+    map.height[k] = map.height[w * w - 1 - k] = h;
   }
-  for (const s of map.starts) shapeMound(map, s.x, s.z, 8.5, 0);
+  for (const s of map.starts) shapeMound(map, s.x, s.z, PLAIN, 0);
 
-  for (let cz = 0; cz < size; cz++) for (let cx = 0; cx < size; cx++) {
-    const i = cz * w + cx, H = map.height;
-    const h = (H[i] + H[i + 1] + H[i + w] + H[i + w + 1]) / 4;
+  const cells = size * size, centre = (c: number): Spot => ({ x: ((c % size) + 0.5) * CELL, z: (Math.floor(c / size) + 0.5) * CELL });
+  const paint = (c: number, g: Ground): void => { map.ground[c] = map.ground[cells - 1 - c] = g; };
+  const woods = (x: number, z: number): number => fbm(x / 44, z / 44, seed + 9, 3);
+  for (let c = 0; c * 2 < cells; c++) {
+    const H = map.height, i = Math.floor(c / size) * w + (c % size), h = (H[i] + H[i + 1] + H[i + w] + H[i + w + 1]) / 4;
     const slope = Math.max(Math.abs(H[i] - H[i + w + 1]), Math.abs(H[i + 1] - H[i + w]));
-    const x = (cx + 0.5) * CELL, z = (cz + 0.5) * CELL;
-    let start = Infinity;
-    for (const s of map.starts) start = Math.min(start, dist(x, z, s.x, s.z));
-    let g: Ground = Ground.Grass;
-    if (h < WATER) g = Ground.Water;
-    else if (h < WATER + 0.9) g = Ground.Sand;
-    else if (h > 24 || slope > 5.5) g = Ground.Rock;
-    else if (start > 58 && fbm(x / 60, z / 60, seed + 9, 3) > 0.13) g = Ground.Forest;
-    map.ground[cz * size + cx] = g;
+    const { x, z } = lay(centre(c));
+    if (h < FORD - 0.25) paint(c, Ground.Water);
+    else if (h < WATER + 0.9) paint(c, Ground.Sand);
+    else if (h > 24 || slope > 5.5) paint(c, Ground.Rock);
+    // Woods keep to dry ground and like the feet of hills.
+    else paint(c, startGap(x, z) > 60 && h > 6.2 && even(woods, x, z) > 0.12 - (h > 11 && h < 17 ? 0.08 : 0) ? Ground.Forest : Ground.Grass);
   }
 
   // Nobody starts without timber: plant a grove where the woods are too far off.
-  for (const s of map.starts) {
+  for (const s of plan.map(lay)) {
     let near = 0;
-    for (let c = 0; c < map.ground.length; c++) if (map.ground[c] === Ground.Forest && dist(((c % size) + 0.5) * CELL, (Math.floor(c / size) + 0.5) * CELL, s.x, s.z) < 90) near++;
+    for (let c = 0; c < cells; c++) { const p = centre(c); if (map.ground[c] === Ground.Forest && dist(p.x, p.z, s.x, s.z) < 90) near++; }
     for (let t = 0; t < 24 && near < 30; t++) {
       const a = rand(rng) * TAU, gx = clamp(s.x + dsin(a) * 80, 20, width - 20), gz = clamp(s.z + dcos(a) * 80, 20, width - 20);
-      for (let c = 0; c < map.ground.length; c++) if (map.ground[c] === Ground.Grass) {
-        const d = dist(((c % size) + 0.5) * CELL, (Math.floor(c / size) + 0.5) * CELL, gx, gz);
-        if (d < 16 + noise2(c * 0.37, 4, seed) * 4) { map.ground[c] = Ground.Forest; near++; }
+      for (let c = 0; c < cells; c++) if (map.ground[c] === Ground.Grass) {
+        const p = centre(c);
+        if (dist(p.x, p.z, gx, gz) < 16 + noise2(c * 0.37, 4, seed) * 4) { paint(c, Ground.Forest); near++; }
       }
     }
   }
 
   // Each start gets fair clay and metal nearby; more lies further out.
-  const place = (good: Good, ox: number, oz: number, near: number, far: number): void => {
-    for (let t = 0; t < 60; t++) {
-      const a = rand(rng) * TAU, d = randRange(rng, near, far) + t * 0.4;
-      const x = clamp(ox + dsin(a) * d, 24, width - 24), z = clamp(oz + dcos(a) * d, 24, width - 24);
+  const place = (good: Good, o: Spot, near: number, far: number, home: boolean): void => {
+    for (let t = 0; t < 90; t++) {
+      const a = rand(rng) * TAU, d = randRange(rng, near, far) + t * 0.2;
+      const x = Math.round(clamp(o.x + dsin(a) * d, 24, width - 24)), z = Math.round(clamp(o.z + dcos(a) * d, 24, width - 24)), far2 = turned({ x, z });
       const g = map.ground[Math.floor(z / CELL) * size + Math.floor(x / CELL)];
-      if (g === Ground.Water || g === Ground.Sand) continue;
-      if (map.deposits.some(p => dist(p.x, p.z, x, z) < 24) || map.starts.some(s => dist(s.x, s.z, x, z) < 46)) continue;
-      map.deposits.push({ id: takeId(), good, x: Math.round(x), z: Math.round(z) });
+      if (g === Ground.Water || g === Ground.Sand || dist(x, z, far2.x, far2.z) < 24) continue;
+      if (map.deposits.some(p => dist(p.x, p.z, x, z) < 24) || all.some(s => { const l = lay(s); return dist(l.x, l.z, x, z) < 46; })) continue;
+      // The first pits lie on the town's own bank.
+      if (home && spec.river && wet(map, o, { x, z })) continue;
+      map.deposits.push({ id: takeId(), good, x, z }, { id: takeId(), good, ...far2 });
       return;
     }
   };
-  for (const s of map.starts) { place('clay', s.x, s.z, 50, 66); place('metal', s.x, s.z, 56, 78); }
-  for (let i = 0; i < players * 5; i++) place(i % 2 ? 'metal' : 'clay', width / 2, width / 2, 0, width * 0.47);
+  for (const s of plan.map(lay)) { place('clay', s, 50, 66, true); place('metal', s, 56, 76, true); }
+  for (let i = 0; i < half * 5; i++) place(i % 2 ? 'metal' : 'clay', { x: mid, z: mid }, 0, width * 0.47, false);
   return map;
+}
+
+/** Whether the straight line between two spots crosses water. */
+function wet(map: MapState, a: Spot, b: Spot): boolean {
+  for (let i = 0; i <= 20; i++) if (map.ground[Math.floor((a.z + ((b.z - a.z) * i) / 20) / CELL) * map.size + Math.floor((a.x + ((b.x - a.x) * i) / 20) / CELL)] === Ground.Water) return true;
+  return false;
 }
