@@ -6,7 +6,7 @@ import { ribbon, ribbonMaterial } from '../ribbon.ts';
 import { merge } from './roads.ts';
 import type { Layer, Mark, View } from '../view.ts';
 
-const COLOURS: Record<Mark['kind'], number> = { go: 0xc9fff8, attack: 0xff6a4a, good: 0xa6f2ea, bad: 0xe2472c };
+const COLOURS: Record<Mark['kind'], number> = { go: 0xc9fff8, attack: 0xff6a4a, good: 0xa6f2ea, bad: 0xe2472c, order: 0xc9fff8, plot: 0xffe2a8 };
 
 export class MarkLayer implements Layer {
   readonly root = new THREE.Group();
@@ -28,7 +28,7 @@ export class MarkLayer implements Layer {
       parts.push(ribbon(map, [line], [[-wide, c.r, c.g, c.b, alpha], [wide, c.r, c.g, c.b, alpha]], 0.4, map.waterLevel));
     };
     for (const m of view.marks) {
-      const fade = m.kind === 'good' || m.kind === 'bad' ? 0.9 : Math.max(0, 1 - m.age / 1.4);
+      const fade = m.kind === 'go' || m.kind === 'attack' ? Math.max(0, 1 - m.age / 1.4) : m.kind === 'order' ? 0.45 : 0.9;
       ring(m.x, m.z, m.size * (1 - (1 - fade) * 0.35), 0.35, COLOURS[m.kind], fade);
       if (!m.fx && !m.fz) continue;
       c.setHex(COLOURS[m.kind]);

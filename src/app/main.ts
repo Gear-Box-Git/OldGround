@@ -16,16 +16,20 @@ import type { Game, Panel } from '../ui/panel.ts';
 import { soundCard } from '../ui/sound.ts';
 import { TopPanel } from '../ui/top.ts';
 import { Input } from './input.ts';
-import { Match, quickMatch } from './match.ts';
+import { Match, quickMatch, type MatchOptions } from './match.ts';
 
 const ui = document.getElementById('ui')!;
 let session: Session | null = null;
 
+/** `show` runs a match behind the title screen, with nothing to click. `me` is the player at this machine. */
+interface SessionOptions extends MatchOptions { show?: boolean; me?: number }
+
 class Session implements Game {
-  readonly me = 0;
+  readonly me: number;
   readonly selected = new Set<number>();
   cutTown: number | null = null;
-  placing: 'town' | null = null;
+  placing: Game['placing'] = null;
+  burying: Game['burying'] = null;
   siteProblem: string | null = null;
   paused = false;
   speed = 1;
@@ -42,10 +46,10 @@ class Session implements Game {
   over = false;
   private readonly show: boolean;
 
-  /** `show` runs a match behind the title screen, with nothing to click. */
-  constructor(config: MatchConfig, show = false) {
-    this.show = show;
-    this.match = new Match(config);
+  constructor(config: MatchConfig, options: SessionOptions = {}) {
+    const show = this.show = options.show ?? false;
+    this.me = options.me ?? 0;
+    this.match = new Match(config, options);
     // A canvas keeps its graphics context for life, so each match gets a new one.
     const old = document.getElementById('land')!;
     this.canvas = el('canvas'); this.canvas.id = 'land'; old.replaceWith(this.canvas);
@@ -81,7 +85,7 @@ class Session implements Game {
   }
 
   private view(dt: number, blend: number) {
-    return { world: this.world, me: this.me, dt, blend, selected: this.selected, hovered: this.input?.hovered ?? null, cutTown: this.cutTown, marks: dt > 0 ? this.input?.marks(dt) ?? [] : [], camera: this.renderer.camera, focus: this.renderer.focus, zoom: this.renderer.zoom, time: 0 };
+    return { world: this.world, me: this.me, dt, blend, selected: this.selected, hovered: this.input?.hovered ?? null, cutTown: this.cutTown, burying: this.burying, marks: dt > 0 ? this.input?.marks(dt) ?? [] : [], camera: this.renderer.camera, focus: this.renderer.focus, zoom: this.renderer.zoom, time: 0 };
   }
 
   private readonly frame = (now: number): void => {
@@ -92,7 +96,10 @@ class Session implements Game {
     // A match goes on for the others when you are out, so only its end stops the clock.
     if (!this.paused && !this.world.outcome) {
       this.owed += dt * TICKS_PER_SECOND * this.speed;
-      for (let n = 0; this.owed >= 1 && n < 8; n++) { if (!this.tick()) { this.owed = 0; break; } this.owed--; }
+      // In a network match, turns pile up here after a hiccup or on coming back. Run them quickly, not at the usual pace.
+      const late = this.match.turns.behind?.() ?? 0, most = late > 3 ? 30 : 8;
+      if (late > 3) this.owed = Math.max(this.owed, Math.min(late - 1, most));
+      for (let n = 0; this.owed >= 1 && n < most; n++) { if (!this.tick()) { this.owed = 0; break; } this.owed--; }
       if (this.owed > 3) this.owed = 0;
     }
     this.draw(dt);
@@ -137,7 +144,7 @@ function title(): void {
   session?.dispose(); ui.replaceChildren();
   const config = quickMatch(7);
   for (const p of config.players) p.controller = 'computer';
-  session = new Session(config, true);
+  session = new Session(config, { show: true });
   session.renderer.setZoom(170);
   const menu = el('div', 'full menu', el('h1', '', 'Old Ground'), el('div', 'row', button('Play', () => play()), button('How to play', () => ui.append(howTo())), button('Sound', openSound)));
   ui.append(menu);
