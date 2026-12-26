@@ -161,7 +161,8 @@ class Session implements Game {
     ui.append(box);
   }
 
-  dispose(): void { this.running = false; this.input?.dispose(); for (const p of this.panels) p.root.remove(); removeEventListener('resize', this.fit); this.renderer.dispose(); }
+  stop(): void { this.running = false; }
+  dispose(): void { this.stop(); this.input?.dispose(); for (const p of this.panels) p.root.remove(); removeEventListener('resize', this.fit); this.renderer.dispose(); }
 }
 
 const freshSeed = (): number => Math.floor(Math.random() * 1e9);
@@ -271,7 +272,8 @@ function togglePause(): void {
 // You may be about to close the window or the lid. The desktop window also calls `closing` and waits for it.
 document.addEventListener('visibilitychange', () => { if (document.hidden) session?.autosave(); });
 addEventListener('blur', () => session?.autosave());
-const closing = async (): Promise<void> => { await session?.save('auto'); };
+// It stops drawing first, so that a slow picture does not hold up the save.
+const closing = async (): Promise<void> => { session?.stop(); await session?.save('auto'); };
 
 title();
 

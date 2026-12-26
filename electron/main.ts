@@ -58,13 +58,14 @@ void app.whenReady().then(async () => {
 
   const errors: string[] = [];
   win.webContents.on('console-message', d => { if (d.level === 'error') errors.push(d.message); });
-  // Closing waits for a last save, but never for long.
+  // Closing waits for a last save, which takes a moment on a slow machine, but never for ever.
   let leaving = false;
   win.on('close', e => {
     if (leaving || win.webContents.isCrashed()) return;
     e.preventDefault(); leaving = true;
+    if (!smoke) win.hide();
     const save = win.webContents.executeJavaScript('window.oldground?.closing()').catch(() => {});
-    void Promise.race([save, new Promise(done => setTimeout(done, 2000))]).then(() => win.destroy());
+    void Promise.race([save, new Promise(done => setTimeout(done, 6000))]).then(() => win.destroy());
   });
   let deaths = 0;
   win.webContents.on('render-process-gone', (_e, d) => {
