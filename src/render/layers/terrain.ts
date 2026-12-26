@@ -220,7 +220,10 @@ export class TerrainLayer implements Layer {
   events(events: readonly SimEvent[]): void {
     let edge = false;
     for (const e of events) if (e.type === 'terrain-changed') {
-      for (const t of [...this.world.towns, ...this.world.ruins.filter(r => !this.settled(r))]) if (Math.hypot(t.x - e.x, t.z - e.z) < 1) this.learn(t, events.some(o => o.type === 'turning-finished' && o.townId === t.id));
+      const here = (t: { x: number; z: number }): boolean => Math.hypot(t.x - e.x, t.z - e.z) < 1;
+      for (const t of this.world.towns) if (here(t)) this.learn(t, events.some(o => o.type === 'turning-finished' && o.townId === t.id));
+      // After the towns, because a town may have just been founded on it.
+      for (const r of this.world.ruins) if (here(r) && !this.settled(r)) this.learn(r, false);
       const c = (v: number): number => Math.min(this.n, Math.max(0, v));
       this.shape(c(Math.floor((e.x - e.radius) / STEP)), c(Math.floor((e.z - e.radius) / STEP)), c(Math.ceil((e.x + e.radius) / STEP)), c(Math.ceil((e.z + e.radius) / STEP)));
       edge ||= e.x < e.radius || e.z < e.radius || e.x + e.radius > this.n * STEP || e.z + e.radius > this.n * STEP;
