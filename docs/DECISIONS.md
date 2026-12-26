@@ -34,3 +34,38 @@ What the design leaves open, what we chose and why. Add to the end. To change on
 - **Anyone may pause and anyone may go on.** These are matches between friends. Each guest has five pauses.
 - **Both sides need the same version of the game.** Even a small change to the rules would pull two worlds apart.
 - **No accounts, no server, no password.** Friends find each other on the local network or type an address. Over the internet the host has to open port 47624 themselves. Web pages cannot connect, because the host refuses anything that sends an origin.
+## Economy and pace
+
+19. **People go where goods are short.** The priority sets each good's share, and a good the store is full of loses its pull. An empty store sends farmers out first. The design wants plans, not chores, so nobody has to move workers by hand.
+20. **An enemy company within 22 metres of a field or pit stops the work there.** Workers go elsewhere and return by themselves. This is what "riders raid farms" means here.
+21. **A second route swings wide of the first.** `build-road` between two joined towns lays one more road that swings at least 55 metres out and keeps 20 metres away outside the towns, so one company cannot shut both. Where the land leaves no such way, as at a single ford, there is no second road. Lanes cost more on long roads and more each time, so at some point another road or town is the better buy.
+22. **A camp (`build-depot`) needs a company on the spot.** It holds 200 grain, feeds friends within 30 metres, allies too, and sends carts to its own nation's companies. Its own bread comes from the nearest town, so the way there still has to be held. Raiders who burn it keep half.
+23. **A buried market takes a toll** from each cart that reaches or left its town, and from a stranger every 20 seconds, paid in whatever the nation is shortest of. A half-empty cart pays half, so extra lanes earn nothing by themselves. Without the strangers it would be worth nothing before a second town.
+24. **A buried well** keeps a town growing and unshaken when the store is empty, and brings people a little sooner. Never starving alone won too few matches to be worth burying.
+25. **Conquest is holding every rival's first capital for three minutes.** The clock starts when the last of them is taken and stops if one is won back. A nation with no town left is out at once, as before. Without this rule a beaten nation moved its capital and the match went on for another ten minutes.
+26. **Gifts are balanced by lot.** `npm run balance -- 200 --gifts` puts random gifts into each first Turning. Each kind should win between 40% and 60% of the matches it is in, whatever the computer would have chosen.
+
+## How it looks
+
+27. **People are drawn a third to a half larger than life.** At true size a man is a speck beside his house. The concept pictures enlarge them too. Only the drawing changes: distances in the rules stay in metres.
+28. **Gates stand where roads arrive.** The rules only care whether the wall holds. The picture puts one gate due south and one wherever a road meets the wall, so carts do not drive through stone.
+29. **Boats, landings and the crowd in the square are scenery.** They follow the number of people and the water nearby, but carry nothing and cannot be hurt. Docks and trade ships will be real ones in stage 2.
+30. **Straw, brick, stone and tile are drawn by one shader,** chosen by the paint a shape is given. A new model gets its grain for free by using a colour from `STUFF`.
+31. **A rival's town out of sight stays as you last saw it.** Drawing its walls and houses as they are now would tell you what your scouts have not.
+32. **The fallen lie for 14 seconds, 320 at most.** Long enough to show where the line stood, short enough that a long war stays fast.
+
+## Battles and sieges
+
+These carry a letter, so that areas writing at the same time do not fight over numbers. The amounts are in `sim/data/battle.ts` and `units.ts`.
+
+- **B1. Two ranks fight, and losing half the men breaks a company.** A front therefore lasts about half a minute, long enough to send riders round. An enemy at the side or behind takes nerve every second on top of the damage.
+- **B2. Nobody is stuck in a fight.** A company ordered away leaves and shows its back as it goes. A company ordered forward cannot march through an enemy.
+- **B3. A holding company looks after itself.** It steps out up to 16 m to meet an enemy, archers walk backwards from foot soldiers unless they stand higher, and riders go for archers who shoot at them. It never chases, so a line stays where it was put.
+- **B4. A charge costs nerve while it runs** and ends by itself at half nerve. Riders who charge set spears from the front take the shock themselves.
+- **B5. People at home defend their town.** Up to 40 throw stones from a shut wall, and every four count as one defender in the square. A lone company can take a hamlet but not a capital.
+- **B6. Only rams open walls in useful time.** Spears can do it if nobody is at home. Archers wait out of reach of stones.
+- **B7. Attackers go in where the wall is down,** and walk round to it if they must.
+- **B8. Mending walls costs clay and takes time,** and stops while an enemy is within 60 m. The kiln's gift mends all the time, but never closes a breach.
+- **B9. Keep, strip or free.** The captor has 20 seconds, and silence keeps the town. Stripping moves its three newest gifts into the capital's own layers and leaves a ruin with the rest. A capital with no layer gets goods instead. A free town stays on its liberator's side: it shares sight at once, never resists, makes no goods and takes no orders, and does not count as a town when deciding who is out.
+- **B10. Half of the damage to fleeing soldiers is spared,** so most of them get home to their fields.
+- **B11. Companies earn rank by men felled:** 15, 40 and 90.

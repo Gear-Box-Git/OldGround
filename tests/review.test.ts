@@ -27,7 +27,9 @@ test('a captured town takes as long to win back as it took to win', () => {
   const take = (c: Company): number => { c.order = { type: 'attack', targetId: t.id }; let n = 0; const from = t.owner; while (t.owner === from && n < 1000) { b.run(1); n++; } return n; };
   expect(take(at(addCompany(b.world, b.ctx, b.town, 'spears', false, 0), t.x, t.z))).toBeGreaterThanOrEqual(STORM_TICKS);
   b.world.companies = [];
+  b.run(200); // nobody chose, so the town is kept
   expect(take(at(addCompany(b.world, b.ctx, b.world.towns[2], 'spears', false, 0), t.x, t.z))).toBeGreaterThanOrEqual(STORM_TICKS);
+  b.run(1, { type: 'capture-choice', player: t.owner, townId: t.id, choice: 'keep' });
   expect(b.run(1, { type: 'muster', player: t.owner, townId: t.id, kind: 'spears', standing: false })).toContainEqual(expect.objectContaining({ reason: expect.stringContaining('resist') }));
 });
 
