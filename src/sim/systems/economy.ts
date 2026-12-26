@@ -45,7 +45,7 @@ export function assignWorkers(town: Town, store?: Goods, shut?: (s: Worksite) =>
 /** This town's part of everyone the nation must feed. A captured town that still resists eats but grows nothing. */
 function mouthsFor(world: World, town: Town): number {
   let mouths = 0, hands = 0;
-  for (const t of world.towns) if (t.owner === town.owner) {
+  for (const t of world.towns) if (t.owner === town.owner && !t.free) {
     mouths += Math.max(0, t.people - freeEaters(t));
     if (t.captor === null && world.tick >= t.resistsUntil) hands += t.people;
   }
@@ -67,6 +67,7 @@ export const economy: System = {
     const perTick = 1 / (60 * TICKS_PER_SECOND);
     for (const t of world.towns) {
       const store = world.players[t.owner].goods;
+      if (t.free) { t.hungry = false; continue; }
       if (every(world, TICKS_PER_SECOND, t.id)) assignWorkers(t, store, s => isRaided(world, t, s), mouthsFor(world, t));
       const meal = Math.max(0, t.people - freeEaters(t)) * BALANCE.eats * perTick;
       // A buried well keeps a town going when the store is empty.
