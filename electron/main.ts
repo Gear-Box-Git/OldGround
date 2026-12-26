@@ -13,7 +13,11 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: t
 // Big battles need the good graphics card on laptops that have two.
 app.commandLine.appendSwitch('force_high_performance_gpu');
 // Test machines have no graphics card.
-if (smoke) app.commandLine.appendSwitch('enable-unsafe-swiftshader');
+if (smoke) {
+  app.commandLine.appendSwitch('enable-unsafe-swiftshader');
+  // Ask for the software one at once. Otherwise Chromium tries the missing card first, and takes the picture away from the page when it changes over.
+  app.commandLine.appendSwitch('use-angle', 'swiftshader');
+}
 Menu.setApplicationMenu(null);
 
 // A test must not touch the player's saves, nor find any.
