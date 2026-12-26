@@ -4,7 +4,7 @@ import { mapWidth } from '../sim/geometry.ts';
 import type { SimEvent, World } from '../sim/index.ts';
 import { sightAt } from '../sim/view.ts';
 import { StillCuller } from './cull.ts';
-import { groundAt } from './ground.ts';
+import { drawnHeight, groundAt } from './ground.ts';
 import { ArmyLayer } from './layers/armies.ts';
 import { BorderLayer } from './layers/borders.ts';
 import { CUT_AHEAD, CutawayLayer } from './layers/cutaway.ts';
@@ -34,6 +34,8 @@ export class Renderer {
   private readonly world: World;
   private readonly still: StillCuller;
   private cut = 0;
+  /** Town the cut view is of, kept while the camera leaves it. */
+  private cutOf = -1;
   private clock = 0;
   private readonly ray = new THREE.Raycaster();
   private readonly governor = new Governor();
@@ -100,17 +102,20 @@ export class Renderer {
   }
 
   draw(view: Omit<View, 'camera' | 'focus' | 'zoom' | 'time'>): void {
-    const k = 1 - Math.exp(-view.dt * 9), town = view.world.towns.find(t => t.id === view.cutTown);
+    const k = 1 - Math.exp(-view.dt * 9), asked = view.cutTown !== null;
+    if (view.cutTown !== null) this.cutOf = view.cutTown;
+    const town = view.world.towns.find(t => t.id === this.cutOf);
     this.clock += view.dt;
     this.focus.x += (this.aim.x - this.focus.x) * k; this.focus.z += (this.aim.z - this.focus.z) * k;
     this.zoom += (this.aim.zoom - this.zoom) * k; this.spin += (this.aim.spin - this.spin) * k;
-    this.cut += ((town ? 1 : 0) - this.cut) * (1 - Math.exp(-view.dt * 6));
+    this.cut += ((asked && town ? 1 : 0) - this.cut) * (1 - Math.exp(-view.dt * 6));
 
     // The cut view comes down low, straight from the south, in front of the town.
     const c = this.cut, mix = (a: number, b: number): number => a + (b - a) * c;
-    const fx = town ? mix(this.focus.x, town.x) : this.focus.x, fz = town ? mix(this.focus.z, town.z + CUT_AHEAD - 9) : this.focus.z;
-    const dist = town ? mix(this.zoom, 132) : this.zoom, pitch = mix(0.8 + Math.min(0.2, this.zoom / 2200), 0.56), spin = this.spin * (1 - c);
-    const fy = groundAt(this.world.map, fx, fz) + (town ? c * -4 : 0);
+    const tall = town ? drawnHeight(town.layers.length) : 0;
+    const fx = town ? mix(this.focus.x, town.x) : this.focus.x, fz = town ? mix(this.focus.z, town.z + CUT_AHEAD - 4) : this.focus.z;
+    const dist = town ? mix(this.zoom, 90 + tall * 1.5) : this.zoom, pitch = mix(0.8 + Math.min(0.2, this.zoom / 2200), 0.5), spin = this.spin * (1 - c);
+    const fy = town ? mix(groundAt(this.world.map, fx, fz), town.baseHeight + tall * 0.62) : groundAt(this.world.map, fx, fz);
     this.camera.position.set(fx + Math.sin(spin) * Math.cos(pitch) * dist, fy + Math.sin(pitch) * dist, fz + Math.cos(spin) * Math.cos(pitch) * dist);
     this.camera.lookAt(fx, fy, fz);
     this.camera.updateMatrixWorld();

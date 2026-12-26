@@ -29,6 +29,8 @@ export interface LandOptions {
   posed?: boolean;
   /** Cloth that waves in the wind: how far its loose end swings, in metres for each metre of cloth. */
   flutter?: number;
+  /** Things on the cut go whole instead of being sliced. Their geometry has `whole`: how far south each one reaches, from the middle of the mesh. */
+  whole?: boolean;
   /** Extra code after the colour is known. `vLand` is the world position. */
   colour?: string;
 }
@@ -97,7 +99,7 @@ export function landMaterial(o: LandOptions = {}): THREE.MeshLambertMaterial {
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, landUniforms, { uTeam: team });
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float team;\nvarying float vTeam;\nvarying vec3 vLand;\nvarying vec3 vOwner;\nuniform vec3 uTeam;' + posing(o))
+      .replace('#include <common>', '#include <common>\nattribute float team;\nvarying float vTeam;\nvarying vec3 vLand;\nvarying vec3 vOwner;\nuniform vec3 uTeam;' + '\nvarying float vStand;' + (o.whole ? '\nattribute float whole;' : '') + posing(o))
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>${move(o, null, 'objectNormal')}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>${move(o, 'transformed', null)}`)
       // The owner's colour comes from the instance, but paints only TEAM parts.
@@ -114,16 +116,22 @@ export function landMaterial(o: LandOptions = {}): THREE.MeshLambertMaterial {
         #ifdef USE_INSTANCING
           landAt = instanceMatrix * landAt;
         #endif
-        vLand = (modelMatrix * landAt).xyz;`);
+        vLand = (modelMatrix * landAt).xyz;
+        // Where this counts as standing when the ground is cut: men and trees go whole, by their feet.
+        #ifdef USE_INSTANCING
+          vStand = (modelMatrix * instanceMatrix[3]).z;
+        #else
+          vStand = ${o.whole ? 'max(vLand.z, whole + modelMatrix[3].z)' : 'vLand.z'};
+        #endif`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying float vTeam; varying vec3 vLand; varying vec3 vOwner;
+        varying float vTeam; varying vec3 vLand; varying vec3 vOwner; varying float vStand;
         uniform sampler2D uSight; uniform float uMapWidth, uCut, uTime;
         float speck(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5453); }
         float felt(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(speck(i), speck(i + vec2(1, 0)), f.x), mix(speck(i + vec2(0, 1)), speck(i + 1.0), f.x), f.y); }`)
       .replace('#include <color_fragment>', `
-        ${o.uncut ? '' : 'if (vLand.z > uCut) discard;'}
+        ${o.uncut ? '' : 'if (vStand > uCut) discard;'}
         diffuseColor.rgb *= mix(vColor.rgb, vOwner, clamp(vTeam, 0.0, 1.0));
         float glow = 0.0;
         ${SURFACE_CODE}
@@ -147,6 +155,6 @@ export function landMaterial(o: LandOptions = {}): THREE.MeshLambertMaterial {
           outgoingLight = outgoingLight * 0.965 + vec3(0.0090, 0.0068, 0.0050); }
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => JSON.stringify([o.alwaysClear, o.keep, o.uncut, o.grain, o.colour, o.posed, o.flutter]);
+  m.customProgramCacheKey = () => JSON.stringify([o.alwaysClear, o.keep, o.uncut, o.grain, o.colour, o.posed, o.flutter, o.whole]);
   return m;
 }

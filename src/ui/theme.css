@@ -54,8 +54,9 @@ button.clock { position: absolute; right: 28px; top: 88px; font-weight: 700; fon
 .tag.live { cursor: pointer; }
 .tag.num { padding: 1px 8px; font-size: 15px; background: var(--teal); color: #fff; margin: 0; } .tag.num::after { display: none; }
 .tag.room { margin: 0; padding: 1px 8px; font-size: 14px; } .tag.room::after { display: none; }
-.tag.slot { margin: 0; transform: translate(-50%, -50%); min-width: 124px; text-align: center; padding: 6px 10px; background: #5a2c1acc; color: #ffe2a8; border: 4px solid #ffe2a870; box-shadow: none; } .tag.slot::after { display: none; }
-.tag.slot.lit { border-color: #fff0cf; box-shadow: 0 0 22px #ffb36a, inset 0 0 14px #ffb36a90; }
+/* The glowing frames of these places are part of the land. Only their names are drawn here. */
+.tag.slot { margin: 0; transform: translate(-50%, -50%); padding: 0; background: none; box-shadow: none; color: #ffe2a8; opacity: 0.75; } .tag.slot::after { display: none; }
+.tag.slot.lit { opacity: 1; }
 .tag.here { background: var(--amber); animation: bob 1s infinite alternate ease-in-out; } .tag.here::after { border-top-color: var(--amber); }
 @keyframes bob { to { margin-top: -22px; } }
 .band { position: absolute; border: 2px solid #c9fff8; background: #a6f2ea30; }
