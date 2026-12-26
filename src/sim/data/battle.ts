@@ -6,6 +6,10 @@ export const BATTLE = {
   room: 8, shuffle: 1.2,
   /** A company that holds steps out to meet an enemy this near. A guard looks further. */
   meet: 16, guardMeet: 24,
+  /** Riders who hold go for archers at work this near. */
+  hunt: 48,
+  /** A line this much wider or deeper than usual counts for no more than that: wide lines strike with more men and lose nerve as much faster. */
+  wideMin: 0.6, wideMax: 1.6,
   /** Ranks of men who can reach the enemy with a weapon in hand. */
   ranks: 2,
   /** Share of its facing a company can turn towards an enemy in a second. */
@@ -36,6 +40,8 @@ export const BATTLE = {
   charge: {
     /** Damage while the weight of the charge lasts, and for how many seconds. */
     power: 1.5, seconds: 5,
+    /** Seconds of running before a charge has any weight. */
+    runUp: 1.5,
     /** Running wears a company out: nerve lost each second, and the nerve at which it falls back to a walk. */
     tires: 0.8, winded: 50,
     /** Riders who charge set spears lose this much nerve themselves. */

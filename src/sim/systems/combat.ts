@@ -10,7 +10,7 @@ import { AGES } from '../data/ages.ts';
 import { BALANCE } from '../data/balance.ts';
 import { BATTLE as B } from '../data/battle.ts';
 import { UNITS } from '../data/units.ts';
-import { allied, cellOf, findTown, heightAt, inside, seconds, TICKS_PER_SECOND, TOWN_RADIUS } from '../geometry.ts';
+import { allied, cellOf, findCart, findCompany, findTown, heightAt, inside, seconds, TICKS_PER_SECOND, TOWN_RADIUS } from '../geometry.ts';
 import { canStand } from '../path.ts';
 import { addCompany } from '../spawn.ts';
 import { countBuildings, gatesOpen, giftLevel, homesIn } from '../town.ts';
@@ -65,7 +65,8 @@ export const combat: System = {
     for (const c of all) if (c.charging) aimCharge(world, c, friends[c.owner]);
 
     // Everything is worked out from the same moment and applied afterwards, so list order gives nobody the first blow.
-    const fights = all.map((_, i) => choose(world, i, friends[all[i].owner], shelter));
+    for (const c of all) if (c.order.type !== 'hold') delete c.post; else c.post ??= { x: c.x, z: c.z };
+    const fights = all.map((_, i) => choose(world, ctx, i, friends[all[i].owner], shelter));
     const met = new Int32Array(n).fill(-1);
     fights.forEach((f, i) => { if (f?.how === 'melee' && all[f.at].state !== 'broken') { if (met[f.at] < 0) met[f.at] = i; } });
     const held = all.map((c, i) => isHeld(c, all, fights[i], met[i]));
@@ -97,12 +98,12 @@ export const combat: System = {
       if (retreating) power *= B.giveGround.power;
       if (!close && shelter[j] > 0) power *= B.siege.cover;
       if (close && c.charging) {
-        if (c.timer === 0) {
+        if (c.timer <= -seconds(B.charge.runUp)) {
           c.timer = seconds(B.charge.seconds);
           if (c.kind === 'riders' && e.kind === 'spears' && side === 0) shaken[i] += B.charge.onSpears;
           else shaken[j] += u.charge * B.flank[side];
         }
-        power *= B.charge.power;
+        if (c.timer > 0) power *= B.charge.power;
       }
       const damage = strikers * power * DT;
       hurt[j] += damage;
@@ -111,17 +112,15 @@ export const combat: System = {
       if (close) { if (world.tick % 12 === c.id % 12) ctx.events.push({ type: 'clash', aId: c.id, bId: e.id, x: (c.x + e.x) / 2, z: (c.z + e.z) / 2 }); }
       else if (world.tick % 25 === c.id % 25) ctx.events.push({ type: 'volley', companyId: c.id, targetId: e.id });
     }
-    makeRoom(all, fights, held, stepX, stepZ);
+    makeRoom(all, friends, fights, held, stepX, stepZ);
 
-    const breaking: Company[] = [];
+    const breaking: Company[] = [], fell = new Int32Array(n);
     for (let i = 0; i < n; i++) {
       const c = all[i], f = fights[i];
       if (c.state === 'mustering') continue;
-      if (hurt[i] > 0) {
-        const fallen = wound(c, hurt[i]);
-        if (fallen > 0) credit(ctx, all[by[i]], fallen);
-      } else if (!isHungry(c) && c.nerve < 100 && !held[i]) c.nerve = Math.min(100, c.nerve + B.nerve.rest * DT);
-      c.nerve -= shaken[i] * (1 - c.rank * B.nerve.rank);
+      if (hurt[i] > 0) fell[i] = wound(c, hurt[i]);
+      else if (!isHungry(c) && c.nerve < 100 && !held[i]) c.nerve = Math.min(100, c.nerve + B.nerve.rest * DT);
+      c.nerve -= shaken[i] * width(c) * (1 - c.rank * B.nerve.rank);
       if (isHungry(c)) c.nerve -= (c.bread <= 0 ? B.nerve.starving : B.nerve.hungry) * DT;
       if (c.state === 'broken') continue;
 
@@ -133,15 +132,26 @@ export const combat: System = {
         if (c.state !== 'fighting') { c.state = 'fighting'; c.record.fights++; }
         c.path = [];
       } else if (c.state === 'fighting') c.state = 'ready';
-      // Riders do not stand to be shot at: they go for whoever is shooting.
-      const archer = by[i] >= 0 && fights[by[i]]!.how === 'shoot' ? by[i] : -1;
-      if (archer >= 0 && !held[i] && c.order.type === 'hold' && (UNITS[c.kind].against[all[archer].kind] ?? 1) > 1 && shelter[i] === 0 && shelter[archer] === 0) c.order = { type: 'attack', targetId: all[archer].id };
       if (c.nerve <= 0 && c.men > 0) breaking.push(c);
     }
+    for (let i = 0; i < n; i++) if (fell[i] > 0) credit(ctx, all[by[i]], fell[i]);
     for (const c of breaking) breakCompany(world, ctx, c, friends[c.owner]);
     reap(world, ctx);
   },
 };
+
+/** How much wider than usual a company stands, counted in men who can strike. */
+function width(c: Company): number {
+  const usual = Math.min(c.maxMen, UNITS[c.kind].frontage * B.ranks);
+  return clamp(Math.min(c.maxMen, c.frontage * B.ranks) / usual, B.wideMin, B.wideMax);
+}
+
+/** Whether a company can walk straight to a spot, so that nobody stares across a river. */
+function clearWay(world: World, ctx: SimContext, ax: number, az: number, bx: number, bz: number): boolean {
+  const steps = Math.ceil(dist(ax, az, bx, bz) / 2);
+  for (let i = 1; i < steps; i++) if (!canStand(world, ctx, ax + ((bx - ax) * i) / steps, az + ((bz - az) * i) / steps)) return false;
+  return true;
+}
 
 /** Takes damage and returns how many men fell. */
 export function wound(c: Company, damage: number): number {
@@ -165,15 +175,18 @@ function shelterOf(world: World, c: Company): number {
 const sees = (world: World, player: number, x: number, z: number): boolean => world.players[player].sight[cellOf(world.map, x, z)] === 2;
 
 /** The enemy a company deals with this tick: one it can strike, else one it can shoot, else one it should go and meet. */
-function choose(world: World, i: number, friend: boolean[], shelter: number[]): Fight | null {
+function choose(world: World, ctx: SimContext, i: number, friend: boolean[], shelter: number[]): Fight | null {
   const all = world.companies, c = all[i], u = UNITS[c.kind], o = c.order;
   if (c.state === 'mustering' || c.state === 'broken' || c.state === 'digging' || c.men <= 0 || o.type === 'home') return null;
   const target = o.type === 'attack' ? o.targetId : 0, y = u.reach > 0 ? heightAt(world.map, c.x, c.z) : 0;
   const meets = u.reach === 0 && u.siege < 0.5 && c.kind !== 'miners' && o.type !== 'move' && shelter[i] === 0 ? (o.type === 'guard' ? B.guardMeet : B.meet) : 0;
   // A company sent after another is not drawn off by whoever it passes.
   const chasing = target > 0 && all.some(x => x.id === target);
-  const far = Math.max(B.contact, meets, u.reach > 0 ? u.reach + B.highReachMax : 0);
-  let strike = -1, strikeScore = Infinity, shoot = -1, shootScore = Infinity, meet = -1, meetD = meets;
+  // Steps out only so far from its post, or from what it guards.
+  const ward = o.type === 'guard' ? findCompany(world, o.targetId) ?? findTown(world, o.targetId) ?? findCart(world, o.targetId) : undefined;
+  const post = ward ?? c.post, hunts = meets > 0 && c.kind === 'riders' && o.type === 'hold';
+  const far = Math.max(B.contact, hunts ? B.hunt : meets, u.reach > 0 ? u.reach + B.highReachMax : 0);
+  let strike = -1, strikeScore = Infinity, shoot = -1, shootScore = Infinity, meet = -1, meetD = Infinity;
   for (let j = 0; j < all.length; j++) {
     const e = all[j];
     if (friend[e.owner] || e.state === 'mustering' || e.men <= 0) continue;
@@ -188,7 +201,10 @@ function choose(world: World, i: number, friend: boolean[], shelter: number[]): 
       if (d > u.reach + clamp((y - heightAt(world.map, e.x, e.z)) * B.highReach, -10, B.highReachMax) || (d > B.blind && !sees(world, c.owner, e.x, e.z))) continue;
       const s = d + (broken ? 60 : 0) - (e.id === target ? 100 : 0) - ((u.against[e.kind] ?? 1) > 1 ? 10 : 0) + (shelter[j] > 0 ? 15 : 0);
       if (s < shootScore) { shootScore = s; shoot = j; }
-    } else if (d < meetD && !broken && !walled && !chasing) { meetD = d; meet = j; }
+    } else if (meets > 0 && d < meetD && !broken && !walled && !chasing) {
+      const most = hunts && UNITS[e.kind].reach > 0 && e.state === 'fighting' && sees(world, c.owner, e.x, e.z) ? B.hunt : meets;
+      if (d < most && (!post || dist(post.x, post.z, e.x, e.z) < most + 4) && clearWay(world, ctx, c.x, c.z, e.x, e.z)) { meetD = d; meet = j; }
+    }
   }
   const at = strike >= 0 && (all[strike].state !== 'broken' || shoot < 0) ? strike : shoot >= 0 ? shoot : meet;
   if (at < 0) return null;
@@ -229,12 +245,12 @@ function giveGround(world: World, ctx: SimContext, c: Company, friend: boolean[]
 }
 
 /** Friends in one fight spread along the enemy and round its ends, rather than stand in each other. */
-function makeRoom(all: Company[], fights: (Fight | null)[], held: boolean[], sx: Float64Array, sz: Float64Array): void {
+function makeRoom(all: Company[], friends: boolean[][], fights: (Fight | null)[], held: boolean[], sx: Float64Array, sz: Float64Array): void {
   const push = B.shuffle * DT;
   for (let i = 0; i < all.length; i++) {
     if (!held[i] || fights[i]?.how !== 'melee') continue;
     for (let j = i + 1; j < all.length; j++) {
-      if (!held[j] || fights[j]?.how !== 'melee' || all[i].owner !== all[j].owner) continue;
+      if (!held[j] || fights[j]?.how !== 'melee' || !friends[all[i].owner][all[j].owner]) continue;
       const dx = all[j].x - all[i].x, dz = all[j].z - all[i].z, d = len(dx, dz);
       if (d >= B.room) continue;
       // Two in the very same spot part sideways to the way they face.
@@ -262,19 +278,23 @@ function turnTo(c: Company, dx: number, dz: number): void {
 
 /** A company told to charge while it stands picks the nearest enemy in sight. */
 function aimCharge(world: World, c: Company, friend: boolean[]): void {
-  if (c.order.type !== 'hold' || c.state === 'fighting' || c.state === 'broken') return;
+  if (c.order.type !== 'hold' || c.state === 'broken') return;
   let best: Company | null = null, bd: number = B.charge.look;
   for (const e of world.companies) {
     if (friend[e.owner] || e.state === 'mustering' || e.state === 'broken') continue;
     const d = dist(e.x, e.z, c.x, c.z);
     if (d < bd && sees(world, c.owner, e.x, e.z)) { bd = d; best = e; }
   }
+  if (best && bd < B.contact) return;
   if (best) c.order = { type: 'attack', targetId: best.id }; else c.charging = false;
 }
 
 function tireOfCharging(c: Company, home: boolean): void {
   if (!c.charging) { c.timer = 0; return; }
   if (c.timer > 0) { if (--c.timer <= 0 || !home) { c.timer = 0; c.charging = false; } return; }
+  // Too short a run, or an order to charge given in the middle of a fight: there is no weight behind it.
+  if (home) { c.timer = 0; c.charging = false; return; }
+  c.timer--;
   c.nerve -= B.charge.tires * DT;
   if (c.nerve < B.charge.winded) c.charging = false;
 }

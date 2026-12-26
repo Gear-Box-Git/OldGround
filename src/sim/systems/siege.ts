@@ -3,7 +3,7 @@ import { TAU, dist } from '../core/dmath.ts';
 import { BATTLE } from '../data/battle.ts';
 import { AGES } from '../data/ages.ts';
 import { UNITS } from '../data/units.ts';
-import { allied, capitalOf, findTown, moundFoot, seconds, TICKS_PER_SECOND, TOWN_RADIUS, WALL_SECTIONS } from '../geometry.ts';
+import { allied, capitalOf, findCompany, findTown, moundFoot, seconds, TICKS_PER_SECOND, TOWN_RADIUS, WALL_SECTIONS } from '../geometry.ts';
 import { gatesOpen, nearestTown } from '../town.ts';
 import type { Company, Goods, Town, World } from '../types.ts';
 import { wound } from './combat.ts';
@@ -58,7 +58,7 @@ export const siege: System = {
       check(world, c) {
         const t = findTown(world, c.townId);
         if (!t || t.captor !== c.player) return 'There is nothing to decide here';
-        return c.choice !== 'keep' && world.towns.every(o => o === t || o.owner !== c.player || o.free) ? 'It is your only town, so you must keep it' : null;
+        return c.choice !== 'keep' && t.capital ? 'It is your capital, so you must keep it' : null;
       },
       run(world, c, ctx) { decide(world, ctx, findTown(world, c.townId)!, c.choice); },
     },
@@ -68,16 +68,17 @@ export const siege: System = {
     for (const t of [...world.towns]) {
       if (t.captor !== null && world.tick >= t.resistsUntil - seconds(C.resist - C.choose)) decide(world, ctx, t, 'keep');
       const shut = !gatesOpen(t), below: Company[] = [];
-      let attackers = 0, defenders = Math.floor(t.people / S.townsfolk), throwers = Math.min(S.throwers, Math.floor(t.people)), first: Company | null = null;
+      const inside: Company[] = [];
+      let defenders = Math.floor(t.people / S.townsfolk), throwers = Math.min(S.throwers, Math.floor(t.people));
       for (const c of world.companies) {
         if (c.state === 'mustering' || c.state === 'broken' || c.men <= 0) continue;
         const d = dist(c.x, c.z, t.x, t.z);
         if (d > TOWN_RADIUS + 14) continue;
         if (allied(world, c.owner, t.owner)) { defenders += c.men; if (shut && d < TOWN_RADIUS && UNITS[c.kind].reach === 0) throwers += c.men; continue; }
         if (shut && d < TOWN_RADIUS + 10) below.push(c);
-        if (c.order.type !== 'attack' || c.order.targetId !== t.id) continue;
+        if (!besieges(world, c, t)) continue;
         if (shut) { if (d < TOWN_RADIUS + 10 && c.state !== 'fighting') batter(world, ctx, t, c); }
-        else if (d < TOWN_RADIUS - 6) { attackers += c.men; first ??= c; }
+        else if (d < TOWN_RADIUS - 6) inside.push(c);
       }
       for (const c of below) {
         const damage = (throwers * S.stones * (c.kind === 'siege' ? S.roof : 1)) / below.length / TICKS_PER_SECOND;
@@ -88,9 +89,10 @@ export const siege: System = {
         if (throwers > 0 && every(world, 20, c.id)) ctx.events.push({ type: 'stones', townId: t.id, targetId: c.id });
       }
       // A town falls when an enemy has held its square for a while and nobody is left to stop them.
-      if (first && attackers > defenders * S.odds) {
-        if (t.storm?.by !== first.owner) { t.storm = { by: first.owner, ticks: 0 }; ctx.events.push({ type: 'storming', townId: t.id, by: first.owner }); }
-        if (++t.storm.ticks >= STORM_TICKS) capture(world, ctx, t, first.owner);
+      const by = strongest(world, t, inside, defenders);
+      if (by !== null) {
+        if (t.storm?.by !== by) { t.storm = { by, ticks: 0 }; ctx.events.push({ type: 'storming', townId: t.id, by }); }
+        if (++t.storm.ticks >= STORM_TICKS) capture(world, ctx, t, by);
       } else if (t.storm && --t.storm.ticks <= 0) t.storm = null;
 
       if (t.repairs > 0 && !t.turning && !enemyNear(world, t)) mend(t);
@@ -99,6 +101,29 @@ export const siege: System = {
   },
   onTurned(_world, _ctx, t) { t.repairs = 0; },
 };
+
+/** Sent against a town, or against a company that hides behind its walls. */
+function besieges(world: World, c: Company, t: Town): boolean {
+  if (c.order.type !== 'attack') return false;
+  if (c.order.targetId === t.id) return true;
+  const e = findCompany(world, c.order.targetId);
+  return e !== undefined && dist(e.x, e.z, t.x, t.z) < TOWN_RADIUS && allied(world, e.owner, t.owner);
+}
+
+/** Who holds the square: the side with enough men against the defenders and every other enemy in it, or null. */
+function strongest(world: World, t: Town, inside: Company[], defenders: number): number | null {
+  const men = world.players.map(() => 0);
+  let all = 0;
+  for (const c of inside) if (c.order.type === 'attack' && c.order.targetId === t.id) { men[c.owner] += c.men; all += c.men; }
+  let best: number | null = null, most = 0;
+  for (const p of world.players) {
+    const side = world.players.reduce((n, q) => n + (allied(world, p.id, q.id) ? men[q.id] : 0), 0);
+    if (men[p.id] === 0 || side <= (defenders + all - side) * S.odds) continue;
+    // Allies storm together. The one with most men there takes the town, and an even count changes nothing.
+    if (men[p.id] > most || (men[p.id] === most && t.storm?.by === p.id)) { best = p.id; most = men[p.id]; }
+  }
+  return best;
+}
 
 /** Strikes the wall in front, or the section beside it when that is weaker. */
 function batter(world: World, ctx: SimContext, t: Town, c: Company): void {
@@ -129,7 +154,7 @@ function stopAtWalls(world: World, c: Company): void {
     const d = Math.sqrt(dx * dx + dz * dz);
     if (d >= WAIT || d < 0.01 || allied(world, c.owner, t.owner)) continue;
     const open = gatesOpen(t);
-    if (!open && UNITS[c.kind].reach > 0 && c.order.type === 'attack' && c.order.targetId === t.id) {
+    if (!open && UNITS[c.kind].reach > 0 && besieges(world, c, t)) {
       // Twice the step they took forwards, so they walk back rather than jump.
       const back = Math.min(WAIT - d, (UNITS[c.kind].speed * 2) / TICKS_PER_SECOND);
       c.x += (dx / d) * back; c.z += (dz / d) * back;
@@ -140,7 +165,7 @@ function stopAtWalls(world: World, c: Company): void {
     // Whoever is inside already may stay, or leave by any gate.
     if (open && (d < TOWN_RADIUS || t.walls[at] <= 0)) continue;
     let x = dx / d, z = dz / d;
-    if (open && c.order.type === 'attack' && c.order.targetId === t.id && c.state !== 'fighting') {
+    if (open && c.state !== 'fighting' && besieges(world, c, t)) {
       let way = 0;
       for (let k = 1; k <= WALL_SECTIONS / 2 && way === 0; k++) {
         if (t.walls[(at + k) % WALL_SECTIONS] <= 0) way = 1;
@@ -149,6 +174,8 @@ function stopAtWalls(world: World, c: Company): void {
       // Sections count from south towards east: at the south, the next one lies towards +x.
       const step = (UNITS[c.kind].speed * way) / TICKS_PER_SECOND / FOOT, nx = x + z * step, nz = z - x * step, l = Math.sqrt(nx * nx + nz * nz);
       x = nx / l; z = nz / l;
+      // The old way led to the spot where it met the wall.
+      c.path = [t.x, t.z];
     }
     c.x = t.x + x * FOOT; c.z = t.z + z * FOOT;
   }
@@ -164,9 +191,10 @@ function capture(world: World, ctx: SimContext, t: Town, by: number): void {
   if (t.capital) {
     t.capital = false;
     // The oldest town left becomes the capital.
-    const heir = world.towns.filter(o => o.owner === from && !o.free).sort((a, b) => b.layers.length - a.layers.length || a.id - b.id)[0];
+    const heir = world.towns.filter(o => o.owner === from && !o.free).sort((a, b) => Number(a.captor !== null) - Number(b.captor !== null) || b.layers.length - a.layers.length || a.id - b.id)[0];
     if (heir) {
-      heir.capital = true;
+      // A town whose fate was still open is needed now, so it is kept.
+      heir.capital = true; heir.captor = null;
       for (const g of ['grain', 'timber', 'clay', 'metal'] as const) world.players[from].goods[g] += heir.waiting[g];
       heir.waiting = noGoods();
       world.roads = world.roads.filter(r => r.owner !== from);
@@ -183,6 +211,7 @@ function decide(world: World, ctx: SimContext, t: Town, choice: 'keep' | 'strip'
   const by = t.owner;
   let ruinId: number | null = null;
   t.captor = null;
+  if (choice !== 'keep') world.roads = world.roads.filter(r => r.a !== t.id && r.b !== t.id);
   if (choice === 'free') {
     t.free = true; t.resistsUntil = 0;
     // Companies called up here have to go home somewhere else.
