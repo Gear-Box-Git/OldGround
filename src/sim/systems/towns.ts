@@ -4,6 +4,7 @@ import { BALANCE } from '../data/balance.ts';
 import { BUILDINGS } from '../data/buildings.ts';
 import { dist } from '../core/dmath.ts';
 import { cellOf, findTown, inside, moundFoot, PLOTS, seconds, shapeMound, TICKS_PER_SECOND, TOWN_SPACING } from '../geometry.ts';
+import { findPath } from '../path.ts';
 import { addRoad, addTown, fullWalls } from '../spawn.ts';
 import { countBuildings, giftLevel, homesIn, peopleOf } from '../town.ts';
 import { GIFT_KINDS, Ground, type Age, type GiftKind, type Town, type World } from '../types.ts';
@@ -80,7 +81,7 @@ export const towns: System = {
       },
     },
     'found-town': {
-      check(world, c) {
+      check(world, c, ctx) {
         const bad = owned(world, c.fromId, c.player);
         if (bad) return bad;
         const mine = world.towns.filter(t => t.owner === c.player && !t.free);
@@ -90,7 +91,11 @@ export const towns: System = {
         if (world.map.ground[cellOf(world.map, c.x, c.z)] === Ground.Water) return 'Too wet to settle';
         if (world.towns.some(t => dist(t.x, t.z, c.x, c.z) < TOWN_SPACING)) return 'Too close to another town';
         if (findTown(world, c.fromId)!.people < BALANCE.town.settlers + 6) return `Needs ${BALANCE.town.settlers + 6} people at home`;
-        return lacks(world.players[c.player].goods, BALANCE.town.found);
+        const short = lacks(world.players[c.player].goods, BALANCE.town.found);
+        if (short) return short;
+        // A town whose goods can never arrive would be money thrown away: river islands have no ford.
+        const capital = world.towns.find(t => t.owner === c.player && t.capital)!;
+        return findPath(world, ctx, c.x, c.z, capital.x, capital.z, c.player) ? null : 'No cart could reach the capital from there';
       },
       run(world, c, ctx) {
         const from = findTown(world, c.fromId)!;

@@ -3,29 +3,56 @@ import * as THREE from 'three';
 import { CELL } from '../../sim/geometry.ts';
 import type { SimEvent, World } from '../../sim/index.ts';
 import { sightAt } from '../../sim/view.ts';
-import { TEAMS } from '../palette.ts';
+import { STUFF, TEAMS } from '../palette.ts';
+import { Kit, TEAM } from '../kit.ts';
+import { groundAt } from '../ground.ts';
+import { landMaterial } from '../materials.ts';
+import { Pool } from '../pool.ts';
 import { resample, ribbon, ribbonMaterial } from '../ribbon.ts';
 import type { Layer, View } from '../view.ts';
+
+/** Metres between boundary stones. */
+const STONES = 30;
 
 export class BorderLayer implements Layer {
   readonly root = new THREE.Group();
   private readonly mat = ribbonMaterial(-4);
+  private readonly lines = new THREE.Group();
+  private readonly stones: Pool;
   private stale = true;
+
+  constructor() {
+    const k = new Kit(5);
+    k.box(0.75, 1.9, 0.75, STUFF.stone, {}, 0.85).box(1, 0.75, 1, TEAM, { y: 1.9 }, 0.8);
+    this.stones = new Pool(this.root, k.geometry(), landMaterial({ grain: 0.2, keep: 0.6 }), 64);
+    this.root.add(this.lines);
+  }
 
   events(events: readonly SimEvent[]): void { this.stale ||= events.some(e => e.type === 'land-changed'); }
 
   update(view: View): void {
     if (!this.stale) return;
     this.stale = false;
-    for (const m of [...this.root.children] as THREE.Mesh[]) { this.root.remove(m); m.geometry.dispose(); }
+    for (const m of [...this.lines.children] as THREE.Mesh[]) { this.lines.remove(m); m.geometry.dispose(); }
+    this.stones.begin();
+    const { map } = view.world, wide = map.size * CELL;
     for (const p of view.world.players) {
       const lines = outline(view.world, p.id).filter(l => p.id === view.me || known(view, l)).map(l => resample(l, 2, true));
       if (!lines.length) continue;
       const c = new THREE.Color(TEAMS[p.id].glow), g: [number, number, number] = [c.r, c.g, c.b];
       const mesh = new THREE.Mesh(ribbon(view.world.map, lines, [[-2.2, ...g, 0], [-0.5, ...g, 0.3], [-0.42, ...g, 1], [0.42, ...g, 1], [0.5, ...g, 0.3], [2.2, ...g, 0]], 0.5, view.world.map.waterLevel), this.mat);
       mesh.renderOrder = 3; mesh.frustumCulled = false;
-      this.root.add(mesh);
+      this.lines.add(mesh);
+      for (const l of lines) {
+        // Stones stand on dry land, evenly along the line, and not where the line runs along the edge of the map.
+        const n = l.length / 2 - 1, every = Math.max(1, Math.round(n / Math.max(3, Math.round((n * 2) / STONES))));
+        for (let i = 0; i < n - every / 2; i += every) {
+          const x = l[i * 2], z = l[i * 2 + 1], y = groundAt(map, x, z);
+          if (y > map.waterLevel + 0.3 && Math.min(x, z, wide - x, wide - z) > 3) this.stones.add(x, y - 0.1, z, Math.atan2(l[i * 2 + 2] - x, l[i * 2 + 3] - z), 1, TEAMS[p.id].cloth);
+        }
+      }
     }
+    this.stones.end();
   }
 }
 
@@ -74,7 +101,7 @@ function outline(world: World, player: number): number[][] {
     // Drop specks and small blind spots.
     let area = 0;
     for (let i = 0; i + 3 < line.length; i += 2) area += line[i] * line[i + 3] - line[i + 2] * line[i + 1];
-    if (Math.abs(area) / 2 > 1200) lines.push(line);
+    if (Math.abs(area) / 2 > 500) lines.push(line);
   }
   return lines;
 }
