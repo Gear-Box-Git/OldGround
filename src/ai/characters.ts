@@ -1,0 +1,62 @@
+/** Who the opponent is this time. A character leans the same skills towards a different plan. */
+import { hash2 } from '../sim/core/rng.ts';
+import { GIFT_KINDS, type GiftKind, type PlayerId, type Town, type UnitKind, type World } from '../sim/types.ts';
+
+export type FieldKind = 'spears' | 'archers' | 'riders';
+
+export interface Character {
+  name: string;
+  /** How much it likes to bury each building. */
+  gifts: Record<GiftKind, number>;
+  /** The army it wants, as shares. Siege crews come on top. */
+  mix: Record<FieldKind, number>;
+  /** Towns it wants before the last age. */
+  towns: number;
+  /** Multiplies the level's share of people under arms. */
+  armed: number;
+  /** Calls up its army before it saves for the Road Age. */
+  warFirst: boolean;
+  /** Raiding companies on top of the level's. */
+  raiders: number;
+}
+
+export const CHARACTERS: readonly Character[] = [
+  { name: 'the Hammer', gifts: { granary: 1, barracks: 2, kiln: 0.8, market: 0.7, well: 1, shrine: 1.5 }, mix: { spears: 3, archers: 2, riders: 1 }, towns: 2, armed: 1.1, warFirst: true, raiders: 0 },
+  { name: 'the Wolf', gifts: { granary: 1.2, barracks: 1.3, kiln: 0.7, market: 1.4, well: 1, shrine: 1 }, mix: { spears: 2, archers: 1.5, riders: 2.5 }, towns: 3, armed: 1, warFirst: true, raiders: 1 },
+  { name: 'the Mason', gifts: { granary: 1.3, barracks: 0.8, kiln: 1.8, market: 1, well: 1.5, shrine: 0.8 }, mix: { spears: 2.5, archers: 2.5, riders: 1 }, towns: 3, armed: 0.9, warFirst: false, raiders: 0 },
+  { name: 'the Merchant', gifts: { granary: 1, barracks: 0.8, kiln: 0.8, market: 2, well: 1.4, shrine: 1 }, mix: { spears: 2, archers: 2, riders: 1.5 }, towns: 4, armed: 0.95, warFirst: false, raiders: 0 },
+];
+
+/** Fixed for the match, so a loaded save meets the same opponent. */
+export const characterOf = (world: World, player: PlayerId): Character =>
+  CHARACTERS[Math.floor(hash2(world.config.seed, player, 91) * CHARACTERS.length)];
+
+/**
+ * The three buildings a town means to bury next, best first. Drawn by lot from
+ * what the character likes and what the nation needs, so no two matches bury
+ * alike. The same town and age always give the same answer while needs hold.
+ */
+export function burialPlan(world: World, town: Town, who: Character): GiftKind[] {
+  const like = { ...who.gifts }, mine = world.towns.filter(t => t.owner === town.owner && !t.free).length;
+  if (mine > 1) like.market *= 1.4;
+  if (!town.capital) { like.barracks *= 0.6; like.granary *= 1.3; }
+  const plan: GiftKind[] = [];
+  for (let i = 0; i < 3; i++) {
+    let sum = 0;
+    for (const k of GIFT_KINDS) sum += like[k];
+    let at = hash2(world.config.seed + town.id * 7, town.age * 3 + i, 17) * sum, pick: GiftKind = GIFT_KINDS[0];
+    for (const k of GIFT_KINDS) { pick = k; at -= like[k]; if (at < 0) break; }
+    plan.push(pick);
+    // The same gift twice is stronger, but seldom the plan.
+    like[pick] *= 0.35;
+  }
+  return plan;
+}
+
+const BEATS: Record<FieldKind, FieldKind> = { spears: 'archers', archers: 'riders', riders: 'spears' };
+/** The character's army, leaning towards whatever beats the companies in sight. */
+export function armyMix(who: Character, seen: readonly { kind: UnitKind }[], counters: boolean): Record<FieldKind, number> {
+  const mix = { ...who.mix };
+  if (counters && seen.length > 1) for (const c of seen) if (c.kind in BEATS) mix[BEATS[c.kind as FieldKind]] += 2.5 / seen.length;
+  return mix;
+}
