@@ -1,7 +1,7 @@
 /** Battles and sieges: who beats whom, what breaks nerve, and how towns fall. */
 import { expect, test } from 'vitest';
 import { BATTLE } from '../src/sim/data/battle.ts';
-import { heightAt } from '../src/sim/geometry.ts';
+import { heightAt, shapeMound } from '../src/sim/geometry.ts';
 import { addCompany, addTown, fullWalls } from '../src/sim/spawn.ts';
 import { giftLevel } from '../src/sim/town.ts';
 import type { Company, UnitKind } from '../src/sim/types.ts';
@@ -275,4 +275,66 @@ test('an army with rams takes a defended Bronze Age town, and one without them d
   };
   expect(run(1).fell).toBe(true);
   expect(run(0).fell).toBe(false);
+});
+
+// ---------------------------------------------------------------- one test for each bug the review proved
+
+test('attackers find the breach on a mound too', () => {
+  for (const layers of [1, 3]) {
+    const f = new Field(false), t = f.world.towns[1];
+    t.age = 1; t.walls = fullWalls(1); t.people = 0;
+    t.layers = Array.from({ length: layers }, () => ({ age: 0 as const, buried: [] }));
+    shapeMound(f.world.map, t.x, t.z, t.baseHeight, layers);
+    t.walls[0] = 0; // the south is open, and the army comes from the side
+    camp(f, t, 'spears', 1, t.x > 256 ? -60 : 60);
+    expect(until(f, () => t.owner === 0, 90), `${layers} layers`).toBeLessThan(90);
+  }
+});
+
+test('a town that has to become the capital can no longer be stripped or freed', () => {
+  const { b, t } = taken(), home = b.town;
+  const e = addCompany(b.world, b.ctx, b.world.towns[1], 'spears', false, 0);
+  b.world.companies = [e]; home.people = 0;
+  Object.assign(e, { x: home.x, z: home.z, order: { type: 'attack', targetId: home.id } });
+  for (let i = 0; i < 150 && home.owner === 0; i++) b.run(1);
+  expect(home.owner).toBe(1);
+  expect(t.capital).toBe(true);
+  expect(t.captor).toBeNull();
+  expect(b.run(1, { type: 'capture-choice', player: 0, townId: t.id, choice: 'strip' })).toContainEqual(expect.objectContaining({ type: 'rejected' }));
+});
+
+test('pressing charge again and again in a fight gains nothing', () => {
+  const men = (spam: boolean): number => {
+    const f = new Field(), a = f.put(0, 'spears', -4, 0), b = f.put(1, 'spears', 4, 0);
+    for (let i = 0; i < 100; i++) f.run(1, ...(spam ? [{ type: 'attack' as const, player: 0, companyIds: [a.id], targetId: b.id, queue: false }, { type: 'charge' as const, player: 0, companyIds: [a.id] }] : []));
+    return b.nerve;
+  };
+  expect(men(true)).toBeCloseTo(men(false), 0);
+});
+
+test('nobody can lead a holding company away from its post', () => {
+  const f = new Field(), a = f.put(0, 'spears', 0, 0), bait = f.put(1, 'riders', 13, 0);
+  for (let i = 0; i < 600; i++) { bait.x = a.x + 13; bait.z = a.z; bait.nerve = 100; f.run(1); }
+  expect(Math.abs(a.x - f.x)).toBeLessThan(24);
+  expect(a.order.type).toBe('hold');
+});
+
+test('companies on two banks of a river leave each other alone', () => {
+  const f = new Field(), m = f.world.map, col = Math.floor(f.x / 4);
+  for (let z = 0; z < m.size; z++) for (let i = col - 1; i <= col + 1; i++) m.ground[z * m.size + i] = 4;
+  m.version++;
+  const a = f.put(0, 'spears', -6, 0), b = f.put(1, 'spears', 9, 0);
+  f.run(50);
+  expect([a.state, b.state]).toEqual(['ready', 'ready']);
+});
+
+test('in a square with two rival armies the stronger one takes the town, whoever came first', () => {
+  for (const swap of [false, true]) {
+    const b = new Bench(7, { players: [0, 1, 2].map(i => ({ name: `P${i}`, people: 'oru' as const, team: i, controller: 'human' as const, difficulty: 'fair' as const })) });
+    const t = b.world.towns[0]; t.people = 0;
+    const list = [...Array(1).fill(1), ...Array(4).fill(2)].map((o, i) => Object.assign(addCompany(b.world, b.ctx, b.world.towns[o], 'spears', false, 0), { x: t.x + (i - 2) * 7, z: t.z, order: { type: 'attack', targetId: t.id } }));
+    b.world.companies = swap ? list.reverse() : list;
+    for (let i = 0; i < 600 && t.owner === 0; i++) b.run(1);
+    expect(t.owner).toBe(2);
+  }
 });
