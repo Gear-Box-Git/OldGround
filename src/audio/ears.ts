@@ -7,7 +7,7 @@
  * soldiers there are, and single sounds queue for a few places at a time.
  */
 import { clamp, dist } from '../sim/core/dmath.ts';
-import { allied, capitalOf, CELL, cellOf, findCompany, findRoad, findTown, mapWidth, TOWN_RADIUS } from '../sim/geometry.ts';
+import { allied, capitalOf, CELL, cellOf, findCompany, findRoad, findTown, mapWidth, TICKS_PER_SECOND, TOWN_RADIUS } from '../sim/geometry.ts';
 import type { CommandBody, SimEvent, World } from '../sim/index.ts';
 import { Ground, type Town } from '../sim/types.ts';
 import { canSee, sightAt } from '../sim/view.ts';
@@ -18,7 +18,7 @@ export interface Listener { x: number; z: number; /** Metres from the camera to 
 
 /** `far` runs from 0, right here, to 1, dull with distance. `pan` runs from -1 to 1. */
 export interface Place { level: number; pan: number; far: number }
-export interface Cue extends Place { shot: Shot; /** News: heard over everything else, and the rest steps back for it. */ news: boolean }
+export interface Cue extends Place { shot: Shot; /** News: heard over everything else, and the rest steps back for it. */ news: boolean; /** The town an alarm is for. */ town?: number }
 export type Beds = Record<Bed, Place>;
 
 /** How a kind of sound behaves. `db` is loudness up close; `room` is how many may sound within `gap` seconds. */
@@ -38,6 +38,8 @@ export const MANNERS: Record<Shot, Manner> = {
 };
 /** When two pieces of news arrive together, the first of these wins the ear. */
 const URGENT: readonly Shot[] = ['victory', 'defeat', 'lost', 'storming', 'alarm', 'dig', 'crack', 'taken', 'turned', 'turning', 'raid', 'routed', 'hungry', 'broken'];
+/** News still worth telling to someone who was in another window when it happened. */
+export const KEPT: readonly Shot[] = ['victory', 'defeat', 'lost', 'taken', 'crack', 'turned'];
 /** At most this many single sounds start in one tick, news aside. */
 export const PER_TICK = 5;
 
@@ -69,13 +71,14 @@ export class Ears {
   private readonly world: World;
   private readonly me: number;
   private readonly heard = new Map<Shot, number[]>();
-  /** For each town, until when a new alarm would only be nagging. */
-  private readonly warned = new Map<number, number>();
+  /** For each town: when its alarm last rang, when an enemy was last near, and whether an alarm is still owed. */
+  private readonly guard = new Map<number, { rang: number; near: number; owed: { x: number; z: number } | null }>();
   private blows = -99;
   private near = -99;
   /** When each company last shot or was shot at. */
   private readonly fire = new Map<number, number>();
-  private clock = 0;
+  /** Seconds of the match, which stand still in a pause. What is new goes by this; what overlaps goes by real time. */
+  private get clock(): number { return this.world.tick / TICKS_PER_SECOND; }
   private ended = false;
   private roll: () => number;
 
@@ -95,12 +98,11 @@ export class Ears {
   /** Sounds for one tick. `now` is in seconds of real time, so a fast-forward does not pile sounds up. */
   hear(events: readonly SimEvent[], l: Listener, now: number): Cue[] {
     const { world, me } = this, found: Cue[] = [];
-    this.clock = now;
     const at = (shot: Shot, x: number, z: number, k = 1): void => {
       const size = MANNERS[shot].size === 'small' ? 'small' : 'big', p = carry(l, x, z, size), level = p.level * amp(MANNERS[shot].db) * k;
       if (level > 0.004) found.push({ shot, ...p, level, news: false });
     };
-    const tell = (shot: Shot, x = l.x, z = l.z): void => { found.push({ shot, level: amp(MANNERS[shot].db), pan: carry(l, x, z, 'big').pan * 0.6, far: 0, news: true }); };
+    const tell = (shot: Shot, x = l.x, z = l.z, town?: number): void => { found.push({ shot, town, level: amp(MANNERS[shot].db), pan: carry(l, x, z, 'big').pan * 0.6, far: 0, news: true }); };
     const seen = (x: number, z: number): boolean => sightAt(world, me, x, z) === 2;
     const town = (id: number, f: (t: Town) => void): void => { const t = findTown(world, id); if (t) f(t); };
 
@@ -117,24 +119,24 @@ export class Ears {
       case 'mustered': { const c = findCompany(world, e.companyId); if (c && this.mine(c.owner)) tell('ready', c.x, c.z); break; }
       case 'volley': {
         const c = findCompany(world, e.companyId), foe = findCompany(world, e.targetId);
-        if (foe && this.mine(foe.owner) || c && this.mine(c.owner)) this.blows = now;
-        this.fire.set(e.companyId, now); this.fire.set(e.targetId, now);
+        if (foe && this.mine(foe.owner) || c && this.mine(c.owner)) this.blows = this.clock;
+        this.fire.set(e.companyId, this.clock); this.fire.set(e.targetId, this.clock);
         if (!c || !canSee(world, me, c)) break;
         const age = capitalOf(world, c.owner)?.age ?? 0;
         at(c.kind === 'siege' ? (age < 3 ? 'sling' : 'cannon') : age < 4 ? 'arrows' : 'muskets', c.x, c.z, 0.6 + Math.min(0.4, c.men / 50));
         break;
       }
-      case 'clash': { if (this.mine(findCompany(world, e.aId)?.owner ?? -1) || this.mine(findCompany(world, e.bId)?.owner ?? -1)) this.blows = now; if (seen(e.x, e.z)) at('clash', e.x, e.z); break; }
+      case 'clash': { if (this.mine(findCompany(world, e.aId)?.owner ?? -1) || this.mine(findCompany(world, e.bId)?.owner ?? -1)) this.blows = this.clock; if (seen(e.x, e.z)) at('clash', e.x, e.z); break; }
       case 'broke': if (this.mine(e.owner)) tell('routed', e.x, e.z); if (seen(e.x, e.z)) { at('rout', e.x, e.z); if (!this.friend(e.owner)) at('cheer', e.x, e.z, 0.8); } break;
       case 'destroyed': if (this.mine(e.owner)) tell('routed', e.x, e.z); if (seen(e.x, e.z)) at('rout', e.x, e.z, 0.6); break;
       case 'hungry': if (this.mine(e.owner)) { const c = findCompany(world, e.companyId); tell('hungry', c?.x, c?.z); } break;
       case 'wall-hit': case 'breach': town(e.townId, t => {
         const w = wallPoint(t, e.section);
-        if (this.mine(t.owner)) { this.blows = now; this.warn(t.id, now, () => tell('alarm', w.x, w.z), 60); }
+        if (this.mine(t.owner)) { this.blows = this.clock; this.enemy(t.id, w.x, w.z, true); }
         if (seen(t.x, t.z)) at(e.type === 'breach' ? 'breach' : 'wall', w.x, w.z);
       }); break;
       case 'stones': town(e.townId, t => { if (seen(t.x, t.z)) { const c = findCompany(world, e.targetId); at('stones', c?.x ?? t.x, c?.z ?? t.z); } }); break;
-      case 'storming': town(e.townId, t => { if (this.mine(t.owner)) { this.blows = now; this.warned.set(t.id, now + 60); tell('storming', t.x, t.z); } }); break;
+      case 'storming': town(e.townId, t => { if (this.mine(t.owner)) { this.blows = this.clock; tell('storming', t.x, t.z, t.id); } }); break;
       case 'town-captured': town(e.townId, t => { if (this.mine(e.from)) tell('lost', t.x, t.z); else if (this.mine(e.by)) tell('taken', t.x, t.z); }); break;
       case 'ranked': { const c = findCompany(world, e.companyId); if (c && this.mine(c.owner)) tell('honour', c.x, c.z); break; }
       case 'tunnel-spotted': town(e.townId, t => { if (this.mine(t.owner)) tell('dig', t.x, t.z); }); break;
@@ -148,35 +150,46 @@ export class Ears {
       case 'match-over': this.end(e.team !== null && e.team === world.players[me].team, tell); break;
       case 'terrain-changed': case 'land-changed': case 'capture-decided': break;
     }
-    if (world.tick % 5 === 0) this.watch(now, tell);
-    return this.choose(found, now);
+    if (world.tick % 5 === 0) this.watch(tell);
+    const chosen = this.choose(found, now);
+    // Only an alarm that is really heard counts. One that found no room is still owed.
+    for (const c of chosen) if (c.town !== undefined) { const g = this.guarding(c.town); g.rang = this.clock; g.owed = null; }
+    return chosen;
   }
 
   private end(won: boolean, tell: (shot: Shot) => void): void { if (!this.ended) { this.ended = true; tell(won ? 'victory' : 'defeat'); } }
-  private warn(town: number, now: number, ring: () => void, quiet: number): void { if (now >= (this.warned.get(town) ?? -1)) ring(); this.warned.set(town, Math.max(this.warned.get(town) ?? 0, now + quiet)); }
+  private guarding(town: number) { let g = this.guard.get(town); if (!g) this.guard.set(town, g = { rang: -999, near: -999, owed: null }); return g; }
+  /** An enemy is by this town. That is new after 25 quiet seconds, and worth saying again when walls are still being hit after a minute. */
+  private enemy(town: number, x: number, z: number, hitting: boolean): void {
+    const g = this.guarding(town), t = this.clock;
+    if (t - g.near > 25 || (hitting && t - g.rang > 60)) g.owed ??= { x, z };
+    g.near = t;
+  }
 
   /** Looks for enemies by your towns twice a second. The first sight of them rings the alarm, and it can ring again once they have been gone for a while. */
-  private watch(now: number, tell: (shot: Shot, x?: number, z?: number) => void): void {
+  private watch(tell: (shot: Shot, x?: number, z?: number, town?: number) => void): void {
     const { world, me } = this;
     for (const c of world.companies) {
       if (c.state === 'broken' || c.state === 'mustering' || this.friend(c.owner) || !canSee(world, me, c)) continue;
       for (const t of world.towns) {
         if (!this.mine(t.owner)) continue;
         const d = dist(c.x, c.z, t.x, t.z);
-        if (d < 170) this.near = now;
-        if (d < 85) this.warn(t.id, now, () => tell('alarm', c.x, c.z), 25);
+        if (d < 170) this.near = this.clock;
+        if (d < 85) this.enemy(t.id, c.x, c.z, false);
       }
     }
-    for (const [id, t] of this.fire) if (now - t > 5) this.fire.delete(id);
-    this.tension = now - this.blows < 9 ? 2 : now - this.near < 8 ? 1 : 0;
+    for (const [id, g] of this.guard) if (g.owed) { if (this.clock - g.near > 8 || !this.mine(findTown(world, id)?.owner ?? -1)) g.owed = null; else tell('alarm', g.owed.x, g.owed.z, id); }
+    for (const [id, t] of this.fire) if (this.clock - t > 5) this.fire.delete(id);
+    this.tension = this.clock - this.blows < 9 ? 2 : this.clock - this.near < 8 ? 1 : 0;
   }
 
   /** Keeps the news that matters most and the nearest few of the rest. */
   private choose(found: Cue[], now: number): Cue[] {
     const rank = (c: Cue): number => { const i = URGENT.indexOf(c.shot); return i < 0 ? URGENT.length : i; };
-    const told = found.filter(c => c.news).sort((a, b) => rank(a) - rank(b)).filter((c, i) => (i === 0 || rank(c) < URGENT.length && i < 2) && this.room(c.shot, now));
+    const news = found.filter(c => c.news).sort((a, b) => rank(a) - rank(b));
     const rest = found.filter(c => !c.news).sort((a, b) => b.level - a.level);
-    const out: Cue[] = [];
+    const told: Cue[] = [], out: Cue[] = [];
+    for (const c of news) if (told.length === 0 || (told.length === 1 && rank(c) < URGENT.length)) { if (this.room(c.shot, now)) told.push(c); }
     for (const c of rest) { if (out.length >= PER_TICK) break; if (this.room(c.shot, now)) out.push(c); }
     return [...told, ...out];
   }
@@ -189,7 +202,7 @@ export class Ears {
 
   /** Small sounds of people at work, picked at random from what is near. Call it about ten times a second. */
   chores(l: Listener, dt: number, now: number): Cue[] {
-    if (l.zoom > 285 || l.cut) return [];
+    if (l.zoom > 285 || l.cut || this.world.outcome) return [];
     const { world, me } = this, out: Cue[] = [];
     const maybe = (shot: Shot, x: number, z: number, aSecond: number): void => {
       if (this.roll() > aSecond * dt) return;
@@ -198,7 +211,7 @@ export class Ears {
     };
     for (const t of world.towns) {
       if (dist(t.x, t.z, l.x, l.z) > 260 || !canSee(world, me, t)) continue;
-      for (const s of t.worksites) if (s.workers > 0) maybe(s.good === 'timber' ? 'chop' : s.good === 'grain' ? 'reap' : 'pick', s.x, s.z, Math.min(1.6, 0.25 + s.workers * 0.12));
+      for (const s of t.worksites) if (s.workers > 0 && canSee(world, me, { owner: t.owner, x: s.x, z: s.z })) maybe(s.good === 'timber' ? 'chop' : s.good === 'grain' ? 'reap' : 'pick', s.x, s.z, Math.min(1.6, 0.25 + s.workers * 0.12));
       if (t.turning || t.plots.some(b => b && b.progress < 1)) maybe('hammer', t.x, t.z + 12, 2.4);
     }
     if (this.tension < 2 && this.wild(l).trees > 0) maybe('bird', l.x + (this.roll() - 0.5) * l.zoom, l.z + (this.roll() - 0.5) * l.zoom, 0.12 + this.wild(l).trees * 0.4);
@@ -244,6 +257,8 @@ export class Ears {
       wind: flat(0.16 + high * 0.5), meadow: flat((wild.open * 0.6 + wild.trees * 0.8) * low * calm), water: wild.bank.place,
       town: scale(b.town.place, calm), fire: scale(b.fire.place, calm), march: b.march.place, hooves: b.hooves.place, wheels: b.wheels.place, battle: b.battle.place, rumble: b.rumble.place, under: NOTHING,
     };
+    // The world stops when the match ends, and a fight must not go on for ever behind the result.
+    if (world.outcome) for (const k of Object.keys(out) as Bed[]) if (!['wind', 'meadow', 'water'].includes(k)) out[k] = NOTHING;
     // With the ground cut open you listen from below: the world goes dull and the earth is close.
     if (l.cut) { for (const k of Object.keys(out) as Bed[]) out[k] = { ...out[k], level: out[k].level * 0.4, far: Math.min(1, out[k].far + 0.6) }; out.under = flat(0.8); }
     return out;

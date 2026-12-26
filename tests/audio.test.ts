@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { carry, Ears, MANNERS, PER_TICK, type Cue, type Listener } from '../src/audio/ears.ts';
-import { loudness } from '../src/audio/dsp.ts';
+import { dice, Filter, loop, loudness, Tape } from '../src/audio/dsp.ts';
 import { readVolumes } from '../src/audio/settings.ts';
 import { BEDS, SHOTS, type Bed, type Shot } from '../src/audio/sounds.ts';
 import type { SimEvent, World } from '../src/sim/index.ts';
+import { cellOf } from '../src/sim/geometry.ts';
 import type { Company } from '../src/sim/types.ts';
 import { Bench } from './helpers.ts';
 
@@ -42,6 +43,15 @@ describe('recipes', () => {
     const n = 16000, seam = rms(d.length - n / 2, n), usual = rms(0, d.length);
     expect(seam).toBeGreaterThan(usual * 0.3); expect(seam).toBeLessThan(usual * 3);
   });
+  it('folds the end of a loop over its start', () => {
+    // Slow, smooth noise has no steps of its own, so a bad seam stands out.
+    const make = (n: number): Tape => { const r = dice(3), f = new Filter(40); return new Tape(n).lay(0, n, () => f.run(r() * 2 - 1).low); };
+    const worst = (d: Float32Array): number => { let s = 0; for (let i = 1; i < d.length; i++) s = Math.max(s, Math.abs(d[i] - d[i - 1])); return s; };
+    const seam = (d: Float32Array): number => Math.abs(d[0] - d[d.length - 1]);
+    const good = loop(2, 0.5, make, 0.1), cut = good.subarray(5000, 40000);
+    expect(seam(good)).toBeLessThanOrEqual(worst(good));
+    expect(seam(cut)).toBeGreaterThan(worst(good) * 2);
+  });
   it('makes the same sound every time', () => expect(SHOTS.clash.make(3).data).toEqual(SHOTS.clash.make(3).data));
 });
 
@@ -74,12 +84,62 @@ describe('ears', () => {
     expect(shots(listen(b, ears, l, 5, 150))).toContain('alarm');
   });
 
+  it('warns of a second town attacked just after the first', () => {
+    const b = new Bench(), ears = new Ears(b.world, 0), l = over(b), second = b.world.towns[1];
+    second.owner = 0;
+    const foe = (x: number, z: number): Company => company(b, 1, x, z);
+    foe(b.town.x + 60, b.town.z);
+    const first = listen(b, ears, l, 3);
+    foe(second.x + 60, second.z);
+    expect([...first, ...listen(b, ears, l, 8, 3)].filter(c => c.shot === 'alarm').map(c => c.town)).toEqual([b.town.id, second.id]);
+  });
+
+  it('warns again after a minute at the walls, but not after a pause', () => {
+    const b = new Bench(), ears = new Ears(b.world, 0), l = over(b), hit: SimEvent = { type: 'wall-hit', townId: b.town.id, section: 0, health: 9 };
+    let now = 0, rang = 0;
+    const run = (seconds: number, e: SimEvent[]): void => { for (let i = 0; i < seconds * 10; i++) { b.world.tick++; now += 0.1; rang += ears.hear(e, l, now).filter(c => c.shot === 'alarm').length; } };
+    run(50, [hit]); expect(rang).toBe(1);
+    now += 300; run(5, [hit]); expect(rang).toBe(1);
+    run(20, [hit]); expect(rang).toBe(2);
+    run(30, []); run(1, [hit]); expect(rang).toBe(3);
+  });
+
+  it('rings the bell for your own town only', () => {
+    const b = new Bench(), far = b.world.towns[1], storm = (townId: number): SimEvent => ({ type: 'storming', townId, by: 1 });
+    expect(shots(new Ears(b.world, 0).hear([storm(b.town.id)], over(b), 1))).toEqual(['storming']);
+    expect(new Ears(b.world, 0).hear([storm(far.id)], over(b), 1)).toEqual([]);
+  });
+
+  it('falls quiet when the match is over', () => {
+    const b = new Bench(), ears = new Ears(b.world, 0), l = over(b);
+    company(b, 0, b.town.x, b.town.z, { state: 'fighting' });
+    b.world.outcome = { how: 'conquest', team: 0, tick: 1 };
+    expect(ears.beds(l).battle.level).toBe(0); expect(ears.beds(l).wind.level).toBeGreaterThan(0);
+    expect(ears.chores(l, 100, 1)).toEqual([]);
+  });
+
+  it('does not hear unseen workers of a town in sight', () => {
+    const b = new Bench(), ears = new Ears(b.world, 0, () => 0), far = b.world.towns[1], w = b.world;
+    w.players[0].sight.fill(0);
+    w.players[0].sight[cellOf(w.map, far.x, far.z)] = 2;
+    expect(shots(ears.chores({ ...over(b), x: far.x, z: far.z }, 1, 1)).filter(s => ['chop', 'pick', 'reap'].includes(s))).toEqual([]);
+  });
+
+  it('sees no alarm in an enemy that nobody has seen', () => {
+    const b = new Bench(), ears = new Ears(b.world, 0);
+    company(b, 1, b.town.x + 60, b.town.z);
+    b.world.players[0].sight.fill(1); b.world.tick = 5;
+    expect(ears.hear([], over(b), 1)).toEqual([]);
+    expect(ears.tension).toBe(0);
+  });
+
   it('gives away nothing that the player cannot see', () => {
     const b = new Bench(), ears = new Ears(b.world, 0), far = b.world.towns[1], l = { ...over(b), x: far.x, z: far.z };
     const c = company(b, 1, far.x + 10, far.z, { state: 'fighting' });
     const secret: SimEvent[] = [
       { type: 'clash', aId: c.id, bId: c.id, x: c.x, z: c.z }, { type: 'volley', companyId: c.id, targetId: c.id }, { type: 'mustered', companyId: c.id }, { type: 'hungry', companyId: c.id, owner: 1 },
       { type: 'broke', companyId: c.id, owner: 1, x: c.x, z: c.z }, { type: 'built', townId: far.id, plot: 0, kind: 'kiln' }, { type: 'turning-started', townId: far.id, to: 1 }, { type: 'goods-arrived', townId: far.id, amount: 9 },
+      { type: 'destroyed', companyId: c.id, owner: 1, x: c.x, z: c.z }, { type: 'breach', townId: far.id, section: 0 }, { type: 'stones', townId: far.id, targetId: c.id }, { type: 'storming', townId: far.id, by: 1 }, { type: 'turning-finished', townId: far.id, to: 1 }, { type: 'town-founded', townId: far.id }, { type: 'town-captured', townId: far.id, from: 1, by: 1 },
       { type: 'wall-hit', townId: far.id, section: 0, health: 1 }, { type: 'rejected', player: 1, command: 'move', reason: 'x' }, { type: 'cart-lost', cartId: 1, owner: 1, by: 1, x: c.x, z: c.z },
     ];
     expect(ears.hear(secret, l, 1)).toEqual([]);

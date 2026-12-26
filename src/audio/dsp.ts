@@ -147,6 +147,9 @@ export class Tape {
   }
 }
 
+/** Leaves quiet samples alone and bends loud ones, so nothing is cut flat. Never passes 1. */
+export const soft = (x: number): number => { const a = Math.abs(x); return a < 0.7 ? x : Math.sign(x) * (0.7 + 0.3 * Math.tanh((a - 0.7) / 0.3)); };
+
 /** A sound that goes round without a seam: the end is folded over the start. */
 export function loop(seconds: number, fold: number, make: (length: number) => Tape, rms: number): Float32Array<ArrayBuffer> {
   const d = make(seconds + fold).data, n = Math.round(seconds * RATE), f = Math.round(fold * RATE), out = new Float32Array(n);
@@ -154,7 +157,7 @@ export function loop(seconds: number, fold: number, make: (length: number) => Ta
   let sum = 0;
   for (const x of out) sum += x * x;
   const k = rms / (Math.sqrt(sum / n) || 1);
-  for (let i = 0; i < n; i++) out[i] = Math.max(-1, Math.min(1, out[i] * k));
+  for (let i = 0; i < n; i++) out[i] = soft(out[i] * k);
   return out;
 }
 

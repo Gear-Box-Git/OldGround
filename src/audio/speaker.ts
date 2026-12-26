@@ -3,10 +3,10 @@
  *
  *   beds, shots ─► world ─► air ─► step back ─┐
  *                    └────► valley (echo) ────┤
- *   news ──────────────────────────────────── ├─► all ─► limiter ─► out
+ *   news ──────────────────────────────────── ├─► all ─► limiter ─► round ─► out
  *   music ───────────────────────► step back ─┘
  */
-import { dice, RATE } from './dsp.ts';
+import { dice, RATE, soft } from './dsp.ts';
 import type { Beds, Cue } from './ears.ts';
 import type { Forged } from './forge.ts';
 import type { Volumes } from './settings.ts';
@@ -46,7 +46,12 @@ export class Speaker {
     const gain = (to: AudioNode, value = 1): GainNode => { const g = ctx.createGain(); g.gain.value = value; g.connect(to); return g; };
     const limiter = ctx.createDynamicsCompressor();
     limiter.threshold.value = -9; limiter.ratio.value = 14; limiter.knee.value = 6; limiter.attack.value = 0.003; limiter.release.value = 0.2;
-    limiter.connect(ctx.destination);
+    // The first instant of a hit is over before a limiter can act, so what is left is rounded off.
+    const round = ctx.createWaveShaper(), bend = new Float32Array(2049);
+    for (let i = 0; i < bend.length; i++) bend[i] = soft((i / 1024 - 1) * 2);
+    round.curve = bend;
+    const half = gain(round, 0.5);
+    limiter.connect(half); round.connect(ctx.destination);
     this.all = gain(limiter);
     this.aside = gain(this.all);
     this.air = gain(this.aside);
@@ -121,7 +126,7 @@ export class Speaker {
     source.buffer = s.takes[take];
     // News keeps its pitch, because people learn it like a tune.
     if (!c.news) source.playbackRate.value = 0.94 + Math.random() * 0.12;
-    gain.gain.value = (c.level * TRIM) / Math.max(0.02, s.loud[take]);
+    gain.gain.value = Math.min(1, (c.level * TRIM) / Math.max(0.02, s.loud[take]));
     pan.pan.value = c.pan;
     let last: AudioNode = source;
     if (c.far > 0.02) { const dull = ctx.createBiquadFilter(); dull.frequency.value = clearTo(c.far); last = last.connect(dull); }
@@ -139,6 +144,14 @@ export class Speaker {
     const now = this.ctx.currentTime, until = Math.max(this.asideUntil, now + seconds * 0.75);
     this.asideUntil = until;
     for (const [g, low] of [[this.aside.gain, 0.45], [this.musicAside.gain, 0.4]] as const) { g.cancelScheduledValues(now); g.setTargetAtTime(low, now, 0.05); g.setTargetAtTime(1, until, 0.5); }
+  }
+
+  /** Ends every single sound, so one match does not play on into the next. */
+  silence(): void {
+    const now = this.ctx.currentTime;
+    for (const v of this.voices) if (v.ends > now) v.stop();
+    this.voices = []; this.asideUntil = 0;
+    for (const g of [this.aside.gain, this.musicAside.gain]) { g.cancelScheduledValues(now); g.setTargetAtTime(1, now, 0.1); }
   }
 
   get busy(): number { return this.voices.filter(v => v.ends > this.ctx.currentTime).length; }

@@ -4,7 +4,7 @@
  * program, because browsers allow only a few.
  */
 import type { CommandBody, SimEvent, World } from '../sim/index.ts';
-import { Ears, type Listener } from './ears.ts';
+import { Ears, KEPT, type Cue, type Listener } from './ears.ts';
 import type { Forged } from './forge.ts';
 import { onVolumes, volumes } from './settings.ts';
 import { Speaker } from './speaker.ts';
@@ -26,6 +26,8 @@ function open(): void {
   worker.addEventListener('error', e => console.warn('Sounds could not be made', e.message));
   for (const name of ['blur', 'focus']) addEventListener(name, attend);
   document.addEventListener('visibilitychange', attend);
+  // Waking and sleeping take a moment, and the player may have changed windows again by then.
+  context.addEventListener('statechange', attend);
   document.addEventListener('click', e => { if (e.target instanceof Element && e.target.closest('button')) s.play([{ shot: 'click', level: 0.056, pan: 0, far: 0, news: false }]); }, true);
   attend();
 }
@@ -50,17 +52,19 @@ export class Sound {
   private readonly show: boolean;
   private listener: Listener = { x: 0, z: 0, zoom: 150, spin: 0, cut: false };
   private since = 0;
+  /** The last great thing that happened while the player was away. */
+  private missed: Cue | null = null;
 
   constructor(world: World, me: number, show = false) { this.world = world; this.show = show; this.ears = new Ears(world, me); }
 
   events(events: readonly SimEvent[]): void {
-    if (!speaker || context?.state !== 'running') return;
-    const cues = this.ears.hear(events, this.listener, speaker.ctx.currentTime);
-    speaker.play(this.show ? cues.filter(c => !c.news) : cues);
+    const cues = this.ears.hear(events, this.listener, performance.now() / 1000);
+    if (speaker && context?.state === 'running') speaker.play(this.show ? cues.filter(c => !c.news) : cues);
+    else if (!this.show) this.missed = cues.find(c => KEPT.includes(c.shot)) ?? this.missed;
   }
 
   /** The player has just given an order. */
-  ordered(body: CommandBody): void { if (speaker && context?.state === 'running') speaker.play(this.ears.ordered(body, speaker.ctx.currentTime)); }
+  ordered(body: CommandBody): void { if (speaker && context?.state === 'running') speaker.play(this.ears.ordered(body, performance.now() / 1000)); }
 
   frame(dt: number, listener: Listener, paused: boolean): void {
     this.listener = listener;
@@ -68,10 +72,11 @@ export class Sound {
     if (!speaker || context?.state !== 'running' || this.since < 0.1) return;
     const passed = this.since;
     this.since = 0;
+    if (this.missed) { speaker.play([this.missed]); this.missed = null; }
     speaker.hush(paused ? 0.15 : this.world.outcome ? 0.4 : this.show ? 0.5 : 1);
     speaker.mix(this.ears.beds(listener));
-    if (!paused) speaker.play(this.ears.chores(listener, passed, speaker.ctx.currentTime));
+    if (!paused) speaker.play(this.ears.chores(listener, passed, performance.now() / 1000));
   }
 
-  dispose(): void { speaker?.hush(0); }
+  dispose(): void { speaker?.hush(0); speaker?.silence(); }
 }
