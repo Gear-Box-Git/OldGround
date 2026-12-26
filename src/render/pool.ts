@@ -14,6 +14,14 @@ const frustum = new THREE.Frustum(), ball = new THREE.Sphere();
 /** Metres around the middle of a copy that may be on screen, its shadow included. */
 const REACH = 11;
 
+/** What the camera sees, for layers that place many small things. Look once a frame, then ask. */
+export class Eye {
+  private readonly frustum = new THREE.Frustum();
+  look(camera: THREE.PerspectiveCamera): void { this.frustum.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem); }
+  /** Whether anything within `reach` metres is on screen. Leave room for shadows. */
+  sees(x: number, y: number, z: number, reach: number): boolean { ball.center.set(x, y, z); ball.radius = reach; return this.frustum.intersectsSphere(ball); }
+}
+
 export class Pool {
   mesh: THREE.InstancedMesh;
   private readonly root: THREE.Object3D;

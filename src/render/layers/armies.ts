@@ -3,7 +3,7 @@
  * levels his spear, falls and runs. Nothing here feeds back into the match.
  */
 import * as THREE from 'three';
-import { cellOf, heightAt } from '../../sim/geometry.ts';
+import { cellOf, heightAt, WALL_RADIUS, WALL_SECTIONS } from '../../sim/geometry.ts';
 import { Ground, UNIT_KINDS, type UnitKind } from '../../sim/types.ts';
 import type { Company, SimEvent } from '../../sim/index.ts';
 import { canSee } from '../../sim/view.ts';
@@ -11,7 +11,7 @@ import { groundAt } from '../ground.ts';
 import { landMaterial } from '../materials.ts';
 import { banner, ram, soldier } from '../models/figures.ts';
 import { TEAMS } from '../palette.ts';
-import { Pool } from '../pool.ts';
+import { Eye, Pool } from '../pool.ts';
 import { ribbonMaterial } from '../ribbon.ts';
 import type { Layer, View } from '../view.ts';
 
@@ -51,6 +51,9 @@ export class ArmyLayer implements Layer {
   private readonly all: Pool[];
   private readonly shown = new Map<number, Shown>();
   private fallen: Fallen[] = [];
+  private readonly eye = new Eye();
+  /** Seconds, from the last update. Events come without a clock. */
+  private now = 0;
 
   constructor() {
     const posed = { posed: true }, cloth = { flutter: 0.2 }, mat = landMaterial(posed);
@@ -65,15 +68,16 @@ export class ArmyLayer implements Layer {
     this.all = [...Object.values(this.pools), this.rams, this.banners, this.rings];
   }
 
-  events(events: readonly SimEvent[], view: View): void {
+  events(events: readonly SimEvent[]): void {
     for (const e of events) {
-      if (e.type === 'volley') { const s = this.shown.get(e.companyId); if (s) s.shot = view.time; }
+      if (e.type === 'volley') { const s = this.shown.get(e.companyId); if (s) s.shot = this.now; }
       else if (e.type === 'destroyed') { const s = this.shown.get(e.companyId); if (s) { for (let i = 0; i < s.count; i++) this.fall(s, i); this.shown.delete(e.companyId); } }
     }
   }
 
   update(view: View): void {
     const { world, me } = view;
+    this.now = view.time; this.eye.look(view.camera);
     for (const p of this.all) { p.begin(); p.lod(view.zoom > 230); }
     const here = new Set<number>();
     for (const c of world.companies) {
@@ -83,6 +87,7 @@ export class ArmyLayer implements Layer {
     for (const id of this.shown.keys()) if (!here.has(id)) this.shown.delete(id);
     this.fallen = this.fallen.filter(f => (f.age += view.dt) < LIE);
     for (const f of this.fallen) {
+      if (!this.eye.sees(f.x, groundAt(world.map, f.x, f.z), f.z, 5)) continue;
       // Down in half a second, then still, then slowly into the ground.
       const t = Math.min(1, f.age / 0.5), sink = Math.max(0, f.age - LIE + 2.5) * 0.4, rider = f.kind === 'riders';
       this.pools[f.kind].add(f.x, groundAt(world.map, f.x, f.z) + t * (rider ? 0.35 : 0.42) - sink, f.z, f.turn, SIZE[f.kind], f.cloth, rider ? 0 : -t * t * 1.5, rider ? f.side * t * t * 1.45 : f.side * t * 0.3).pose(rider ? 0.5 : 0.35, 0.5);
@@ -106,6 +111,15 @@ export class ArmyLayer implements Layer {
       if (d < near) { near = d; best = e; }
     }
     return best;
+  }
+
+  /** Whether a siege crew stands at a wall that still holds. */
+  private battering(view: View, c: Company): boolean {
+    if (c.order.type !== 'attack') return false;
+    const id = c.order.targetId, t = view.world.towns.find(t => t.id === id);
+    if (!t || t.owner === c.owner || !t.walls.length || Math.hypot(c.x - t.x, c.z - t.z) > WALL_RADIUS + 12) return false;
+    const section = Math.round((Math.atan2(c.x - t.x, c.z - t.z) / (Math.PI * 2)) * WALL_SECTIONS + WALL_SECTIONS) % WALL_SECTIONS;
+    return t.walls[section] > 0;
   }
 
   private company(view: View, c: Company): void {
@@ -132,7 +146,7 @@ export class ArmyLayer implements Layer {
     let push = 0, ux = 0, uz = 0;
     const foe = fighting ? this.foe(view, c) : null;
     if (foe) { const dx = foe.x - x, dz = foe.z - z, d = Math.hypot(dx, dz) || 1; ux = dx / d; uz = dz / d; push = Math.max(0, d / 2 - ((rows - 1) / 2) * GAP[c.kind][1] - 0.75); }
-    const busy = siege && c.state === 'ready' && c.order.type === 'attack' && c.path.length === 0, shooting = c.kind === 'archers' && !fighting && time - s.shot < 1.5;
+    const busy = siege && this.battering(view, c), onScreen = this.eye.sees(x, groundAt(map, x, z), z, 24), shooting = c.kind === 'archers' && !fighting && time - s.shot < 1.5;
 
     for (let i = 0; i < count; i++) {
       let [right, front] = place(c.kind, c.frontage, count, i);
@@ -158,6 +172,8 @@ export class ArmyLayer implements Layer {
       const swing = c.state === 'digging' || (fighting && c.kind === 'miners') ? 0.55 + beat * 0.75 : siege ? (busy || fighting ? Math.sin(time * 2.6 + i) * 0.13 : 0) : m[o + 5] + (fighting ? jab * 0.14 : 0);
       const pace = Math.min(1, go / 2.2), stride = siege ? m[o + 3] : Math.sin(m[o + 3]) * (riders ? 0.62 : 0.72) * pace;
       const hop = siege ? 0 : Math.abs(Math.cos(m[o + 3])) * (riders ? 0.16 : 0.08) * pace, lean = siege ? 0 : broken ? 0.22 : riders ? Math.sin(m[o + 3] * 2) * 0.05 * pace : jab * 0.16 + pace * 0.05;
+      // Men off screen keep their places, but are not drawn.
+      if (!onScreen) continue;
       const mx = m[o], mz = m[o + 1], turn = m[o + 2];
       let tilt = lean;
       if (siege) { const sx = Math.sin(turn) * 2, sz = Math.cos(turn) * 2; tilt = -Math.atan2(groundAt(map, mx + sx, mz + sz) - groundAt(map, mx - sx, mz - sz), 4); }
@@ -165,9 +181,10 @@ export class ArmyLayer implements Layer {
       // Four men walk beside each ram, a hand on the beam.
       if (siege) for (let k = 0; k < Math.min(4, c.men - i * 4); k++) {
         const side = k % 2 ? 2.3 : -2.3, along = k < 2 ? 1.3 : -1.3, hx = mx + Math.cos(turn) * side + Math.sin(turn) * along, hz = mz - Math.sin(turn) * side + Math.cos(turn) * along;
-        this.pools.siege.add(hx, groundAt(map, hx, hz), hz, turn, 1.32, s.cloth, busy ? Math.sin(time * 2.6 + i) * 0.1 : 0).pose(Math.sin(go * time * 2 + k * 1.6) * 0.6 * pace, 0);
+        this.pools.siege.add(hx, groundAt(map, hx, hz), hz, turn, 1.32, s.cloth, busy ? Math.sin(time * 2.6 + i) * 0.1 : 0).pose(Math.sin(m[o + 3] * 1.6 + k * 1.6) * 0.6 * pace, 0);
       }
     }
+    if (!onScreen) return;
     if (!broken) { const bx = x + fz * 0.7 + fx * 1.2 + ux * push * 0.4, bz = z - fx * 0.7 + fz * 1.2 + uz * push * 0.4; this.banners.add(bx, groundAt(map, bx, bz), bz, Math.PI * 0.12 + Math.sin(time * 0.9 + c.id) * 0.1, forest(view, bx, bz) ? 2.1 : 1.3, s.cloth); }
     if (view.selected.has(c.id) || view.hovered === c.id) this.rings.add(x, heightAt(map, x, z) + 0.6, z, 0, siege ? 1.4 : 1, view.selected.has(c.id) ? 0xc9fff8 : 0xffffff);
   }

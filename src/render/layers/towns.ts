@@ -9,7 +9,7 @@ import { townKey, townModel } from '../models/town.ts';
 import { TEAMS } from '../palette.ts';
 import type { Layer, View } from '../view.ts';
 
-interface Shown { key: string; /** Fine, then plain. */ meshes: [THREE.Mesh | null, THREE.Mesh | null] }
+interface Shown { key: string; /** How many people the homes were drawn for. */ people: number; /** Fine, then plain. */ meshes: [THREE.Mesh | null, THREE.Mesh | null] }
 /** The camera is this far away when towns lose their small parts. The gap between the two stops flicker. */
 const PLAIN_FROM = 270, FINE_UNDER = 245;
 
@@ -29,22 +29,23 @@ export class TownLayer implements Layer {
       let s = this.shown.get(t.id);
       if (!knowsTown(world, me, t)) continue;
       // A rival's town out of sight stays as we last saw it.
-      const news = !s || sharesSight(world, t.owner, me) || sightAt(world, me, t.x, t.z) === 2, key = news ? townKey(world, t) : s!.key;
+      const news = !s || sharesSight(world, t.owner, me) || sightAt(world, me, t.x, t.z) === 2, // Homes come and go only when the number of people has really changed, not with every company called up and sent home.
+        people = s && Math.abs(s.people - t.people) < 9 ? s.people : t.people, key = news ? townKey(world, t, people) : s!.key;
       const stale = !s || s.key !== key || !s.meshes[which];
       // One town a frame is plenty, so a busy moment never stutters.
       if (stale && !drew && (news || !s?.meshes[1 - which])) {
         drew = true;
-        const mesh = this.model(view, t);
-        if (!s) this.shown.set(t.id, s = { key, meshes: [null, null] });
-        if (s.key !== key) { this.drop(s); s.key = key; }
+        const mesh = this.model(view, t, people);
+        if (!s) this.shown.set(t.id, s = { key, people, meshes: [null, null] });
+        this.drop(s); s.key = key; s.people = people;
         s.meshes[which] = mesh;
       }
       if (s) for (const i of [0, 1]) if (s.meshes[i]) s.meshes[i]!.visible = i === which || !s.meshes[which];
     }
   }
 
-  private model(view: View, t: Town): THREE.Mesh {
-    const mesh = new THREE.Mesh(townModel(view.world, t, !this.plain), this.materials[t.owner]);
+  private model(view: View, t: Town, people: number): THREE.Mesh {
+    const mesh = new THREE.Mesh(townModel(view.world, t, !this.plain, people), this.materials[t.owner]);
     mesh.position.set(t.x, groundAt(view.world.map, t.x, t.z), t.z);
     mesh.castShadow = mesh.receiveShadow = true;
     this.root.add(mesh);

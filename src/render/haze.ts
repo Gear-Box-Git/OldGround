@@ -9,6 +9,7 @@ export class Haze {
   private readonly geo = new THREE.InstancedBufferGeometry();
   private readonly spot: THREE.InstancedBufferAttribute;
   private readonly tint: THREE.InstancedBufferAttribute;
+  private readonly seed: THREE.InstancedBufferAttribute;
   private count = 0;
   readonly most: number;
 
@@ -18,13 +19,14 @@ export class Haze {
     this.geo.setIndex([0, 1, 2, 0, 2, 3]);
     this.geo.setAttribute('spot', this.spot = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4));
     this.geo.setAttribute('tint', this.tint = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4));
+    this.geo.setAttribute('seed', this.seed = new THREE.InstancedBufferAttribute(new Float32Array(most), 1));
     this.mesh = new THREE.Mesh(this.geo, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, uniforms: { uCut: landUniforms.uCut },
       vertexShader: `
-        attribute vec4 spot; attribute vec4 tint;
+        attribute vec4 spot; attribute vec4 tint; attribute float seed;
         varying vec2 vAt; varying vec4 vTint; varying float vSouth, vSeed;
         void main() {
-          vAt = position.xy; vTint = tint; vSouth = spot.z; vSeed = fract(spot.w * 7.31 + tint.r * 3.7) * 6.28;
+          vAt = position.xy; vTint = tint; vSouth = spot.z; vSeed = seed;
           vec4 view = viewMatrix * vec4(spot.xyz, 1.0);
           view.xy += position.xy * spot.w;
           // Towards the eye a little, so a patch does not cut into the ground it rises from.
@@ -46,11 +48,12 @@ export class Haze {
   }
 
   begin(): void { this.count = 0; }
-  add(x: number, y: number, z: number, size: number, colour: number, alpha: number): void {
+  add(x: number, y: number, z: number, size: number, colour: number, alpha: number, seed: number): void {
     if (this.count >= this.most) return;
     this.spot.setXYZW(this.count, x, y, z, size); c.setHex(colour);
+    this.seed.setX(this.count, seed);
     this.tint.setXYZW(this.count++, c.r, c.g, c.b, alpha);
   }
-  end(): void { this.geo.instanceCount = this.count; this.mesh.visible = this.count > 0; this.spot.needsUpdate = this.tint.needsUpdate = true; }
+  end(): void { this.geo.instanceCount = this.count; this.mesh.visible = this.count > 0; this.spot.needsUpdate = this.tint.needsUpdate = this.seed.needsUpdate = true; }
   dispose(): void { this.geo.dispose(); (this.mesh.material as THREE.Material).dispose(); }
 }

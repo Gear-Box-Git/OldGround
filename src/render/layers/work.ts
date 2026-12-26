@@ -1,6 +1,6 @@
 /** Fields, pits, timber camps and landings, the people who work them, and the boats on the water. */
 import * as THREE from 'three';
-import { alongLine, lineLength, plotPosition } from '../../sim/geometry.ts';
+import { alongLine, lineLength, plotPosition, sharesSight } from '../../sim/geometry.ts';
 import type { Town, World, Worksite } from '../../sim/index.ts';
 import { knowsTown, sightAt } from '../../sim/view.ts';
 import { groundAt } from '../ground.ts';
@@ -9,7 +9,7 @@ import { landMaterial } from '../materials.ts';
 import { boat, LOADS, worker, type LoadKind } from '../models/figures.ts';
 import { gates, waysIn } from '../models/town.ts';
 import { STUFF as S, TEAMS } from '../palette.ts';
-import { Pool } from '../pool.ts';
+import { Eye, Pool } from '../pool.ts';
 import type { Layer, View } from '../view.ts';
 import { waterway, type Waterway } from '../waterway.ts';
 
@@ -25,6 +25,7 @@ export class WorkLayer implements Layer {
   readonly root = new THREE.Group();
   private readonly people: Record<LoadKind, Pool>;
   private readonly boats: Pool;
+  private readonly eye = new Eye();
   private readonly mat = landMaterial({ grain: 0.2 });
   private readonly drawn = new Map<number, THREE.Mesh>();
   private readonly ways = new Map<string, { line: number[]; length: number }>();
@@ -39,25 +40,27 @@ export class WorkLayer implements Layer {
   update(view: View): void {
     const { world, me, time } = view, pools = Object.values(this.people), sites = new Set<number>();
     for (const p of pools) { p.begin(); p.lod(view.zoom > 200); }
-    this.boats.begin();
+    this.boats.begin(); this.eye.look(view.camera);
     for (const t of world.towns) {
       if (!knowsTown(world, me, t)) continue;
       const cloth = TEAMS[t.owner].cloth, ways = gates(world, t), key = `${t.id}|${t.age > 0}|${ways.join()}`;
       for (const s of t.worksites) {
         sites.add(s.id);
-        if (!this.drawn.has(s.id)) { const m = this.model(world, s, t); this.drawn.set(s.id, m); this.root.add(m); }
+        // A rival's new field shows only once someone has seen it.
+        if (!this.drawn.has(s.id) && (sharesSight(world, t.owner, me) || sightAt(world, me, s.x, s.z) === 2)) { const m = this.model(world, s, t); this.drawn.set(s.id, m); this.root.add(m); }
         if (sightAt(world, me, s.x, s.z) === 2) this.workers(world, s, this.way(world, t, s, key), cloth, time);
       }
       if (sightAt(world, me, t.x, t.z) === 2) this.townsfolk(world, t, cloth, time);
       this.fleet(view, t, cloth);
     }
-    for (const [id, m] of this.drawn) if (id > 0 && !sites.has(id) && !world.towns.some(t => t.worksites.some(s => s.id === id))) { this.root.remove(m); m.geometry.dispose(); this.drawn.delete(id); }
+    for (const [id, m] of this.drawn) if (id > 0 ? !sites.has(id) : !world.towns.some(t => t.id === -id)) { this.root.remove(m); m.geometry.dispose(); this.drawn.delete(id); if (id < 0) this.water.delete(-id); }
     for (const p of pools) p.end();
     this.boats.end();
   }
 
   private person(world: World, load: LoadKind, x: number, z: number, turn: number, cloth: number, walk: number, act = 0, lean = 0): void {
-    this.people[load].add(x, Math.max(world.map.waterLevel, groundAt(world.map, x, z)) + Math.abs(Math.cos(walk)) * (walk ? 0.06 : 0), z, turn, SIZE, cloth, lean).pose(walk ? Math.sin(walk) * 0.65 : 0, act);
+    const y = Math.max(world.map.waterLevel, groundAt(world.map, x, z));
+    if (this.eye.sees(x, y, z, 7)) this.people[load].add(x, y + Math.abs(Math.cos(walk)) * (walk ? 0.06 : 0), z, turn, SIZE, cloth, lean).pose(walk ? Math.sin(walk) * 0.65 : 0, act);
   }
 
   /** From a worksite round the slope to the nearest way in, and on to the square. */
@@ -132,7 +135,7 @@ export class WorkLayer implements Layer {
     if (!w) return;
     const boats = Math.min(4, 1 + Math.floor(t.people / 16)), rest = 7, speed = 2.6, sail = w.length / speed, round = (sail + rest) * 2, y = map.waterLevel;
     for (let i = 0; i < boats; i++) {
-      const when = (time + (i / boats) * round + t.id * 13) % round, back = when > sail + rest, part = back ? when - sail - rest : when, still = part > sail;
+      const when = (time + ((i * 0.25) % 1) * round + t.id * 13) % round, back = when > sail + rest, part = back ? when - sail - rest : when, still = part > sail;
       const d = still ? w.length : part * speed, along = back ? w.length - d : d;
       alongLine(w.line, along, at);
       // Boats going out keep to one side of the way, and boats coming back to the other.

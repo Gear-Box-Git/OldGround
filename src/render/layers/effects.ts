@@ -11,7 +11,7 @@ import { STUFF as S } from '../palette.ts';
 import { Pool } from '../pool.ts';
 import type { Layer, View } from '../view.ts';
 
-interface Puff { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; size: number; colour: number; to: number; soft: number }
+interface Puff { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; size: number; colour: number; to: number; soft: number; /** Its shape, 0 to 6.28. */ seed: number }
 interface Fire { x: number; y: number; z: number; size: number; age: number; life: number; wreck: boolean }
 interface Flight { ax: number; ay: number; az: number; bx: number; by: number; bz: number; age: number; life: number; stone: boolean }
 
@@ -38,6 +38,8 @@ export class EffectLayer implements Layer {
   private flights: Flight[] = [];
   private clock = 0;
   private round = 0;
+  /** Where each company was a quarter of a second ago. */
+  private was = new Map<number, [number, number]>();
 
   constructor() {
     const clear = landMaterial({ alwaysClear: true }), kit = (draw: (k: Kit) => void): THREE.BufferGeometry => { const k = new Kit(1); k.vary = 0; draw(k); return k.geometry(); };
@@ -51,11 +53,11 @@ export class EffectLayer implements Layer {
 
   /** A round puff of thick smoke, which turns from `colour` to `to` as it rises. */
   private puff(x: number, y: number, z: number, size: number, life: number, colour: number, to = colour, vy = 1.6, spread = 0.5): void {
-    if (this.puffs.length < MOST_PUFFS) this.puffs.push({ x: x + any(spread), y, z: z + any(spread), vx: 0.4 + any(0.2), vy, vz: -0.12 + any(0.2), age: 0, life, size, colour, to, soft: 1 });
+    if (this.puffs.length < MOST_PUFFS) this.puffs.push({ x: x + any(spread), y, z: z + any(spread), vx: 0.4 + any(0.2), vy, vz: -0.12 + any(0.2), age: 0, life, size, colour, to, soft: 1, seed: 0 });
   }
   /** A soft patch of dust. */
   private raise(x: number, y: number, z: number, size: number, life: number, spread = 1, soft = 0.4, colour = DUST): void {
-    if (this.dust.length < MOST_DUST) this.dust.push({ x: x + any(spread), y: y + size * 0.35, z: z + any(spread), vx: 0.35 + any(1.1), vy: 0.35 + Math.random() * 0.35, vz: any(1.1), age: 0, life: life * (0.7 + Math.random() * 0.6), size, colour, to: colour, soft });
+    if (this.dust.length < MOST_DUST) this.dust.push({ x: x + any(spread), y: y + size * 0.35, z: z + any(spread), vx: 0.35 + any(1.1), vy: 0.35 + Math.random() * 0.35, vz: any(1.1), age: 0, life: life * (0.7 + Math.random() * 0.6), size, colour, to: colour, soft, seed: Math.random() * 6.28 });
   }
   private burn(x: number, y: number, z: number, size: number, life: number, wreck = false): void {
     if (this.fires.length > 40) this.fires.shift();
@@ -111,8 +113,13 @@ export class EffectLayer implements Layer {
       if (t.turning) for (let i = 0; i < 3; i++) this.raise(t.x, top, t.z, 1.7, 2.6, 24, 0.34);
       if (t.storm && n % 2 === 0) for (let i = 0; i < 2; i++) this.raise(t.x, top, t.z, 1.8, 2, 20, 0.35);
     }
-    for (const c of world.companies) if ((c.state === 'marching' || c.state === 'broken' || c.charging) && near(c.x, c.z) && canSee(world, me, c)) {
-      const riders = c.kind === 'riders';
+    const was = this.was; this.was = new Map();
+    for (const c of world.companies) {
+      if (!canSee(world, me, c)) continue;
+      const [ox, oz] = was.get(c.id) ?? [c.x, c.z], riders = c.kind === 'riders';
+      this.was.set(c.id, [c.x, c.z]);
+      // Only feet that really move raise dust.
+      if (Math.hypot(c.x - ox, c.z - oz) < 0.2 || !near(c.x, c.z)) continue;
       if (riders || n % 2 === c.id % 2) for (let i = 0; i < (riders ? 3 : 1); i++) this.raise(c.x - c.fx * 3, groundAt(map, c.x, c.z), c.z - c.fz * 3, riders ? 1.6 : 1.1, 1.7, 7, riders ? 0.34 : 0.22);
     }
     for (const f of this.fires) if (f.age < f.life * 0.85) this.puff(f.x, f.y + f.size * 1.1, f.z, f.size * 0.62, 5, SOOT, S.smoke, 2.3, f.size * 0.4);
@@ -131,7 +138,7 @@ export class EffectLayer implements Layer {
     });
     this.puffs = drift(this.puffs); this.dust = drift(this.dust);
     for (const p of this.puffs) { const t = p.age / p.life; this.smoke.add(p.x, p.y, p.z, p.life * 9, p.size * (0.5 + t * 1.7) * (1 - Math.max(0, t - 0.72) / 0.28), mix(p.colour, p.to, Math.min(1, t * 2.6))); }
-    for (const p of this.dust) { const t = p.age / p.life; this.haze.add(p.x, p.y, p.z, p.size * (0.7 + t * 1.3), p.colour, p.soft * Math.min(1, t * 7) * (1 - t)); }
+    for (const p of this.dust) { const t = p.age / p.life; this.haze.add(p.x, p.y, p.z, p.size * (0.7 + t * 1.3), p.colour, p.soft * Math.min(1, t * 7) * (1 - t), p.seed); }
 
     this.fires = this.fires.filter(f => (f.age += dt) < f.life);
     for (const f of this.fires) {

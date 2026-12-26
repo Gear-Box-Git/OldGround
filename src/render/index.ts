@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mapWidth } from '../sim/geometry.ts';
 import type { SimEvent, World } from '../sim/index.ts';
+import { sightAt } from '../sim/view.ts';
 import { groundAt } from './ground.ts';
 import { ArmyLayer } from './layers/armies.ts';
 import { BorderLayer } from './layers/borders.ts';
@@ -64,7 +65,17 @@ export class Renderer {
     this.camera.aspect = width / height; this.camera.updateProjectionMatrix();
   }
 
-  events(events: readonly SimEvent[], view: View): void { for (const l of this.layers) l.events?.(events, view); }
+  /** Changes to the land that this player has not seen yet. Drawing them would give away what rivals do out of sight. */
+  private unseen: SimEvent[] = [];
+  events(events: readonly SimEvent[], view: View): void {
+    const { world, me } = view, show: SimEvent[] = [], hidden: SimEvent[] = [];
+    for (const e of [...this.unseen, ...events]) {
+      const at = e.type === 'terrain-changed' ? e : e.type === 'town-founded' ? world.towns.find(t => t.id === e.townId) : undefined;
+      (at && sightAt(world, me, at.x, at.z) < 2 ? hidden : show).push(e);
+    }
+    this.unseen = hidden;
+    if (show.length) for (const l of this.layers) l.events?.(show, view);
+  }
 
   draw(view: Omit<View, 'camera' | 'focus' | 'zoom' | 'time'>): void {
     const k = 1 - Math.exp(-view.dt * 9), town = view.world.towns.find(t => t.id === view.cutTown);

@@ -25,12 +25,22 @@ export interface Limb { y: number; z?: number; walk?: number; act?: number }
 const c = new THREE.Color();
 const ab = new THREE.Vector3(), ac = new THREE.Vector3();
 
+/** Numbers that grow as they are added. Much quicker than a plain array for a whole town. */
+class Heap {
+  at = new Float32Array(1536);
+  n = 0;
+  push(a: number, b: number, c: number): void { if (this.n + 3 > this.at.length) this.room(3); const { at } = this; at[this.n++] = a; at[this.n++] = b; at[this.n++] = c; }
+  room(more: number): void { if (this.n + more <= this.at.length) return; const big = new Float32Array(Math.max(this.at.length * 2, this.n + more)); big.set(this.at.subarray(0, this.n)); this.at = big; }
+  one(a: number): void { if (this.n + 1 > this.at.length) this.room(1); this.at[this.n++] = a; }
+  cut(): Float32Array { return this.at.slice(0, this.n); }
+}
+
 export class Kit {
-  private readonly pos: number[] = [];
-  private readonly col: number[] = [];
-  private readonly nor: number[] = [];
+  private readonly pos = new Heap();
+  private readonly col = new Heap();
+  private readonly nor = new Heap();
   /** 1 for the owner's colour, else minus the surface number (palette.ts), which the material draws as straw, brick and so on. */
-  private readonly team: number[] = [];
+  private readonly team = new Heap();
   private readonly limbs: number[] = [];
   private joint: [number, number, number, number] = [0, 0, 0, 0];
   private jointed = false;
@@ -60,6 +70,22 @@ export class Kit {
     if (scale !== 1) this.frame.scale(new THREE.Vector3(scale, scale, scale));
     draw();
     this.frame.copy(this.stack.pop()!);
+    return this;
+  }
+
+  /** Copies a finished kit in here. Far quicker than drawing it again, so repeated parts are drawn once. Limbs are not copied. */
+  stamp(from: Kit): this {
+    const e = this.frame.elements, scale = Math.hypot(e[0], e[1], e[2]) || 1, P = from.pos.at, N = from.nor.at, n = from.pos.n;
+    this.pos.room(n); this.nor.room(n);
+    const p = this.pos.at, d = this.nor.at, o = this.pos.n, r = this.nor.n;
+    for (let i = 0; i < n; i += 3) {
+      const x = P[i], y = P[i + 1], z = P[i + 2], a = N[i] / scale, b = N[i + 1] / scale, c = N[i + 2] / scale;
+      p[o + i] = e[0] * x + e[4] * y + e[8] * z + e[12]; p[o + i + 1] = Math.min(this.ceiling, e[1] * x + e[5] * y + e[9] * z + e[13]); p[o + i + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+      d[r + i] = e[0] * a + e[4] * b + e[8] * c; d[r + i + 1] = e[1] * a + e[5] * b + e[9] * c; d[r + i + 2] = e[2] * a + e[6] * b + e[10] * c;
+    }
+    this.pos.n += n; this.nor.n += n;
+    this.col.room(from.col.n); this.col.at.set(from.col.at.subarray(0, from.col.n), this.col.n); this.col.n += from.col.n;
+    this.team.room(from.team.n); this.team.at.set(from.team.at.subarray(0, from.team.n), this.team.n); this.team.n += from.team.n;
     return this;
   }
 
@@ -106,7 +132,7 @@ export class Kit {
           this.pos.push(at[0], at[1], at[2]);
           if (d) this.nor.push(d[0], d[1], d[2]); else this.nor.push(ab.x, ab.y, ab.z);
           this.col.push(c.r * shade * at[3], c.g * shade * at[3], c.b * shade * at[3]);
-          this.team.push(kind); this.limbs.push(...this.joint);
+          this.team.one(kind); this.limbs.push(...this.joint);
         }
       }
     });
@@ -170,14 +196,14 @@ export class Kit {
     ], roof, at);
   }
 
-  get empty(): boolean { return this.pos.length === 0; }
+  get empty(): boolean { return this.pos.n === 0; }
 
   geometry(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    g.setAttribute('team', new THREE.Float32BufferAttribute(this.team, 1));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos.cut(), 3));
+    g.setAttribute('color', new THREE.BufferAttribute(this.col.cut(), 3));
+    g.setAttribute('team', new THREE.BufferAttribute(this.team.cut(), 1));
+    g.setAttribute('normal', new THREE.BufferAttribute(this.nor.cut(), 3));
     if (this.jointed) g.setAttribute('limb', new THREE.Float32BufferAttribute(this.limbs, 4));
     return g;
   }
