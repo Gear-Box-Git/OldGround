@@ -35,6 +35,7 @@ export const roads: System = {
       check(world, c) {
         const a = findTown(world, c.fromId), b = findTown(world, c.toId);
         if (!a || !b || a === b || a.owner !== c.player || b.owner !== c.player) return 'A road joins two of your towns';
+        if (a.free) return 'A free town keeps its goods';
         if (!b.capital) return 'Goods only count at the capital, so the road must lead there';
         if (world.roads.some(r => r.a === a.id && r.b === b.id)) return 'There is a road already. Add a lane';
         return lacks(world.players[c.player].goods, R.newRoadCost);

@@ -14,6 +14,8 @@ export class TownLayer implements Layer {
   private readonly materials = TEAMS.map(t => landMaterial({ team: t.cloth, grain: 0.16 }));
 
   update(view: View): void {
+    // A stripped town is gone.
+    for (const [id, had] of this.shown) if (!view.world.towns.some(t => t.id === id)) { this.root.remove(had.mesh); had.mesh.geometry.dispose(); this.shown.delete(id); }
     for (const t of view.world.towns) {
       const key = townKey(t), had = this.shown.get(t.id);
       if (!knowsTown(view.world, view.me, t)) continue;

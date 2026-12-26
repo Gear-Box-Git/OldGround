@@ -29,7 +29,7 @@ export function peopleOf(world: World, town: Town): number {
 }
 export function nearestTown(world: World, owner: number, x: number, z: number): Town | undefined {
   let best: Town | undefined, bd = Infinity;
-  for (const t of world.towns) if (t.owner === owner) {
+  for (const t of world.towns) if (t.owner === owner && !t.free) {
     const d = dist(t.x, t.z, x, z);
     if (d < bd) { bd = d; best = t; }
   }
