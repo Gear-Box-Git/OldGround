@@ -62,7 +62,7 @@ export class Input {
     const { game } = this, d = this.down;
     this.down = null; this.band.classList.add('hidden');
     if (!d) return;
-    if (game.placing) { const g = this.ground(e), from = game.world.towns.find(t => t.owner === game.me && t.capital); if (!g || !from) return; const body: CommandBody = { type: 'found-town', fromId: from.id, x: Math.round(g.x), z: Math.round(g.z) }; if (game.why(body) === null) { game.send(body); game.placing = null; } return; }
+    if (game.placing === 'town') { const g = this.ground(e), from = game.world.towns.find(t => t.owner === game.me && t.capital); if (!g || !from) return; const body: CommandBody = { type: 'found-town', fromId: from.id, x: Math.round(g.x), z: Math.round(g.z) }; if (game.why(body) === null) { game.send(body); game.placing = null; } return; }
     if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) {
       const [x0, x1] = [Math.min(d.x, e.clientX) / innerWidth, Math.max(d.x, e.clientX) / innerWidth], [y0, y1] = [Math.min(d.y, e.clientY) / innerHeight, Math.max(d.y, e.clientY) / innerHeight];
       const ids = game.world.companies.filter(c => { if (c.owner !== game.me) return false; const p = game.renderer.project(c.x, groundAt(game.world.map, c.x, c.z) + 1, c.z); return p && p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1; }).map(c => c.id);
@@ -96,7 +96,7 @@ export class Input {
     this.orders = this.orders.filter(m => (m.age += dt) < 1.4);
     const { game } = this, out = [...this.orders], at = { clientX: this.mouse.x, clientY: this.mouse.y };
     if (this.aim && game.selected.size) { const g = this.ground(at), d = g ? dist(this.aim.x, this.aim.z, g.x, g.z) : 0; if (g && d > 6) out.push({ kind: 'go', x: this.aim.x, z: this.aim.z, fx: (g.x - this.aim.x) / d, fz: (g.z - this.aim.z) / d, age: 0, size: 5 }); }
-    if (game.placing) {
+    if (game.placing === 'town') {
       const g = this.ground(at), from = game.world.towns.find(t => t.owner === game.me && t.capital);
       game.siteProblem = !g || !from ? 'Point at your land' : game.why({ type: 'found-town', fromId: from.id, x: Math.round(g.x), z: Math.round(g.z) });
       if (g) out.push({ kind: game.siteProblem ? 'bad' : 'good', x: g.x, z: g.z, fx: 0, fz: 0, age: 0, size: TOWN_RADIUS + 4 });
