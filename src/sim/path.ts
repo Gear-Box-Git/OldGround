@@ -1,136 +1,325 @@
 /**
- * Finding a way across the land. Everything that travels asks here, so the
- * pathfinding area can replace the inside without touching the callers.
+ * Finding a way across the land. Everything that travels asks here.
+ *
+ * The land is a grid of times: how long each cell takes to cross, against open
+ * grass, and 0 where nobody can go. A lone traveller searches forward (A*). A
+ * group going to one place shares one search spreading back from the goal, and
+ * each company reads its own way out of it.
+ *
+ * Everything kept here is a pure function of the world, and the work reported
+ * is what a fresh search would have cost, so a loaded save does the same.
  */
 import { clamp, len } from './core/dmath.ts';
-import { allied, CELL, cellOf, cellX, cellZ, TOWN_RADIUS } from './geometry.ts';
+import { MARCH } from './data/march.ts';
+import { allied, CELL, cellOf, cellX, cellZ, inside, TOWN_RADIUS, WALL_RADIUS } from './geometry.ts';
+import { sectionFacing } from './systems/siege.ts';
 import { gatesOpen } from './town.ts';
 import type { SimContext } from './systems/system.ts';
-import { Ground, type World } from './types.ts';
+import { Ground, type MapState, type Town, type UnitKind, type World } from './types.ts';
 
-interface Scratch { map: object; version: number; shut: Int32Array; cost: Float32Array; g: Float32Array; from: Int32Array; stamp: Int32Array; run: number }
+/** Attackers of a shut town stop here, and everyone else goes round. */
+const FOOT_OF_WALL = TOWN_RADIUS + 5;
+const DX = [1, -1, 0, 0, 1, 1, -1, -1], DZ = [0, 0, 1, -1, 1, -1, 1, -1], FAR = [1, 1, 1, 1, 1.41421, 1.41421, 1.41421, 1.41421];
 
-/** Cost of crossing each cell: 1 on open grass, more in forest and on slopes, 0 where nobody can go. */
-function scratch(world: World, ctx: SimContext): Scratch {
+/** The land as one kind of traveller of one player meets it. */
+export interface Grid {
+  /** Time to cross each cell. */
+  cost: Float32Array;
+  /** 1 on a road that speeds this player up, or null when there is none. */
+  road: Uint8Array | null;
+  fields: Map<number, Field>;
+}
+interface Land {
+  map: MapState; version: number;
+  foot: Float32Array; riders: Float32Array;
+  /** Cells to the nearest place nobody can go, up to 9. */
+  room: Uint8Array;
+  grids: Map<string, Grid>; fields: number;
+  g: Float32Array; from: Int32Array; stamp: Int32Array; run: number;
+}
+
+function landOf(world: World, ctx: SimContext): Land {
   const map = world.map, n = map.size;
-  let s = ctx.cache.path as Scratch | undefined;
+  let s = ctx.cache.path as Land | undefined;
   if (!s || s.map !== map) {
-    s = { map, version: -1, shut: new Int32Array(n * n), cost: new Float32Array(n * n), g: new Float32Array(n * n), from: new Int32Array(n * n), stamp: new Int32Array(n * n), run: 0 };
+    const f = (): Float32Array => new Float32Array(n * n);
+    s = { map, version: -1, foot: f(), riders: f(), room: new Uint8Array(n * n), grids: new Map(), fields: 0, g: f(), from: new Int32Array(n * n), stamp: new Int32Array(n * n), run: 0 };
     ctx.cache.path = s;
   }
   if (s.version !== map.version) {
-    const h = map.height, w = n + 1;
+    const h = map.height, w = n + 1, { foot, riders, room } = s;
     for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
-      const c = z * n + x, i = z * w + x, g = map.ground[c];
+      const c = z * n + x, i = z * w + x, ground = MARCH.ground[map.ground[c] as Ground];
       const slope = Math.max(Math.abs(h[i] - h[i + w + 1]), Math.abs(h[i + 1] - h[i + w])) / CELL;
-      s.cost[c] = g === Ground.Water || slope > 1.9 ? 0 : (g === Ground.Forest ? 1.6 : g === Ground.Rock ? 1.5 : g === Ground.Sand ? 1.15 : 1) + slope * 1.5;
+      const open = ground > 0 && slope <= MARCH.cliff;
+      foot[c] = open ? ground + slope : 0;
+      riders[c] = open ? ground + slope + Math.max(0, slope - MARCH.steepFrom / 2) * 4 : 0;
     }
-    s.version = map.version;
+    for (let c = 0; c < n * n; c++) { const x = c % n; room[c] = foot[c] === 0 ? 0 : x === 0 || c < n ? 1 : 1 + Math.min(8, room[c - 1], room[c - n], room[c - n - 1], x < n - 1 ? room[c - n + 1] : 0); }
+    for (let c = n * n - 1; c >= 0; c--) { const x = c % n; if (room[c] > 0) room[c] = Math.min(room[c], x === n - 1 || c >= n * (n - 1) ? 1 : 1 + Math.min(room[c + 1], room[c + n], room[c + n + 1], x > 0 ? room[c + n - 1] : 0)); }
+    s.version = map.version; s.grids.clear(); s.fields = 0;
   }
   return s;
 }
 
 export function canStand(world: World, ctx: SimContext, x: number, z: number): boolean {
-  return scratch(world, ctx).cost[cellOf(world.map, x, z)] > 0;
+  return landOf(world, ctx).foot[cellOf(world.map, x, z)] > 0;
+}
+
+/** Metres of open ground around a point, up to 36. */
+export const roomAt = (world: World, ctx: SimContext, x: number, z: number): number => landOf(world, ctx).room[cellOf(world.map, x, z)] * CELL;
+
+/** Nearest open cell to `cell`, at most `most` cells away, or -1. */
+function nearestOpen(map: MapState, cost: Float32Array, cell: number, most: number): number {
+  if (cost[cell] > 0) return cell;
+  const n = map.size, cx = cell % n, cz = Math.floor(cell / n);
+  for (let r = 1; r <= most; r++) {
+    let best = -1, bd = Infinity;
+    for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx += dz === -r || dz === r ? 1 : r * 2) {
+      const X = cx + dx, Z = cz + dz;
+      if (X < 1 || Z < 1 || X >= n - 1 || Z >= n - 1 || cost[Z * n + X] === 0) continue;
+      const d = dx * dx + dz * dz;
+      if (d < bd) { bd = d; best = Z * n + X; }
+    }
+    if (best >= 0) return best;
+  }
+  return -1;
 }
 
 /** The nearest place to (x, z) where a company can stand, inside the map. */
 export function nearestStand(world: World, ctx: SimContext, x: number, z: number): { x: number; z: number } {
   const map = world.map, w = map.size * CELL;
   x = clamp(x, 6, w - 6); z = clamp(z, 6, w - 6);
-  if (canStand(world, ctx, x, z)) return { x, z };
-  const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL), cost = scratch(world, ctx).cost;
-  for (let r = 1; r < map.size; r++) {
-    let best = -1, bd = Infinity;
-    for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx += dz === -r || dz === r ? 1 : r * 2) {
-      const X = cx + dx, Z = cz + dz;
-      if (X < 1 || Z < 1 || X >= map.size - 1 || Z >= map.size - 1 || cost[Z * map.size + X] === 0) continue;
-      const d = dx * dx + dz * dz;
-      if (d < bd) { bd = d; best = Z * map.size + X; }
+  const c = cellOf(map, x, z), at = nearestOpen(map, landOf(world, ctx).foot, c, map.size);
+  return at === c || at < 0 ? { x, z } : { x: cellX(map, at), z: cellZ(map, at) };
+}
+
+// ---------------------------------------------------------------- one player's view of the land
+
+/** Shut to this player: an enemy town whose walls all stand. */
+const shutTo = (world: World, t: Town, player: number): boolean => !gatesOpen(t) && !allied(world, t.owner, player);
+
+/** Roads that speed a player up: their own and their friends', once the owner's capital has reached the Road Age. */
+const fastRoads = (world: World, player: number): World['roads'] => world.roads.filter(r => allied(world, r.owner, player) && world.towns.some(t => t.owner === r.owner && t.capital && t.age >= 2));
+
+/**
+ * Answers for one tick. It remembers which walls and roads matter to whom, so make
+ * a new one each time the world may have changed.
+ */
+export class Finder {
+  private readonly world: World;
+  private readonly land: Land;
+  private readonly keys = new Map<string, { shut: Town[]; key: string; roads: World['roads'] }>();
+
+  constructor(world: World, ctx: SimContext) { this.world = world; this.land = landOf(world, ctx); }
+
+  /** `x, z` is where they are going: a shut enemy town is no obstacle to those who are going into it. */
+  grid(player: number, kind: UnitKind, x: number, z: number, roads = true): Grid {
+    const { world, land } = this, horse = kind === 'riders', id = `${player}${horse ? 'r' : 'f'}${roads ? 'r' : '-'}`;
+    let k = this.keys.get(id);
+    if (!k) {
+      const shut = world.towns.filter(t => shutTo(world, t, player)), fast = roads ? fastRoads(world, player) : [];
+      const walls = world.towns.filter(t => t.walls.length > 0).map(t => `${t.id}${shut.includes(t) ? 's' : t.walls.map(h => (h > 0 ? 1 : 0)).join('')}`);
+      this.keys.set(id, k = { shut, roads: fast, key: `${horse ? 'r' : 'f'}|${walls.join()}|${fast.map(r => r.id).join()}` });
     }
-    if (best >= 0) return { x: cellX(map, best), z: cellZ(map, best) };
+    const into = k.shut.find(t => len(x - t.x, z - t.z) < FOOT_OF_WALL), key = into ? `${k.key}|${into.id}` : k.key;
+    let g = land.grids.get(key);
+    if (!g) {
+      if (land.grids.size >= 24) { for (const old of land.grids.values()) land.fields -= old.fields.size; land.grids.clear(); land.fields = 0; }
+      land.grids.set(key, g = this.build(horse ? land.riders : land.foot, k.shut, into, k.roads));
+    }
+    return g;
   }
-  return { x, z };
+
+  private build(base: Float32Array, shut: Town[], into: Town | undefined, roads: World['roads']): Grid {
+    const { world } = this, map = world.map, n = map.size, cost = base.slice(), road = roads.length ? new Uint8Array(n * n) : null;
+    for (const r of roads) for (let i = 0; i + 3 < r.line.length; i += 2) {
+      const dx = r.line[i + 2] - r.line[i], dz = r.line[i + 3] - r.line[i + 1], steps = Math.ceil(len(dx, dz) / 2);
+      for (let s = 0; s <= steps; s++) { const c = cellOf(map, r.line[i] + (dx * s) / (steps || 1), r.line[i + 1] + (dz * s) / (steps || 1)); if (base[c] > 0) { road![c] = 1; cost[c] = base[c] / MARCH.roadSpeed; } }
+    }
+    for (const t of world.towns) {
+      if (!t.walls.length || t === into) continue;
+      const closed = shut.includes(t), out = closed ? FOOT_OF_WALL : WALL_RADIUS + 3;
+      for (let z = Math.max(0, Math.floor((t.z - out) / CELL)); z <= Math.min(n - 1, (t.z + out) / CELL); z++) for (let x = Math.max(0, Math.floor((t.x - out) / CELL)); x <= Math.min(n - 1, (t.x + out) / CELL); x++) {
+        const wx = (x + 0.5) * CELL, wz = (z + 0.5) * CELL, dx = Math.abs(wx - t.x), dz = Math.abs(wz - t.z), d = len(dx, dz);
+        // Four gates, north, south, east and west, and a way through wherever a section has fallen.
+        if (closed ? d < out : Math.abs(d - WALL_RADIUS) < 2.9 && Math.min(dx, dz) > 4.5 && t.walls[sectionFacing(t, wx, wz)] > 0) cost[z * n + x] = 0;
+      }
+    }
+    return { cost, road, fields: new Map() };
+  }
+
+  /** Time to walk a straight line, or Infinity when something is in the way. */
+  line(grid: Grid, ax: number, az: number, bx: number, bz: number): number {
+    return lineCost(this.world.map.size, grid.cost, ax, az, bx, bz);
+  }
+
+  /** The way for one traveller, searched for alone. `work` counts the cells looked at. */
+  alone(grid: Grid, ax: number, az: number, bx: number, bz: number): { path: number[] | null; work: number } {
+    const map = this.world.map, start = nearestOpen(map, grid.cost, cellOf(map, ax, az), 12), goal = nearestOpen(map, grid.cost, cellOf(map, bx, bz), 12);
+    if (start < 0 || goal < 0) return { path: null, work: 1 };
+    const { cells, work } = search(this.land, map.size, grid, start, goal);
+    return { path: cells && this.pull(grid, ax, az, cells, bx, bz), work };
+  }
+
+  /** The same out of a search shared by everyone going to (gx, gz). The path ends at (bx, bz), a company's own place there. */
+  shared(grid: Grid, ax: number, az: number, gx: number, gz: number, bx: number, bz: number): { path: number[] | null; work: number } {
+    const map = this.world.map, start = nearestOpen(map, grid.cost, cellOf(map, ax, az), 12), goal = nearestOpen(map, grid.cost, cellOf(map, gx, gz), 12);
+    if (start < 0 || goal < 0) return { path: null, work: 1 };
+    let f = grid.fields.get(goal);
+    if (!f) {
+      if (this.land.fields >= 24) { for (const g of this.land.grids.values()) g.fields.clear(); this.land.fields = 0; }
+      grid.fields.set(goal, f = new Field(map.size, grid.cost, goal)); this.land.fields++;
+    }
+    const work = f.settle(start);
+    if (f.order[start] === 0) return { path: null, work };
+    const cells = [start];
+    for (let c = start; c !== goal;) cells.push(c = f.next[c]);
+    return { path: this.pull(grid, ax, az, cells, bx, bz), work };
+  }
+
+  /** Pulls a way through cells tight: keep a corner only where cutting it would take longer. */
+  private pull(grid: Grid, ax: number, az: number, cells: number[], bx: number, bz: number): number[] {
+    const map = this.world.map, n = map.size, { cost } = grid, out: number[] = [];
+    let px = ax, pz = az, lx = cellX(map, cells[0]), lz = cellZ(map, cells[0]), spent = len(lx - ax, lz - az) * (cost[cells[0]] || 1);
+    if (cost[cellOf(map, ax, az)] === 0) { out.push(lx, lz); px = lx; pz = lz; spent = 0; }
+    for (let i = 1; i < cells.length; i++) {
+      const x = cellX(map, cells[i]), z = cellZ(map, cells[i]), leg = len(x - lx, z - lz) * (cost[cells[i - 1]] + cost[cells[i]]) / 2;
+      if (lineCost(n, cost, px, pz, x, z) <= (spent + leg) * 1.02 + 0.5) spent += leg;
+      else { out.push(lx, lz); px = lx; pz = lz; spent = leg; }
+      lx = x; lz = z;
+    }
+    // From the first corner that sees the end, go straight there.
+    for (let i = 0; i <= out.length; i += 2) {
+      const x = i ? out[i - 2] : ax, z = i ? out[i - 1] : az, gap = len(bx - x, bz - z);
+      if (gap < 90 && lineCost(n, cost, x, z, bx, bz) <= gap * 1.25) { out.length = i; out.push(bx, bz); return out; }
+    }
+    if (lineCost(n, cost, px, pz, bx, bz) === Infinity) out.push(lx, lz);
+    out.push(bx, bz);
+    return out;
+  }
 }
 
 /** Way points x0, z0, x1, z1, ... after the starting point, or null when there is no way. */
 export function findPath(world: World, ctx: SimContext, ax: number, az: number, bx: number, bz: number, player: number): number[] | null {
-  const map = world.map, n = map.size, s = scratch(world, ctx), { cost, g, from, stamp, shut } = s;
-  const start = cellOf(map, ax, az), goal = cellOf(map, bx, bz);
-  if (cost[goal] === 0) return null;
-  if (start === goal) return [bx, bz];
-  const run = ++s.run;
-  // Go round enemy towns whose gates are shut, unless the way starts or ends there.
-  const wall = TOWN_RADIUS + 5;
-  for (const t of world.towns) {
-    if (gatesOpen(t) || allied(world, t.owner, player) || len(ax - t.x, az - t.z) < wall + 8 || len(bx - t.x, bz - t.z) < wall + 8) continue;
-    for (let z = Math.floor((t.z - wall) / CELL); z <= (t.z + wall) / CELL; z++) for (let x = Math.floor((t.x - wall) / CELL); x <= (t.x + wall) / CELL; x++)
-      if (x >= 0 && z >= 0 && x < n && z < n && len((x + 0.5) * CELL - t.x, (z + 0.5) * CELL - t.z) < wall) shut[z * n + x] = run;
-  }
-  const gx = goal % n, gz = Math.floor(goal / n);
-  const guess = (c: number): number => {
-    const dx = Math.abs((c % n) - gx), dz = Math.abs(Math.floor(c / n) - gz);
-    return dx > dz ? dx + dz * 0.41421 : dz + dx * 0.41421;
-  };
-  // Binary heap ordered by estimate, then by cell, so ties break the same way everywhere.
-  const heap: number[] = [], key: number[] = [];
-  const less = (i: number, j: number): boolean => key[i] < key[j] || (key[i] === key[j] && heap[i] < heap[j]);
-  const swap = (i: number, j: number): void => { [heap[i], heap[j]] = [heap[j], heap[i]]; [key[i], key[j]] = [key[j], key[i]]; };
-  const push = (c: number, k: number): void => {
-    let i = heap.push(c) - 1; key.push(k);
-    while (i > 0) { const p = (i - 1) >> 1; if (!less(i, p)) break; swap(i, p); i = p; }
-  };
-  const pop = (): number => {
-    const top = heap[0]; swap(0, heap.length - 1); heap.pop(); key.pop();
-    for (let i = 0; ;) {
-      const l = i * 2 + 1, r = l + 1; let m = i;
-      if (l < heap.length && less(l, m)) m = l;
-      if (r < heap.length && less(r, m)) m = r;
-      if (m === i) break; swap(i, m); i = m;
-    }
-    return top;
-  };
-  stamp[start] = run; g[start] = 0; from[start] = -1; push(start, guess(start));
-  let found = false;
-  while (heap.length) {
-    const k = key[0], c = pop();
-    if (c === goal) { found = true; break; }
-    if (k > g[c] + guess(c) + 1e-3) continue;
-    const cx = c % n, cz = Math.floor(c / n);
-    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
-      if (dx === 0 && dz === 0) continue;
-      const nx = cx + dx, nz = cz + dz;
-      if (nx < 0 || nz < 0 || nx >= n || nz >= n) continue;
-      const d = nz * n + nx;
-      if (cost[d] === 0 || shut[d] === run || (dx !== 0 && dz !== 0 && (cost[cz * n + nx] === 0 || cost[nz * n + cx] === 0))) continue;
-      const step = g[c] + cost[d] * (dx !== 0 && dz !== 0 ? 1.41421 : 1);
-      if (stamp[d] !== run || step < g[d] - 1e-6) { stamp[d] = run; g[d] = step; from[d] = c; push(d, step + guess(d)); }
-    }
-  }
-  if (!found) return null;
-  const cells: number[] = [];
-  for (let c = goal; c !== start; c = from[c]) cells.push(c);
-  cells.reverse();
-  // Pull the string tight: keep a point only where the straight line to the next would cross worse ground.
-  const out: number[] = [];
-  let px = ax, pz = az;
-  for (let i = 0; i < cells.length - 1; i++) {
-    const nx = cellX(map, cells[i + 1]), nz = cellZ(map, cells[i + 1]);
-    if (!clear(map.size, cost, shut, run, px, pz, nx, nz)) { px = cellX(map, cells[i]); pz = cellZ(map, cells[i]); out.push(px, pz); }
-  }
-  out.push(bx, bz);
-  return out;
+  if (!inside(world.map, bx, bz) || !canStand(world, ctx, bx, bz)) return null;
+  const f = new Finder(world, ctx);
+  return f.alone(f.grid(player, 'spears', bx, bz, false), ax, az, bx, bz).path;
 }
 
-function clear(n: number, cost: Float32Array, shut: Int32Array, run: number, ax: number, az: number, bx: number, bz: number): boolean {
-  const steps = Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(bz - az)) / (CELL * 0.5));
-  let low = Infinity, high = 0;
-  for (let i = 0; i <= steps; i++) {
-    const t = steps ? i / steps : 0;
-    const x = clamp(Math.floor((ax + (bx - ax) * t) / CELL), 0, n - 1), z = clamp(Math.floor((az + (bz - az) * t) / CELL), 0, n - 1);
-    const c = cost[z * n + x];
-    if (c === 0 || shut[z * n + x] === run) return false;
-    if (c < low) low = c; if (c > high) high = c;
+// ---------------------------------------------------------------- searching
+
+/** Binary heap ordered by key, then by cell, so ties break the same way everywhere. */
+class Heap {
+  readonly cells: number[] = [];
+  readonly keys: number[] = [];
+  push(c: number, k: number): void {
+    const { cells, keys } = this;
+    let i = cells.length; cells.push(c); keys.push(k);
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (keys[p] < k || (keys[p] === k && cells[p] <= c)) break;
+      cells[i] = cells[p]; keys[i] = keys[p]; i = p;
+    }
+    cells[i] = c; keys[i] = k;
   }
-  return high - low < 0.7;
+  /** Drops the first. Read `cells[0]` and `keys[0]` before. */
+  pop(): void {
+    const { cells, keys } = this, c = cells.pop()!, k = keys.pop()!, n = cells.length;
+    if (n === 0) return;
+    let i = 0;
+    for (;;) {
+      let m = i * 2 + 1;
+      if (m >= n) break;
+      if (m + 1 < n && (keys[m + 1] < keys[m] || (keys[m + 1] === keys[m] && cells[m + 1] < cells[m]))) m++;
+      if (k < keys[m] || (k === keys[m] && c <= cells[m])) break;
+      cells[i] = cells[m]; keys[i] = keys[m]; i = m;
+    }
+    cells[i] = c; keys[i] = k;
+  }
+}
+
+/**
+ * Spreads back from a goal. It stops as soon as the cell asked for is settled and
+ * goes on from there next time. A settled cell never changes, so where it paused
+ * makes no difference to the answer.
+ */
+class Field {
+  /** The next cell on the way to the goal. */
+  readonly next: Int32Array;
+  /** Place in the order in which cells were settled, from 1, or 0. */
+  readonly order: Int32Array;
+  private readonly dist: Float32Array;
+  private readonly heap = new Heap();
+  private readonly n: number;
+  private readonly cost: Float32Array;
+  private count = 0;
+
+  constructor(n: number, cost: Float32Array, goal: number) {
+    this.n = n; this.cost = cost;
+    this.next = new Int32Array(n * n).fill(-1); this.order = new Int32Array(n * n); this.dist = new Float32Array(n * n).fill(Infinity);
+    this.dist[goal] = 0; this.heap.push(goal, 0);
+  }
+
+  /** Returns how many cells a fresh search would have settled to reach `cell`. */
+  settle(cell: number): number {
+    const { n, cost, next, order, dist, heap } = this;
+    while (order[cell] === 0 && heap.cells.length) {
+      const c = heap.cells[0]; heap.pop();
+      if (order[c] > 0) continue;
+      order[c] = ++this.count;
+      const x = c % n, z = (c - x) / n, step = cost[c], g = dist[c];
+      for (let i = 0; i < 8; i++) {
+        const nx = x + DX[i], nz = z + DZ[i];
+        if (nx < 0 || nz < 0 || nx >= n || nz >= n) continue;
+        const d = nz * n + nx;
+        if (cost[d] === 0 || order[d] > 0 || (i > 3 && (cost[z * n + nx] === 0 || cost[nz * n + x] === 0))) continue;
+        const v = g + (step + cost[d]) * 0.5 * FAR[i];
+        if (v < dist[d]) { dist[d] = v; next[d] = c; heap.push(d, dist[d]); }
+      }
+    }
+    return order[cell] || this.count;
+  }
+}
+
+function search(land: Land, n: number, grid: Grid, start: number, goal: number): { cells: number[] | null; work: number } {
+  const { g, from, stamp } = land, { cost } = grid, run = ++land.run, heap = new Heap(), least = grid.road ? 1 / MARCH.roadSpeed : 1;
+  const gx = goal % n, gz = Math.floor(goal / n);
+  const guess = (x: number, z: number): number => {
+    const dx = Math.abs(x - gx), dz = Math.abs(z - gz);
+    return (dx > dz ? dx + dz * 0.41421 : dz + dx * 0.41421) * least;
+  };
+  stamp[start] = run; g[start] = 0; from[start] = -1; heap.push(start, guess(start % n, Math.floor(start / n)));
+  let work = 0;
+  while (heap.cells.length) {
+    const c = heap.cells[0], k = heap.keys[0], x = c % n, z = (c - x) / n; heap.pop();
+    if (c === goal) {
+      const cells: number[] = [];
+      for (let d = goal; d >= 0; d = from[d]) cells.push(d);
+      return { cells: cells.reverse(), work };
+    }
+    if (k > g[c] + guess(x, z) + 1e-3) continue;
+    work++;
+    for (let i = 0; i < 8; i++) {
+      const nx = x + DX[i], nz = z + DZ[i];
+      if (nx < 0 || nz < 0 || nx >= n || nz >= n) continue;
+      const d = nz * n + nx;
+      if (cost[d] === 0 || (i > 3 && (cost[z * n + nx] === 0 || cost[nz * n + x] === 0))) continue;
+      const v = g[c] + (cost[c] + cost[d]) * 0.5 * FAR[i];
+      if (stamp[d] !== run || v < g[d] - 1e-6) { stamp[d] = run; g[d] = v; from[d] = c; heap.push(d, v + guess(nx, nz)); }
+    }
+  }
+  return { cells: null, work };
+}
+
+function lineCost(n: number, cost: Float32Array, ax: number, az: number, bx: number, bz: number): number {
+  const length = len(bx - ax, bz - az), steps = Math.max(1, Math.ceil(length / (CELL * 0.45))), sx = (bx - ax) / steps / CELL, sz = (bz - az) / steps / CELL;
+  let x = ax / CELL + sx / 2, z = az / CELL + sz / 2, sum = 0;
+  for (let i = 0; i < steps; i++, x += sx, z += sz) {
+    const cx = Math.floor(x), cz = Math.floor(z);
+    const c = cx < 0 || cz < 0 || cx >= n || cz >= n ? 0 : cost[cz * n + cx];
+    if (c === 0) return Infinity;
+    sum += c;
+  }
+  return (sum / steps) * length;
 }

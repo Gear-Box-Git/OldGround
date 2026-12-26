@@ -1,12 +1,20 @@
-/** Marching, turning and keeping companies apart. */
-import { len } from '../core/dmath.ts';
+/**
+ * Marching, turning and keeping companies apart.
+ *
+ * Each company follows its own way points. What makes a group an army is that
+ * they share one search, each keeps its lane, and all of them match the pace of
+ * the middle of the group. In a narrow place the lanes close up and the line
+ * becomes a column; past it, the line forms again by the same rules.
+ */
+import { clamp, len } from '../core/dmath.ts';
+import { MARCH } from '../data/march.ts';
 import { UNITS } from '../data/units.ts';
-import { allied, findCompany, findTown, heightAt, inside, TICKS_PER_SECOND } from '../geometry.ts';
-import { canStand, findPath, nearestStand } from '../path.ts';
+import { allied, cellOf, findCompany, findTown, heightAt, inside, TICKS_PER_SECOND } from '../geometry.ts';
+import { Finder, nearestStand, roomAt, type Grid } from '../path.ts';
 import { nearestTown } from '../town.ts';
-import type { Company, EntityId, Order, World } from '../types.ts';
+import { Ground, type Company, type EntityId, type March, type Order, type World } from '../types.ts';
 import { isHungry } from './supply.ts';
-import { every, type SimContext, type System } from './system.ts';
+import { every, newId, type SimContext, type System } from './system.ts';
 
 const mine = (world: World, ids: EntityId[], player: number): Company[] => {
   if (!Array.isArray(ids)) return [];
@@ -15,7 +23,7 @@ const mine = (world: World, ids: EntityId[], player: number): Company[] => {
 const some = (world: World, ids: EntityId[], player: number): string | null => (mine(world, ids, player).length ? null : 'No company can take that order');
 
 export function setOrder(c: Company, order: Order): void {
-  c.order = order; c.path = []; c.queue = []; c.charging = false;
+  c.order = order; c.path = []; c.queue = []; c.charging = false; c.stall = 0;
 }
 
 /** Where a company is trying to get to, or null when it stands. */
@@ -36,16 +44,14 @@ export const movement: System = {
     move: {
       check: (world, c) => some(world, c.companyIds, c.player) ?? (Number.isFinite(c.x + c.z + c.fx + c.fz) && inside(world.map, c.x, c.z) ? null : 'That is off the map'),
       run(world, c, ctx) {
-        const group = mine(world, c.companyIds, c.player);
+        const group = mine(world, c.companyIds, c.player), from = middle(group, c.queue);
         const l = len(c.fx, c.fz), fx = l > 0 ? c.fx / l : group[0].fx, fz = l > 0 ? c.fz / l : group[0].fz;
-        // Companies form a line across the facing, spears in the middle of it, in up to rows of six.
-        const perRow = Math.min(6, group.length);
-        group.forEach((g, i) => {
-          const row = Math.floor(i / perRow), inRow = Math.min(perRow, group.length - row * perRow);
-          const side = ((i % perRow) - (inRow - 1) / 2) * 14, back = row * 12;
-          const at = nearestStand(world, ctx, c.x - fz * side - fx * back, c.z + fx * side - fz * back), order: Order = { type: 'move', ...at, fx, fz };
-          if (c.queue && g.order.type !== 'hold') g.queue.push(order); else setOrder(g, order);
-        });
+        const to = nearestStand(world, ctx, c.x, c.z), [rx, rz] = rightOf(to.x - from.x, to.z - from.z, fx, fz), id = group.length > 1 ? newId(world) : 0;
+        for (const p of lineUp(world, ctx, group, to.x, to.z, fx, fz)) {
+          const order: Order = { type: 'move', x: p.x, z: p.z, fx, fz };
+          if (id) order.march = { id, x: to.x, z: to.z, lane: (p.x - to.x) * rx + (p.z - to.z) * rz };
+          give(p.company, order, c.queue);
+        }
       },
     },
     attack: {
@@ -53,9 +59,14 @@ export const movement: System = {
         const t = findCompany(world, c.targetId) ?? findTown(world, c.targetId);
         return some(world, c.companyIds, c.player) ?? (!t ? 'The target is gone' : allied(world, t.owner, c.player) ? 'That is a friend' : null);
       },
-      run(world, c) {
-        for (const g of mine(world, c.companyIds, c.player)) {
-          if (c.queue && g.order.type !== 'hold') g.queue.push({ type: 'attack', targetId: c.targetId }); else setOrder(g, { type: 'attack', targetId: c.targetId });
+      run(world, c, ctx) {
+        const group = mine(world, c.companyIds, c.player), from = middle(group, c.queue), t = (findCompany(world, c.targetId) ?? findTown(world, c.targetId))!;
+        if (group.length === 1) { give(group[0], { type: 'attack', targetId: c.targetId }, c.queue); return; }
+        // They come on in line, facing the target, and close in from there.
+        const [rx, rz] = rightOf(t.x - from.x, t.z - from.z, group[0].fx, group[0].fz), id = newId(world), at = nearestStand(world, ctx, from.x, from.z);
+        for (const p of lineUp(world, ctx, group, at.x, at.z, rz, -rx)) {
+          const march: March = { id, x: t.x, z: t.z, lane: (p.x - at.x) * rx + (p.z - at.z) * rz };
+          give(p.company, { type: 'attack', targetId: c.targetId, march }, c.queue);
         }
       },
     },
@@ -75,46 +86,118 @@ export const movement: System = {
   },
 
   run(world, ctx) {
-    for (const c of world.companies) {
-      if (c.state === 'mustering' || c.state === 'digging') continue;
-      // Combat holds a fighting company in place. Only the broken leave a fight.
-      if (c.state === 'fighting') continue;
-      march(world, ctx, c);
-    }
-    separate(world, ctx);
+    const finder = new Finder(world, ctx), waiting = new Set(world.pathQueue);
+    for (const c of world.companies) if (free(c)) plan(world, finder, c, waiting);
+    search(world, ctx, finder);
+    advance(world, ctx, finder);
   },
 };
 
-function march(world: World, ctx: SimContext, c: Company): void {
+/** Combat holds a fighting company in place. Only the broken leave a fight. */
+const free = (c: Company): boolean => c.state !== 'mustering' && c.state !== 'digging' && c.state !== 'fighting';
+
+function give(c: Company, order: Order, queue: boolean): void {
+  if (queue && c.order.type !== 'hold') c.queue.push(order); else setOrder(c, order);
+}
+
+/** Middle of a group, or of where its orders so far will take it. */
+function middle(group: Company[], queued: boolean): { x: number; z: number } {
+  let x = 0, z = 0;
+  for (const c of group) {
+    const last = queued ? [c.order, ...c.queue].filter(o => o.type === 'move').at(-1) : undefined, at = last?.type === 'move' ? last : c;
+    x += at.x / group.length; z += at.z / group.length;
+  }
+  return { x, z };
+}
+
+/** Unit vector to the right of a direction, or of (fx, fz) when there is hardly any. */
+function rightOf(dx: number, dz: number, fx: number, fz: number): [number, number] {
+  const l = len(dx, dz);
+  return l > 4 ? [-dz / l, dx / l] : [-fz, fx];
+}
+
+const RANK = { spears: 0, archers: 1, miners: 2, siege: 2, riders: 0 } as const;
+
+/**
+ * Where each company of a group stands around (x, z), facing (fx, fz): spears in
+ * front, archers behind them, siege crews and miners at the back, riders on the
+ * wings. Each takes the place nearest to where it is now, so their ways do not cross.
+ */
+export function lineUp(world: World, ctx: SimContext, group: Company[], x: number, z: number, fx: number, fz: number): { company: Company; x: number; z: number }[] {
+  const finder = new Finder(world, ctx), grid = finder.grid(group[0].owner, 'spears', x, z), taken: number[] = [], out: { company: Company; x: number; z: number }[] = [];
+  const spot = (side: number, back: number): [number, number] => [x - fz * side - fx * back, z + fx * side - fz * back];
+  const fits = ([px, pz]: [number, number]): boolean => {
+    if (!inside(world.map, px, pz, 6) || finder.line(grid, x, z, px, pz) === Infinity) return false;
+    for (let i = 0; i < taken.length; i += 2) if (len(taken[i] - px, taken[i + 1] - pz) < MARCH.gap) return false;
+    return true;
+  };
+  const put = (company: Company, side: number, back: number): void => {
+    let at = spot(side, back);
+    // No room there: take the first free place further back.
+    if (!fits(at)) search: for (let row = 0; row < 14; row++) for (let i = 0; i < MARCH.perRow * 2; i++) {
+      const p = spot((i % 2 ? 1 : -1) * (Math.floor(i / 2) + 0.5) * (MARCH.gap + 1), (row % 2 ? -1 : 1) * Math.ceil(row / 2) * (MARCH.gap + 1));
+      if (fits(p)) { at = p; break search; }
+    }
+    if (finder.line(grid, x, z, ...at) === Infinity) at = [x, z];
+    taken.push(...at); out.push({ company, x: at[0], z: at[1] });
+  };
+  const across = (c: Company): number => (c.x - x) * -fz + (c.z - z) * fx, along = (c: Company): number => (c.x - x) * fx + (c.z - z) * fz;
+  const wings = group.some(c => c.kind !== 'riders') ? group.filter(c => c.kind === 'riders').sort((a, b) => across(a) - across(b) || a.id - b.id) : [];
+  const foot = group.filter(c => !wings.includes(c)).sort((a, b) => RANK[a.kind] - RANK[b.kind] || along(b) - along(a) || a.id - b.id);
+  let back = 0, half = 0;
+  for (let i = 0; i < foot.length;) {
+    let n = 1;
+    while (n < MARCH.perRow && i + n < foot.length && RANK[foot[i + n].kind] === RANK[foot[i].kind]) n++;
+    const row = foot.slice(i, i + n).sort((a, b) => across(a) - across(b) || a.id - b.id);
+    row.forEach((c, k) => put(c, (k - (n - 1) / 2) * MARCH.file, back));
+    half = Math.max(half, (n - 1) / 2); back += MARCH.row; i += n;
+  }
+  const left = Math.ceil(wings.length / 2);
+  wings.forEach((c, i) => {
+    const k = i < left ? left - 1 - i : i - left;
+    put(c, (i < left ? -1 : 1) * (half + 1 + (k % 2)) * MARCH.file, Math.floor(k / 2) * MARCH.row);
+  });
+  return out;
+}
+
+// ---------------------------------------------------------------- choosing the way
+
+/** How near counts as there. */
+function nearEnough(world: World, c: Company): number {
+  const o = c.order;
+  if (o.type === 'move') return 0.8;
+  if (o.type === 'guard') return 14;
+  if (o.type !== 'attack') return 8;
+  if (findTown(world, o.targetId)) return 5;
+  // Archers stop where they can shoot.
+  const u = UNITS[c.kind];
+  return u.ranged > 0 ? u.reach * 0.85 : 5;
+}
+
+/** Sees that a company has a way to where it is going, or stands in line for one. */
+function plan(world: World, finder: Finder, c: Company, waiting: Set<EntityId>): void {
   const to = goal(world, c);
   if (!to) { if (c.state === 'marching') c.state = 'ready'; next(c); return; }
-  const near = c.order.type === 'move' ? 0.8 : c.order.type === 'guard' ? 14 : c.order.type === 'attack' ? 5 : 8;
-  const gap = len(to.x - c.x, to.z - c.z);
-  if (gap <= near) {
-    c.path = [];
-    if (c.order.type === 'move') { c.fx = c.order.fx; c.fz = c.order.fz; c.order = { type: 'hold' }; }
-    if (c.state === 'marching') c.state = 'ready';
-    return;
+  if (len(to.x - c.x, to.z - c.z) <= nearEnough(world, c)) { arrive(c); return; }
+  const p = c.path, n = p.length;
+  if (n > 0) {
+    if (len(p[n - 2] - to.x, p[n - 1] - to.z) <= 6) return;
+    // The goal has moved. Bend the last stretch if that is all it takes.
+    const grid = finder.grid(c.owner, c.kind, to.x, to.z), fx = n > 2 ? p[n - 4] : c.x, fz = n > 2 ? p[n - 3] : c.z, gap = len(to.x - fx, to.z - fz);
+    if (gap < 120 && finder.line(grid, fx, fz, to.x, to.z) <= gap * 1.25 + 1) { p[n - 2] = to.x; p[n - 1] = to.z; return; }
+    if (!every(world, 10, c.id)) return;
+  } else {
+    // Most ways are short and open, and need no search.
+    const grid = finder.grid(c.owner, c.kind, to.x, to.z), gap = len(to.x - c.x, to.z - c.z);
+    if (gap < (grid.road ? 50 : 120) && finder.line(grid, c.x, c.z, to.x, to.z) <= gap * 1.2) { c.path = lanes(finder, grid, c, [to.x, to.z]); return; }
   }
-  const n = c.path.length, stale = n > 0 && len(c.path[n - 2] - to.x, c.path[n - 1] - to.z) > 6;
-  if (n === 0 || (stale && every(world, 10, c.id))) {
-    const path = findPath(world, ctx, c.x, c.z, to.x, to.z, c.owner);
-    if (!path) { if (c.state !== 'broken') { ctx.events.push({ type: 'rejected', player: c.owner, command: 'move', reason: 'There is no way there' }); setOrder(c, { type: 'hold' }); } return; }
-    c.path = path;
-  }
-  const u = UNITS[c.kind];
-  const dx = c.path[0] - c.x, dz = c.path[1] - c.z, d = len(dx, dz) || 1e-6;
-  const climb = heightAt(world.map, c.x + (dx / d) * 2, c.z + (dz / d) * 2) - heightAt(world.map, c.x, c.z);
-  let speed = u.speed / (1 + Math.max(0, climb) * (c.kind === 'riders' ? 0.8 : 0.4));
-  if (isHungry(c) && c.state !== 'broken') speed *= 0.6;
-  if (c.state === 'broken') speed *= 1.25; else if (c.charging) speed *= 1.4;
-  const step = speed / TICKS_PER_SECOND;
-  if (step >= d) { c.x = c.path[0]; c.z = c.path[1]; c.path.splice(0, 2); }
-  else { c.x += (dx / d) * step; c.z += (dz / d) * step; }
-  // Wheel towards the way ahead rather than snapping round.
-  const fx = c.fx + (dx / d) * 0.35, fz = c.fz + (dz / d) * 0.35, l = len(fx, fz);
-  if (l > 0.05) { c.fx = fx / l; c.fz = fz / l; } else { c.fx = -dz / d; c.fz = dx / d; }
-  if (c.state === 'ready') c.state = 'marching';
+  if (!waiting.has(c.id)) { waiting.add(c.id); world.pathQueue.push(c.id); }
+}
+
+function arrive(c: Company): void {
+  c.path = []; c.stall = 0;
+  if (c.order.type === 'move') { c.fx = c.order.fx; c.fz = c.order.fz; c.order = { type: 'hold' }; }
+  if (c.state === 'marching') c.state = 'ready';
 }
 
 function next(c: Company): void {
@@ -123,16 +206,190 @@ function next(c: Company): void {
   setOrder(c, first ?? { type: 'hold' }); c.queue = rest;
 }
 
-/** Standing companies of one side drift apart so banners never stack up. */
-function separate(world: World, ctx: SimContext): void {
-  const all = world.companies;
-  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
-    const a = all[i], b = all[j];
-    if (a.owner !== b.owner || a.state !== 'ready' || b.state !== 'ready') continue;
-    const dx = b.x - a.x, dz = b.z - a.z, d2 = dx * dx + dz * dz;
-    if (d2 >= 81) continue;
-    const d = Math.sqrt(d2), ux = d > 0.01 ? dx / d : 1, uz = d > 0.01 ? dz / d : 0, push = (9 - d) * 0.05;
-    if (canStand(world, ctx, a.x - ux * push, a.z - uz * push)) { a.x -= ux * push; a.z -= uz * push; }
-    if (canStand(world, ctx, b.x + ux * push, b.z + uz * push)) { b.x += ux * push; b.z += uz * push; }
+/** Finds ways for those at the head of the line until this tick's share of work is done. */
+function search(world: World, ctx: SimContext, finder: Finder): void {
+  if (!world.pathQueue.length) return;
+  interface Want { c: Company; x: number; z: number; gx: number; gz: number; grid: Grid; cell: number }
+  const wants: Want[] = [], said = new Set<number>();
+  for (const id of world.pathQueue) {
+    const c = findCompany(world, id), to = c && free(c) ? goal(world, c) : null;
+    if (!c || !to) continue;
+    const o = c.order, m = o.type === 'move' ? o.march ?? to : to;
+    wants.push({ c, x: to.x, z: to.z, gx: m.x, gz: m.z, grid: finder.grid(c.owner, c.kind, m.x, m.z), cell: cellOf(world.map, m.x, m.z) });
+  }
+  const done = new Set<Want>();
+  let left: number = MARCH.searchCells;
+  for (const first of wants) {
+    if (left <= 0) break;
+    if (done.has(first)) continue;
+    const mates = wants.filter(w => w.cell === first.cell && w.grid === first.grid && !done.has(w)), together = mates.length >= MARCH.shareFrom;
+    let most = 0;
+    for (const w of together ? mates : [first]) {
+      const { c, grid } = w, r = together ? finder.shared(grid, c.x, c.z, w.gx, w.gz, w.x, w.z) : finder.alone(grid, c.x, c.z, w.x, w.z);
+      done.add(w);
+      // A shared search is paid for once, by whoever needs the most of it.
+      left -= MARCH.eachWay + Math.max(0, r.work - most); most = Math.max(most, r.work);
+      if (r.path) c.path = lanes(finder, grid, c, r.path);
+      else if (c.state === 'broken') c.path = [w.x, w.z];
+      else {
+        if (!said.has(c.owner)) { said.add(c.owner); ctx.events.push({ type: 'rejected', player: c.owner, command: c.order.type === 'attack' ? 'attack' : 'move', reason: 'There is no way there' }); }
+        setOrder(c, { type: 'hold' });
+      }
+      // Always serve some of a group, or a search dearer than a tick's share would never pay off.
+      if (left <= 0 && most < MARCH.searchCells / 2) break;
+      if (left <= -MARCH.searchCells) break;
+    }
+  }
+  world.pathQueue = wants.filter(w => !done.has(w)).map(w => w.c.id);
+}
+
+/** Moves the corners of a way over into the company's lane, as far as the ground allows. */
+function lanes(finder: Finder, grid: Grid, c: Company, path: number[]): number[] {
+  const o = c.order, march = o.type === 'move' || o.type === 'attack' ? o.march : undefined, n = path.length;
+  // Whoever got stuck goes down the middle.
+  if (!march || (c.stall ?? 0) > 0) return path;
+  const out: number[] = [];
+  let x = c.x, z = c.z;
+  const shift = (px: number, pz: number, dx: number, dz: number): void => {
+    const l = len(dx, dz) || 1;
+    for (const part of [1, 0.7, 0.45, 0.25, 0.12]) {
+      const qx = px - (dz / l) * march.lane * part, qz = pz + (dx / l) * march.lane * part, gap = len(qx - x, qz - z);
+      if (finder.line(grid, px, pz, qx, qz) > len(qx - px, qz - pz) * 1.5 || finder.line(grid, x, z, qx, qz) > Math.min(finder.line(grid, x, z, px, pz) * 1.15 + 4, gap * 4)) continue;
+      out.push(qx, qz); x = qx; z = qz; return;
+    }
+    out.push(px, pz); x = px; z = pz;
+  };
+  for (let i = 0; i + 2 < n; i += 2) {
+    const px = i ? path[i - 2] : c.x, pz = i ? path[i - 1] : c.z;
+    shift(path[i], path[i + 1], path[i + 2] - px, path[i + 3] - pz);
+  }
+  const ex = path[n - 2], ez = path[n - 1], dx = ex - (n > 2 ? path[n - 4] : c.x), dz = ez - (n > 2 ? path[n - 3] : c.z), l = len(dx, dz);
+  // Attackers draw up in line before they close in.
+  if (o.type === 'attack' && l > MARCH.closeIn + 10) shift(ex - (dx / l) * MARCH.closeIn, ez - (dz / l) * MARCH.closeIn, dx, dz);
+  out.push(ex, ez);
+  return out;
+}
+
+// ---------------------------------------------------------------- moving
+
+const wayLeft = (c: Company): number => {
+  let sum = 0, x = c.x, z = c.z;
+  for (let i = 0; i < c.path.length; i += 2) { sum += len(c.path[i] - x, c.path[i + 1] - z); x = c.path[i]; z = c.path[i + 1]; }
+  return sum;
+};
+const marchOf = (c: Company): March | undefined => (c.state !== 'broken' && c.state !== 'fighting' && !c.charging && c.path.length && (c.order.type === 'move' || c.order.type === 'attack') ? c.order.march : undefined);
+
+/** Everyone who moves takes one step. All steps are worked out from where everyone stood before any of them. */
+function advance(world: World, ctx: SimContext, finder: Finder): void {
+  const all = world.companies, map = world.map, n = all.length;
+  // The middle of each group sets its pace, and nobody in it walks faster than its slowest can.
+  const groups = new Map<number, { left: number[]; speed: number; middle: number }>(), left = all.map(c => (marchOf(c) ? wayLeft(c) : 0));
+  all.forEach((c, i) => {
+    const m = marchOf(c);
+    if (!m) return;
+    let g = groups.get(m.id);
+    if (!g) groups.set(m.id, g = { left: [], speed: Infinity, middle: 0 });
+    g.left.push(left[i]); g.speed = Math.min(g.speed, UNITS[c.kind].speed * (isHungry(c) ? 0.6 : 1));
+  });
+  for (const g of groups.values()) { g.left.sort((a, b) => a - b); g.middle = g.left[Math.floor(g.left.length / 2)]; }
+
+  const dirX = new Float64Array(n), dirZ = new Float64Array(n), speed = new Float64Array(n), grids: (Grid | null)[] = [];
+  all.forEach((c, i) => {
+    grids.push(null);
+    if (!free(c) || !c.path.length) return;
+    const p = c.path, e = p.length, grid = grids[i] = finder.grid(c.owner, c.kind, p[e - 2], p[e - 1]);
+    // A corner counts as turned once it is near and the next stretch is open, so nobody has to queue for the same spot.
+    while (p.length > 2) {
+      const d = len(p[0] - c.x, p[1] - c.z);
+      if (d > 2 && !(d < 12 && finder.line(grid, c.x, c.z, p[2], p[3]) < Infinity)) break;
+      p.splice(0, 2);
+    }
+    const dx = p[0] - c.x, dz = p[1] - c.z, d = len(dx, dz) || 1e-6, cell = cellOf(map, c.x, c.z);
+    dirX[i] = dx / d; dirZ[i] = dz / d;
+    const m = marchOf(c), g = m && groups.get(m.id), own = UNITS[c.kind].speed * (isHungry(c) && c.state !== 'broken' ? 0.6 : 1);
+    let v = own;
+    if (g && !(c.order.type === 'attack' && left[i] < MARCH.closeIn)) {
+      const behind = left[i] - g.middle;
+      v = Math.min(own * 1.15, g.speed * clamp(1 + behind / 25, 0.3, 1.5));
+      // In a narrow place or on a road they march in column, and the head must not hold up the tail.
+      if (behind < 0 && (grid.road?.[cell] || roomAt(world, ctx, c.x, c.z) < 20)) v = g.speed;
+    }
+    if (c.state === 'broken') v *= 1.25; else if (c.charging) v *= 1.4;
+    const climb = Math.max(0, heightAt(map, c.x + dirX[i] * 2, c.z + dirZ[i] * 2) - heightAt(map, c.x, c.z));
+    v /= 1 + climb * MARCH.climb + (c.kind === 'riders' ? Math.max(0, climb - MARCH.steepFrom) * MARCH.steep : 0);
+    if (grid.road?.[cell]) v *= MARCH.roadSpeed; else v /= MARCH.ground[map.ground[cell] as Ground] || 1;
+    speed[i] = v / TICKS_PER_SECOND;
+  });
+
+  const toX = new Float64Array(n), toZ = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const c = all[i];
+    toX[i] = c.x; toZ[i] = c.z;
+    const moving = speed[i] > 0, standing = !moving && c.state === 'ready';
+    if (!moving && !standing) continue;
+    const broken = c.state === 'broken', gap = moving && roomAt(world, ctx, c.x, c.z) < 20 ? MARCH.tight : MARCH.gap;
+    let dx = dirX[i], dz = dirZ[i], step = speed[i], pushX = 0, pushZ = 0, turn = 0, blocked = false;
+    for (let j = 0; j < n; j++) {
+      const o = all[j];
+      let rx = o.x - c.x, rz = o.z - c.z;
+      if (j === i || rx > MARCH.look || rx < -MARCH.look || rz > MARCH.look || rz < -MARCH.look) continue;
+      let d = len(rx, rz);
+      if (d < 0.01) { rx = i < j ? 0.01 : -0.01; rz = 0; d = 0.01; }
+      if (o.owner !== c.owner && !allied(world, c.owner, o.owner)) {
+        // An enemy in good order bars the way. The broken slip past.
+        if (moving && !broken && o.state !== 'broken' && o.state !== 'mustering' && d < MARCH.block && rx * dx + rz * dz > 0) blocked = true;
+        continue;
+      }
+      if (broken || o.state === 'broken') continue;
+      if (standing) {
+        if (speed[j] === 0 && o.state === 'ready' && d < MARCH.gap) { pushX -= (rx / d) * (MARCH.gap - d) * 0.05; pushZ -= (rz / d) * (MARCH.gap - d) * 0.05; }
+        continue;
+      }
+      const ahead = rx * dx + rz * dz, side = rz * dx - rx * dz, still = speed[j] === 0, facing = dirX[j] * dx + dirZ[j] * dz;
+      if (d < gap) { const w = ((gap - d) / gap) * step * 0.9; pushX -= (rx / d) * w; pushZ -= (rz / d) * w; }
+      if (ahead <= 0) continue;
+      const near = len(dx * len(c.path[0] - c.x, c.path[1] - c.z), 0);
+      if ((still || facing < -0.2) && Math.abs(side) < gap && (c.path.length > 2 || ahead < near + 4 || near > MARCH.look)) {
+        // Go round, on the side it already leans to, or else on the right.
+        const w = (1 - Math.abs(side) / gap) * (1 - ahead / (MARCH.look * 1.5)) * 2.2;
+        turn += side > 1 ? -w : w;
+      } else if (!still && facing > 0.3 && ahead < gap && Math.abs(side) < gap * 0.7) {
+        // Behind a slower friend: fall in, or edge past.
+        step = Math.min(step, Math.max(speed[j] * facing, step * 0.35));
+        if (speed[j] < speed[i] * 0.8) turn += side > 0 ? -0.6 : 0.6;
+      }
+    }
+    if (blocked) { c.stall = (c.stall ?? 0) + 1; continue; }
+    if (turn !== 0) {
+      const t = clamp(turn, -2.5, 2.5), x = dx - dz * t, z = dz + dx * t, l = len(x, z);
+      dx = x / l; dz = z / l;
+    }
+    let vx = dx * step + pushX, vz = dz * step + pushZ;
+    if (moving) {
+      const d = len(c.path[0] - c.x, c.path[1] - c.z);
+      if (d <= step && turn === 0) { vx = c.path[0] - c.x + pushX; vz = c.path[1] - c.z + pushZ; }
+      const l = len(vx, vz), most = speed[i] * 1.15;
+      if (l > most) { vx *= most / l; vz *= most / l; }
+    } else if (vx === 0 && vz === 0) continue;
+    const cost = (grids[i] ?? finder.grid(c.owner, c.kind, c.x, c.z)).cost, open = (x: number, z: number): boolean => inside(map, x, z, 2) && cost[cellOf(map, x, z)] > 0;
+    // At the water's edge, slide along it.
+    if (open(c.x + vx, c.z + vz) || cost[cellOf(map, c.x, c.z)] === 0) { toX[i] = c.x + vx; toZ[i] = c.z + vz; }
+    else if (open(c.x + vx, c.z)) toX[i] = c.x + vx;
+    else if (open(c.x, c.z + vz)) toZ[i] = c.z + vz;
+  }
+
+  for (let i = 0; i < n; i++) {
+    const c = all[i], mx = toX[i] - c.x, mz = toZ[i] - c.z;
+    c.x = toX[i]; c.z = toZ[i];
+    if (speed[i] === 0) continue;
+    if (c.state === 'ready') c.state = 'marching';
+    // Wheel towards the way ahead rather than snapping round.
+    const l = len(mx, mz), wx = l > speed[i] * 0.3 ? mx / l : dirX[i], wz = l > speed[i] * 0.3 ? mz / l : dirZ[i], fx = c.fx + wx * 0.3, fz = c.fz + wz * 0.3, k = len(fx, fz);
+    if (k > 0.05) { c.fx = fx / k; c.fz = fz / k; } else { c.fx = -wz; c.fz = wx; }
+    if (mx * dirX[i] + mz * dirZ[i] > speed[i] * 0.25) { c.stall = 0; continue; }
+    c.stall = (c.stall ?? 0) + 1;
+    // Someone has its place, or the way is stopped up. Settle for near enough, or look for another way.
+    if (c.order.type === 'move' && c.stall > 12 && left[i] < 24) arrive(c);
+    else if (c.stall % 40 === 0) c.path = [];
   }
 }
