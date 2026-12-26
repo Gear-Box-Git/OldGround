@@ -42,7 +42,7 @@ test('an enemy beside a field stops its work, and people come back when it leave
 });
 
 test('a second road takes another way, and carries on when the first is cut', () => {
-  const b = new Bench().rich(), t = colony(b);
+  const b = new Bench(12).rich(), t = colony(b);
   b.run(1, { type: 'build-road', player: 0, fromId: t.id, toId: b.town.id });
   const [first, second] = b.world.roads, mid = { x: 0, z: 0 }, other = { x: 0, z: 0 };
   expect(second).toBeDefined();

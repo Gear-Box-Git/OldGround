@@ -16,6 +16,7 @@ export class NatureLayer implements Layer {
   private readonly rocks: Pool[];
   private readonly others: Record<'cypress' | 'palm' | 'reeds', Pool>;
   private readonly world: World;
+  private roads = 0;
 
   constructor(world: World) {
     this.world = world;
@@ -37,15 +38,21 @@ export class NatureLayer implements Layer {
       const put = (p: Pool, sink = 0.1): void => { if (free(x, z)) p.add(x, groundAt(map, x, z) - sink, z, turn, size); };
       if (g === Ground.Forest) { if (roll < 0.62) put(this.trees[Math.floor(hash2(cx, cz, 15) * 6)]); }
       else if (g === Ground.Grass) {
+        // Long grass near water.
+        if (roll > 0.95 && groundAt(map, x, z) < map.waterLevel + 3.4) put(this.others.reeds);
         if (roll < 0.014) put(this.trees[Math.floor(roll * 400) % 6]); else if (roll < 0.021) put(this.others.cypress); else if (roll < 0.0235) put(this.rocks[0]);
       } else if (g === Ground.Rock) { if (roll < 0.05) put(this.rocks[Math.floor(roll * 100) % 2]); }
-      else if (g === Ground.Sand) { if (roll < 0.05) put(this.others.palm); else if (roll < 0.17) put(this.others.reeds); }
+      else if (g === Ground.Sand && groundAt(map, x, z) > map.waterLevel + 0.2) { if (roll < 0.05) put(this.others.palm); else if (roll < 0.17) put(this.others.reeds); }
     }
     for (const p of pools) p.end();
   }
 
   events(events: readonly SimEvent[]): void { if (events.some(e => e.type === 'terrain-changed' || e.type === 'town-founded')) this.plant(); }
-  update(view: View): void { for (const p of [...this.trees, ...this.rocks, ...Object.values(this.others)]) p.show(view.camera); }
+  update(view: View): void {
+    // A new road clears the trees in its way.
+    if (this.roads !== this.world.roads.length) { this.roads = this.world.roads.length; this.plant(); }
+    for (const p of [...this.trees, ...this.rocks, ...Object.values(this.others)]) p.show(view.camera);
+  }
 }
 
 function toSegment(x: number, z: number, l: number[], i: number): number {

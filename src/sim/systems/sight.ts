@@ -132,9 +132,45 @@ function drawLand(world: World, ctx: SimContext): boolean {
   };
   for (const t of world.towns) stake(t.owner, ofTown(map, ctx, t));
   for (const l of world.lookouts) if (l.progress >= 1) stake(l.owner, ofLookout(map, ctx, l));
+  tidy(next, map.size);
   let changed = false;
   for (let i = 0; i < land.length; i++) if (land[i] !== next[i]) { land[i] = next[i]; changed = true; }
   return changed;
+}
+
+/** Smaller patches than this, in cells, join the land around them. A real blind spot is larger. */
+const SPECK = 45;
+
+/** Rays leave ragged edges and specks. Each cell goes the way of most of its neighbours, then small patches go. */
+function tidy(land: Uint8Array, n: number): void {
+  const votes = new Uint8Array(9);
+  for (let pass = 0; pass < 2; pass++) {
+    const old = land.slice();
+    for (let z = 1; z < n - 1; z++) for (let x = 1; x < n - 1; x++) {
+      const c = z * n + x, mine = old[c];
+      if (old[c - 1] === mine && old[c + 1] === mine && old[c - n] === mine && old[c + n] === mine) continue;
+      votes.fill(0);
+      for (let dz = -n; dz <= n; dz += n) for (let dx = -1; dx <= 1; dx++) votes[old[c + dz + dx]]++;
+      let best = mine;
+      for (let o = 0; o < 9; o++) if (votes[o] > votes[best]) best = o;
+      if (votes[best] >= 5) land[c] = best;
+    }
+  }
+  const seen = new Uint8Array(land.length), patch: number[] = [];
+  for (let from = 0; from < land.length; from++) {
+    if (seen[from]) continue;
+    const owner = land[from];
+    let around = -1;
+    patch.length = 0; patch.push(from); seen[from] = 1;
+    for (let i = 0; i < patch.length; i++) {
+      const c = patch[i], x = c % n;
+      for (const d of [x > 0 ? c - 1 : -1, x < n - 1 ? c + 1 : -1, c - n, c + n]) {
+        if (d < 0 || d >= land.length) continue;
+        if (land[d] !== owner) { if (around < 0) around = land[d]; } else if (!seen[d]) { seen[d] = 1; patch.push(d); }
+      }
+    }
+    if (patch.length < SPECK && around >= 0) for (const c of patch) land[c] = around;
+  }
 }
 
 /** Drops what gone companies, towns and lookouts saw. */

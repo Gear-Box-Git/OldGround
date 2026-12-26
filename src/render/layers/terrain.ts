@@ -72,8 +72,10 @@ export class TerrainLayer implements Layer {
       const c: [number, number, number] = [...P.grass];
       const mix = (to: [number, number, number], t: number): void => { for (let k = 0; k < 3; k++) c[k] += (to[k] - c[k]) * t; };
       mix(P.grassDry, smoothstep(0.02, 0.42, patch) * 0.75); mix(P.grassDark, smoothstep(0.02, 0.45, -patch) * 0.6);
-      mix(P.rock, Math.max(smoothstep(19, 30, y + patch * 8) * 0.8, smoothstep(0.55, 1.1, steep) * 0.85));
+      mix(P.rock, Math.max(smoothstep(19, 30, y + patch * 8) * 0.8, smoothstep(0.62, 1.15, steep) * 0.85 * smoothstep(10, 14, y)));
       const above = y - map.waterLevel;
+      // A low bank is bare earth, not rock.
+      mix(P.dirt, smoothstep(0.3, 0.7, steep) * (1 - smoothstep(10, 14, y)) * 0.7);
       mix(P.sand, 1 - smoothstep(0.7, 2.1, above + patch)); mix(P.riverbed, 1 - smoothstep(-1.6, 0.1, above));
       for (const m of mounds) {
         const foot = moundFoot(m.layers.length), d = Math.hypot(x - m.x, z - m.z);
@@ -91,16 +93,23 @@ export class TerrainLayer implements Layer {
   }
 
   private water(width: number): THREE.Mesh {
-    const g = new THREE.PlaneGeometry(width, width, 1, 1).rotateX(-Math.PI / 2).translate(width / 2, this.world.map.waterLevel, width / 2);
-    const verts = g.attributes.position.count, c = P.water;
+    const { map } = this.world, g = new THREE.PlaneGeometry(width, width, width / STEP, width / STEP).rotateX(-Math.PI / 2).translate(width / 2, map.waterLevel, width / 2);
+    const at = g.attributes.position, verts = at.count, c = P.water, shallow = new Float32Array(verts), old = g.index!.array, index: number[] = [];
     g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: verts * 3 }, (_, i) => c[i % 3]), 3));
-    g.setAttribute('team', new THREE.Float32BufferAttribute(new Float32Array(verts), 1));
+    // Paint for the owner's colour stands for "shallow" here, and the owner's colour is that of a ford.
+    for (let i = 0; i < verts; i++) shallow[i] = 1 - smoothstep(0.1, 2.1, map.waterLevel - groundAt(map, at.getX(i), at.getZ(i)));
+    g.setAttribute('team', new THREE.Float32BufferAttribute(shallow, 1));
+    // Water only where there is some, so dry maps cost nothing.
+    for (let i = 0; i < old.length; i += 3) if (shallow[old[i]] < 1 || shallow[old[i + 1]] < 1 || shallow[old[i + 2]] < 1) index.push(old[i], old[i + 1], old[i + 2]);
+    g.setIndex(index);
     const m = landMaterial({
-      transparent: true, keep: 0.45,
+      transparent: true, keep: 0.45, team: LAND.shallows,
       colour: `
         float w1 = felt(vLand.xz * 0.22 + vec2(uTime * 0.25, uTime * 0.1)), w2 = felt(vLand.xz * 0.6 - vec2(uTime * 0.3, uTime * 0.22));
         diffuseColor.rgb *= 0.86 + w1 * 0.26 + smoothstep(0.62, 0.95, w1 * 0.5 + w2 * 0.5) * 0.35;
-        diffuseColor.a = 0.88;`,
+        float edge = smoothstep(0.72, 0.9, vTeam + (w2 - 0.5) * 0.16) * (1.0 - smoothstep(0.93, 1.0, vTeam));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.92, 0.84), edge * 0.45);
+        diffuseColor.a = mix(0.93, 0.5, vTeam);`,
     });
     const mesh = new THREE.Mesh(g, m);
     mesh.receiveShadow = true;
