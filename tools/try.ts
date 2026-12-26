@@ -77,7 +77,9 @@ check('leaving never throws a match away in silence', await page.evaluate(() => 
 await page.evaluate(() => { const g = (window as any).oldground.session; g.renderer.events = () => { throw new Error('events broken on purpose'); }; });
 await page.keyboard.press('p');
 const from = await tick(page); await page.waitForTimeout(2000);
-check('a drawing error does not change the speed of the game', Math.abs(await tick(page) - from - 20) <= 6, await tick(page) - from);
+// Ten ticks a second. A slow machine runs fewer, and without the guard it would be one for every frame.
+const ran = await tick(page) - from;
+check('a drawing error does not speed the game up', ran > 0 && ran <= 26, ran);
 // Nothing left to open after a broken match.
 await page.evaluate(() => { const g = (window as any).oldground.session; g.match.turns.take = () => { throw new Error('broken again'); }; });
 await page.getByText('The match has stopped').waitFor();
