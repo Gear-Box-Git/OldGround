@@ -80,3 +80,13 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **M6. Walls are solid.** Friends go in and out by the gates, which stand due south and wherever a road comes in, exactly where the picture shows them. Enemies get in where a section has fallen, or by the gates during a Turning.
 - **M7. Searches for a way have a share of each tick,** counted in cells and not in time, so every machine does the same work. In a mass order the last companies set off a moment after the first.
 - **M8. A march into an enemy town with shut gates ends at the foot of the wall.** To break in, order an attack. A company remembers 16 orders after the one it is carrying out.
+
+## Sound
+
+33. **Every sound is made in code when the game starts,** by a worker, from struck modes, filtered noise and synthetic voices (`src/audio/sounds.ts`). Nothing to license, 17 kB to download, and each recipe is tested like any other function. It takes a few seconds, so the sounds a player needs first are made first.
+34. **Crowds are loops and only single events are single sounds.** A battle of 300 soldiers plays one battle loop, turned up, and at most five new sounds a tick. That is what keeps a big war clear, and cheap.
+35. **You hear what you may see.** Sound goes through `sim/view.ts` like the screen does, so an army in a blind spot stays silent. News about your own nation is heard wherever you look, and leans towards the side it comes from.
+36. **An alarm rings once for each attack on a town.** It can ring again when no enemy has been near for 25 seconds, or when walls are still being hit a minute later.
+37. **Sound stops when another window is in front.** Players can turn that off beside the volumes.
+38. **An instrument is lost with its layer.** Each age brings one: reed flute, drum, strings, bells, brass, piano, radio. The capital's own age always plays. An older one plays while its layer lies under the capital with at least one of its three gifts unbroken. A new instrument is introduced by playing the main tune.
+39. **The music is written as it plays, from tunes composed for this game** (`src/audio/score.ts`). It has four moods: peace, someone near, war and the Turning. In peace it falls silent for a while after every few tunes, so that an hour of it does not wear thin.
