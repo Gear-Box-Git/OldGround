@@ -1,0 +1,59 @@
+/** Takes pictures of the game for comparing with the concept art. npm run shots -- [name ...]. Needs npm run build first. */
+import { mkdirSync } from 'node:fs';
+import { chromium } from 'playwright';
+import { preview } from 'vite';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type Scene = (g: any) => void;
+/** Each scene sets up a match inside the page. `g` is the running session. */
+const SCENES: Record<string, Scene> = {
+  title: () => {},
+  start: g => { g.skip(50); g.renderer.setZoom(120); },
+  bronze: g => { const w = g.world, t = w.towns[0]; Object.assign(w.players[0].goods, { grain: 900, timber: 900, clay: 900, metal: 300 }); t.people = 60;
+    ['granary', 'barracks', 'kiln', 'market', 'well', 'shrine', 'house', 'house'].forEach((kind, plot) => g.send({ type: 'build', townId: t.id, plot, kind })); g.skip(350);
+    g.send({ type: 'turn', townId: t.id, bury: [0, 1, 2] }); g.skip(420); g.select([t.id]); g.renderer.setZoom(150); },
+  cut: g => { SCENES.bronze(g); const w = g.world, t = w.towns[0]; t.people = 80; ['granary', 'barracks', 'kiln'].forEach((kind, plot) => g.send({ type: 'build', townId: t.id, plot, kind })); Object.assign(w.players[0].goods, { grain: 900, timber: 900, clay: 900, metal: 300 }); g.skip(350);
+    g.send({ type: 'turn', townId: t.id, bury: [3, 4, 5] }); g.skip(420); g.cutTown = t.id; },
+  battle: g => { const w = g.world, [a, b] = w.towns; w.players[1].goods.grain = w.players[0].goods.grain = 5000;
+    const add = (t: any, kind: string, x: number, z: number, fx: number) => { const n = kind === 'riders' ? 12 : 20; w.companies.push({ id: w.nextId++, owner: t.owner, kind, name: 'x', homeId: t.id, standing: false, men: n, maxMen: n, wound: 0, nerve: 100, bread: 180, x, z, fx, fz: 0, frontage: kind === 'riders' ? 4 : 7, order: { type: 'move', x: x + fx * 40, z, fx, fz: 0 }, queue: [], path: [], state: 'ready', timer: 0, charging: false, rank: 0, record: { fights: 0, felled: 0, since: 0 } }); };
+    const cx = a.x + (w.map.size * 2 > a.x ? 75 : -75), cz = a.z + 5;
+    for (let r = 0; r < 5; r++) for (const [i, k] of ['spears', 'spears', 'archers'].entries()) { add(a, k, cx - 22 - i * 13, cz - 30 + r * 14, 1); add(b, k, cx + 22 + i * 13, cz - 30 + r * 14, -1); }
+    for (let r = 0; r < 3; r++) { add(a, 'riders', cx - 40 + r * 16, cz + 48, 1); add(b, 'riders', cx + 40 - r * 16 + 20, cz + 50, -1); }
+    g.skip(45); g.renderer.jump(cx, cz); g.renderer.setZoom(140); g.select(w.companies.filter((c: any) => c.owner === 0).map((c: any) => c.id)); },
+  nation: g => { SCENES.bronze(g); const w = g.world, t = w.towns[0]; Object.assign(w.players[0].goods, { grain: 900, timber: 900, clay: 900, metal: 300 });
+    g.skip(30); let made = 0; for (let i = 0; i < 60 && made < 2; i++) { const a = i * 0.7, body = { type: 'found-town', fromId: t.id, x: Math.round(t.x + Math.sin(a) * 125), z: Math.round(t.z + Math.cos(a) * 125) }; if (!g.why(body)) { g.send(body); g.skip(1); made++; } }
+    for (const o of w.towns) if (o.owner === 0) o.people = Math.max(o.people, 30); g.skip(900); g.select([]); g.renderer.setZoom(330); },
+};
+
+const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(SCENES);
+mkdirSync('shots', { recursive: true });
+const server = await preview({ preview: { port: 4179, host: '127.0.0.1' }, logLevel: 'error' });
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+let bad = 0;
+await Promise.all(names.map(async name => {
+  const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning' && !/GPU stall|swiftshader/i.test(m.text())) { console.log(name, m.text().slice(0, 600)); if (m.type() === 'error') bad++; } });
+  page.on('pageerror', e => { bad++; console.log(name, 'threw', e.message); });
+  // tsx wraps named functions with this helper, which the page does not have.
+  await page.addInitScript('globalThis.__name = f => f');
+  await page.goto('http://127.0.0.1:4179/');
+  await page.waitForFunction(() => (window as any).oldground?.session);
+  await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(({ code, table, title }) => {
+    const o = (window as any).oldground;
+    if (!title) { o.play(7); document.querySelector('.help')?.remove(); }
+    const g = o.session; g.paused = true;
+    const SCENES: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(table)) SCENES[k] = new Function('SCENES', `return (${v})`)(SCENES);
+    (SCENES[code] as (g: unknown) => void)(g);
+    // A few frames so models are built and the camera arrives.
+    for (let i = 0; i < 14; i++) g.draw(0.08);
+    g.draw(0);
+  }, { code: name, title: name === 'title', table: Object.fromEntries(Object.entries(SCENES).map(([k, v]) => [k, v.toString()])) });
+  await page.screenshot({ path: `shots/${name}.png` });
+  const s = await page.evaluate(() => (window as any).oldground.session.renderer.stats());
+  console.log(`shots/${name}.png`, s);
+  await page.close();
+}));
+await browser.close(); await server.close();
+process.exit(bad ? 1 : 0);

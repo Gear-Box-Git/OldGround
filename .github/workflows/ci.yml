@@ -1,0 +1,37 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      # The unpacked game is what both downloads hold, so playing it proves the build.
+      - run: npm run build && npx electron-builder --win dir --x64 --publish never
+      - name: Play the packaged game
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "release/win-unpacked/Old Ground.exe" -ArgumentList "--smoke=$PWD\shots\windows.png" -PassThru -Wait
+          Get-Content shots/windows.json
+          exit $p.ExitCode
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: windows-picture, path: shots/, if-no-files-found: ignore }

@@ -1,0 +1,39 @@
+/**
+ * Where a match gets its commands from. The match loop asks for each tick's
+ * commands and waits when they are not here yet, so playing alone, replaying and
+ * playing over a network all run through the same loop (ADR 4).
+ */
+import type { Command, CommandBody, PlayerId } from '../sim/index.ts';
+
+export interface TurnSource {
+  /** The local player gives a command. It runs a tick or more later. */
+  submit(player: PlayerId, body: CommandBody): void;
+  /** Commands for a tick, in an order every machine agrees on, or null to wait. */
+  take(tick: number): Command[] | null;
+  /** Report a hash now and then so a network source can spot a desync. */
+  report?(tick: number, hash: number): void;
+  close?(): void;
+}
+
+/** Every command that ran, by tick: enough to replay a match from its config. */
+export interface Recording { version: 1; turns: { tick: number; commands: Command[] }[] }
+
+export class LocalTurns implements TurnSource {
+  private pending: Command[] = [];
+  readonly recording: Recording = { version: 1, turns: [] };
+
+  submit(player: PlayerId, body: CommandBody): void { this.pending.push({ ...body, player } as Command); }
+  take(tick: number): Command[] {
+    const commands = this.pending;
+    this.pending = [];
+    if (commands.length) this.recording.turns.push({ tick, commands });
+    return commands;
+  }
+}
+
+export class ReplayTurns implements TurnSource {
+  private readonly byTick: Map<number, Command[]>;
+  constructor(recording: Recording) { this.byTick = new Map(recording.turns.map(t => [t.tick, t.commands])); }
+  submit(): void { /* A replay takes no new orders. */ }
+  take(tick: number): Command[] { return this.byTick.get(tick) ?? []; }
+}

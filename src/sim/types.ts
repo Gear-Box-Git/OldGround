@@ -1,0 +1,285 @@
+/**
+ * The shared contract: every area reads these types, and only a "contract" pull
+ * request changes them (docs/ARCHITECTURE.md). The world is plain data: numbers,
+ * strings, booleans, arrays, plain objects, Uint8Array and Float32Array. No
+ * classes, Maps, Sets, functions or object references between entities: use ids.
+ *
+ * Units: metres, seconds, people. +x is east, +z is south, y is up.
+ */
+import type { RngState } from './core/rng.ts';
+
+export type PlayerId = number;
+export type EntityId = number;
+
+// ---------------------------------------------------------------- vocabulary
+
+export const GOODS = ['grain', 'timber', 'clay', 'metal'] as const;
+export type Good = (typeof GOODS)[number];
+export type Goods = Record<Good, number>;
+
+export const RARES = ['salt', 'amber', 'horses', 'dye', 'oil'] as const;
+export type Rare = (typeof RARES)[number];
+
+/** Index into AGES: 0 Reed, 1 Bronze, 2 Road, 3 Bell, 4 Engine, 5 Flight, 6 Signal. */
+export type Age = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+export const GIFT_KINDS = ['granary', 'barracks', 'kiln', 'market', 'well', 'shrine'] as const;
+/** Buildings that leave a gift when buried. */
+export type GiftKind = (typeof GIFT_KINDS)[number];
+export type BuildingKind = GiftKind | 'house' | 'stable' | 'workshop' | 'dock' | 'airfield';
+
+export const UNIT_KINDS = ['spears', 'archers', 'riders', 'siege', 'miners'] as const;
+export type UnitKind = (typeof UNIT_KINDS)[number];
+
+export type PeopleKind = 'oru' | 'keth' | 'tamsi' | 'veyle';
+export type Priority = 'food' | 'building' | 'war';
+export type MapKind = 'two-rivers' | 'broken-ridge' | 'seven-ruins';
+
+export const Ground = { Grass: 0, Forest: 1, Rock: 2, Sand: 3, Water: 4 } as const;
+export type Ground = (typeof Ground)[keyof typeof Ground];
+
+// ---------------------------------------------------------------- the land
+
+export interface MapState {
+  kind: MapKind;
+  /** Cells along each side. A cell is CELL metres (geometry.ts). */
+  size: number;
+  /** Height in metres at cell corners, (size + 1) squared, row by row. */
+  height: Float32Array;
+  /** Ground value for each cell. */
+  ground: Uint8Array;
+  /** Height of the water surface. */
+  waterLevel: number;
+  /** Goes up each time height or ground changes, so caches and meshes know to rebuild. */
+  version: number;
+  deposits: Deposit[];
+  /** One start per player. */
+  starts: { x: number; z: number }[];
+}
+
+/** Clay or metal in the ground, or a rare good. Timber comes from forest and grain from open grass. */
+export interface Deposit { id: EntityId; good: Good | Rare; x: number; z: number }
+
+// ---------------------------------------------------------------- players
+
+export interface Player {
+  id: PlayerId;
+  name: string;
+  people: PeopleKind;
+  /** Players on one team are allied for the whole match. */
+  team: number;
+  controller: 'human' | 'computer';
+  /** Computer opponents only. */
+  difficulty: 'easy' | 'fair' | 'hard';
+  alive: boolean;
+  /** The capital's store: the only goods a player can spend. */
+  goods: Goods;
+  rares: Rare[];
+  ideas: string[];
+  /** A finished study waiting for a choice between two ideas. */
+  pendingIdeas: { townId: EntityId; options: [string, string] }[];
+  /** One value per cell: 0 never seen, 1 seen before, 2 in sight now. */
+  sight: Uint8Array;
+  /** Tick when the Deep roots clock started, or -1. */
+  deepRootsSince: number;
+}
+
+// ---------------------------------------------------------------- towns
+
+export interface Building { kind: BuildingKind; /** 0 to 1; works at 1. */ progress: number; health: number }
+
+export interface BuriedBuilding {
+  kind: GiftKind;
+  /** Miners broke in: the gift is lost. */
+  broken: boolean;
+  studied: boolean;
+}
+
+/** One buried age. The oldest layer comes first in Town.layers. */
+export interface Layer { age: Age; buried: BuriedBuilding[] }
+
+export interface Worksite {
+  id: EntityId;
+  good: Good | Rare;
+  x: number; z: number;
+  workers: number;
+  maxWorkers: number;
+}
+
+export interface Turning {
+  to: Age;
+  /** Plot numbers chosen for burial. */
+  bury: number[];
+  ticksLeft: number;
+}
+
+export interface Town {
+  id: EntityId;
+  owner: PlayerId;
+  name: string;
+  x: number; z: number;
+  /** Height of the original ground under the mound. */
+  baseHeight: number;
+  capital: boolean;
+  age: Age;
+  layers: Layer[];
+  /** Always PLOTS long. */
+  plots: (Building | null)[];
+  worksites: Worksite[];
+  /** Farmers and workers at home. People called up are counted in Company.men. */
+  people: number;
+  priority: Priority;
+  /** Goods waiting for a cart. Always empty in a capital. */
+  waiting: Goods;
+  /** Health of each wall section, WALL_SECTIONS long, or empty before the Bronze Age. */
+  walls: number[];
+  turning: Turning | null;
+  /** The town works for nobody until this tick, after capture. */
+  resistsUntil: number;
+  /** Set while the captor chooses to keep, strip or free it. */
+  captor: PlayerId | null;
+}
+
+/** An empty mound. Settling it recovers the layers. */
+export interface Ruin { id: EntityId; name: string; x: number; z: number; baseHeight: number; layers: Layer[] }
+
+export interface Lookout { id: EntityId; owner: PlayerId; x: number; z: number; progress: number; health: number }
+export interface Depot { id: EntityId; owner: PlayerId; x: number; z: number; progress: number; health: number; grain: number }
+
+export interface Landmark {
+  id: EntityId; owner: PlayerId; kind: string; townId: EntityId;
+  x: number; z: number; progress: number; health: number;
+}
+
+// ---------------------------------------------------------------- roads and carts
+
+export interface Road {
+  id: EntityId;
+  owner: PlayerId;
+  /** Town ids. Goods flow from `a` to `b`, towards the capital. */
+  a: EntityId; b: EntityId;
+  /** x0, z0, x1, z1, ... from a to b. */
+  line: number[];
+  length: number;
+  lanes: number;
+  /** 0 to 1 while a lane is being laid, else -1. A new road starts with 0 lanes. */
+  laneProgress: number;
+  /** Tick when each lane can take the next cart. */
+  laneFreeAt: number[];
+  /** Nothing leaves before this tick: the road was raided. */
+  cutUntil: number;
+}
+
+export interface Cart {
+  id: EntityId;
+  owner: PlayerId;
+  cargo: 'goods' | 'bread' | 'gift' | 'home';
+  load: Goods;
+  /** Road travelled, or null for a bread cart on open ground. */
+  roadId: EntityId | null;
+  /** Town, depot or company it is heading for. */
+  toId: EntityId;
+  line: number[];
+  /** Metres travelled along `line`. */
+  at: number;
+  health: number;
+  x: number; z: number;
+}
+
+// ---------------------------------------------------------------- armies
+
+export type Order =
+  | { type: 'hold' }
+  | { type: 'move'; x: number; z: number; fx: number; fz: number }
+  | { type: 'attack'; targetId: EntityId }
+  | { type: 'guard'; targetId: EntityId }
+  | { type: 'dig'; townId: EntityId }
+  | { type: 'home' };
+
+/**
+ * A company of about 20 is one simulated body with a facing and a frontage. The
+ * renderer places the individual soldiers (ADR 3).
+ */
+export interface Company {
+  id: EntityId;
+  owner: PlayerId;
+  kind: UnitKind;
+  name: string;
+  /** Town its people came from, and go back to. */
+  homeId: EntityId;
+  standing: boolean;
+  men: number;
+  maxMen: number;
+  /** Damage taken by the next man to fall, 0 to 1. */
+  wound: number;
+  /** 0 to 100. At 0 the company breaks. */
+  nerve: number;
+  /** Seconds of bread left. */
+  bread: number;
+  x: number; z: number;
+  /** Facing, a unit vector. */
+  fx: number; fz: number;
+  /** Men side by side. */
+  frontage: number;
+  order: Order;
+  /** Orders to follow after this one. */
+  queue: Order[];
+  /** Remaining way points: x0, z0, x1, z1, ... */
+  path: number[];
+  state: 'mustering' | 'ready' | 'marching' | 'fighting' | 'broken' | 'digging';
+  /** Ticks until a mustering company is ready, or until it can strike again. */
+  timer: number;
+  charging: boolean;
+  /** 0 raw, 1 trained, 2 veteran, 3 famous. */
+  rank: number;
+  record: { fights: number; felled: number; since: Age };
+}
+
+export interface Tunnel {
+  id: EntityId; owner: PlayerId; companyId: EntityId; townId: EntityId;
+  mouthX: number; mouthZ: number;
+  /** The buried building it is heading for. */
+  layer: number; slot: number;
+  progress: number;
+  counter: boolean;
+  /** Defenders that have spotted it. */
+  spotted: boolean;
+}
+
+// ---------------------------------------------------------------- diplomacy and ending
+
+export interface Pact { a: PlayerId; b: PlayerId; kind: 'trade' | 'sight' | 'ally'; since: number; brokenBy: PlayerId | null }
+export type Victory = 'conquest' | 'deep-roots' | 'long-view' | 'last-standing';
+export interface Outcome { how: Victory; team: number; tick: number }
+
+export interface MatchConfig {
+  seed: number;
+  map: MapKind;
+  /** Last age anyone can reach. 2 makes the 20-minute match. */
+  maxAge: Age;
+  players: { name: string; people: PeopleKind; team: number; controller: 'human' | 'computer'; difficulty: 'easy' | 'fair' | 'hard' }[];
+}
+
+export interface World {
+  /** Save format. */
+  version: number;
+  config: MatchConfig;
+  tick: number;
+  nextId: EntityId;
+  rng: RngState;
+  map: MapState;
+  /** Owner of each cell: player id + 1, or 0. Drawn by what towns can see. */
+  land: Uint8Array;
+  players: Player[];
+  towns: Town[];
+  ruins: Ruin[];
+  lookouts: Lookout[];
+  depots: Depot[];
+  landmarks: Landmark[];
+  roads: Road[];
+  carts: Cart[];
+  companies: Company[];
+  tunnels: Tunnel[];
+  pacts: Pact[];
+  outcome: Outcome | null;
+}

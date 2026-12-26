@@ -1,0 +1,39 @@
+/** Questions about towns that several systems, the interface and computer opponents ask. */
+import { BALANCE } from './data/balance.ts';
+import { AGES } from './data/ages.ts';
+import { dist } from './core/dmath.ts';
+import type { BuildingKind, GiftKind, Town, World } from './types.ts';
+
+/** How many unbroken burials of a kind a town holds. 0 means no gift. */
+export function giftLevel(town: Town, kind: GiftKind): number {
+  let n = 0;
+  for (const l of town.layers) for (const b of l.buried) if (b.kind === kind && !b.broken) n++;
+  return n;
+}
+export function giftCount(town: Town): number {
+  let n = 0;
+  for (const l of town.layers) for (const b of l.buried) if (!b.broken) n++;
+  return n;
+}
+export function countBuildings(town: Town, kind: BuildingKind): number {
+  let n = 0;
+  for (const p of town.plots) if (p && p.kind === kind && p.progress >= 1) n++;
+  return n;
+}
+export const homesIn = (town: Town): number => AGES[town.age].homes + countBuildings(town, 'house') * BALANCE.houseHomes;
+/** People at home plus those called up from here. */
+export function peopleOf(world: World, town: Town): number {
+  let n = town.people;
+  for (const c of world.companies) if (c.homeId === town.id && c.owner === town.owner && !c.standing) n += c.men;
+  return n;
+}
+export function nearestTown(world: World, owner: number, x: number, z: number): Town | undefined {
+  let best: Town | undefined, bd = Infinity;
+  for (const t of world.towns) if (t.owner === owner) {
+    const d = dist(t.x, t.z, x, z);
+    if (d < bd) { bd = d; best = t; }
+  }
+  return best;
+}
+/** Gates stand open during a Turning; a town without walls is always open. */
+export const gatesOpen = (town: Town): boolean => town.turning !== null || town.walls.length === 0 || town.walls.some(h => h <= 0);

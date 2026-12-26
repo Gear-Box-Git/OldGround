@@ -1,0 +1,52 @@
+# Old Ground
+
+A real-time strategy game on a land that remembers every town you ever built on it.
+
+Build a nation from reed huts, push your border, and lead companies that march on bread. Each new age is built on top of the last one: choose three buildings to bury, and they keep working for you from under the ground.
+
+**[Download the latest build for Windows](https://github.com/Gear-Box-Git/OldGround/releases)**: the `.exe` runs on its own, and the `.zip` holds the same game in a folder.
+
+Windows may warn you that the publisher is unknown, because the game is not signed. Choose *More info*, then *Run anyway*.
+
+## What is in this version
+
+This is an early build from stage 1 of three. You can play a match of three ages (Reed, Bronze and Road) against one computer opponent.
+
+Working: gathering and growth, twelve building plots, burying and gifts, sight and borders, second towns, roads that fill up, added lanes, companies with bread and nerve, flanking, walls and capture, and the cutaway view.
+
+Not here yet: the later four ages, differences between the four peoples, tunnels, study, landmarks, lookouts, pacts, ships and aircraft, two of the three ways to win, sound, saving, multiplayer and the campaign. [docs/PLAN.md](docs/PLAN.md) has the whole plan.
+
+## How to play
+
+| Do this | To |
+| --- | --- |
+| Left click, or drag a box | Select a town or companies |
+| Right click | March there, or attack. Drag to choose the facing |
+| Shift | Add to the selection, or queue an order |
+| WASD, arrows or screen edge | Move the view. Wheel zooms, Q and E turn |
+| Hold Space | Cut the ground open |
+| F, H | Pick every company, go home |
+| Ctrl + 1 to 9, then 1 to 9 | Name a group, pick it |
+| P or Esc | Pause |
+
+Start with a kiln, a granary and a barracks. At 200 clay and 20 people, turn to the Bronze Age.
+
+## Building it yourself
+
+You need Node 22.12 or later.
+
+```sh
+npm install
+npm run dev        # play in a browser at http://127.0.0.1:5173
+npm run desktop    # play in the desktop window
+npm run check      # types and tests
+npm run match -- 3 # computer against computer, no screen
+npm run shots      # pictures of set scenes, after npm run build
+npm run dist:win   # Windows .exe and .zip in release/
+```
+
+Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before changing anything.
+
+## Rights
+
+The code, models and design are original work for this project, and all rights are reserved. The game includes other people's work under their own licences: see [THIRD_PARTY.md](THIRD_PARTY.md).

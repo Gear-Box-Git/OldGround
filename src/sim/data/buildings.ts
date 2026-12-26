@@ -1,0 +1,37 @@
+import type { Age, BuildingKind, GiftKind, Goods } from '../types.ts';
+
+export interface BuildingData {
+  name: string;
+  does: string;
+  cost: Partial<Goods>;
+  /** Seconds to build. */
+  time: number;
+  age: Age;
+  health: number;
+}
+
+export const BUILDINGS: Record<BuildingKind, BuildingData> = {
+  house: { name: 'House', does: 'Homes for 10 more people', cost: { timber: 40 }, time: 15, age: 0, health: 200 },
+  granary: { name: 'Granary', does: 'Fields give a fifth more grain', cost: { timber: 50, clay: 10 }, time: 20, age: 0, health: 300 },
+  barracks: { name: 'Barracks', does: 'Calls up spears and archers', cost: { timber: 70 }, time: 25, age: 0, health: 400 },
+  kiln: { name: 'Kiln', does: 'Clay pits give a fifth more clay', cost: { timber: 40, clay: 20 }, time: 20, age: 0, health: 300 },
+  market: { name: 'Market', does: 'Carts leaving here carry a quarter more', cost: { timber: 60, clay: 20 }, time: 20, age: 0, health: 250 },
+  well: { name: 'Well', does: 'People arrive a quarter sooner', cost: { clay: 30 }, time: 15, age: 0, health: 250 },
+  shrine: { name: 'Shrine', does: 'Companies raised here start with more nerve', cost: { timber: 30, clay: 30 }, time: 20, age: 0, health: 250 },
+  stable: { name: 'Stable', does: 'Calls up riders', cost: { timber: 80, grain: 40 }, time: 25, age: 1, health: 350 },
+  workshop: { name: 'Workshop', does: 'Calls up siege crews and miners', cost: { timber: 100, clay: 40 }, time: 30, age: 1, health: 350 },
+  dock: { name: 'Dock', does: 'Opens a sea road for trade ships', cost: { timber: 120 }, time: 30, age: 1, health: 350 },
+  airfield: { name: 'Airfield', does: 'Launches aircraft', cost: { clay: 200, metal: 300 }, time: 40, age: 5, health: 500 },
+};
+
+export interface GiftData { name: string; gives: string; again: string }
+
+/** `gives` is the first burial; `again` is what each further burial of the same kind adds. */
+export const GIFTS: Record<GiftKind, GiftData> = {
+  granary: { name: 'Granary', gives: 'First 20 people eat free', again: '15 more eat free' },
+  barracks: { name: 'Barracks', gives: 'New soldiers start trained', again: 'They start one rank higher' },
+  kiln: { name: 'Kiln', gives: 'Walls mend themselves', again: 'They mend twice as fast' },
+  market: { name: 'Market', gives: 'Passing traders pay a toll', again: 'The toll doubles' },
+  well: { name: 'Well', gives: 'The town cannot be starved', again: 'People arrive sooner' },
+  shrine: { name: 'Shrine', gives: 'Your people never flee', again: 'Companies raised here hold longer' },
+};

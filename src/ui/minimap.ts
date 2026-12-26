@@ -1,0 +1,50 @@
+/** The small map: land, borders, towns, armies and what the camera sees. */
+import { CELL, mapWidth } from '../sim/geometry.ts';
+import { Ground } from '../sim/types.ts';
+import { knownTowns, visibleCompanies } from '../sim/view.ts';
+import { TEAMS } from '../render/palette.ts';
+import { el } from './dom.ts';
+import type { Game, Panel } from './panel.ts';
+
+export class MinimapPanel implements Panel {
+  readonly root: HTMLElement;
+  private readonly canvas = el('canvas');
+  private readonly small = document.createElement('canvas');
+  private at = 0;
+
+  constructor(game: Game) {
+    this.root = el('div', 'card map', this.canvas);
+    this.canvas.width = 480; this.canvas.height = 376;
+    this.small.width = this.small.height = game.world.map.size;
+    const go = (e: PointerEvent): void => {
+      const r = this.canvas.getBoundingClientRect(), w = mapWidth(game.world.map), f = this.fit(w);
+      game.renderer.look(((e.clientX - r.left) / r.width * 480 - f.x) / f.k, ((e.clientY - r.top) / r.height * 376 - f.y) / f.k);
+    };
+    this.canvas.addEventListener('pointerdown', e => { this.canvas.setPointerCapture(e.pointerId); go(e); });
+    this.canvas.addEventListener('pointermove', e => { if (e.buttons & 1) go(e); });
+  }
+
+  private fit(w: number): { k: number; x: number; y: number } { const k = 376 / w; return { k, x: (480 - 376) / 2, y: 0 }; }
+
+  update(game: Game): void {
+    if (this.at++ % 3) return;
+    const { world, me } = game, n = world.map.size, g = this.small.getContext('2d')!, img = g.createImageData(n, n), sight = world.players[me].sight;
+    for (let i = 0; i < n * n; i++) {
+      let r = 150, v = 160, b = 84;
+      const t = world.map.ground[i], o = world.land[i];
+      if (t === Ground.Water) { r = 76; v = 166; b = 178; } else if (t === Ground.Forest) { r = 118; v = 138; b = 66; } else if (t === Ground.Rock) { r = 160; v = 150; b = 122; }
+      if (o && t !== Ground.Water && (o - 1 === me || sight[i])) { const c = TEAMS[o - 1].cloth; r = r * 0.35 + (c >> 16) * 0.65; v = v * 0.35 + ((c >> 8) & 255) * 0.65; b = b * 0.35 + (c & 255) * 0.65; }
+      const k = sight[i] === 2 ? 1 : sight[i] === 1 ? 0.78 : 0.45;
+      img.data[i * 4] = r * k; img.data[i * 4 + 1] = v * k; img.data[i * 4 + 2] = b * k; img.data[i * 4 + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    const c = this.canvas.getContext('2d')!, f = this.fit(n * CELL);
+    c.fillStyle = '#5e6239'; c.fillRect(0, 0, 480, 376);
+    c.drawImage(this.small, f.x, f.y, 376, 376);
+    const hex = (h: number): string => '#' + h.toString(16).padStart(6, '0');
+    for (const t of knownTowns(world, me)) { c.fillStyle = '#f7edd6'; c.fillRect(f.x + t.x * f.k - 9, t.z * f.k - 9, 18, 18); c.fillStyle = hex(TEAMS[t.owner].cloth); c.fillRect(f.x + t.x * f.k - 6, t.z * f.k - 6, 12, 12); }
+    for (const a of visibleCompanies(world, me)) { c.fillStyle = hex(TEAMS[a.owner].glow); c.beginPath(); c.arc(f.x + a.x * f.k, a.z * f.k, 5, 0, 7); c.fill(); }
+    const corners = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([x, y]) => game.renderer.pick(x, y)).filter(p => p !== null);
+    if (corners.length > 2) { c.strokeStyle = '#fff6df'; c.lineWidth = 3; c.beginPath(); corners.forEach((p, i) => (i ? c.lineTo(f.x + p.x * f.k, p.z * f.k) : c.moveTo(f.x + p.x * f.k, p.z * f.k))); c.closePath(); c.stroke(); }
+  }
+}

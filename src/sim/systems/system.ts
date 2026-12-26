@@ -1,0 +1,41 @@
+import type { Handlers, SimEvent } from '../commands.ts';
+import type { Goods, World } from '../types.ts';
+
+/**
+ * What a system gets besides the world. The cache is scratch space: anything in
+ * it must be rebuildable from the world alone, or a loaded save would play out
+ * differently from the original.
+ */
+export interface SimContext {
+  events: SimEvent[];
+  cache: Record<string, unknown>;
+}
+
+export interface System {
+  name: string;
+  handlers?: Handlers;
+  /** Runs once a tick, in the order of systems/index.ts. */
+  run?(world: World, ctx: SimContext): void;
+}
+
+export const makeContext = (): SimContext => ({ events: [], cache: {} });
+export const newId = (world: World): number => world.nextId++;
+/** True once every `ticks`, offset by `phase` so heavy work is spread out. */
+export const every = (world: World, ticks: number, phase = 0): boolean => (world.tick + phase) % ticks === 0;
+
+export const noGoods = (): Goods => ({ grain: 0, timber: 0, clay: 0, metal: 0 });
+export const totalGoods = (g: Goods): number => g.grain + g.timber + g.clay + g.metal;
+export const addGoods = (to: Goods, g: Partial<Goods>): void => {
+  to.grain += g.grain ?? 0; to.timber += g.timber ?? 0; to.clay += g.clay ?? 0; to.metal += g.metal ?? 0;
+};
+export const pay = (from: Goods, g: Partial<Goods>): void => {
+  from.grain -= g.grain ?? 0; from.timber -= g.timber ?? 0; from.clay -= g.clay ?? 0; from.metal -= g.metal ?? 0;
+};
+/** Null when affordable, else "Needs 40 more timber". */
+export function lacks(have: Goods, cost: Partial<Goods>): string | null {
+  for (const k of ['grain', 'timber', 'clay', 'metal'] as const) {
+    const short = (cost[k] ?? 0) - have[k];
+    if (short > 0) return `Needs ${Math.ceil(short)} more ${k}`;
+  }
+  return null;
+}

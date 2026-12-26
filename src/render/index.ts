@@ -1,0 +1,120 @@
+/** Draws a match. Owns the scene, the light and the camera; each layer owns one part of the picture. */
+import * as THREE from 'three';
+import { mapWidth } from '../sim/geometry.ts';
+import type { SimEvent, World } from '../sim/index.ts';
+import { groundAt } from './ground.ts';
+import { ArmyLayer } from './layers/armies.ts';
+import { BorderLayer } from './layers/borders.ts';
+import { CUT_AHEAD, CutawayLayer } from './layers/cutaway.ts';
+import { EffectLayer } from './layers/effects.ts';
+import { NatureLayer } from './layers/nature.ts';
+import { RoadLayer } from './layers/roads.ts';
+import { TerrainLayer } from './layers/terrain.ts';
+import { TownLayer } from './layers/towns.ts';
+import { WorkLayer } from './layers/work.ts';
+import { SKY } from './palette.ts';
+import type { Layer, View } from './view.ts';
+
+const MIN_ZOOM = 45, MAX_ZOOM = 520;
+
+export class Renderer {
+  readonly gl: THREE.WebGLRenderer;
+  readonly camera = new THREE.PerspectiveCamera(32, 1, 4, 2600);
+  readonly focus = { x: 0, z: 0 };
+  zoom = 150;
+  spin = 0;
+  private readonly aim = { x: 0, z: 0, zoom: 150, spin: 0 };
+  private readonly scene = new THREE.Scene();
+  private readonly sun = new THREE.DirectionalLight(0xffe9c4, 3.1);
+  private readonly layers: Layer[];
+  private readonly world: World;
+  private cut = 0;
+  private clock = 0;
+  private readonly ray = new THREE.Raycaster();
+
+  constructor(canvas: HTMLCanvasElement, world: World, me: number) {
+    this.world = world;
+    this.gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.gl.shadowMap.enabled = true;
+    this.gl.shadowMap.type = THREE.PCFShadowMap;
+    this.gl.toneMapping = THREE.NoToneMapping;
+    this.scene.background = new THREE.Color(SKY);
+    this.scene.add(new THREE.HemisphereLight(0xdfe8f2, 0x8c7a52, 1.25), this.sun, this.sun.target);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.25;
+    this.layers = [new TerrainLayer(world), new NatureLayer(world), new RoadLayer(), new WorkLayer(), new TownLayer(), new ArmyLayer(), new BorderLayer(), new EffectLayer(), new CutawayLayer()];
+    for (const l of this.layers) this.scene.add(l.root);
+    const home = world.towns.find(t => t.owner === me && t.capital) ?? world.towns[0];
+    this.jump(home.x, home.z);
+  }
+
+  jump(x: number, z: number): void { this.look(x, z); this.focus.x = this.aim.x; this.focus.z = this.aim.z; }
+  look(x: number, z: number): void { const w = mapWidth(this.world.map); this.aim.x = Math.min(w, Math.max(0, x)); this.aim.z = Math.min(w, Math.max(0, z)); }
+  /** Moves by screen directions, in metres. */
+  pan(right: number, up: number): void { const s = Math.sin(this.spin), c = Math.cos(this.spin); this.look(this.aim.x + right * c - up * s, this.aim.z - up * c - right * s); }
+  zoomBy(factor: number): void { this.aim.zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, this.aim.zoom * factor)); }
+  setZoom(zoom: number): void { this.aim.zoom = this.zoom = zoom; }
+  turnBy(angle: number): void { this.aim.spin += angle; }
+
+  resize(width: number, height: number, ratio: number): void {
+    this.gl.setPixelRatio(Math.min(ratio, 2)); this.gl.setSize(width, height, false);
+    this.camera.aspect = width / height; this.camera.updateProjectionMatrix();
+  }
+
+  events(events: readonly SimEvent[], view: View): void { for (const l of this.layers) l.events?.(events, view); }
+
+  draw(view: Omit<View, 'camera' | 'focus' | 'zoom' | 'time'>): void {
+    const k = 1 - Math.exp(-view.dt * 9), town = view.world.towns.find(t => t.id === view.cutTown);
+    this.clock += view.dt;
+    this.focus.x += (this.aim.x - this.focus.x) * k; this.focus.z += (this.aim.z - this.focus.z) * k;
+    this.zoom += (this.aim.zoom - this.zoom) * k; this.spin += (this.aim.spin - this.spin) * k;
+    this.cut += ((town ? 1 : 0) - this.cut) * (1 - Math.exp(-view.dt * 6));
+
+    // The cut view comes down low, straight from the south, in front of the town.
+    const c = this.cut, mix = (a: number, b: number): number => a + (b - a) * c;
+    const fx = town ? mix(this.focus.x, town.x) : this.focus.x, fz = town ? mix(this.focus.z, town.z + CUT_AHEAD - 9) : this.focus.z;
+    const dist = town ? mix(this.zoom, 132) : this.zoom, pitch = mix(0.8 + Math.min(0.2, this.zoom / 2200), 0.56), spin = this.spin * (1 - c);
+    const fy = groundAt(this.world.map, fx, fz) + (town ? c * -4 : 0);
+    this.camera.position.set(fx + Math.sin(spin) * Math.cos(pitch) * dist, fy + Math.sin(pitch) * dist, fz + Math.cos(spin) * Math.cos(pitch) * dist);
+    this.camera.lookAt(fx, fy, fz);
+    this.camera.updateMatrixWorld();
+
+    // Shadows cover what is on screen, moved in whole texels so they never crawl.
+    const reach = Math.min(420, dist * 0.78 + 24), sc = this.sun.shadow.camera, texel = (reach * 2) / 2048;
+    if (Math.abs(sc.right - reach) > reach * 0.06) { sc.left = -reach; sc.right = reach; sc.top = reach; sc.bottom = -reach; sc.near = 10; sc.far = 1400; sc.updateProjectionMatrix(); }
+    const sx = Math.round(fx / texel) * texel, sz = Math.round((fz - dist * 0.08) / texel) * texel;
+    this.sun.target.position.set(sx, 0, sz); this.sun.position.set(sx - 330, 420, sz + 190);
+
+    const full: View = { ...view, camera: this.camera, focus: this.focus, zoom: this.zoom, time: this.clock };
+    for (const l of this.layers) l.update(full);
+    this.gl.render(this.scene, this.camera);
+  }
+
+  /** Point on the ground under a screen position, given in -1..1. */
+  pick(nx: number, ny: number): { x: number; z: number } | null {
+    this.ray.setFromCamera(new THREE.Vector2(nx, ny), this.camera);
+    const { origin: o, direction: d } = this.ray.ray, w = mapWidth(this.world.map);
+    let last = 0;
+    for (let t = 5; t < 1600; t += 3) {
+      const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
+      if (x >= 0 && z >= 0 && x <= w && z <= w && y <= Math.max(this.world.map.waterLevel, groundAt(this.world.map, x, z))) {
+        let a = last, b = t;
+        for (let i = 0; i < 8; i++) { const m = (a + b) / 2; if (o.y + d.y * m <= groundAt(this.world.map, o.x + d.x * m, o.z + d.z * m)) b = m; else a = m; }
+        return { x: o.x + d.x * b, z: o.z + d.z * b };
+      }
+      last = t;
+    }
+    return null;
+  }
+
+  private readonly v = new THREE.Vector3();
+  /** Screen position of a world point in 0..1, or null when behind the camera. */
+  project(x: number, y: number, z: number): { x: number; y: number } | null {
+    this.v.set(x, y, z).project(this.camera);
+    return this.v.z > 1 ? null : { x: this.v.x / 2 + 0.5, y: 0.5 - this.v.y / 2 };
+  }
+
+  stats(): { calls: number; triangles: number } { return { calls: this.gl.info.render.calls, triangles: this.gl.info.render.triangles }; }
+  dispose(): void { for (const l of this.layers) l.dispose?.(); this.gl.dispose(); }
+}
