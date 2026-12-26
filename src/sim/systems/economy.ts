@@ -16,9 +16,10 @@ const SHARES: Record<Priority, Record<Good, number>> = {
 /**
  * People find their own work. The priority sets each good's share, and a good the
  * store is full of loses its pull, so nobody heaps up grain while timber runs out.
- * `store` is what the player holds, and `shut` tells which worksites are unsafe.
+ * `store` is what the player holds, `shut` tells which worksites are unsafe, and
+ * `mouths` is how many people this town must feed: its share of the nation.
  */
-export function assignWorkers(town: Town, store?: Goods, shut?: (s: Worksite) => boolean): void {
+export function assignWorkers(town: Town, store?: Goods, shut?: (s: Worksite) => boolean, mouths = town.people - freeEaters(town)): void {
   const room: Record<Good, number> = { grain: 0, timber: 0, clay: 0, metal: 0 }, staff = { ...room }, pull = { ...room };
   for (const s of town.worksites) { s.workers = 0; if (s.good in room && !shut?.(s)) room[s.good as Good] += s.maxWorkers; }
   for (const g of GOODS) {
@@ -26,10 +27,10 @@ export function assignWorkers(town: Town, store?: Goods, shut?: (s: Worksite) =>
     pull[g] = SHARES[town.priority][g] / (1 + held / BALANCE.comfort);
   }
   let left = Math.floor(town.people);
-  // Bread first when the store is low: enough farmers to feed this town.
-  if (store && store.grain < 60) {
+  // Bread first when the store is low: enough farmers for every mouth.
+  if (store && store.grain < Math.max(60, mouths)) {
     const each = BALANCE.workRate.grain * AGES[town.age].work;
-    staff.grain = Math.min(left, room.grain, Math.ceil((Math.max(0, town.people - freeEaters(town)) * BALANCE.eats) / each) + 1);
+    staff.grain = Math.min(left, room.grain, Math.ceil((Math.max(0, mouths) * BALANCE.eats) / each) + 1);
     left -= staff.grain;
   }
   for (; left > 0; left--) {
@@ -39,6 +40,16 @@ export function assignWorkers(town: Town, store?: Goods, shut?: (s: Worksite) =>
     staff[best]++;
   }
   for (const s of town.worksites) if (s.good in room && !shut?.(s)) { const n = Math.min(s.maxWorkers, staff[s.good as Good]); s.workers = n; staff[s.good as Good] -= n; }
+}
+
+/** This town's part of everyone the nation must feed. A captured town that still resists eats but grows nothing. */
+function mouthsFor(world: World, town: Town): number {
+  let mouths = 0, hands = 0;
+  for (const t of world.towns) if (t.owner === town.owner) {
+    mouths += Math.max(0, t.people - freeEaters(t));
+    if (t.captor === null && world.tick >= t.resistsUntil) hands += t.people;
+  }
+  return hands > 0 ? (mouths * town.people) / hands : mouths;
 }
 
 /** An enemy company stands so near that nobody dares to work there. */
@@ -56,7 +67,7 @@ export const economy: System = {
     const perTick = 1 / (60 * TICKS_PER_SECOND);
     for (const t of world.towns) {
       const store = world.players[t.owner].goods;
-      if (every(world, TICKS_PER_SECOND, t.id)) assignWorkers(t, store, s => isRaided(world, t, s));
+      if (every(world, TICKS_PER_SECOND, t.id)) assignWorkers(t, store, s => isRaided(world, t, s), mouthsFor(world, t));
       const meal = Math.max(0, t.people - freeEaters(t)) * BALANCE.eats * perTick;
       // A buried well keeps a town going when the store is empty.
       t.hungry = store.grain < meal && giftLevel(t, 'well') === 0;

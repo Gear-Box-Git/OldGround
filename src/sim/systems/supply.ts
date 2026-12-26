@@ -17,9 +17,10 @@ export const isHungry = (c: Company): boolean => c.bread < B.hungry;
 /** Grain that keeps one company going for a second. */
 const GRAIN_A_SECOND = B.cartGrain / B.cartSeconds;
 
-function campFor(world: World, c: Company, reach: number, grain: number): Depot | undefined {
+/** The nearest camp with bread. Friends share a table, but each nation's carts serve its own. */
+function campFor(world: World, c: Company, reach: number, grain: number, shared = false): Depot | undefined {
   let best: Depot | undefined, bd = reach;
-  for (const d of world.depots) if (d.owner === c.owner && d.progress >= 1 && d.grain >= grain) {
+  for (const d of world.depots) if ((d.owner === c.owner || (shared && allied(world, d.owner, c.owner))) && d.progress >= 1 && d.grain >= grain) {
     const far = dist(d.x, d.z, c.x, c.z);
     if (far < bd) { bd = far; best = d; }
   }
@@ -61,7 +62,7 @@ export const supply: System = {
     for (const c of world.companies) {
       if (c.state === 'mustering') continue;
       if (atHome(world, c)) { c.bread = Math.min(B.carried, c.bread + B.refill / TICKS_PER_SECOND); continue; }
-      const before = c.bread, camp = campFor(world, c, D.feeds, 1);
+      const before = c.bread, camp = campFor(world, c, D.feeds, 1, true);
       if (camp) {
         const eaten = Math.min(B.carried - c.bread, B.refill / TICKS_PER_SECOND, camp.grain / GRAIN_A_SECOND);
         c.bread += eaten; camp.grain -= eaten * GRAIN_A_SECOND;

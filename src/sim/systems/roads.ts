@@ -23,14 +23,14 @@ export function laneCost(road: Road): Partial<Goods> {
   return { timber: whole(R.laneCost.timber), clay: whole(R.laneCost.clay) };
 }
 
-/** A town with a buried market takes a toll, in whatever its nation is shortest of. */
-function toll(world: World, town: Town | undefined): void {
+/** A town with a buried market takes a toll, in whatever its nation is shortest of. `full` is how full the cart is, so empty carts pay nothing. */
+function toll(world: World, town: Town | undefined, full = 1): void {
   const level = town ? giftLevel(town, 'market') : 0;
   if (!town || level === 0) return;
   const store = world.players[town.owner].goods;
   let least: (typeof GOODS)[number] = 'grain';
   for (const g of GOODS) if (store[g] < store[least]) least = g;
-  store[least] += BALANCE.gifts.toll * level;
+  store[least] += BALANCE.gifts.toll * level * Math.min(1, full);
 }
 
 const p = { x: 0, z: 0 };
@@ -58,7 +58,7 @@ export const roads: System = {
       },
       run(world, c, ctx) {
         if (addRoad(world, ctx, findTown(world, c.fromId)!, findTown(world, c.toId)!)) pay(world.players[c.player].goods, R.newRoadCost);
-        else ctx.events.push({ type: 'rejected', player: c.player, command: c.type, reason: 'There is no way through' });
+        else ctx.events.push({ type: 'rejected', player: c.player, command: c.type, reason: 'There is no other way through' });
       },
     },
   },
@@ -113,8 +113,9 @@ export const roads: System = {
         const town = findTown(world, cart.toId);
         if (town && town.owner === cart.owner) {
           addGoods(world.players[cart.owner].goods, cart.load);
-          toll(world, town);
-          toll(world, findTown(world, findRoad(world, cart.roadId ?? -1)?.a ?? -1));
+          const full = totalGoods(cart.load) / R.cartLoad;
+          toll(world, town, full);
+          toll(world, findTown(world, findRoad(world, cart.roadId ?? -1)?.a ?? -1), full);
           ctx.events.push({ type: 'goods-arrived', townId: town.id, amount: totalGoods(cart.load) });
         }
         cart.health = 0; gone = true;

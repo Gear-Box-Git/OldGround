@@ -57,6 +57,17 @@ function addWorksites(world: World, town: Town): void {
   }
 }
 
+/** Whether two roads run side by side anywhere outside the two towns, where one company could shut both. */
+function together(a: number[], b: number[], from: Town, to: Town): boolean {
+  const p = { x: 0, z: 0 }, q = { x: 0, z: 0 }, near = BALANCE.roads.apart, clear = BALANCE.roads.shared, la = lineLength(a), lb = lineLength(b);
+  for (let i = 0; i < lb; i += 6) {
+    alongLine(b, i, p);
+    if (dist(p.x, p.z, from.x, from.z) < clear || dist(p.x, p.z, to.x, to.z) < clear) continue;
+    for (let j = 0; j < la; j += 6) { alongLine(a, j, q); if (dist(p.x, p.z, q.x, q.z) < near) return true; }
+  }
+  return false;
+}
+
 /** A way that swings out to one side of the straight line, so one raid cannot shut both roads. */
 function secondRoute(world: World, ctx: SimContext, from: Town, to: Town): number[] | null {
   const dx = to.x - from.x, dz = to.z - from.z, l = dist(from.x, from.z, to.x, to.z), first = world.roads.find(r => r.a === from.id && r.b === to.id);
@@ -70,7 +81,7 @@ function secondRoute(world: World, ctx: SimContext, from: Town, to: Town): numbe
     const out = findPath(world, ctx, from.x, from.z, x, z, from.owner), back = out && findPath(world, ctx, x, z, to.x, to.z, from.owner);
     if (!out || !back) continue;
     const line = [...out, ...back], long = lineLength([from.x, from.z, ...line]);
-    if (long < shortest && long < first.length * 2.5) { shortest = long; best = line; }
+    if (long < shortest && long < first.length * 2.5 && !together(first.line, [from.x, from.z, ...line], from, to)) { shortest = long; best = line; }
   }
   return best;
 }

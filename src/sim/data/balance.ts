@@ -24,7 +24,9 @@ export const BALANCE = {
     newRoadCost: { timber: 60 },
     maxLanes: 4,
     /** Roads between the same two towns, and how far the second swings out from the first. Metres. */
-    maxRoutes: 2, swing: [55, 80],
+    maxRoutes: 2, swing: [55, 80, 110],
+    /** Outside this distance of both towns, two routes stay this far apart. Metres. */
+    shared: 50, apart: 20,
     /** Seconds a road stays shut after a raid. */
     cutSeconds: 15,
     /** Seconds a cart may wait half empty before it leaves anyway. */
@@ -45,7 +47,7 @@ export const BALANCE = {
   },
 
   turning: { seconds: 40, burials: 3 },
-  gifts: { freeEaters: 20, freeEatersAgain: 15, wallMend: 4, toll: 3, /** A stranger's cart calls this often, in seconds. */ traderEvery: 20 },
+  gifts: { freeEaters: 20, freeEatersAgain: 15, wallMend: 3, toll: 3, /** A stranger's cart calls this often, in seconds. */ traderEvery: 20 },
   lookout: { cost: { timber: 50 }, seconds: 15, health: 150, sight: 90, eye: 12 },
   depot: {
     cost: { timber: 60, grain: 60 }, seconds: 20, health: 150,

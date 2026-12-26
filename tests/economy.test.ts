@@ -136,16 +136,53 @@ test('holding a rival’s first capital for three minutes wins, and winning it b
   take(0); b.run(1700);
   expect(b.world.outcome).toBeNull();
   expect(conquestClock(b.world)).toMatchObject({ team: 0 });
-  take(1); expect(conquestClock(b.world)).toBeNull();
+  take(1); b.run(20); expect(conquestClock(b.world)).toBeNull();
   b.run(200); expect(b.world.outcome).toBeNull();
   take(0); b.run(1830);
   expect(b.world.outcome).toMatchObject({ how: 'conquest', team: 0 });
 });
 
-test('with three nations, one seat is not enough', () => {
+test('with three nations it takes every living rival’s seat, and only a living nation wins', () => {
   const p = (team: number) => ({ name: 'x', people: 'oru' as const, team, controller: 'human' as const, difficulty: 'fair' as const });
-  const b = new Bench(5, { players: [p(0), p(1), p(2)] }), [, one, two] = b.world.towns;
-  one.owner = 0; expect(conquestClock(b.world)).toBeNull();
-  two.owner = 0; expect(conquestClock(b.world)).toMatchObject({ team: 0 });
-  two.owner = 1; expect(conquestClock(b.world)).toBeNull();
+  const b = new Bench(5, { players: [p(0), p(1), p(2)] }), [seat, one, two] = b.world.towns;
+  // Everyone keeps a village, so nobody is out.
+  for (const [i, x] of [60, 350, 640].entries()) addTown(b.world, i, x, 60, false, 5);
+  const clock = () => { b.run(10); return conquestClock(b.world); };
+  one.owner = 0; expect(clock()).toBeNull();
+  two.owner = 0; expect(clock()).toMatchObject({ team: 0 });
+  seat.owner = 1; expect(clock()).toMatchObject({ team: 0 });
+  two.owner = 2; expect(clock()).toBeNull();
+  // Player 1 takes both rivals' seats though its own is lost, and then gives up.
+  two.owner = 1; expect(clock()).toMatchObject({ team: 1 });
+  b.run(1, { type: 'resign', player: 1 }); expect(clock()).toBeNull();
+  b.run(2000); expect(b.world.outcome).toBeNull();
+});
+
+test('a rival who resigns starts the clock rather than ending the match', () => {
+  const p = (team: number) => ({ name: 'x', people: 'oru' as const, team, controller: 'human' as const, difficulty: 'fair' as const });
+  const b = new Bench(5, { players: [p(0), p(1), p(2)] });
+  addTown(b.world, 1, 60, 60, false, 5); b.world.towns[1].owner = 0;
+  b.run(2500); b.run(1, { type: 'resign', player: 2 }); b.run(60);
+  expect(b.world.outcome).toBeNull();
+  expect(conquestClock(b.world)!.ticksLeft).toBeGreaterThan(1700);
+});
+
+test('farmers feed a captured town that still resists', () => {
+  const b = new Bench(), prize = addTown(b.world, 0, 60, 60, false, 40);
+  b.town.people = 30; b.town.age = 1; prize.resistsUntil = 1e9;
+  b.world.players[0].goods.grain = 100;
+  let hungry = 0;
+  for (let i = 0; i < 180; i++) { b.run(10); if (b.town.hungry) hungry++; }
+  expect(hungry).toBeLessThan(10);
+});
+
+test('near-empty carts pay next to no toll', () => {
+  const earned = (lanes: number): number => {
+    const b = new Bench(), t = colony(b), road = b.world.roads[0]; b.town.people = 0; b.town.worksites = []; bury(b.town, 'market'); bury(t, 'market');
+    b.world.players[0].goods.grain = 1000; road.lanes = lanes; road.laneFreeAt = Array(lanes).fill(0);
+    const had = b.world.players[0].goods.clay + b.world.players[0].goods.metal + b.world.players[0].goods.timber;
+    for (let i = 0; i < 300; i++) { t.waiting.clay += 1; b.run(10); }
+    return b.world.players[0].goods.clay + b.world.players[0].goods.metal + b.world.players[0].goods.timber - had;
+  };
+  expect(earned(4)).toBeLessThan(earned(1) * 1.1);
 });
