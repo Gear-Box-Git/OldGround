@@ -14,6 +14,7 @@ import { TerrainLayer } from './layers/terrain.ts';
 import { TownLayer } from './layers/towns.ts';
 import { WorkLayer } from './layers/work.ts';
 import { SKY } from './palette.ts';
+import { Governor, LEVELS, type Quality } from './quality.ts';
 import type { Layer, View } from './view.ts';
 
 const MIN_ZOOM = 45, MAX_ZOOM = 520;
@@ -32,6 +33,9 @@ export class Renderer {
   private cut = 0;
   private clock = 0;
   private readonly ray = new THREE.Raycaster();
+  private readonly governor = new Governor();
+  private size = { width: 1, height: 1, ratio: 1 };
+  private frames = 0;
 
   constructor(canvas: HTMLCanvasElement, world: World, me: number) {
     this.world = world;
@@ -60,8 +64,22 @@ export class Renderer {
   turnBy(angle: number): void { this.aim.spin += angle; }
 
   resize(width: number, height: number, ratio: number): void {
-    this.gl.setPixelRatio(Math.min(ratio, 2)); this.gl.setSize(width, height, false);
+    this.size = { width, height, ratio };
+    this.fit();
     this.camera.aspect = width / height; this.camera.updateProjectionMatrix();
+  }
+
+  setQuality(q: Quality): void { this.governor.set(q); this.fit(); }
+
+  /** Tell it how long the last frame really took, and on `auto` it makes the picture lighter when the machine cannot keep up. */
+  pace(seconds: number): void { if (this.governor.frame(seconds, this.size.ratio)) this.fit(); }
+
+  private fit(): void {
+    const { width, height, ratio } = this.size, level = LEVELS[this.governor.level], sun = this.sun;
+    this.gl.setPixelRatio(Math.min(ratio, level.ratio)); this.gl.setSize(width, height, false);
+    sun.castShadow = level.shadow > 0;
+    if (level.shadow && sun.shadow.mapSize.x !== level.shadow) { sun.shadow.mapSize.set(level.shadow, level.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+    this.gl.shadowMap.autoUpdate = false; this.gl.shadowMap.needsUpdate = true;
   }
 
   events(events: readonly SimEvent[], view: View): void { for (const l of this.layers) l.events?.(events, view); }
@@ -83,13 +101,14 @@ export class Renderer {
     this.camera.updateMatrixWorld();
 
     // Shadows cover what is on screen, moved in whole texels so they never crawl.
-    const reach = Math.min(420, dist * 0.78 + 24), sc = this.sun.shadow.camera, texel = (reach * 2) / 2048;
+    const reach = Math.min(420, dist * 0.78 + 24), sc = this.sun.shadow.camera, texel = (reach * 2) / this.sun.shadow.mapSize.x;
     if (Math.abs(sc.right - reach) > reach * 0.06) { sc.left = -reach; sc.right = reach; sc.top = reach; sc.bottom = -reach; sc.near = 10; sc.far = 1400; sc.updateProjectionMatrix(); }
     const sx = Math.round(fx / texel) * texel, sz = Math.round((fz - dist * 0.08) / texel) * texel;
     this.sun.target.position.set(sx, 0, sz); this.sun.position.set(sx - 330, 420, sz + 190);
 
     const full: View = { ...view, camera: this.camera, focus: this.focus, zoom: this.zoom, time: this.clock };
     for (const l of this.layers) l.update(full);
+    if (this.frames++ % LEVELS[this.governor.level].every === 0) this.gl.shadowMap.needsUpdate = true;
     this.gl.render(this.scene, this.camera);
   }
 
@@ -124,6 +143,6 @@ export class Renderer {
     return this.v.z > 1 ? null : { x: this.v.x / 2 + 0.5, y: 0.5 - this.v.y / 2 };
   }
 
-  stats(): { calls: number; triangles: number } { return { calls: this.gl.info.render.calls, triangles: this.gl.info.render.triangles }; }
+  stats(): { calls: number; triangles: number; level: number } { return { calls: this.gl.info.render.calls, triangles: this.gl.info.render.triangles, level: this.governor.level }; }
   dispose(): void { for (const l of this.layers) l.dispose?.(); this.gl.dispose(); }
 }

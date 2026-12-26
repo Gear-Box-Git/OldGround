@@ -43,3 +43,5 @@ button.choice.on { background: #d8efe9; } button.choice.rival { border-color: va
   .goods { left: 100px; font-size: 17px; } .goods span { padding: 0 10px; } .age { font-size: 24px; } .soil { height: 260px; } .map { width: 200px; height: 160px; } .foot { left: 240px; right: 16px; bottom: 16px; } .map { left: 16px; bottom: 16px; } .help { width: 260px; font-size: 16px; }
 }
 .help { position: absolute; right: 28px; top: 128px; width: 300px; font-size: 17px; } .help h3 { font-size: 22px; }
+.saves { display: grid; gap: 8px; max-height: 46vh; overflow-y: auto; margin: 12px 0; } .save { display: flex; gap: 8px; } .save .choice { flex: 1; } .save button:not(.choice) { padding: 8px 14px; font-size: 16px; background: var(--brick); }
+.picks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 16px; }

@@ -1,6 +1,6 @@
 /** The desktop window. The game itself is the web build, served from inside the app. */
-import { app, BrowserWindow, Menu, net, protocol, screen, shell } from 'electron';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { app, BrowserWindow, dialog, Menu, net, protocol, screen, shell } from 'electron';
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, normalize, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -15,11 +15,31 @@ app.commandLine.appendSwitch('force_high_performance_gpu');
 if (smoke) app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 Menu.setApplicationMenu(null);
 
+// A test must not touch the player's saves, nor find any.
+if (smoke) app.setPath('userData', join(app.getPath('temp'), `oldground-smoke-${process.pid}`));
 if (!smoke && !app.requestSingleInstanceLock()) app.quit();
+
+const REPORTS = join(app.getPath('userData'), 'reports'), REPORTS_KEPT = 20;
+/** Error reports stay in a folder on this machine. */
+function writeReport(text: string): void {
+  try {
+    mkdirSync(REPORTS, { recursive: true });
+    writeFileSync(join(REPORTS, `${new Date().toISOString().replace(/[:.]/g, '-')}.txt`), text.slice(0, 200_000));
+    for (const old of readdirSync(REPORTS).filter(f => f.endsWith('.txt')).sort().slice(0, -REPORTS_KEPT)) rmSync(join(REPORTS, old));
+  } catch (e) { console.error('No report could be written', e); }
+}
+/** Things the game asks of its window. Only these two exist. */
+async function answer(path: string, request: Request): Promise<Response> {
+  if (path === '/-/report') writeReport(await request.text());
+  else if (path === '/-/reports') { mkdirSync(REPORTS, { recursive: true }); await shell.openPath(REPORTS); }
+  else return new Response('Not found', { status: 404 });
+  return new Response(null, { status: 204 });
+}
 
 void app.whenReady().then(async () => {
   protocol.handle('app', request => {
-    const file = normalize(join(WEB, decodeURIComponent(new URL(request.url).pathname)));
+    const path = decodeURIComponent(new URL(request.url).pathname), file = normalize(join(WEB, path));
+    if (request.method === 'POST') return answer(path, request);
     if (!file.startsWith(WEB + sep)) return new Response('Not found', { status: 404 });
     return net.fetch(pathToFileURL(file).toString());
   });
@@ -38,7 +58,16 @@ void app.whenReady().then(async () => {
 
   const errors: string[] = [];
   win.webContents.on('console-message', d => { if (d.level === 'error') errors.push(d.message); });
-  win.webContents.on('render-process-gone', (_e, d) => errors.push(`The window died: ${d.reason}`));
+  let deaths = 0;
+  win.webContents.on('render-process-gone', (_e, d) => {
+    errors.push(`The window died: ${d.reason}`);
+    if (d.reason === 'clean-exit') return;
+    writeReport(`Old Ground ${app.getVersion()}\nThe window died: ${d.reason}, code ${d.exitCode}\n\n${errors.slice(-20).join('\n')}\n`);
+    // The match is on the disk, so open the title again, where it can go on. Not for ever, if it dies each time.
+    if (!smoke && ++deaths <= 3) win.webContents.reload();
+    else if (!smoke) { dialog.showErrorBox('Old Ground has stopped', `Your match is saved. Reports are in ${REPORTS}`); app.quit(); }
+  });
+  app.on('child-process-gone', (_e, d) => { if (d.reason !== 'clean-exit' && d.reason !== 'killed') writeReport(`Old Ground ${app.getVersion()}\nThe ${d.type} process died: ${d.reason}, code ${d.exitCode}\n`); });
   if (smoke) setTimeout(() => { console.error('Smoke test timed out', errors); app.exit(1); }, 120_000);
   await win.loadURL('app://game/index.html');
   if (smoke) await smokeTest(win, smoke, errors);
@@ -46,11 +75,23 @@ void app.whenReady().then(async () => {
 app.on('window-all-closed', () => app.quit());
 
 async function smokeTest(win: BrowserWindow, file: string, errors: string[]): Promise<void> {
-  await win.webContents.executeJavaScript('window.oldground.play(7); window.oldground.session.skip(100); void 0');
-  await new Promise(done => setTimeout(done, 12_000));
-  const tick = Number(await win.webContents.executeJavaScript('window.oldground.session.world.tick'));
+  const run = (code: string): Promise<unknown> => win.webContents.executeJavaScript(`(async () => { ${code} })()`), wait = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms));
+  const ready = async (): Promise<void> => { for (let i = 0; i < 100 && !await run('return !!window.oldground?.session'); i++) await wait(100); };
+  await ready();
+  await run('window.oldground.play(7); window.oldground.session.skip(100);');
+  await wait(12_000);
+  const tick = Number(await run('return window.oldground.session.world.tick'));
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, (await win.webContents.capturePage()).toPNG());
-  writeFileSync(file.replace(/\.png$/, '.json'), JSON.stringify({ tick, errors }));
+
+  // Close the match without warning, open the window again and go on from the save.
+  const saved = Number(await run(`await window.oldground.session.save('hand'); return window.oldground.session.world.tick`));
+  await win.webContents.reload(); await new Promise<void>(done => win.webContents.once('did-finish-load', () => done()));
+  await ready();
+  const back = Number(await run(`const o = window.oldground, { saves } = await o.shelf, last = await saves.last(); if (!last) return -1; await o.resume(last); return o.session.world.tick`));
+  if (back < saved - 1 || back > saved + 1) errors.push(`Saved at tick ${saved}, but went on from ${back}`);
+  await run(`await fetch('/-/report', { method: 'POST', body: 'A test report' })`);
+  if (!readdirSync(REPORTS).length) errors.push('No error report was written');
+  writeFileSync(file.replace(/\.png$/, '.json'), JSON.stringify({ tick, saved, back, errors }));
   app.exit(errors.length || tick <= 105 ? 1 : 0);
 }
