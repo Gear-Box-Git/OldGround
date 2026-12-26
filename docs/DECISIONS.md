@@ -120,3 +120,9 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **Two Rivers is three strips.** Each side starts behind its own river, and the land between the rivers belongs to whoever crosses first. Fords are ankle deep and drawn paler than deep water. Two lone hills by each start hide what stands behind them until the town has risen a layer or two.
 - **Small gaps in your land are closed.** Lines of sight leave ragged edges. A cell goes the way of most of its neighbours, and patches under 45 cells (about 27 m across) join the land around them. Real blind spots are larger and stay.
 - **A new road moves the fields in its way** to the nearest free ground. If there is none, the field stays.
+- **A town is drawn taller than it counts.** The rules raise a town a little for each buried age. The picture raises it 6.4 m, in one step for each age, so the layers and rooms can be read (`src/render/ground.ts`). Sight, slopes and paths still use the rules' heights. Everything drawn stands on `groundAt`, or on `restAt` if it is built once.
+- **The ground under the living town is a layer too,** thin and in the colour of the town's own age. The three places for the next burying are drawn there, and glow while you choose and while the Turning runs.
+- **The burying takes five seconds after the Turning ends.** The earth rises, the old town sinks into it, and the new town comes up through it. This is only a picture: the new town works from the first moment.
+- **Homes, walls, people and trees are never sliced by the cut.** They stand or go as a whole. Only the ground is cut.
+- **A layer with more than three rooms draws them smaller.** That happens when a captured town's gifts are carried home.
+- **Settling on or beside a ruin levels it in the picture.** From then on its mound is drawn as low as the rules say, so the new town stands on even ground. A town that fell out of your sight stays in the picture until you see the place again.

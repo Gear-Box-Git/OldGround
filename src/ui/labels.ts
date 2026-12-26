@@ -8,7 +8,7 @@ import { sectionAngle, STORM_TICKS } from '../sim/systems/siege.ts';
 import { UNITS } from '../sim/data/units.ts';
 import { canSee, knownTowns } from '../sim/view.ts';
 import type { Company } from '../sim/index.ts';
-import { roomPosition } from '../render/layers/cutaway.ts';
+import { cutReached, roomHeight, roomPosition } from '../render/layers/cutaway.ts';
 import { el } from './dom.ts';
 import type { Game, Panel } from './panel.ts';
 import { middle, pinTo } from './pins.ts';
@@ -26,7 +26,7 @@ export class LabelPanel implements Panel {
     const pin = (key: string, text: string, x: number, y: number, z: number, cls = ''): void => { pinTo(this.root, this.tags, used, game, key, text, x, y, z, cls); };
     if (game.cutTown !== null) {
       const t = findTown(world, game.cutTown);
-      if (t) t.layers.forEach((l, i) => l.buried.forEach((b, s) => { const p = roomPosition(t, i, s); pin(`room${i}.${s}`, b.broken ? `${GIFTS[b.kind].name}, lost` : GIFTS[b.kind].name, p.x, p.y + 0.7, p.z, `room ${b.broken ? 'red' : 'dark'}`); }));
+      if (t && cutReached(t)) t.layers.forEach((l, i) => l.buried.forEach((b, s) => { const p = roomPosition(t, i, s); pin(`room${i}.${s}`, b.broken ? `${GIFTS[b.kind].name}, lost` : GIFTS[b.kind].name, p.x, p.y + roomHeight(t, i) + 0.35, p.z, `room ${b.broken ? 'red' : 'dark'}`); }));
     } else {
       for (const t of knownTowns(world, me)) {
         const rival = !ally(t.owner), y = groundAt(world.map, t.x, t.z) + [8, 13, 13, 13, 13, 13, 13][t.age], seen = canSee(world, me, t);
