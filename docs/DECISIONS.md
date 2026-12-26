@@ -77,3 +77,5 @@ These carry a letter, so that areas writing at the same time do not fight over n
 35. **You hear what you may see.** Sound goes through `sim/view.ts` like the screen does, so an army in a blind spot stays silent. News about your own nation is heard wherever you look, and leans towards the side it comes from.
 36. **An alarm rings once for each attack on a town.** It can ring again when no enemy has been near for 25 seconds, or when walls are still being hit a minute later.
 37. **Sound stops when another window is in front.** Players can turn that off beside the volumes.
+38. **An instrument is lost with its layer.** Each age brings one: reed flute, drum, strings, bells, brass, piano, radio. The capital's own age always plays. An older one plays while its layer lies under the capital with at least one of its three gifts unbroken. A new instrument is introduced by playing the main tune.
+39. **The music is written as it plays, from tunes composed for this game** (`src/audio/score.ts`). It has four moods: peace, someone near, war and the Turning. In peace it falls silent for a while after every few tunes, so that an hour of it does not wear thin.

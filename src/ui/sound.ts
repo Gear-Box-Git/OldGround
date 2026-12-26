@@ -4,7 +4,7 @@ import { el } from './dom.ts';
 
 export function soundCard(close: () => void): HTMLElement {
   const table = el('table');
-  for (const [key, label] of [['all', 'Everything'], ['world', 'The land'], ['news', 'Alarms and news']] as const) {
+  for (const [key, label] of [['all', 'Everything'], ['world', 'The land'], ['news', 'Alarms and news'], ['music', 'Music']] as const) {
     const slider = el('input'), shown = el('span', '', `${Math.round(volumes[key] * 100)}%`);
     Object.assign(slider, { type: 'range', min: '0', max: '100', value: String(Math.round(volumes[key] * 100)) });
     slider.setAttribute('aria-label', label);

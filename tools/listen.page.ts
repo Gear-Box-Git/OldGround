@@ -3,6 +3,7 @@ import { Match, quickMatch } from '../src/app/match.ts';
 import { Ears, type Listener } from '../src/audio/ears.ts';
 import { forge, type Forged } from '../src/audio/forge.ts';
 import { Speaker } from '../src/audio/speaker.ts';
+import { Composer, sceneOf, type Mood } from '../src/audio/score.ts';
 import type { Company, Town, UnitKind } from '../src/sim/types.ts';
 
 let made: Forged[] | null = null;
@@ -37,16 +38,29 @@ function scene(name: string): { match: Match; l: Listener; order?: (second: numb
   return { match, l };
 }
 
+/** Music alone: `music-` with the number of instruments and a mood. The last one leaves half way, as if its layer had been dug out. */
+async function music(name: string, seconds: number, rate: number) {
+  const [, count, mood] = name.split('-'), ctx = new OfflineAudioContext(2, seconds * rate, rate), speaker = new Speaker(ctx), n = Number(count);
+  for (const f of made ??= [...forge()]) if (f.kind === 'note') speaker.receive(f);
+  speaker.band.start(new Composer(7));
+  const tick = (i: number): void => speaker.band.update({ players: Array.from({ length: 7 }, (_, k) => k < (n > 1 && i > seconds * 7 ? n - 1 : n)), mood: mood as Mood });
+  for (let i = 1; i < seconds * 10; i++) void ctx.suspend(i / 10).then(() => { tick(i); void ctx.resume(); });
+  tick(0);
+  return { ...measure(await ctx.startRendering()), voices: 0, heard: {} as Record<string, number> };
+}
+
 export async function render(name: string, seconds: number, rate: number) {
+  if (name.startsWith('music-')) return music(name, seconds, rate);
   const ctx = new OfflineAudioContext(2, seconds * rate, rate), speaker = new Speaker(ctx), { match, l, order } = scene(name), ears = new Ears(match.world, 0);
   for (const f of made ??= [...forge()]) speaker.receive(f);
   const heard: Record<string, number> = {};
   let voices = 0;
+  speaker.band.start(new Composer(7));
   const tick = (i: number): void => {
     if (i % 10 === 0) order?.(i / 10);
     const now = ctx.currentTime, cues = [...ears.hear(match.tick() ?? [], l, now), ...ears.chores(l, 0.1, now)];
     for (const c of cues) heard[c.shot] = (heard[c.shot] ?? 0) + 1;
-    speaker.play(cues); speaker.mix(ears.beds(l));
+    speaker.play(cues); speaker.mix(ears.beds(l)); speaker.band.update(sceneOf(match.world, 0, ears.tension));
     voices = Math.max(voices, speaker.busy);
   };
   for (let i = 1; i < seconds * 10; i++) void ctx.suspend(i / 10).then(() => { tick(i); void ctx.resume(); });
