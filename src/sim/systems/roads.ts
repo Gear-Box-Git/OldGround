@@ -88,6 +88,15 @@ export const roads: System = {
       }
     }
 
+    // Told once when a road fills, and again only after half the pile has gone. Two routes from one town fill together, so the first speaks for both.
+    if (every(world, TICKS_PER_SECOND)) for (const road of world.roads) {
+      const load = roadLoad(world, road);
+      if (load >= 0.95 && !road.full) {
+        road.full = true;
+        if (world.roads.find(r => r.a === road.a) === road) ctx.events.push({ type: 'road-full', roadId: road.id });
+      } else if (load < 0.5 && road.full) road.full = false;
+    }
+
     // Strangers trade too, so a buried market pays a little even before there is a second town.
     if (every(world, seconds(BALANCE.gifts.traderEvery))) for (const t of world.towns) if (world.tick >= t.resistsUntil && t.captor === null && !t.free) toll(world, t);
 

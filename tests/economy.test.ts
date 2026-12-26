@@ -216,3 +216,11 @@ test('an ally eats at a camp, and a rival does not', () => {
   expect(bread(0)).toBeGreaterThan(170);
   expect(bread(1)).toBeLessThan(130);
 });
+
+test('a road says once that it is full, and again only after it has cleared', () => {
+  const b = new Bench(), t = colony(b), told = (): number => b.seen.filter(e => e.type === 'road-full').length;
+  b.town.people = 0; b.run(20); expect(told()).toBe(0);
+  t.waiting.clay = 600; b.run(300); expect(told()).toBe(1);
+  t.waiting.clay = 0; b.run(20); expect(told()).toBe(1);
+  t.waiting.clay = 600; b.run(20); expect(told()).toBe(2);
+});
