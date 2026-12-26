@@ -1,4 +1,3 @@
-import { T } from './tmp.ts';
 /**
  * War: guarding home, gathering, marching, sieges, raids and going home in time.
  * What a company is doing can be read from its order, so nothing is remembered.
@@ -14,10 +13,9 @@ import { gatesOpen } from '../sim/town.ts';
 import type { Company, Town } from '../sim/types.ts';
 import { sightAt, visibleCarts } from '../sim/view.ts';
 import { middleOf, near, nearest, power, powerOf, towards, type Mind, type Spot } from './mind.ts';
-import { armySize, wantedArmy } from './nation.ts';
 
 /** Metres from an enemy town where an army draws up: too far for its soldiers to come out one by one, near enough for one rush. */
-const CAMP = T.camp ?? 122;
+const CAMP = 135;
 const ids = (list: readonly Company[]): number[] => list.map(c => c.id);
 const resting = (c: Company): boolean => (c.order.type === 'hold' || c.order.type === 'guard') && c.state !== 'fighting';
 const fresh = (c: Company): boolean => c.bread > BALANCE.bread.carried * 0.6 && c.nerve > 70;
@@ -74,7 +72,7 @@ function strike(m: Mind, group: readonly Company[], prey: Company, others: reado
 /** What is left of a beaten company goes back to the fields, and its people come out again as a full one. */
 function refit(m: Mind): void {
   if (!m.level.tidy) return;
-  const worn = m.army.filter(c => resting(c) && c.men < c.maxMen * T.refit && m.mine.some(t => dist(t.x, t.z, c.x, c.z) < 110 && m.world.tick >= t.resistsUntil && !near(m.foes, t, 95).length));
+  const worn = m.army.filter(c => resting(c) && c.men < c.maxMen * 0.5 && m.mine.some(t => dist(t.x, t.z, c.x, c.z) < 110 && m.world.tick >= t.resistsUntil && !near(m.foes, t, 95).length));
   if (worn.length && m.say({ type: 'send-home', companyIds: ids(worn) })) m.army = m.army.filter(c => !worn.includes(c));
 }
 
@@ -103,7 +101,7 @@ function holdSeat(m: Mind, main: Company[]): boolean {
 /** Sends as many as it takes, and no more, to each town in danger. Returns who is on it. */
 function defend(m: Mind, main: Company[]): Set<number> {
   const busy = new Set<number>(), { world } = m;
-  const alarms = m.mine.map(t => ({ t, enemies: near(m.foes, t, 95) })).map(a => ({ ...a, danger: powerOf(a.enemies) }))
+  const alarms = m.mine.map(t => ({ t, enemies: near(m.foes, t, m.level.sally) })).map(a => ({ ...a, danger: powerOf(a.enemies) }))
     .filter(a => a.danger > 0.15).sort((a, b) => b.danger * (b.t.capital ? 1.5 : 1) - a.danger * (a.t.capital ? 1.5 : 1));
   for (const { t, enemies, danger } of alarms) {
     const reach = danger > 1.5 || t.capital ? 400 : 200, help: Company[] = [];
@@ -115,7 +113,7 @@ function defend(m: Mind, main: Company[]): Set<number> {
     if (!help.length) continue;
     for (const c of help) busy.add(c.id);
     const begun = powerOf(help.filter(c => hunting(m, c) || c.state === 'fighting')) > strength * 0.4;
-    if (t.storm || strength >= danger * m.level.odds * (begun ? T.stop ?? 0.6 : T.start ?? 1.1)) {
+    if (t.storm || strength >= danger * m.level.odds * (begun ? 0.6 : 1.1)) {
       const prey = enemies.find(c => c.kind === 'siege') ?? nearest(enemies, t)!;
       strike(m, help.filter(c => c.state !== 'fighting' && !hunting(m, c) && !(c.order.type === 'move' && c.queue.length)), prey, enemies);
     } else if (!world.towns.some(o => attacks(help[0], o.id) && allied(world, o.owner, m.player))) guard(m, help.filter(c => c.state !== 'fighting' || c.nerve < 50), t);
@@ -132,7 +130,7 @@ function chooseTarget(m: Mind, from: Spot): Town | undefined {
   const seats = world.players.filter(p => p.alive && !allied(world, p.id, player)).map(p => seatOf(world, p.id));
   for (const t of m.marks) {
     const seen = canSeeTown(m, t);
-    let score = -dist(t.x, t.z, from.x, from.z) / 60 + (seats.includes(t) ? T.seat : 0) + t.layers.length * 0.4;
+    let score = -dist(t.x, t.z, from.x, from.z) / 60 + (seats.includes(t) ? 4 : 0) + t.layers.length * 0.4;
     if (seen) score += (t.turning ? 2 : 0) - powerOf(near(m.foes, t, 80)) * 0.4;
     // Stay with what has begun, or the army walks to and fro.
     const camp = camping(m, t);
@@ -199,8 +197,8 @@ function advance(m: Mind, main: Company[], target: Town): void {
   const { level } = m, seen = canSeeTown(m, target), open = target.walls.length === 0 || (seen && gatesOpen(target));
   const camp = camping(m, target), rams = (list: readonly Company[]): boolean => list.some(c => c.kind === 'siege');
   // What waits inside: the companies in sight and the people on the wall, or a guess.
-  const garrison = Math.max(seen ? 0.5 : 2, powerOf(near(m.foes, target, 85))) * T.garr + (seen ? target.people / T.ppl : 45 / T.ppl);
-  const need = Math.max(T.base ?? 2, garrison * level.odds * (T.mult ?? 1));
+  const garrison = Math.max(seen ? 0.5 : 2, powerOf(near(m.foes, target, 85))) * 1.25 + (seen ? target.people / 45 : 1);
+  const need = Math.max(level.least, garrison * level.odds);
   const front = main.filter(c => resting(c) && dist(c.x, c.z, camp.x, camp.z) < 60), coming = main.filter(c => goingTo(c, camp, 40)), storming = main.filter(c => attacks(c, target.id));
   const early = m.world.tick < level.warFrom * 60 * TICKS_PER_SECOND, spare = main.length - Math.ceil(main.length * level.staysHome) - front.length - coming.length - storming.length;
   // Whoever walks about at home can be called on too.
@@ -217,7 +215,7 @@ function advance(m: Mind, main: Company[], target: Town): void {
   const out = [...front, ...coming, ...storming], begun = powerOf(out) > 1, all = [...rest, ...out];
   const walk = rest.length ? dist(middleOf(rest).x, middleOf(rest).z, target.x, target.z) / 3.2 : Infinity, strength = powerOf(rest);
   if (seen && target.turning && walk * TICKS_PER_SECOND < target.turning.ticksLeft && strength >= need) { assault(m, rest.filter(c => c.kind !== 'siege'), target); return; }
-  const enough = rest.length >= 3 && (strength >= need * 1.6 || (strength >= need && armySize(m) >= wantedArmy(m) * level.gathered));
+  const enough = rest.length > 1 && strength >= need;
   if ((open || rams(all)) && (begun ? strength >= 2.5 && strength + powerOf(out) >= need : enough)) {
     if (level.every > 4) assault(m, rest, target); else move(m, rest, camp, target);
     return;
@@ -243,7 +241,7 @@ function scout(m: Mind, main: Company[]): void {
 /** Riders who live off the enemy: carts first, then fields and pits. Returns who is on it. */
 function raid(m: Mind): Set<number> {
   const { world } = m, riders = m.army.filter(c => c.kind === 'riders').sort((a, b) => a.id - b.id), on = new Set<number>();
-  const many = T.noraid ? 0 : m.level.raiders ? m.level.raiders + m.who.raiders : 0;
+  const many = m.level.raiders ? m.level.raiders + m.who.raiders : 0;
   if (!many || !m.marks.length || conquestClock(world)) return on;
   // Home comes first when its own fields are being raided.
   if (m.mine.some(t => powerOf(near(m.foes, t, 95)) > 1)) return on;

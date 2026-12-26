@@ -1,4 +1,3 @@
-import { T } from './tmp.ts';
 /** Building, growing, burying, founding, roads and calling people up. */
 import { AGES } from '../sim/data/ages.ts';
 import { BALANCE } from '../sim/data/balance.ts';
@@ -48,7 +47,7 @@ export function runNation(m: Mind): void {
   const active = mine.filter(t => !t.turning && t.captor === null && world.tick >= t.resistsUntil).sort((a, b) => Number(b.capital) - Number(a.capital) || b.people - a.people);
   for (const t of active) {
     setPriority(m, t);
-    if (peopleOf(world, t) >= homesIn(t) - 4 && have(t, 'house') < (t.capital ? 6 : 8) && !t.plots.some(p => p?.kind === 'house' && p.progress < 1)) buy(build(t, 'house'));
+    if (peopleOf(world, t) >= homesIn(t) - 4 && have(t, 'house') < Math.min(level.houses, t.capital ? 6 : 8) && !t.plots.some(p => p?.kind === 'house' && p.progress < 1)) buy(build(t, 'house'));
   }
   // People arrive town by town, so a well and another town are what makes a nation grow.
   if (level.grows > 2) for (const t of active) if (have(t, 'well') === 0) buy(build(t, 'well'));
@@ -59,7 +58,7 @@ export function runNation(m: Mind): void {
     if (site) buy({ cost: BALANCE.town.found, body: { type: 'found-town', fromId: capital.id, ...site } });
     else if (level.saves) for (const g of GOODS) purse[g] = Math.max(0, purse[g] - ((BALANCE.town.found as Partial<Goods>)[g] ?? 0));
   };
-  if (world.tick > (T.first ?? 1200) && mine.length < level.grows) settle();
+  if (world.tick > 1200 && mine.length < level.grows) settle();
   // A full road is work thrown away.
   const widen = (): void => { for (const r of world.roads) if (r.owner === player && r.laneProgress < 0 && r.lanes < 3 && roadLoad(world, r) >= 1) buy({ cost: laneCost(r), body: { type: 'add-lane', roadId: r.id } }, level.grows > 2); };
   if (capital && capital.age > 0) widen();
@@ -95,7 +94,7 @@ function setPriority(m: Mind, t: Town): void {
 /** Raises what the plan wants buried, then saves for the Turning and begins it when nobody is near enough to walk in. */
 function turn(m: Mind, t: Town, buy: (w: Want | null, keep?: boolean) => boolean): void {
   const { world } = m;
-  if (t.age >= world.config.maxAge || (!t.capital && t.age >= (m.capital?.age ?? 0))) return;
+  if (t.age >= world.config.maxAge || (t.age > 0 && world.tick < m.level.lingers * 600) || (!t.capital && t.age >= (m.capital?.age ?? 0))) return;
   const plan = burialPlan(world, t, m.who), gifts = t.plots.filter(p => p && isGift(p.kind)).length;
   if (gifts < 3 || plan.some(k => have(t, k) === 0)) {
     for (const k of plan) if (have(t, k) < plan.filter(o => o === k).length) { buy(build(t, k)); if (!m.level.saves) break; }
@@ -130,9 +129,9 @@ function recruit(m: Mind, towns: Town[], buy: (w: Want | null, keep?: boolean) =
     if (buy(muster(m, t, false))) return;
   }
 }
-export const armySize = (m: Mind): number => m.world.companies.filter(c => c.owner === m.player && c.state !== 'broken').length;
+const armySize = (m: Mind): number => m.world.companies.filter(c => c.owner === m.player && c.state !== 'broken').length;
 /** How many companies the nation can feed and still work its fields. */
-export function wantedArmy(m: Mind): number {
+function wantedArmy(m: Mind): number {
   let people = 0;
   for (const t of m.mine) if (m.world.tick >= t.resistsUntil) people += peopleOf(m.world, t);
   // With full stores or no age left to reach, hands are worth more on a spear than in a field.
@@ -142,6 +141,7 @@ export function wantedArmy(m: Mind): number {
 
 function muster(m: Mind, t: Town, urgent: boolean): Want | null {
   const { world } = m, mine = world.companies.filter(c => c.owner === m.player && c.state !== 'broken');
+  if (mine.length >= m.level.companies) return null;
   const mix = armyMix(m.who, m.foes, m.level.counters), kinds: UnitKind[] = [], count = (k: UnitKind): number => mine.filter(c => c.kind === k).length;
   // One crew for each 300 of wall they may meet, so a siege is over before help comes.
   const wall = Math.max(0, ...m.marks.map(t => AGES[t.age].wall)), rams = Math.min(3, Math.max(1, Math.round(wall / 300), Math.floor(mine.length / 6)));
