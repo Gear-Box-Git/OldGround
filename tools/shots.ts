@@ -1,5 +1,6 @@
 /** Takes pictures of the game for comparing with the concept art. npm run shots -- [name ...]. Needs npm run build first. */
 import { mkdirSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 
@@ -30,13 +31,13 @@ mkdirSync('shots', { recursive: true });
 const server = await preview({ preview: { port: 4179, host: '127.0.0.1' }, logLevel: 'error' });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 let bad = 0;
-await Promise.all(names.map(async name => {
+const take = async (name: string): Promise<void> => {
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
   page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning' && !/GPU stall|swiftshader/i.test(m.text())) { console.log(name, m.text().slice(0, 600)); if (m.type() === 'error') bad++; } });
   page.on('pageerror', e => { bad++; console.log(name, 'threw', e.message); });
   // tsx wraps named functions with this helper, which the page does not have.
   await page.addInitScript('globalThis.__name = f => f');
-  await page.goto('http://127.0.0.1:4179/');
+  await page.goto('http://127.0.0.1:4179/', { timeout: 90_000 });
   await page.waitForFunction(() => (window as any).oldground?.session);
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate(({ code, table, title }) => {
@@ -54,6 +55,9 @@ await Promise.all(names.map(async name => {
   const s = await page.evaluate(() => (window as any).oldground.session.renderer.stats());
   console.log(`shots/${name}.png`, s);
   await page.close();
-}));
+};
+// Without a graphics card each page keeps a processor or two busy, so not all at once.
+const todo = [...names];
+await Promise.all(Array.from({ length: Math.max(1, Math.floor(availableParallelism() / 2)) }, async () => { for (let n = todo.shift(); n; n = todo.shift()) await take(n); }));
 await browser.close(); await server.close();
 process.exit(bad ? 1 : 0);
