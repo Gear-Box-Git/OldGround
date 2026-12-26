@@ -12,9 +12,9 @@ Windows may warn you that the publisher is unknown, because the game is not sign
 
 This is an early build from stage 1 of three. You can play a match of three ages (Reed, Bronze and Road) against one computer opponent.
 
-Working: gathering and growth, twelve building plots, burying and gifts, sight and borders, second towns, roads that fill up, companies with bread and nerve, flanking, walls and capture, the cutaway view, and sound.
+Working: gathering and growth, twelve building plots, burying and gifts, sight and borders, second towns, roads that fill up, companies with bread and nerve, flanking, walls and capture, the cutaway view, sound, and music that gains an instrument with each age.
 
-Not here yet: the later four ages, differences between the four peoples, tunnels, study, landmarks, lookouts, pacts, ships and aircraft, two of the three ways to win, music, saving, multiplayer and the campaign. [docs/PLAN.md](docs/PLAN.md) has the whole plan.
+Not here yet: the later four ages, differences between the four peoples, tunnels, study, landmarks, lookouts, pacts, ships and aircraft, two of the three ways to win, saving, multiplayer and the campaign. [docs/PLAN.md](docs/PLAN.md) has the whole plan.
 
 ## How to play
 

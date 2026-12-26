@@ -8,7 +8,7 @@ import { chromium } from 'playwright';
 import { createServer } from 'vite';
 
 const SECONDS = 30, HEAR = 48000;
-const names = process.argv.slice(2).length ? process.argv.slice(2) : ['peace', 'attack', 'war', 'above', 'turning', 'cut'];
+const names = process.argv.slice(2).length ? process.argv.slice(2) : ['peace', 'attack', 'war', 'above', 'turning', 'cut', 'music-1-peace', 'music-3-peace', 'music-7-peace', 'music-7-war'];
 mkdirSync('shots/sound', { recursive: true });
 const server = await createServer({ server: { port: 4180, host: '127.0.0.1' }, logLevel: 'error' });
 await server.listen();
@@ -28,7 +28,7 @@ await Promise.all(names.slice(0, 3).map(async () => {
     }, { name, SECONDS, HEAR });
     writeFileSync(`shots/sound/${name}.wav`, Buffer.from(r.wav, 'base64'));
     writeFileSync(`shots/sound/${name}.png`, Buffer.from(r.picture, 'base64'));
-    console.log(name.padEnd(8), `average ${r.average.toFixed(1)} dB, loudest second ${r.loudest.toFixed(1)} dB, peak ${r.peak.toFixed(2)}, most voices ${r.voices}`, JSON.stringify(r.heard));
+    console.log(name.padEnd(14), `average ${r.average.toFixed(1)} dB, loudest second ${r.loudest.toFixed(1)} dB, peak ${r.peak.toFixed(2)}, most voices ${r.voices}`, JSON.stringify(r.heard));
   }
 }));
 await browser.close(); await server.close();

@@ -6,6 +6,7 @@
  *   news ──────────────────────────────────── ├─► all ─► limiter ─► round ─► out
  *   music ───────────────────────► step back ─┘
  */
+import { Band } from './band.ts';
 import { dice, RATE, soft } from './dsp.ts';
 import type { Beds, Cue } from './ears.ts';
 import type { Forged } from './forge.ts';
@@ -13,7 +14,7 @@ import type { Volumes } from './settings.ts';
 import type { Bed, Shot } from './sounds.ts';
 
 /** Loudness of each loop when it is all you hear. */
-const BED_LEVEL: Record<Bed, number> = { wind: 0.28, meadow: 0.3, water: 0.24, town: 0.3, fire: 0.3, march: 0.36, hooves: 0.45, wheels: 0.35, battle: 0.95, rumble: 0.4, under: 0.45 };
+const BED_LEVEL: Record<Bed, number> = { wind: 0.28, meadow: 0.3, water: 0.24, town: 0.3, fire: 0.3, march: 0.36, hooves: 0.45, wheels: 0.35, battle: 0.6, rumble: 0.4, under: 0.45 };
 /** Turns a cue's loudness into gain. Leaves headroom for a few at once. */
 const TRIM = 0.42;
 const MOST_VOICES = 24;
@@ -28,7 +29,8 @@ const clearTo = (far: number): number => 15000 * 0.045 ** far;
 
 export class Speaker {
   readonly ctx: BaseAudioContext;
-  readonly music: GainNode;
+  readonly band: Band;
+  private readonly music: GainNode;
   private readonly all: GainNode;
   private readonly world: GainNode;
   private readonly air: GainNode;
@@ -59,6 +61,7 @@ export class Speaker {
     this.news = gain(this.all);
     this.musicAside = gain(this.all);
     this.music = gain(this.musicAside);
+    this.band = new Band(ctx, this.music);
     const valley = ctx.createConvolver();
     valley.buffer = this.valley();
     valley.connect(this.world);
@@ -78,6 +81,7 @@ export class Speaker {
 
   /** Takes a finished sound from the worker. */
   receive(f: Forged): void {
+    if (f.kind === 'note') { this.band.receive(f.who, f.midi, f.data, f.loud); return; }
     const buffer = (...sides: Float32Array<ArrayBuffer>[]): AudioBuffer => { const b = this.ctx.createBuffer(sides.length, sides[0].length, RATE); sides.forEach((d, i) => b.copyToChannel(d, i)); return b; };
     if (f.kind === 'shot') { this.shots.set(f.name, { takes: f.takes.map(d => buffer(d)), loud: f.loud, last: -1 }); return; }
     const { ctx } = this, source = ctx.createBufferSource(), dull = ctx.createBiquadFilter(), gain = ctx.createGain(), pan = ctx.createStereoPanner();
@@ -94,7 +98,7 @@ export class Speaker {
   }
 
   /** Turns the world down, for a pause or the end of a match. */
-  hush(level: number): void { this.air.gain.setTargetAtTime(level, this.ctx.currentTime, 0.25); }
+  hush(level: number, music = 1): void { this.air.gain.setTargetAtTime(level, this.ctx.currentTime, 0.25); this.band.level.gain.setTargetAtTime(music, this.ctx.currentTime, 0.25); }
 
   mix(beds: Beds): void {
     const now = this.ctx.currentTime;

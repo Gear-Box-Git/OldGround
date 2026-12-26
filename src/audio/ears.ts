@@ -30,7 +30,7 @@ const hand = (db: number, gap = 0.05): Manner => ({ db, size: 'hand', room: 1, g
 
 export const MANNERS: Record<Shot, Manner> = {
   chop: small(-20, 2, 0.3), pick: small(-23, 2, 0.3), reap: small(-25, 1, 0.4), hammer: small(-19, 2, 0.25), goods: small(-24, 1, 1.2), bird: small(-26, 1, 0.8),
-  clash: big(-15, 3, 0.3), arrows: big(-17, 2, 0.4), sling: big(-14), muskets: big(-12, 2, 0.35), cannon: big(-8, 2, 0.4), stones: big(-18), wall: big(-12, 2, 0.35), breach: big(-6, 1, 0.8),
+  clash: big(-18, 3, 0.3), arrows: big(-17, 2, 0.4), sling: big(-14), muskets: big(-12, 2, 0.35), cannon: big(-8, 2, 0.4), stones: big(-18), wall: big(-12, 2, 0.35), breach: big(-6, 1, 0.8),
   rout: big(-14, 1, 0.9), cheer: big(-17, 1, 2), crash: big(-13, 1, 0.5),
   alarm: news(-8, 6), storming: news(-7, 6), raid: news(-11, 6), hungry: news(-14, 8), routed: news(-12, 7), ready: news(-15), built: news(-17), founded: news(-14), lane: news(-18), full: news(-17, 10),
   turning: news(-9), turned: news(-8), taken: news(-9), lost: news(-8), victory: news(-7), defeat: news(-7), dig: news(-8, 6), crack: news(-9), idea: news(-14), pact: news(-15), broken: news(-13), landmark: news(-11), honour: news(-19, 3),
