@@ -135,6 +135,10 @@ export interface Town {
   waiting: Goods;
   /** Health of each wall section, WALL_SECTIONS long, or empty before the Bronze Age. */
   walls: number[];
+  /** Wall health that is paid for and still to be laid (`repair-walls`). */
+  repairs: number;
+  /** A free town: a friend of `owner` that shares its sight, works for itself and takes no orders. */
+  free: boolean;
   turning: Turning | null;
   /** The town works for nobody until this tick, after capture. */
   resistsUntil: number;
@@ -196,10 +200,20 @@ export interface Cart {
 
 // ---------------------------------------------------------------- armies
 
+/** Companies ordered together share one of these, so they march as a body. Left out, a company marches alone. */
+export interface March {
+  /** The same for every company that got the order together. */
+  id: number;
+  /** Middle of the group's goal. They share one search for the way there. */
+  x: number; z: number;
+  /** Metres to the right of the middle of the group while it marches. */
+  lane: number;
+}
+
 export type Order =
   | { type: 'hold' }
-  | { type: 'move'; x: number; z: number; fx: number; fz: number }
-  | { type: 'attack'; targetId: EntityId }
+  | { type: 'move'; x: number; z: number; fx: number; fz: number; march?: March }
+  | { type: 'attack'; targetId: EntityId; march?: March }
   | { type: 'guard'; targetId: EntityId }
   | { type: 'dig'; townId: EntityId; layer: number; slot: number }
   | { type: 'counter-dig'; tunnelId: EntityId }
@@ -235,8 +249,10 @@ export interface Company {
   queue: Order[];
   /** Remaining way points: x0, z0, x1, z1, ... */
   path: number[];
+  /** Ticks in a row that something has stood in its way. */
+  stall?: number;
   state: 'mustering' | 'ready' | 'marching' | 'fighting' | 'broken' | 'digging';
-  /** Ticks until a mustering company is ready, or until it can strike again. */
+  /** Ticks until a mustering company is ready, or until the weight of a charge is spent. */
   timer: number;
   charging: boolean;
   /** 0 raw, 1 trained, 2 veteran, 3 famous. */
@@ -303,6 +319,8 @@ export interface World {
   carts: Cart[];
   companies: Company[];
   tunnels: Tunnel[];
+  /** Companies waiting for a way to be found, first come first served. */
+  pathQueue: EntityId[];
   pacts: Pact[];
   offers: Offer[];
   outcome: Outcome | null;
