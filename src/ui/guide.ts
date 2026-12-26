@@ -167,6 +167,9 @@ export function watch(l: Lesson): void {
   if (world.roads.some(r => r.owner === me && l.selected.has(r.id))) seen.road = true;
 }
 
+/** In the open middle of the screen, between the panels. */
+function clear(game: Game, t: Spot): boolean { const p = game.renderer.project(t.x, groundAt(game.world.map, t.x, t.z), t.z); return !!p && p.x > 0.1 && p.x < 0.75 && p.y > 0.12 && p.y < 0.72; }
+
 export class GuidePanel implements Panel {
   readonly root = el('div');
   /** Kept in the save, so that a first match can be left and come back to. */
@@ -214,7 +217,9 @@ export class GuidePanel implements Panel {
     const foe = s.id === 'win' ? rival(l.world, l.me) : undefined, now = performance.now();
     if (foe && !knowsTown(l.world, l.me, foe) && now - this.rang > 6000) { this.rang = now; this.ring({ x: foe.x, z: foe.z }); }
     const wait = s.wait?.(l) ?? '';
-    setText(this.wait, wait ? `Waiting for more. ${wait}. Press ${keyOf('faster')} to let time run faster` : ''); setClass(this.wait, 'hidden', !wait);
+    // The next click is on the capital, but the player is looking elsewhere, or a panel lies over it.
+    const t = home(game.world, game.me), away = t && s.spot?.(game) === t && game.cutTown === null && !clear(game, t);
+    setText(this.wait, away ? `Your capital is out of view. Press ${keyOf('home')} to go back to it` : wait ? `Waiting for more. ${wait}. Press ${keyOf('faster')} to let time run faster` : ''); setClass(this.wait, 'hidden', !wait && !away);
     const sel = s.spot?.(game) ? null : s.point?.(game);
     this.point(sel ? [...document.querySelectorAll(sel)].find(e => e.getClientRects().length > 0) ?? null : null);
   }

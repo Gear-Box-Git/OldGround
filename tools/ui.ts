@@ -58,7 +58,7 @@ const visit = async (name: string): Promise<void> => {
     const wrong = await page.evaluate(code => {
       const o = (window as any).oldground;
       (new Function('g', 'o', 'rich', `(${code[0]})(g, o)`) as any)(o.session, o, new Function('g', `(${code[1]})(g)`));
-      o.session.paused = true;
+      o.session.paused = true; o.session.stop();
       for (let i = 0; i < 8; i++) o.session.draw(0.12);
       o.session.draw(0);
       const out: string[] = [], seen = (e: Element): DOMRect | null => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? r : null; };

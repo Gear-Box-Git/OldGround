@@ -49,6 +49,7 @@ for (let turn = 0; turn < 400; turn++) {
     if (stuck % 25 === 1) await page.mouse.click(640, 340, { button: 'right' });
     continue;
   }
+  if (await page.evaluate(() => /out of view/.test(document.querySelector('.guide .wait:not(.hidden)')?.textContent ?? ''))) { await page.keyboard.press('h'); continue; }
   const t = await target();
   if (!t) {
     // Only the search for a site is left to the player.

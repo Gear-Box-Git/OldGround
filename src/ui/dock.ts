@@ -15,6 +15,8 @@ import { keyOf, keys, type Action } from './keys.ts';
 import type { Game, Panel } from './panel.ts';
 
 const isGift = (kind: string): kind is GiftKind => (GIFT_KINDS as readonly string[]).includes(kind);
+/** "One buried layer, three gifts". */
+const under = (t: Town): string => { const l = t.layers.length, g = giftCount(t); return `${capital(count(l))} buried layer${l === 1 ? '' : 's'}, ${count(g)} gift${g === 1 ? '' : 's'}`; };
 export const BURIALS = 3;
 
 /** How far a town is on its way to the next age, one part for each thing it needs. */
@@ -63,7 +65,7 @@ export class DockPanel implements Panel {
     else if (town && town.captor === game.me) this.captured(game, town);
     else if (town?.free && mine) this.say(`${town.name}, a free town`, 'It looks after itself, takes no orders and sends no goods. You see what it sees');
     else if (town && mine) this.town(game, town);
-    else if (town) this.say(town.name, `${AGES[town.age].name}. ${capital(count(town.layers.length))} buried layers, ${count(giftCount(town))} gifts. The oldest town is always the best prize`);
+    else if (town) this.say(town.name, `${AGES[town.age].name}. ${under(town)}. The oldest town is always the best prize`);
     else if (road) this.road(game, road);
     else this.nation(game);
   }
@@ -110,7 +112,7 @@ export class DockPanel implements Panel {
     if (!home) { this.dock.classList.add('hidden'); return; }
     this.live.push(() => {
       const need = turningNeeds(world, home);
-      this.say(home.name, `${capital(count(home.layers.length))} buried layers, ${count(giftCount(home))} gifts. ${home.age < world.config.maxAge ? `Next: ${AGES[need.to].name}` : 'The last age'}`);
+      this.say(home.name, `${under(home)}. ${home.age < world.config.maxAge ? `Next: ${AGES[need.to].name}` : 'The last age'}`);
     });
     const sites = (good: string) => () => towns().reduce((n, t) => n + t.worksites.filter(s => s.good === good && s.workers > 0).length, 0);
     this.count(() => towns().reduce((n, t) => n + t.people, 0), 'Workers', 'People at home, at work in the fields, woods and pits');
