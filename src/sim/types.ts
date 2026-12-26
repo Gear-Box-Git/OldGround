@@ -180,6 +180,8 @@ export interface Road {
   laneFreeAt: number[];
   /** Nothing leaves before this tick: the road was raided. */
   cutUntil: number;
+  /** It has filled up and not cleared since, so `road-full` is told once. */
+  full?: boolean;
 }
 
 export interface Cart {
