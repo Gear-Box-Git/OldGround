@@ -3,9 +3,10 @@ import * as THREE from 'three';
 import { fbm, hash2 } from '../../sim/core/rng.ts';
 import { smoothstep } from '../../sim/core/dmath.ts';
 import { CELL, mapWidth, moundFoot, TOWN_RADIUS } from '../../sim/geometry.ts';
-import type { SimEvent, Town, World } from '../../sim/index.ts';
+import type { Ruin, SimEvent, Town, World } from '../../sim/index.ts';
 import { Ground } from '../../sim/types.ts';
-import { dropMound, groundAt, moundShape, moundsOf, raise, restAt, setMound, type Mound } from '../ground.ts';
+import { sightAt } from '../../sim/view.ts';
+import { dropMound, groundAt, landAt, moundShape, moundShare, moundsOf, raise, restAt, setMound, type Mound } from '../ground.ts';
 import { landMaterial, landUniforms } from '../materials.ts';
 import { LAND } from '../palette.ts';
 import type { Layer, View } from '../view.ts';
@@ -21,6 +22,9 @@ const PATCH_OUT = 9;
 
 const hex = (h: number): [number, number, number] => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
 const P = Object.fromEntries(Object.entries(LAND).map(([k, v]) => [k, hex(v)])) as Record<keyof typeof LAND, [number, number, number]>;
+
+/** Whether the feet of two mounds meet. */
+const touch = (a: Pick<Mound, 'x' | 'z' | 'layers'>, b: Pick<Mound, 'x' | 'z' | 'layers'>): boolean => Math.hypot(a.x - b.x, a.z - b.z) < moundFoot(a.layers) + moundFoot(b.layers) + 10;
 
 export class TerrainLayer implements Layer {
   readonly root = new THREE.Group();
@@ -48,7 +52,8 @@ export class TerrainLayer implements Layer {
       index.set([i, i + w, i + 1, i + 1, i + w, i + w + 1], k); k += 6;
     }
     this.geo.setIndex(new THREE.BufferAttribute(index, 1));
-    for (const m of [...world.towns, ...world.ruins]) this.learn(m, false);
+    for (const t of world.towns) this.learn(t, false);
+    for (const r of world.ruins) if (!this.settled(r)) this.learn(r, false);
     this.shape(0, 0, n, n);
     this.geo.computeBoundingSphere();
     const land = new THREE.Mesh(this.geo, this.mat);
@@ -69,9 +74,20 @@ export class TerrainLayer implements Layer {
     const { map, tick } = this.world, layers = t.layers.length, had = moundsOf(map).find(m => m.id === t.id);
     const move = rising && had !== undefined && had.layers < layers;
     const m: Mound = { id: t.id, x: t.x, z: t.z, base: t.baseHeight, layers, from: move ? had.layers : layers, since: tick, risen: move ? 0 : 1 };
+    // People who settle on a ruin level it: from then on it lies as low as the rules say.
+    if (this.world.towns.some(o => o.id === t.id)) for (const o of [...moundsOf(map)]) if (touch(o, m) && !this.world.towns.some(l => l.id === o.id)) this.forget(o);
     setMound(map, m);
     this.patch(m);
   }
+
+  private forget(m: Mound): void {
+    this.unpatch(m.id); dropMound(this.world.map, m.id);
+    const r = moundFoot(m.layers) + PATCH_OUT + STEP, c = (v: number): number => Math.min(this.n, Math.max(0, v));
+    this.shape(c(Math.floor((m.x - r) / STEP)), c(Math.floor((m.z - r) / STEP)), c(Math.ceil((m.x + r) / STEP)), c(Math.ceil((m.z + r) / STEP)));
+  }
+
+  /** Whether a town that we know of stands on this ruin. */
+  private settled(r: Ruin): boolean { return moundsOf(this.world.map).some(m => touch(m, { x: r.x, z: r.z, layers: r.layers.length }) && this.world.towns.some(t => t.id === m.id)); }
 
   /** Rings and spokes over one mound. The coarse land dips out of sight beneath it. */
   private patch(m: Mound): void {
@@ -96,6 +112,7 @@ export class TerrainLayer implements Layer {
     mesh.castShadow = mesh.receiveShadow = true;
     // Where each point ends, for while the mound rises.
     mesh.userData.rest = pos.slice();
+    mesh.userData.share = Float32Array.from({ length: count }, (_, i) => { const x = pos[i * 3], z = pos[i * 3 + 2]; return moundShare(map, m, Math.hypot(x - m.x, z - m.z), landAt(map, x, z)); });
     this.root.add(mesh); this.patches.set(m.id, mesh);
     if (m.risen < 1) this.lift(m);
   }
@@ -105,8 +122,8 @@ export class TerrainLayer implements Layer {
   private lift(m: Mound): void {
     const p = this.patches.get(m.id);
     if (!p) return;
-    const at = p.geometry.attributes.position, a = at.array as Float32Array, rest = p.userData.rest as Float32Array, left = 1 - smoothstep(0, 1, m.risen);
-    for (let i = 0; i < a.length; i += 3) { const d = Math.hypot(rest[i] - m.x, rest[i + 2] - m.z); a[i + 1] = rest[i + 1] - (moundShape(m.layers, d) - moundShape(m.from, d)) * left; }
+    const at = p.geometry.attributes.position, a = at.array as Float32Array, rest = p.userData.rest as Float32Array, share = p.userData.share as Float32Array, left = 1 - smoothstep(0, 1, m.risen);
+    for (let i = 0; i < a.length; i += 3) { const d = Math.hypot(rest[i] - m.x, rest[i + 2] - m.z); a[i + 1] = rest[i + 1] - (moundShape(m.layers, d) - moundShape(m.from, d)) * left * share[i / 3]; }
     at.needsUpdate = true;
   }
 
@@ -183,7 +200,7 @@ export class TerrainLayer implements Layer {
     const { map } = this.world, width = mapWidth(map), pos: number[] = [], col: number[] = [], index: number[] = [];
     const wall = (at: (t: number) => [number, number]): void => {
       for (let s = 0; s <= width / 4; s++) {
-        const [x, z] = at(s * 4), y = groundAt(map, x, z);
+        const [x, z] = at(s * 4), y = restAt(map, x, z);
         soilColumn(y, x + z, (h, c) => { pos.push(x, h, z); col.push(...c); });
         if (s > 0) { const n = SOIL_STEPS, b = pos.length / 3 - n, a = b - n; for (let k = 0; k + 1 < n; k++) index.push(a + k, a + k + 1, b + k, b + k, a + k + 1, b + k + 1); }
       }
@@ -214,8 +231,10 @@ export class TerrainLayer implements Layer {
   update(view: View): void {
     const { map } = view.world;
     // A town that is gone leaves a ruin with a mound of its own.
-    for (const m of [...moundsOf(map)]) if (!view.world.towns.some(t => t.id === m.id) && !view.world.ruins.some(r => r.id === m.id)) { this.unpatch(m.id); dropMound(map, m.id); }
-    for (const r of view.world.ruins) if (!this.patches.has(r.id)) this.learn(r, false);
+    // A town that is gone stays in the picture until we have seen the place again.
+    const { world, me } = view;
+    for (const m of [...moundsOf(map)]) if (sightAt(world, me, m.x, m.z) === 2 && !world.towns.some(t => t.id === m.id) && !world.ruins.some(r => r.id === m.id)) this.forget(m);
+    for (const r of world.ruins) if (!this.patches.has(r.id) && sightAt(world, me, r.x, r.z) === 2 && !this.settled(r)) this.learn(r, false);
     const moving = moundsOf(map).filter(m => m.risen < 1);
     raise(map, view.world.tick + view.blend - 1);
     for (const m of moving) this.lift(m);

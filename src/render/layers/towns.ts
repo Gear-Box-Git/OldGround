@@ -4,7 +4,7 @@ import type { Town } from '../../sim/index.ts';
 import { smoothstep } from '../../sim/core/dmath.ts';
 import { sharesSight } from '../../sim/geometry.ts';
 import { knowsTown, sightAt } from '../../sim/view.ts';
-import { restAt, risen } from '../ground.ts';
+import { moundsOf, restAt, risen } from '../ground.ts';
 import { landMaterial } from '../materials.ts';
 import { townKey, townModel } from '../models/town.ts';
 import { TEAMS } from '../palette.ts';
@@ -33,15 +33,16 @@ export class TownLayer implements Layer {
       if (!knowsTown(world, me, t)) continue;
       // A rival's town out of sight stays as we last saw it.
       const news = !s || sharesSight(world, t.owner, me) || sightAt(world, me, t.x, t.z) === 2, // Homes come and go only when the number of people has really changed, not with every company called up and sent home.
-        people = s && Math.abs(s.people - t.people) < 9 ? s.people : t.people, key = news ? townKey(world, t, people) : s!.key;
+        people = s && Math.abs(s.people - t.people) < 9 ? s.people : t.people, key = news ? `${townKey(world, t, people)}|${moundsOf(world.map).find(m => m.id === t.id)?.layers}` : s!.key;
+      // When the ground starts to rise, the town that stood there becomes the old one, even if its successor has to wait for its turn to be made.
+      const last = s && (s.meshes[0] ?? s.meshes[1]);
+      if (s && last && !s.old && s.key !== key && risen(world.map, t.id) < 0.3) { s.old = last; last.visible = true; s.meshes[s.meshes.indexOf(last) as 0 | 1] = null; this.drop(s); }
       const stale = !s || s.key !== key || !s.meshes[which];
       // One town a frame is plenty, so a busy moment never stutters.
       if (stale && !drew && (news || !s?.meshes[1 - which])) {
         drew = true;
         const mesh = this.model(view, t, people);
         if (!s) this.shown.set(t.id, s = { key, people, meshes: [null, null], old: null });
-        const up = risen(world.map, t.id), last = s.meshes[0] ?? s.meshes[1];
-        if (up < 0.3 && last && !s.old) { s.old = last; last.visible = true; s.meshes[s.meshes.indexOf(last) as 0 | 1] = null; }
         this.drop(s); s.key = key; s.people = people;
         s.meshes[which] = mesh;
       }

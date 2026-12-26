@@ -4,7 +4,7 @@ import { smoothstep } from '../../sim/core/dmath.ts';
 import { mapWidth, moundFoot } from '../../sim/geometry.ts';
 import type { Town, World } from '../../sim/index.ts';
 import type { BuriedBuilding } from '../../sim/types.ts';
-import { DRAWN_LAYER, drawnVersion, groundAt, risen } from '../ground.ts';
+import { DRAWN_LAYER, drawnVersion, groundAt, risen, rising } from '../ground.ts';
 import { Kit, TEAM } from '../kit.ts';
 import { landMaterial, landUniforms } from '../materials.ts';
 import { LAND, LAYER_COLOURS, STUFF as S, TEAMS } from '../palette.ts';
@@ -109,7 +109,7 @@ export class CutawayLayer implements Layer {
     // Rooms lie in the mound: hide them until the cut is through its slope, and while the newest is still being covered.
     this.rooms!.visible = up >= 1 ? this.open > 0.6 : this.open > 0.6 && up > 0.5;
 
-    const face = `${this.town}|${drawnVersion(world.map)}|${world.map.version}|${z.toFixed(2)}|${up.toFixed(3)}|${t.age}|${this.rooms!.visible}`;
+    const face = `${this.town}|${drawnVersion(world.map)}|${world.map.version}|${z.toFixed(2)}|${rising(world.map)}|${t.age}|${this.rooms!.visible}`;
     if (face !== this.faceKey) {
       this.faceKey = face;
       if (this.face) { this.root.remove(this.face); this.face.geometry.dispose(); }

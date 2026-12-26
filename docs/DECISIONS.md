@@ -110,3 +110,4 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **The burying takes five seconds after the Turning ends.** The earth rises, the old town sinks into it, and the new town comes up through it. This is only a picture: the new town works from the first moment.
 - **Homes, walls, people and trees are never sliced by the cut.** They stand or go as a whole. Only the ground is cut.
 - **A layer with more than three rooms draws them smaller.** That happens when a captured town's gifts are carried home.
+- **Settling on or beside a ruin levels it in the picture.** From then on its mound is drawn as low as the rules say, so the new town stands on even ground. A town that fell out of your sight stays in the picture until you see the place again.

@@ -35,6 +35,8 @@ export function raise(map: MapState, now: number): void {
   const d = of(map);
   for (const m of d.mounds) if (m.risen < 1) { m.risen = Math.min(1, Math.max(0, (now - m.since) / RISE_TICKS)); if (m.risen === 1) d.version++; }
 }
+/** Changes with every frame while any mound rises, and is empty while all rest. */
+export const rising = (map: MapState): string => of(map).mounds.filter(m => m.risen < 1).map(m => `${m.id}:${m.risen.toFixed(3)}`).join();
 /** How far a town has risen since its last Turning: 1 when it stands still. */
 export const risen = (map: MapState, id: number): number => of(map).mounds.find(m => m.id === id)?.risen ?? 1;
 
@@ -64,17 +66,25 @@ export function landAt(map: MapState, x: number, z: number): number {
   return cubic(row(iz - 1), row(iz), row(iz + 1), row(iz + 2), v);
 }
 
+/** How much of a mound's own shape shows, `d` metres from its middle: all of it as far as its foot, then it eases into the `land` around it. It never fills in a river. */
+export function moundShare(map: MapState, m: Mound, d: number, land: number): number {
+  if (d < TOWN_RADIUS) return 1;
+  const foot = moundFoot(m.layers);
+  return (1 - smoothstep(foot - 1, foot + 5, d)) * smoothstep(map.waterLevel - 0.6, map.waterLevel + 0.6, land);
+}
+
 function at(map: MapState, x: number, z: number, settled: boolean): number {
+  let y = -Infinity, land = NaN;
   for (const m of of(map).mounds) {
-    const dx = x - m.x, dz = z - m.z, foot = moundFoot(m.layers), edge = foot + 5, dd = dx * dx + dz * dz;
+    const dx = x - m.x, dz = z - m.z, edge = moundFoot(m.layers) + 5, dd = dx * dx + dz * dz;
     if (dd >= edge * edge) continue;
-    const d = Math.sqrt(dd), to = moundShape(m.layers, d), y = m.base + (settled || m.risen >= 1 ? to : moundShape(m.from, d) + (to - moundShape(m.from, d)) * smoothstep(0, 1, m.risen));
-    if (d < TOWN_RADIUS) return y;
-    // Ease into the land around it, and never fill in a river.
-    const land = landAt(map, x, z), k = (1 - smoothstep(foot - 1, edge, d)) * smoothstep(map.waterLevel - 0.6, map.waterLevel + 0.6, land);
-    return land + (y - land) * k;
+    const d = Math.sqrt(dd), to = moundShape(m.layers, d), h = m.base + (settled || m.risen >= 1 ? to : moundShape(m.from, d) + (to - moundShape(m.from, d)) * smoothstep(0, 1, m.risen));
+    if (d < TOWN_RADIUS) return h;
+    if (land !== land) land = landAt(map, x, z);
+    // Where the feet of two mounds meet, the higher one shows.
+    y = Math.max(y, land + (h - land) * moundShare(map, m, d, land));
   }
-  return landAt(map, x, z);
+  return y > -Infinity ? y : landAt(map, x, z);
 }
 
 /** The ground right now. */
