@@ -37,6 +37,15 @@ What the design leaves open, what we chose and why. Add to the end. To change on
 25. **Conquest is holding every rival's first capital for three minutes.** The clock starts when the last of them is taken and stops if one is won back. A nation with no town left is out at once, as before. Without this rule a beaten nation moved its capital and the match went on for another ten minutes.
 26. **Gifts are balanced by lot.** `npm run balance -- 200 --gifts` puts random gifts into each first Turning. Each kind should win between 40% and 60% of the matches it is in, whatever the computer would have chosen.
 
+## How it looks
+
+27. **People are drawn a third to a half larger than life.** At true size a man is a speck beside his house. The concept pictures enlarge them too. Only the drawing changes: distances in the rules stay in metres.
+28. **Gates stand where roads arrive.** The rules only care whether the wall holds. The picture puts one gate due south and one wherever a road meets the wall, so carts do not drive through stone.
+29. **Boats, landings and the crowd in the square are scenery.** They follow the number of people and the water nearby, but carry nothing and cannot be hurt. Docks and trade ships will be real ones in stage 2.
+30. **Straw, brick, stone and tile are drawn by one shader,** chosen by the paint a shape is given. A new model gets its grain for free by using a colour from `STUFF`.
+31. **A rival's town out of sight stays as you last saw it.** Drawing its walls and houses as they are now would tell you what your scouts have not.
+32. **The fallen lie for 14 seconds, 320 at most.** Long enough to show where the line stood, short enough that a long war stays fast.
+
 ## Battles and sieges
 
 These carry a letter, so that areas writing at the same time do not fight over numbers. The amounts are in `sim/data/battle.ts` and `units.ts`.
