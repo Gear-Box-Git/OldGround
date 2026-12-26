@@ -87,12 +87,20 @@ describe('mounds in the terrain', () => {
       world.towns.push(t);
       terrain.events([{ type: 'terrain-changed', x: t.x, z: t.z, radius: 50 }]);
       show();
-      const heights = () => Array.from({ length: 24 }, (_, i) => groundAt(world.map, t.x + Math.sin(i) * 26, t.z + Math.cos(i) * 26)), live = heights();
-      for (const h of live) expect(h).toBeCloseTo(t.baseHeight + drawnHeight(0));
+      const heights = () => Array.from({ length: 240 }, (_, i) => groundAt(world.map, t.x + Math.sin(i) * (8 + i / 5), t.z + Math.cos(i) * (8 + i / 5))), live = heights();
+      for (const h of live.slice(0, 100)) expect(h).toBeCloseTo(t.baseHeight + drawnHeight(0));
       for (const m of [...moundsOf(world.map)]) dropMound(world.map, m.id);
       new TerrainLayer(world);
       expect(heights()).toEqual(live);
     }
+  });
+
+  it('leave a ruin alone when a town is founded beside it', () => {
+    const { world, terrain, r, b, show } = ruined();
+    show();
+    const top = groundAt(world.map, r.x, r.z), t: Town = { ...b, id: 9002, x: r.x + 80, layers: [] };
+    world.towns.push(t);
+    for (const n of [0, 2]) { t.layers = layers(n); terrain.events([{ type: 'terrain-changed', x: t.x, z: t.z, radius: 50 }]); show(); expect(groundAt(world.map, r.x, r.z)).toBe(top); }
   });
 
   it('are drawn where people stand on them, all the way up', () => {

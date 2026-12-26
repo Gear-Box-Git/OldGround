@@ -23,8 +23,8 @@ const PATCH_OUT = 9;
 const hex = (h: number): [number, number, number] => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
 const P = Object.fromEntries(Object.entries(LAND).map(([k, v]) => [k, hex(v)])) as Record<keyof typeof LAND, [number, number, number]>;
 
-/** Whether the feet of two mounds meet. */
-const touch = (a: Pick<Mound, 'x' | 'z' | 'layers'>, b: Pick<Mound, 'x' | 'z' | 'layers'>): boolean => Math.hypot(a.x - b.x, a.z - b.z) < moundFoot(a.layers) + moundFoot(b.layers) + 10;
+/** Whether a town stands on what is left of another. How far the town itself has grown makes no difference, so a Turning never levels a neighbour. */
+const upon = (town: { x: number; z: number }, ruin: { x: number; z: number }, layers: number): boolean => Math.hypot(town.x - ruin.x, town.z - ruin.z) < moundFoot(layers) + moundFoot(0);
 
 export class TerrainLayer implements Layer {
   readonly root = new THREE.Group();
@@ -75,7 +75,7 @@ export class TerrainLayer implements Layer {
     const move = rising && had !== undefined && had.layers < layers;
     const m: Mound = { id: t.id, x: t.x, z: t.z, base: t.baseHeight, layers, from: move ? had.layers : layers, since: tick, risen: move ? 0 : 1 };
     // People who settle on a ruin level it: from then on it lies as low as the rules say.
-    if (this.world.towns.some(o => o.id === t.id)) for (const o of [...moundsOf(map)]) if (touch(o, m) && !this.world.towns.some(l => l.id === o.id)) this.forget(o);
+    if (this.world.towns.some(o => o.id === t.id)) for (const o of [...moundsOf(map)]) if (upon(m, o, o.layers) && !this.world.towns.some(l => l.id === o.id)) this.forget(o);
     setMound(map, m);
     this.patch(m);
   }
@@ -87,7 +87,7 @@ export class TerrainLayer implements Layer {
   }
 
   /** Whether a town that we know of stands on this ruin. */
-  private settled(r: Ruin): boolean { return moundsOf(this.world.map).some(m => touch(m, { x: r.x, z: r.z, layers: r.layers.length }) && this.world.towns.some(t => t.id === m.id)); }
+  private settled(r: Ruin): boolean { return moundsOf(this.world.map).some(m => upon(m, r, r.layers.length) && this.world.towns.some(t => t.id === m.id)); }
 
   /** Rings and spokes over one mound. The coarse land dips out of sight beneath it. */
   private patch(m: Mound): void {
@@ -220,7 +220,7 @@ export class TerrainLayer implements Layer {
   events(events: readonly SimEvent[]): void {
     let edge = false;
     for (const e of events) if (e.type === 'terrain-changed') {
-      for (const t of [...this.world.towns, ...this.world.ruins]) if (Math.hypot(t.x - e.x, t.z - e.z) < 1) this.learn(t, events.some(o => o.type === 'turning-finished' && o.townId === t.id));
+      for (const t of [...this.world.towns, ...this.world.ruins.filter(r => !this.settled(r))]) if (Math.hypot(t.x - e.x, t.z - e.z) < 1) this.learn(t, events.some(o => o.type === 'turning-finished' && o.townId === t.id));
       const c = (v: number): number => Math.min(this.n, Math.max(0, v));
       this.shape(c(Math.floor((e.x - e.radius) / STEP)), c(Math.floor((e.z - e.radius) / STEP)), c(Math.ceil((e.x + e.radius) / STEP)), c(Math.ceil((e.z + e.radius) / STEP)));
       edge ||= e.x < e.radius || e.z < e.radius || e.x + e.radius > this.n * STEP || e.z + e.radius > this.n * STEP;
