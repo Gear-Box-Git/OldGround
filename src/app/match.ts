@@ -34,6 +34,9 @@ export class Match {
   }
 }
 
+/** Only a match on this machine can be saved. */
+export const canSave = (match: Match): boolean => match.turns instanceof LocalTurns;
+
 /** A match as text, with the orders that are on their way, and back again. */
 export function saveMatch(match: Match): string {
   const turns = match.turns;

@@ -16,7 +16,7 @@ import { TopPanel } from '../ui/top.ts';
 import { brokenBox, savesBox, settingsBox } from './boxes.ts';
 import { describeWith, report, watchErrors } from './crash.ts';
 import { Input } from './input.ts';
-import { Match, quickMatch } from './match.ts';
+import { canSave, Match, quickMatch } from './match.ts';
 import { AUTOSAVE_TICKS, newRun, openSaves, problem, type About, type Run, type Saves, type View } from './saves.ts';
 import { readSettings } from './settings.ts';
 
@@ -29,11 +29,15 @@ const settings = readSettings();
 watchErrors();
 describeWith(() => ({ ...session?.facts() }));
 
+/** `show` runs a match behind the title screen, with nothing to click. `me` is the player at this machine. */
+interface SessionOptions { show?: boolean; me?: number; run?: Run; view?: View }
+
 class Session implements Game {
-  readonly me = 0;
+  readonly me: number;
   readonly selected = new Set<number>();
   cutTown: number | null = null;
-  placing: 'town' | null = null;
+  placing: Game['placing'] = null;
+  burying: Game['burying'] = null;
   siteProblem: string | null = null;
   paused = false;
   speed = 1;
@@ -50,9 +54,9 @@ class Session implements Game {
   private readonly show: boolean;
   readonly run: Run;
 
-  /** `show` runs a match behind the title screen, with nothing to click. */
-  constructor(match: Match, { show = false, run = newRun(), view }: { show?: boolean; run?: Run; view?: View } = {}) {
+  constructor(match: Match, { show = false, me = 0, run = newRun(), view }: SessionOptions = {}) {
     this.show = show;
+    this.me = me;
     this.match = match;
     this.run = run;
     // A canvas keeps its graphics context for life, so each match gets a new one.
@@ -83,7 +87,7 @@ class Session implements Game {
   /** Keeps the match as it is now. Resolves when it is on the disk. The copy is made at once, before another tick can change it. */
   async save(kind: About['kind']): Promise<void> {
     if (!saves) await shelf;
-    if (this.show || this.over) return;
+    if (this.show || this.over || !canSave(this.match)) return;
     const { focus, zoom } = this.renderer;
     await saves!.save(this.match, this.run, this.me, kind, { x: focus.x, z: focus.z, zoom });
   }
@@ -113,7 +117,7 @@ class Session implements Game {
   }
 
   private view(dt: number, blend: number) {
-    return { world: this.world, me: this.me, dt, blend, selected: this.selected, hovered: this.input?.hovered ?? null, cutTown: this.cutTown, marks: dt > 0 ? this.input?.marks(dt) ?? [] : [], camera: this.renderer.camera, focus: this.renderer.focus, zoom: this.renderer.zoom, time: 0 };
+    return { world: this.world, me: this.me, dt, blend, selected: this.selected, hovered: this.input?.hovered ?? null, cutTown: this.cutTown, burying: this.burying, marks: dt > 0 ? this.input?.marks(dt) ?? [] : [], camera: this.renderer.camera, focus: this.renderer.focus, zoom: this.renderer.zoom, time: 0 };
   }
 
   private readonly frame = (now: number): void => {
@@ -125,7 +129,10 @@ class Session implements Game {
     // A match goes on for the others when you are out, so only its end stops the clock.
     if (!this.paused && !this.world.outcome) {
       this.owed += dt * TICKS_PER_SECOND * this.speed;
-      for (let n = 0; this.owed >= 1 && n < 8; n++) { if (!this.tick()) { this.owed = 0; break; } this.owed--; }
+      // In a network match, turns pile up here after a hiccup or on coming back. Run them quickly, not at the usual pace.
+      const late = this.match.turns.behind?.() ?? 0, most = late > 3 ? 30 : 8;
+      if (late > 3) this.owed = Math.max(this.owed, Math.min(late - 1, most));
+      for (let n = 0; this.owed >= 1 && n < most; n++) { if (!this.tick()) { this.owed = 0; break; } this.owed--; }
       if (this.owed > 3) this.owed = 0;
     }
     // One bad frame must not end the match, so report it and try the next.
@@ -255,6 +262,8 @@ function togglePause(): void {
   if (!s.paused) return;
   const close = (): void => { s.paused = false; pause?.remove(); pause = null; };
   const save = button('Save', () => { save.disabled = true; s.save('hand').then(() => { save.textContent = 'Saved'; }, e => { report(e, 'saving'); save.textContent = 'Could not save'; save.disabled = false; }); });
+  // A network match lives on every player's machine, so it cannot be kept by one.
+  save.disabled = !canSave(s.match);
   const leave = button('Leave the match', () => { leave.disabled = true; void keepThen(() => { if (session === s) { close(); title(); } }).finally(() => { leave.disabled = false; }); });
   pause = el('div', 'full', el('div', 'card', el('h2', '', 'Paused'), el('div', 'row', button('Go on', close), save, button('Open a save', () => void openSavesBox())), el('div', 'row', button('Settings', openSettings), button('How to play', () => ui.append(howTo())), leave)));
   ui.append(pause);
