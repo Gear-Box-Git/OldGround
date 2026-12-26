@@ -3,7 +3,7 @@
  * levels his spear, falls and runs. Nothing here feeds back into the match.
  */
 import * as THREE from 'three';
-import { cellOf, heightAt, WALL_RADIUS, WALL_SECTIONS } from '../../sim/geometry.ts';
+import { cellOf, WALL_RADIUS, WALL_SECTIONS } from '../../sim/geometry.ts';
 import { Ground, UNIT_KINDS, type UnitKind } from '../../sim/types.ts';
 import type { Company, SimEvent } from '../../sim/index.ts';
 import { canSee } from '../../sim/view.ts';
@@ -186,6 +186,6 @@ export class ArmyLayer implements Layer {
     }
     if (!onScreen) return;
     if (!broken) { const bx = x + fz * 0.7 + fx * 1.2 + ux * push * 0.4, bz = z - fx * 0.7 + fz * 1.2 + uz * push * 0.4; this.banners.add(bx, groundAt(map, bx, bz), bz, Math.PI * 0.12 + Math.sin(time * 0.9 + c.id) * 0.1, forest(view, bx, bz) ? 2.1 : 1.3, s.cloth); }
-    if (view.selected.has(c.id) || view.hovered === c.id) this.rings.add(x, heightAt(map, x, z) + 0.6, z, 0, siege ? 1.4 : 1, view.selected.has(c.id) ? 0xc9fff8 : 0xffffff);
+    if (view.selected.has(c.id) || view.hovered === c.id) this.rings.add(x, groundAt(map, x, z) + 0.6, z, 0, siege ? 1.4 : 1, view.selected.has(c.id) ? 0xc9fff8 : 0xffffff);
   }
 }

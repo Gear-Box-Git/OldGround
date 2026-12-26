@@ -2,14 +2,14 @@
  * A whole town as one model, drawn from its state. This file knows the plan of a
  * town; each age's file in ages/ knows how its houses, hall and walls look.
  */
-import type { BufferGeometry } from 'three';
+import { BufferAttribute, type BufferGeometry } from 'three';
 import { mulberry } from '../random.ts';
 import { AGES } from '../../sim/data/ages.ts';
 import { BALANCE } from '../../sim/data/balance.ts';
 import { heightAt, moundFoot, plotPosition, PLOTS, seconds, WALL_RADIUS, WALL_SECTIONS } from '../../sim/geometry.ts';
 import { gates, WALL_PARTS } from '../../sim/path.ts';
 import type { Age, BuildingKind, Town, World } from '../../sim/types.ts';
-import { groundAt } from '../ground.ts';
+import { restAt } from '../ground.ts';
 import { Kit } from '../kit.ts';
 import { STUFF as S } from '../palette.ts';
 import { bronze } from './ages/bronze.ts';
@@ -105,9 +105,11 @@ function near(l: number[], x: number, z: number): number {
 
 /** Model of a town, in world space around (0, 0, 0) at the town's centre. `fine` is off for a town seen from far away. */
 export function townModel(world: World, t: Town, fine = true, people = t.people): BufferGeometry {
-  const k = new Kit(t.id * 7919), style = STYLES[t.age], map = world.map, top = groundAt(map, t.x, t.z), ways = gates(world, t);
-  const y = (x: number, z: number): number => groundAt(map, t.x + x, t.z + z) - top;
+  const k = new Kit(t.id * 7919), style = STYLES[t.age], map = world.map, top = restAt(map, t.x, t.z), ways = gates(world, t);
+  const y = (x: number, z: number): number => restAt(map, t.x + x, t.z + z) - top;
   k.fine = fine; k.grounded = 0.2; k.vary = 0.07;
+  // Homes, walls and towers stand or go as one thing when the ground is cut.
+  const things: [number, number][] = [], one = (draw: () => void): void => { const from = k.count; draw(); things.push([from, k.count]); };
 
   if (t.turning) {
     // The old hall is down, and the next one grows inside its scaffold.
@@ -122,7 +124,7 @@ export function townModel(world: World, t: Town, fine = true, people = t.people)
       if (!b) {
         // From the Bronze Age on, a free plot fills up with ordinary homes until something is built there.
         const homes = t.age > 0 ? Math.min(3 + (i % 2), Math.floor(people / 9)) : 0;
-        for (let h = 0; h < homes; h++) { const v = i * 5 + h * 7 + t.id; k.group({ x: h % 2 ? 2.25 : -2.25, z: h < 2 ? 1.9 : -2.3, ry: ((v * 13) % 7 - 3) * 0.05 + (h < 2 ? 0 : Math.PI) }, () => home(k, t.age, v), 0.86); }
+        for (let h = 0; h < homes; h++) { const v = i * 5 + h * 7 + t.id; one(() => k.group({ x: h % 2 ? 2.25 : -2.25, z: h < 2 ? 1.9 : -2.3, ry: ((v * 13) % 7 - 3) * 0.05 + (h < 2 ? 0 : Math.PI) }, () => home(k, t.age, v), 0.86)); }
         if (!homes && i % 2 === 0) k.group({ x: 2, z: 1 }, () => clutter(k, t.age, i + t.id));
       } else if (b.progress < 1) {
         const step = Math.floor(Math.max(0, b.progress) * STAGES) / STAGES;
@@ -136,7 +138,11 @@ export function townModel(world: World, t: Town, fine = true, people = t.people)
 
   const all = sites(world, t, ways), within = t.age === 0 ? 99 : all.filter(s => s.order < 100).length;
   const homes = t.age === 0 ? Math.min(11, 5 + Math.floor(people / 4)) : Math.min(within, 12 + Math.floor(people * 0.8)) + Math.min(56, Math.floor(Math.max(0, people - 12) * 0.62));
-  all.slice(0, homes).forEach(s => k.group({ x: s.x, y: y(s.x, s.z) - 0.2, z: s.z, ry: s.ry }, () => home(k, t.age, s.v), s.scale));
+  all.slice(0, homes).forEach(s => one(() => k.group({ x: s.x, y: y(s.x, s.z) - 0.2, z: s.z, ry: s.ry }, () => {
+    home(k, t.age, s.v);
+    // On the slope a home stands on a footing that reaches down to the ground in front of it.
+    if (s.order >= 100) k.box(4.4, 3.4, 3.7, t.age === 1 ? S.mudDark : S.stoneDark, { y: -3.35 });
+  }, s.scale)));
 
   // Odds and ends around the square, between the ways out.
   if (fine) for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2 + 0.35, r = t.age === 0 ? 15 : 12.6, x = Math.sin(a) * r, z = Math.cos(a) * r; if (Math.abs(a - Math.PI * 2) > 0.3 && a > 0.3) k.group({ x, y: y(x, z), z }, () => clutter(k, t.age, i + t.id)); }
@@ -145,7 +151,7 @@ export function townModel(world: World, t: Town, fine = true, people = t.people)
     const run = 2 * WALL_RADIUS * Math.sin(Math.PI / WALL_PARTS);
     const around = (i: number, draw: (state: number) => void, sink: number): void => {
       const a = (i / WALL_PARTS) * Math.PI * 2, x = Math.sin(a) * WALL_RADIUS, z = Math.cos(a) * WALL_RADIUS, section = Math.floor(((Math.round(i) + 1) % WALL_PARTS) / 3) % WALL_SECTIONS;
-      k.group({ x, y: y(x, z) - sink, z, ry: a }, () => draw(wallState(t, section)));
+      one(() => k.group({ x, y: y(x, z) - sink, z, ry: a }, () => draw(wallState(t, section))));
     };
     for (let i = 0; i < WALL_PARTS; i++) around(i, state => {
       if (state === 0) rubble(k, i, 9);
@@ -159,7 +165,15 @@ export function townModel(world: World, t: Town, fine = true, people = t.people)
       if (at !== undefined) around(at, state => { if (state) part(k, t.age, 'tower', (k, s) => s.tower!(k)); else rubble(k, i, 12); }, 0.6);
     }
   }
-  return k.geometry();
+  const g = k.geometry(), at = g.getAttribute('position').array, whole = new Float32Array(k.count).fill(-1e6);
+  for (const [from, to] of things) {
+    let south = -Infinity;
+    for (let i = from; i < to; i++) south = Math.max(south, at[i * 3 + 2]);
+    // A doorstep over the line is sliced off rather than taking the house with it.
+    whole.fill(south - 0.4, from, to);
+  }
+  g.setAttribute('whole', new BufferAttribute(whole, 1));
+  return g;
 }
 
 function rubble(k: Kit, seed: number, n: number): void {

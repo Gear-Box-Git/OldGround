@@ -12,9 +12,13 @@ const SCENES: Record<string, Scene> = {
   start: g => { g.skip(50); g.renderer.setZoom(120); },
   bronze: g => { const w = g.world, t = w.towns[0]; Object.assign(w.players[0].goods, { grain: 900, timber: 900, clay: 900, metal: 300 }); t.people = 60;
     ['granary', 'barracks', 'kiln', 'market', 'well', 'shrine', 'house', 'house'].forEach((kind, plot) => g.send({ type: 'build', townId: t.id, plot, kind })); g.skip(350);
-    g.send({ type: 'turn', townId: t.id, bury: [0, 1, 2] }); g.skip(420); g.select([t.id]); g.renderer.setZoom(150); },
+    g.send({ type: 'turn', townId: t.id, bury: [0, 1, 2] }); g.skip(480); g.select([t.id]); g.renderer.setZoom(150); },
   cut: g => { SCENES.bronze(g); const w = g.world, t = w.towns[0]; t.people = 80; ['granary', 'barracks', 'kiln'].forEach((kind, plot) => g.send({ type: 'build', townId: t.id, plot, kind })); Object.assign(w.players[0].goods, { grain: 900, timber: 900, clay: 900, metal: 300 }); g.skip(350);
-    g.send({ type: 'turn', townId: t.id, bury: [3, 4, 5] }); g.skip(420); g.cutTown = t.id; },
+    g.send({ type: 'turn', townId: t.id, bury: [3, 4, 5] }); g.skip(470); g.cutTown = t.id; },
+  // The burying, seen from outside, and the choice of what to bury, seen in the cut.
+  bury: g => { SCENES.bronze(g); const w = g.world, t = w.towns[0]; t.people = 80; ['granary', 'barracks', 'kiln'].forEach((kind, plot) => g.send({ type: 'build', townId: t.id, plot, kind })); Object.assign(w.players[0].goods, { grain: 900, timber: 900, clay: 900, metal: 300 }); g.skip(350);
+    g.send({ type: 'turn', townId: t.id, bury: [3, 4, 5] }); g.skip(395); g.renderer.setZoom(130); for (let i = 0; i < 8; i++) g.draw(0.08); for (let i = 0; i < 20 && t.age < 2; i++) g.skip(1); g.draw(0.08); g.skip(16); },
+  turning: g => { SCENES.bronze(g); const w = g.world, t = w.towns[0]; Object.assign(w.players[0].goods, { grain: 900, timber: 900, clay: 900, metal: 300 }); t.people = 80; g.skip(60); g.send({ type: 'turn', townId: t.id, bury: [3, 4, 5] }); g.skip(120); g.cutTown = t.id; },
   battle: g => { const w = g.world, [a, b] = w.towns; w.players[1].goods.grain = w.players[0].goods.grain = 5000;
     const add = (t: any, kind: string, x: number, z: number, fx: number) => { const n = kind === 'riders' ? 12 : 20; w.companies.push({ id: w.nextId++, owner: t.owner, kind, name: 'x', homeId: t.id, standing: false, men: n, maxMen: n, wound: 0, nerve: 100, bread: 180, x, z, fx, fz: 0, frontage: kind === 'riders' ? 4 : 7, order: { type: 'move', x: x + fx * 40, z, fx, fz: 0 }, queue: [], path: [], state: 'ready', timer: 0, charging: false, rank: 0, record: { fights: 0, felled: 0, since: 0 } }); };
     const cx = a.x + (w.map.size * 2 > a.x ? 75 : -75), cz = a.z + 5;

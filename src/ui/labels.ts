@@ -1,5 +1,5 @@
 /** Name tags pinned to the land, and the news. */
-import { cellOf, heightAt, WALL_RADIUS } from '../sim/geometry.ts';
+import { cellOf, WALL_RADIUS } from '../sim/geometry.ts';
 import { AGES } from '../sim/data/ages.ts';
 import type { SimEvent } from '../sim/index.ts';
 import { GIFTS } from '../sim/data/buildings.ts';
@@ -7,7 +7,8 @@ import { roadLoad } from '../sim/systems/roads.ts';
 import { sectionAngle, STORM_TICKS } from '../sim/systems/siege.ts';
 import { UNITS } from '../sim/data/units.ts';
 import { canSee, knownTowns, visibleCompanies } from '../sim/view.ts';
-import { roomPosition } from '../render/layers/cutaway.ts';
+import { groundAt } from '../render/ground.ts';
+import { cutReached, roomHeight, roomPosition } from '../render/layers/cutaway.ts';
 import { el, setText } from './dom.ts';
 import type { Game, Panel } from './panel.ts';
 
@@ -44,10 +45,10 @@ export class LabelPanel implements Panel {
     };
     if (game.cutTown !== null) {
       const t = world.towns.find(t => t.id === game.cutTown);
-      if (t) t.layers.forEach((l, i) => l.buried.forEach((b, s) => { const p = roomPosition(t, i, s); pin(`room${i}.${s}`, b.broken ? `${GIFTS[b.kind].name}, lost` : GIFTS[b.kind].name, p.x, p.y + 2.5, p.z, b.broken ? 'red' : 'dark'); }));
+      if (t && cutReached(t)) t.layers.forEach((l, i) => l.buried.forEach((b, s) => { const p = roomPosition(t, i, s); pin(`room${i}.${s}`, b.broken ? `${GIFTS[b.kind].name}, lost` : GIFTS[b.kind].name, p.x, p.y + roomHeight(t, i) + 0.35, p.z, b.broken ? 'room red' : 'room dark'); }));
     } else {
       for (const t of knownTowns(world, me)) {
-        const rival = world.players[t.owner].team !== world.players[me].team, y = heightAt(world.map, t.x, t.z) + [8, 13, 13, 13, 13, 13, 13][t.age];
+        const rival = world.players[t.owner].team !== world.players[me].team, y = groundAt(world.map, t.x, t.z) + [8, 13, 13, 13, 13, 13, 13][t.age];
         if (t.turning && canSee(world, me, t)) pin(`t${t.id}`, `${t.name}, new ${AGES[t.turning.to].hall}, ${Math.round(100 - t.turning.ticksLeft / 4)}%`, t.x, y, t.z, rival ? 'red' : 'dark');
         else if (t.storm && canSee(world, me, t)) pin(`t${t.id}`, `${t.name} is falling, ${Math.round((t.storm.ticks / STORM_TICKS) * 100)}%`, t.x, y, t.z, rival ? 'dark' : 'red');
         else pin(`t${t.id}`, t.name + (rival ? ', rival town' : t.capital ? ', capital' : ''), t.x, y, t.z, rival ? 'red' : '');
@@ -56,15 +57,15 @@ export class LabelPanel implements Panel {
         const full = AGES[t.age].wall;
         if (h <= 0 || h > full * 0.97) return;
         const a = sectionAngle(i), x = t.x + Math.sin(a) * WALL_RADIUS, z = t.z + Math.cos(a) * WALL_RADIUS;
-        pin(`w${t.id}.${i}`, `${SIDES[i]} wall, ${Math.ceil((h / full) * 100)}%`, x, heightAt(world.map, x, z) + 7, z, world.players[t.owner].team === world.players[me].team ? 'red' : 'dark');
+        pin(`w${t.id}.${i}`, `${SIDES[i]} wall, ${Math.ceil((h / full) * 100)}%`, x, groundAt(world.map, x, z) + 7, z, world.players[t.owner].team === world.players[me].team ? 'red' : 'dark');
       });
       for (const r of world.roads) if (r.owner === me) {
         const i = Math.floor(r.line.length / 4) * 2, x = r.line[i], z = r.line[i + 1];
-        if (r.laneProgress >= 0) pin(`r${r.id}`, `New lane, ${Math.round(r.laneProgress * 100)}%`, x, heightAt(world.map, x, z) + 3, z, 'dark');
-        else if (roadLoad(world, r) >= 0.95) pin(`r${r.id}`, 'Road full', x, heightAt(world.map, x, z) + 3, z, 'red');
+        if (r.laneProgress >= 0) pin(`r${r.id}`, `New lane, ${Math.round(r.laneProgress * 100)}%`, x, groundAt(world.map, x, z) + 3, z, 'dark');
+        else if (roadLoad(world, r) >= 0.95) pin(`r${r.id}`, 'Road full', x, groundAt(world.map, x, z) + 3, z, 'red');
       }
       for (const c of world.companies) if (canSee(world, me, c)) {
-        const y = heightAt(world.map, c.x, c.z) + 5.5;
+        const y = groundAt(world.map, c.x, c.z) + 5.5;
         if (c.state === 'broken') pin(`c${c.id}`, 'Broken', c.x, y, c.z, 'red');
         else if (c.owner === me && c.nerve < 35) pin(`c${c.id}`, 'Nerve breaking', c.x, y, c.z, 'red');
         else if (c.owner === me && c.bread < 90) pin(`c${c.id}`, c.bread > 0 ? `Bread for ${Math.floor(c.bread / 60) ? '1 min ' : ''}${Math.floor(c.bread % 60)} s` : 'No bread', c.x, y, c.z, 'dark');

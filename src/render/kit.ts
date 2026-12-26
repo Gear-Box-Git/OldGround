@@ -198,6 +198,8 @@ export class Kit {
 
   get empty(): boolean { return this.pos.n === 0; }
 
+  /** Corners made so far. */
+  get count(): number { return this.team.n; }
   geometry(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.pos.cut(), 3));

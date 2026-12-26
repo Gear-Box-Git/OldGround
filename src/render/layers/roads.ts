@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { alongLine } from '../../sim/geometry.ts';
 import { roadLoad } from '../../sim/systems/roads.ts';
 import { canSee, sightAt } from '../../sim/view.ts';
-import { groundAt } from '../ground.ts';
+import { drawnVersion, groundAt } from '../ground.ts';
 import { landMaterial } from '../materials.ts';
 import { cart } from '../models/figures.ts';
 import { TEAMS } from '../palette.ts';
@@ -28,7 +28,7 @@ export class RoadLayer implements Layer {
     const { world, me } = view;
     const roads = world.roads.filter(r => world.players[r.owner].team === world.players[me].team || sightAt(world, me, r.line[0], r.line[1]) > 0);
     const load = roads.map(r => (r.owner !== me ? 0 : roadLoad(world, r) >= 0.95 ? 2 : view.selected.has(r.id) || view.selected.has(r.a) ? 1 : 0));
-    const key = world.map.version + roads.map((r, i) => `${r.id}:${r.lanes}:${load[i]}`).join();
+    const key = `${world.map.version}.${drawnVersion(world.map)}|` + roads.map((r, i) => `${r.id}:${r.lanes}:${load[i]}`).join();
     if (key !== this.key) {
       this.key = key;
       if (this.track) { this.root.remove(this.track); this.track.geometry.dispose(); }
