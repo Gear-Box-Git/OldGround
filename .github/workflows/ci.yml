@@ -16,6 +16,25 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - run: npx playwright install --with-deps chromium-headless-shell
+      - name: Lose a match and find it again
+        run: npm run try
+      - run: npm run frames
+      - run: npm run shots
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: pictures, path: shots/, if-no-files-found: ignore }
+  # Whole matches, computer against computer, apart so that they do not hold up the rest.
+  matches:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run matches
+      - run: npm run bench -- 40 --limit
   windows:
     runs-on: windows-latest
     timeout-minutes: 30
@@ -35,3 +54,15 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: windows-picture, path: shots/, if-no-files-found: ignore }
+  # The only test machines with a graphics card. It tells us the speed; it does not fail the build.
+  speed:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install chromium
+      - run: npm run frames -- 40 --gpu
