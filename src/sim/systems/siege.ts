@@ -1,5 +1,6 @@
 /** Walls, storming and what happens to a town that falls. */
 import { TAU, dist } from '../core/dmath.ts';
+import { BALANCE } from '../data/balance.ts';
 import { UNITS } from '../data/units.ts';
 import { allied, seconds, TICKS_PER_SECOND, TOWN_RADIUS, WALL_SECTIONS } from '../geometry.ts';
 import { gatesOpen } from '../town.ts';
@@ -67,7 +68,7 @@ function capture(world: World, ctx: SimContext, t: Town, by: number): void {
   ctx.events.push({ type: 'town-captured', townId: t.id, from, by });
   world.roads = world.roads.filter(r => r.a !== t.id && r.b !== t.id);
   t.owner = by; t.turning = null; t.waiting = noGoods(); t.storm = null; t.study = null;
-  t.resistsUntil = world.tick + seconds(180);
+  t.resistsUntil = world.tick + seconds(BALANCE.town.resists);
   for (const c of world.companies) if (c.order.type === 'attack' && c.order.targetId === t.id) { c.order = { type: 'hold' }; c.path = []; }
   if (t.capital) {
     t.capital = false;
