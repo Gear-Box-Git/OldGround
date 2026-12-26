@@ -21,6 +21,7 @@
     "bench": "tsx tools/bench.ts",
     "shots": "tsx tools/shots.ts",
     "smoke": "tsx tools/smoke.ts",
+    "listen": "tsx tools/listen.ts",
     "desktop": "npm run build && electron .",
     "dist:win": "npm run build && electron-builder --win --x64 --publish never"
   },

@@ -25,3 +25,11 @@ What the design leaves open, what we chose and why. Add to the end. To change on
 16. **Capture cuts the roads.** A captured town keeps its layers but loses its road, and so does every town of a nation whose capital moves. Joining them up again costs timber and is the player's choice.
 17. **A captured town resists for three minutes:** no work, no growth, no building and no soldiers.
 18. **Someone who leaves a network match** is played by a computer until they return (`set-controller`, sent by the host).
+
+## Sound
+
+19. **Every sound is made in code when the game starts,** by a worker, from struck modes, filtered noise and synthetic voices (`src/audio/sounds.ts`). Nothing to license, 17 kB to download, and each recipe is tested like any other function. It takes a few seconds, so the sounds a player needs first are made first.
+20. **Crowds are loops and only single events are single sounds.** A battle of 300 soldiers plays one battle loop, turned up, and at most five new sounds a tick. That is what keeps a big war clear, and cheap.
+21. **You hear what you may see.** Sound goes through `sim/view.ts` like the screen does, so an army in a blind spot stays silent. News about your own nation is heard wherever you look, and leans towards the side it comes from.
+22. **An alarm rings once for each attack on a town.** It can ring again when no enemy has been near for 25 seconds, or when walls are still being hit a minute later.
+23. **Sound stops when another window is in front.** Players can turn that off beside the volumes.

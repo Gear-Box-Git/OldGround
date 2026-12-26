@@ -12,9 +12,9 @@ Windows may warn you that the publisher is unknown, because the game is not sign
 
 This is an early build from stage 1 of three. You can play a match of three ages (Reed, Bronze and Road) against one computer opponent.
 
-Working: gathering and growth, twelve building plots, burying and gifts, sight and borders, second towns, roads that fill up, companies with bread and nerve, flanking, walls and capture, and the cutaway view.
+Working: gathering and growth, twelve building plots, burying and gifts, sight and borders, second towns, roads that fill up, companies with bread and nerve, flanking, walls and capture, the cutaway view, and sound.
 
-Not here yet: the later four ages, differences between the four peoples, tunnels, study, landmarks, lookouts, pacts, ships and aircraft, two of the three ways to win, sound, saving, multiplayer and the campaign. [docs/PLAN.md](docs/PLAN.md) has the whole plan.
+Not here yet: the later four ages, differences between the four peoples, tunnels, study, landmarks, lookouts, pacts, ships and aircraft, two of the three ways to win, music, saving, multiplayer and the campaign. [docs/PLAN.md](docs/PLAN.md) has the whole plan.
 
 ## How to play
 
@@ -42,6 +42,7 @@ npm run desktop    # play in the desktop window
 npm run check      # types and tests
 npm run match -- 3 # computer against computer, no screen
 npm run shots      # pictures of set scenes, after npm run build
+npm run listen     # set scenes as sound files
 npm run dist:win   # Windows .exe and .zip in release/
 ```
 
