@@ -9,7 +9,7 @@
 import { clamp, len } from '../core/dmath.ts';
 import { MARCH } from '../data/march.ts';
 import { UNITS } from '../data/units.ts';
-import { allied, cellOf, findCompany, findTown, heightAt, inside, TICKS_PER_SECOND } from '../geometry.ts';
+import { allied, cellOf, findCompany, findTown, heightAt, inside, TICKS_PER_SECOND, WALL_RADIUS } from '../geometry.ts';
 import { Finder, nearestStand, roomAt, type Grid } from '../path.ts';
 import { nearestTown } from '../town.ts';
 import { Ground, type Company, type EntityId, type March, type Order, type World } from '../types.ts';
@@ -277,13 +277,17 @@ const wayLeft = (c: Company): number => {
   for (let i = 0; i < c.path.length; i += 2) { sum += len(c.path[i] - x, c.path[i + 1] - z); x = c.path[i]; z = c.path[i + 1]; }
   return sum;
 };
-const marchOf = (c: Company): March | undefined => (c.state !== 'broken' && c.state !== 'fighting' && !c.charging && c.path.length && (c.order.type === 'move' || c.order.type === 'attack') ? c.order.march : undefined);
+/** The march a company keeps pace with. Whoever is stuck must not hold up the rest. */
+const marchOf = (c: Company): March | undefined => (c.state !== 'broken' && c.state !== 'fighting' && !c.charging && c.path.length && (c.stall ?? 0) < 20 && (c.order.type === 'move' || c.order.type === 'attack') ? c.order.march : undefined);
+
+/** Beside water or cliffs, or under a town's walls. */
+const narrow = (world: World, ctx: SimContext, c: Company): boolean => roomAt(world, ctx, c.x, c.z) < 20 || world.towns.some(t => t.walls.length > 0 && Math.abs(len(c.x - t.x, c.z - t.z) - WALL_RADIUS) < 12);
 
 /** Everyone who moves takes one step. All steps are worked out from where everyone stood before any of them. */
 function advance(world: World, ctx: SimContext, finder: Finder): void {
   const all = world.companies, map = world.map, n = all.length;
   // The middle of each group sets its pace, and nobody in it walks faster than its slowest can.
-  const groups = new Map<number, { left: number[]; speed: number; middle: number }>(), left = all.map(c => (marchOf(c) ? wayLeft(c) : 0));
+  const groups = new Map<number, { left: number[]; speed: number; middle: number }>(), left = all.map(c => (c.path.length ? wayLeft(c) : 0));
   all.forEach((c, i) => {
     const m = marchOf(c);
     if (!m) return;
@@ -312,7 +316,7 @@ function advance(world: World, ctx: SimContext, finder: Finder): void {
       const behind = left[i] - g.middle;
       v = Math.min(own * 1.15, g.speed * clamp(1 + behind / 25, 0.3, 1.5));
       // In a narrow place or on a road they march in column, and the head must not hold up the tail.
-      if (behind < 0 && (grid.road?.[cell] || roomAt(world, ctx, c.x, c.z) < 20)) v = g.speed;
+      if (behind < 0 && (grid.road?.[cell] || narrow(world, ctx, c))) v = g.speed;
     }
     if (c.state === 'broken') v *= 1.25; else if (c.charging) v *= 1.4;
     const climb = Math.max(0, heightAt(map, c.x + dirX[i] * 2, c.z + dirZ[i] * 2) - heightAt(map, c.x, c.z));
@@ -327,7 +331,8 @@ function advance(world: World, ctx: SimContext, finder: Finder): void {
     toX[i] = c.x; toZ[i] = c.z;
     const moving = speed[i] > 0, standing = !moving && c.state === 'ready';
     if (!moving && !standing) continue;
-    const broken = c.state === 'broken', gap = moving && roomAt(world, ctx, c.x, c.z) < 20 ? MARCH.tight : MARCH.gap;
+    // The longer something is in the way, the closer it squeezes past.
+    const broken = c.state === 'broken', gap = (moving && narrow(world, ctx, c) ? MARCH.tight : MARCH.gap) * (moving ? clamp(1.2 - (c.stall ?? 0) / 25, 0.3, 1) : 1);
     let dx = dirX[i], dz = dirZ[i], step = speed[i], pushX = 0, pushZ = 0, turn = 0, blocked = false;
     for (let j = 0; j < n; j++) {
       const o = all[j];
@@ -348,7 +353,7 @@ function advance(world: World, ctx: SimContext, finder: Finder): void {
       const ahead = rx * dx + rz * dz, side = rz * dx - rx * dz, still = speed[j] === 0, facing = dirX[j] * dx + dirZ[j] * dz;
       if (d < gap) { const w = ((gap - d) / gap) * step * 0.9; pushX -= (rx / d) * w; pushZ -= (rz / d) * w; }
       if (ahead <= 0) continue;
-      const near = len(dx * len(c.path[0] - c.x, c.path[1] - c.z), 0);
+      const near = len(c.path[0] - c.x, c.path[1] - c.z);
       if ((still || facing < -0.2) && Math.abs(side) < gap && (c.path.length > 2 || ahead < near + 4 || near > MARCH.look)) {
         // Go round, on the side it already leans to, or else on the right.
         const w = (1 - Math.abs(side) / gap) * (1 - ahead / (MARCH.look * 1.5)) * 2.2;
@@ -373,7 +378,7 @@ function advance(world: World, ctx: SimContext, finder: Finder): void {
     } else if (vx === 0 && vz === 0) continue;
     const cost = (grids[i] ?? finder.grid(c.owner, c.kind, c.x, c.z)).cost, open = (x: number, z: number): boolean => inside(map, x, z, 2) && cost[cellOf(map, x, z)] > 0;
     // At the water's edge, slide along it.
-    if (open(c.x + vx, c.z + vz) || cost[cellOf(map, c.x, c.z)] === 0) { toX[i] = c.x + vx; toZ[i] = c.z + vz; }
+    if (open(c.x + vx, c.z + vz) || !open(c.x, c.z)) { toX[i] = c.x + vx; toZ[i] = c.z + vz; }
     else if (open(c.x + vx, c.z)) toX[i] = c.x + vx;
     else if (open(c.x, c.z + vz)) toZ[i] = c.z + vz;
   }
