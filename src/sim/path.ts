@@ -9,7 +9,7 @@
  * Everything kept here is a pure function of the world, and the work reported
  * is what a fresh search would have cost, so a loaded save does the same.
  */
-import { clamp, len } from './core/dmath.ts';
+import { clamp, dcos, dsin, len, TAU } from './core/dmath.ts';
 import { MARCH } from './data/march.ts';
 import { allied, CELL, cellOf, cellX, cellZ, inside, TOWN_RADIUS, WALL_RADIUS } from './geometry.ts';
 import { sectionFacing } from './systems/siege.ts';
@@ -103,6 +103,32 @@ export function nearestStand(world: World, ctx: SimContext, x: number, z: number
 /** Shut to this player: an enemy town whose walls all stand. */
 const shutTo = (world: World, t: Town, player: number): boolean => !gatesOpen(t) && !allied(world, t.owner, player);
 
+/** The wall ring is built of this many straight parts. Part 0 faces south, and they count towards the east. */
+export const WALL_PARTS = 24;
+const PARTS: readonly (readonly [number, number])[] = Array.from({ length: WALL_PARTS }, (_, i) => [dsin((i / WALL_PARTS) * TAU), dcos((i / WALL_PARTS) * TAU)]);
+
+/** Parts of a town's wall ring that have a gate: one due south, and one wherever a road comes in. The picture and the rules share this. */
+export function gates(world: World, t: Town): number[] {
+  const parts = [0];
+  for (const r of world.roads) {
+    if (r.a !== t.id && r.b !== t.id) continue;
+    const l = r.line, n = l.length / 2;
+    // The first point of the road beyond the wall, seen from this town, or its far end.
+    for (let i = 0; i < n; i++) {
+      const j = r.a === t.id ? i : n - 1 - i, dx = l[j * 2] - t.x, dz = l[j * 2 + 1] - t.z;
+      if (len(dx, dz) < WALL_RADIUS && i < n - 1) continue;
+      let g = 0;
+      for (let k = 1; k < WALL_PARTS; k++) if (dx * PARTS[k][0] + dz * PARTS[k][1] > dx * PARTS[g][0] + dz * PARTS[g][1] + 1e-9) g = k;
+      if (parts.every(p => { const d = Math.abs(p - g); return Math.min(d, WALL_PARTS - d) > 1; })) parts.push(g);
+      break;
+    }
+  }
+  return parts;
+}
+
+/** How one town's walls stand to one player. `ways` are the gates that let them through. */
+interface Wall { t: Town; how: 'shut' | 'ring'; ways: number[] }
+
 /** Roads that speed a player up: their own and their friends', once the owner's capital has reached the Road Age. */
 const fastRoads = (world: World, player: number): World['roads'] => world.roads.filter(r => allied(world, r.owner, player) && world.towns.some(t => t.owner === r.owner && t.capital && t.age >= 2));
 
@@ -113,43 +139,54 @@ const fastRoads = (world: World, player: number): World['roads'] => world.roads.
 export class Finder {
   private readonly world: World;
   private readonly land: Land;
-  private readonly keys = new Map<string, { shut: Town[]; key: string; roads: World['roads'] }>();
+  private readonly gates = new Map<number, number[]>();
+  private readonly keys = new Map<string, { shut: Town[]; walls: Wall[]; key: string; roads: World['roads'] }>();
 
-  constructor(world: World, ctx: SimContext) { this.world = world; this.land = landOf(world, ctx); }
+  constructor(world: World, ctx: SimContext) { this.world = world; this.land = landOf(world, ctx); for (const t of world.towns) if (t.walls.length) this.gates.set(t.id, gates(world, t)); }
 
-  /** `x, z` is where they are going: a shut enemy town is no obstacle to those who are going into it. */
-  grid(player: number, kind: UnitKind, x: number, z: number, roads = true): Grid {
-    const { world, land } = this, horse = kind === 'riders', id = `${player}${horse ? 'r' : 'f'}${roads ? 'r' : '-'}`;
+  /**
+   * `x, z` is where they are going: a shut enemy town is no obstacle to those who are going into it.
+   * A `survey` for a road counts no road as fast and no friendly wall as closed: a new road makes its own gate.
+   */
+  grid(player: number, kind: UnitKind, x: number, z: number, survey = false): Grid {
+    const { world, land } = this, horse = kind === 'riders', id = `${player}${horse ? 'r' : 'f'}${survey ? 's' : ''}`;
     let k = this.keys.get(id);
     if (!k) {
-      const shut = world.towns.filter(t => shutTo(world, t, player)), fast = roads ? fastRoads(world, player) : [];
-      const walls = world.towns.filter(t => t.walls.length > 0).map(t => `${t.id}${shut.includes(t) ? 's' : t.walls.map(h => (h > 0 ? 1 : 0)).join('')}`);
-      this.keys.set(id, k = { shut, roads: fast, key: `${horse ? 'r' : 'f'}|${walls.join()}|${fast.map(r => r.id).join()}` });
+      const shut = world.towns.filter(t => shutTo(world, t, player)), fast = survey ? [] : fastRoads(world, player), walls: Wall[] = [];
+      for (const t of world.towns) {
+        if (!t.walls.length) continue;
+        const friend = allied(world, t.owner, player);
+        if (shut.includes(t)) walls.push({ t, how: 'shut', ways: [] });
+        // Enemies get in where a section has fallen. Gates are for friends, and for everyone during a Turning.
+        else if (!(friend && survey)) walls.push({ t, how: 'ring', ways: friend || t.turning ? this.gates.get(t.id)! : [] });
+      }
+      const key = walls.map(w => `${w.t.id}${w.how === 'shut' ? 's' : `${w.t.walls.map(h => (h > 0 ? 1 : 0)).join('')}g${w.ways.join('.')}`}`).join();
+      this.keys.set(id, k = { shut, walls, roads: fast, key: `${horse ? 'r' : 'f'}|${key}|${fast.map(r => r.id).join()}` });
     }
     const into = k.shut.find(t => len(x - t.x, z - t.z) < FOOT_OF_WALL), key = into ? `${k.key}|${into.id}` : k.key;
     let g = land.grids.get(key);
     if (!g) {
       // Make room, but never throw out what this tick or the last one needed.
       if (land.grids.size >= 64) for (const [name, old] of land.grids) if (old.used < world.tick - 1) { land.fields -= old.fields.size; land.grids.delete(name); }
-      land.grids.set(key, g = this.build(key, horse ? land.riders : land.foot, k.shut, into, k.roads));
+      land.grids.set(key, g = this.build(key, horse ? land.riders : land.foot, k.walls, into, k.roads));
     }
     g.used = world.tick;
     return g;
   }
 
-  private build(key: string, base: Float32Array, shut: Town[], into: Town | undefined, roads: World['roads']): Grid {
+  private build(key: string, base: Float32Array, walls: Wall[], into: Town | undefined, roads: World['roads']): Grid {
     const { world } = this, map = world.map, n = map.size, cost = base.slice(), road = roads.length ? new Uint8Array(n * n) : null;
     for (const r of roads) for (let i = 0; i + 3 < r.line.length; i += 2) {
       const dx = r.line[i + 2] - r.line[i], dz = r.line[i + 3] - r.line[i + 1], steps = Math.ceil(len(dx, dz) / 2);
       for (let s = 0; s <= steps; s++) { const c = cellOf(map, r.line[i] + (dx * s) / (steps || 1), r.line[i + 1] + (dz * s) / (steps || 1)); if (base[c] > 0) { road![c] = 1; cost[c] = base[c] / MARCH.roadSpeed; } }
     }
-    for (const t of world.towns) {
-      if (!t.walls.length || t === into) continue;
-      const closed = shut.includes(t), out = closed ? FOOT_OF_WALL : WALL_RADIUS + 3;
+    for (const { t, how, ways } of walls) {
+      if (t === into) continue;
+      const shut = how === 'shut', out = shut || !ways.length ? FOOT_OF_WALL : WALL_RADIUS + 3;
       for (let z = Math.max(0, Math.floor((t.z - out) / CELL)); z <= Math.min(n - 1, (t.z + out) / CELL); z++) for (let x = Math.max(0, Math.floor((t.x - out) / CELL)); x <= Math.min(n - 1, (t.x + out) / CELL); x++) {
-        const wx = (x + 0.5) * CELL, wz = (z + 0.5) * CELL, dx = Math.abs(wx - t.x), dz = Math.abs(wz - t.z), d = len(dx, dz);
-        // Four gates, north, south, east and west, and a way through wherever a section has fallen.
-        if (closed ? d < out : Math.abs(d - WALL_RADIUS) < 2.9 && Math.min(dx, dz) > 4.5 && t.walls[sectionFacing(t, wx, wz)] > 0) cost[z * n + x] = 0;
+        const wx = (x + 0.5) * CELL, wz = (z + 0.5) * CELL, dx = wx - t.x, dz = wz - t.z, d = len(dx, dz);
+        if (d >= out || (!shut && (d < WALL_RADIUS - 2.9 || t.walls[sectionFacing(t, wx, wz)] <= 0 || ways.some(g => dx * PARTS[g][0] + dz * PARTS[g][1] > 0 && Math.abs(dx * PARTS[g][1] - dz * PARTS[g][0]) < 4.5)))) continue;
+        cost[z * n + x] = 0;
       }
     }
     return { cost, road, fields: new Map(), key, used: world.tick };
@@ -211,11 +248,14 @@ export class Finder {
   }
 }
 
-/** Way points x0, z0, x1, z1, ... after the starting point, or null when there is no way. */
+/**
+ * A way for a road or a cart: x0, z0, x1, z1, ... after the starting point, or null when there is no way.
+ * It takes no notice of friendly walls, because a gate stands wherever a road comes in.
+ */
 export function findPath(world: World, ctx: SimContext, ax: number, az: number, bx: number, bz: number, player: number): number[] | null {
   if (!inside(world.map, bx, bz) || !canStand(world, ctx, bx, bz)) return null;
   const f = new Finder(world, ctx);
-  return f.alone(f.grid(player, 'spears', bx, bz, false), ax, az, bx, bz).path;
+  return f.alone(f.grid(player, 'spears', bx, bz, true), ax, az, bx, bz).path;
 }
 
 // ---------------------------------------------------------------- searching

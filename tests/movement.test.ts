@@ -5,7 +5,7 @@ import { dist } from '../src/sim/core/dmath.ts';
 import { hashWorld, loadWorld, makeContext, saveWorld, step, type Command } from '../src/sim/index.ts';
 import { MARCH } from '../src/sim/data/march.ts';
 import { cellOf, WALL_RADIUS } from '../src/sim/geometry.ts';
-import { canStand, Finder } from '../src/sim/path.ts';
+import { canStand, Finder, gates, WALL_PARTS } from '../src/sim/path.ts';
 import { addCompany, addRoad, addTown } from '../src/sim/spawn.ts';
 import type { Company, UnitKind } from '../src/sim/types.ts';
 import { Bench } from './helpers.ts';
@@ -70,7 +70,7 @@ test('a company goes round friends who stand in its way, and settles beside one 
   expect(dist(d.x, d.z, c.x, c.z)).toBeLessThan(20);
 });
 
-test('people use the gates of a walled town', () => {
+test('people use the gate of a walled town', () => {
   const b = peace(new Bench(7)), t = b.town, who = squad(b, 6, [t.x, t.z - 5]);
   t.age = 1; t.walls = Array(8).fill(300);
   who.forEach((c, i) => Object.assign(c, { x: t.x - 10 + (i % 3) * 10, z: t.z - 5 + Math.floor(i / 3) * 10 }));
@@ -81,6 +81,29 @@ test('people use the gates of a walled town', () => {
   }, 700);
   expect(resting(who)).toBe(true);
   for (const c of who) expect(c.z).toBeGreaterThan(t.z + 60);
+});
+
+test('a gate stands wherever a road comes in, and every gate can be walked through', () => {
+  const b = peace(new Bench(7)), t = b.town;
+  t.age = 1; t.walls = Array(8).fill(300);
+  expect(gates(b.world, t)).toEqual([0]);
+  for (let g = 2; g < WALL_PARTS - 1; g++) {
+    const a = (g / WALL_PARTS) * Math.PI * 2, x = t.x + Math.sin(a) * 40, z = t.z + Math.cos(a) * 40;
+    if (!canStand(b.world, b.ctx, x, z)) continue;
+    b.world.roads = [{ id: 9000 + g, owner: 0, a: t.id, b: -1, line: [t.x, t.z, x, z], length: 40, lanes: 1, laneProgress: -1, laneFreeAt: [0], cutUntil: 0 }];
+    expect(gates(b.world, t)).toEqual([0, g]);
+    const f = new Finder(b.world, b.ctx), way = f.alone(f.grid(0, 'spears', x, z), t.x, t.z, x, z).path!;
+    let long = 0, px = t.x, pz = t.z;
+    for (let i = 0; i < way.length; i += 2) { long += dist(px, pz, way[i], way[i + 1]); px = way[i]; pz = way[i + 1]; }
+    expect(long, `gate ${g}`).toBeLessThan(48);
+  }
+});
+
+test('attackers go round to the section that has fallen', () => {
+  const b = peace(new Bench(7)), e = b.world.towns[1], who = squad(b, 4, [e.x, e.z + 75]);
+  e.age = 1; e.people = 0; e.walls = Array(8).fill(300); e.walls[4] = 0;
+  b.run(1, { type: 'attack', player: 0, companyIds: who.map(c => c.id), targetId: e.id, queue: false });
+  expect(until(b, () => who.some(c => dist(c.x, c.z, e.x, e.z) < 15), 900)).toBeLessThan(800);
 });
 
 test('an enemy in good order bars the way', () => {

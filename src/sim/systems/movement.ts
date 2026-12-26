@@ -170,7 +170,7 @@ export function lineUp(world: World, ctx: SimContext, group: Company[], x: numbe
 // ---------------------------------------------------------------- choosing the way
 
 /** How near counts as there. */
-function nearEnough(world: World, c: Company): number {
+function nearEnough(world: World, finder: Finder, c: Company): number {
   const o = c.order;
   if (o.type === 'move') return 0.8;
   if (o.type === 'guard') {
@@ -179,7 +179,9 @@ function nearEnough(world: World, c: Company): number {
     return 14 + (n > 4 ? Math.sqrt(n) * 4.5 : 0);
   }
   if (o.type !== 'attack') return 8;
-  if (findTown(world, o.targetId)) return 12;
+  const town = findTown(world, o.targetId);
+  // Archers wait for a wall to fall, out of reach of stones.
+  if (town) return UNITS[c.kind].ranged > 0 && finder.shutAt(c.owner, town.x, town.z) ? TOWN_RADIUS + 14 : 12;
   // Archers stop where they can shoot.
   const u = UNITS[c.kind];
   return u.ranged > 0 ? u.reach * 0.85 : 5;
@@ -189,7 +191,7 @@ function nearEnough(world: World, c: Company): number {
 function plan(world: World, finder: Finder, c: Company, waiting: Set<EntityId>): void {
   const to = goal(world, c);
   if (!to) { if (c.state === 'marching') c.state = 'ready'; next(c); return; }
-  if (len(to.x - c.x, to.z - c.z) <= nearEnough(world, c)) { arrive(c); return; }
+  if (len(to.x - c.x, to.z - c.z) <= nearEnough(world, finder, c)) { arrive(c); return; }
   // Nobody marches through a shut gate. The foot of the wall is as near as they get.
   const shut = c.order.type === 'move' ? finder.shutAt(c.owner, to.x, to.z) : undefined;
   if (shut && len(shut.x - c.x, shut.z - c.z) < TOWN_RADIUS + 7) { arrive(c); return; }
@@ -416,6 +418,6 @@ function advance(world: World, ctx: SimContext, finder: Finder): void {
     c.stall = (c.stall ?? 0) + 1;
     // Someone has its place, or the way is stopped up. Settle for near enough, or look for another way.
     if (c.order.type === 'move' && c.stall > 12 && left[i] < 24) arrive(c);
-    else if (c.stall % 40 === 0) c.path = [];
+    else if (c.stall % 40 === 0 || (c.stall === 6 && c.path.length && finder.line(grids[i]!, c.x, c.z, c.path[0], c.path[1]) === Infinity)) c.path = [];
   }
 }

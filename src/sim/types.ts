@@ -245,6 +245,8 @@ export interface Company {
   /** Men side by side. */
   frontage: number;
   order: Order;
+  /** Where a holding company was told to hold, so that nobody can lead it away. */
+  post?: { x: number; z: number };
   /** Orders to follow after this one. */
   queue: Order[];
   /** Remaining way points: x0, z0, x1, z1, ... */
@@ -252,7 +254,7 @@ export interface Company {
   /** Ticks in a row that something has stood in its way. */
   stall?: number;
   state: 'mustering' | 'ready' | 'marching' | 'fighting' | 'broken' | 'digging';
-  /** Ticks until a mustering company is ready, or until the weight of a charge is spent. */
+  /** Ticks until a mustering company is ready, or until the weight of a charge is spent. Below 0 while a charge gathers speed. */
   timer: number;
   charging: boolean;
   /** 0 raw, 1 trained, 2 veteran, 3 famous. */
@@ -323,5 +325,7 @@ export interface World {
   pathQueue: EntityId[];
   pacts: Pact[];
   offers: Offer[];
+  /** The team that holds every living rival's first capital, and since when. It wins when the clock runs out (systems/victory.ts). */
+  conquest?: { team: number; since: number } | null;
   outcome: Outcome | null;
 }

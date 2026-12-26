@@ -3,7 +3,11 @@
  * town; each age's file in ages/ knows how its houses, hall and walls look.
  */
 import type { BufferGeometry } from 'three';
-import { heightAt, plotPosition, PLOTS, WALL_RADIUS, WALL_SECTIONS } from '../../sim/geometry.ts';
+import { mulberry } from '../random.ts';
+import { AGES } from '../../sim/data/ages.ts';
+import { BALANCE } from '../../sim/data/balance.ts';
+import { heightAt, moundFoot, plotPosition, PLOTS, seconds, WALL_RADIUS, WALL_SECTIONS } from '../../sim/geometry.ts';
+import { gates, WALL_PARTS } from '../../sim/path.ts';
 import type { Age, BuildingKind, Town, World } from '../../sim/types.ts';
 import { groundAt } from '../ground.ts';
 import { Kit } from '../kit.ts';
@@ -16,79 +20,158 @@ import { road } from './ages/road.ts';
 export interface AgeStyle {
   /** The hall in the middle, within a radius of 10 m. */
   hall(k: Kit): void;
-  /** An ordinary home, about 6 by 5 m. `variant` picks shapes and colours. */
+  /** An ordinary home, about 5 by 4 m. `variant` picks shapes and colours. */
   home(k: Kit, variant: number): void;
   /** A building on a plot, within a radius of 4.5 m. */
   building(k: Kit, kind: BuildingKind): void;
+  /** Jars, barrels and the like, within a radius of 1 m. */
+  clutter(k: Kit, variant: number): void;
   /** One straight run of wall along x, `length` long, or null for no walls. */
   wall: ((k: Kit, length: number) => void) | null;
   tower: ((k: Kit) => void) | null;
+  /** Fills a gap in the wall `width` long, with a way through the middle 3.5 m wide. */
+  gate: ((k: Kit, width: number) => void) | null;
 }
 
 /** Later ages borrow the newest style there is until the art area draws them. */
 export const STYLES: Record<Age, AgeStyle> = { 0: reed, 1: bronze, 2: road, 3: road, 4: road, 5: road, 6: road };
 
+/** How a building site is drawn, in steps, so the model is not made again every tick. */
+const STAGES = 4;
+/** 0 fallen, 1 battered, 2 whole. */
+const wallState = (t: Town, section: number): number => (t.walls[section] <= 0 ? 0 : t.walls[section] < AGES[t.age].wall * 0.5 ? 1 : 2);
+
 /** Changes when, and only when, the town must be drawn again. */
-export function townKey(t: Town): string {
-  return [t.owner, t.age, t.layers.length, t.plots.map(p => (p ? p.kind[0] + p.kind[2] + (p.progress >= 1 ? 1 : 0) : '-')).join(''), Math.floor(t.people / 6), t.walls.map(h => (h > 0 ? 1 : 0)).join(''), t.turning ? 1 : 0].join('|');
+export function townKey(world: World, t: Town, people = t.people): string {
+  return [t.owner, t.age, t.layers.length, t.plots.map(p => (p ? p.kind[0] + p.kind[2] + Math.floor(Math.min(1, p.progress) * STAGES) : '-')).join(''), people, t.walls.map((_, i) => wallState(t, i)).join(''),
+    t.turning ? `${t.turning.to}:${Math.floor(rise(t) * 6)}` : '', gates(world, t).join('.'), t.worksites.length].join('|');
 }
 
-/** Model of a town, in world space around (0, 0, 0) at the town's centre. */
-export function townModel(world: World, t: Town): BufferGeometry {
-  const k = new Kit(t.id * 7919), style = STYLES[t.age], map = world.map, top = groundAt(map, t.x, t.z);
-  const y = (x: number, z: number): number => groundAt(map, t.x + x, t.z + z) - top;
+/** How far the new hall has come during a Turning, 0 to 1. */
+const rise = (t: Town): number => 1 - Math.min(1, t.turning!.ticksLeft / seconds(BALANCE.turning.seconds));
 
-  style.hall(k);
-  if (t.turning) scaffold(k, 17, 11, 13);
+const parts = new Map<string, Kit>();
+/** A part of a town in the style of its age, drawn the first time it is asked for and copied after that. */
+function part(k: Kit, age: Age, name: string, draw: (k: Kit, style: AgeStyle) => void): void {
+  const key = `${age}|${name}|${k.fine}`;
+  let made = parts.get(key);
+  if (!made) { made = new Kit(age * 1009 + name.length * 31 + name.charCodeAt(name.length - 1)); made.fine = k.fine; made.grounded = 0.2; made.vary = 0.07; draw(made, STYLES[age]); parts.set(key, made); }
+  k.stamp(made);
+}
+/** Different homes in each age. More would only cost memory. */
+const HOMES = 42;
+const home = (k: Kit, age: Age, v: number): void => part(k, age, `home${v % HOMES}`, (k, s) => s.home(k, v % HOMES));
+const clutter = (k: Kit, age: Age, v: number): void => part(k, age, `clutter${v % 12}`, (k, s) => s.clutter(k, v % 12));
+
+interface Site { x: number; z: number; ry: number; v: number; scale: number; order: number }
+
+/** Where homes stand, the first to be built first. It depends on the land and the roads, never on how many people there are, so homes stay put. */
+function sites(world: World, t: Town, ways: number[]): Site[] {
+  const out: Site[] = [], map = world.map, random = mulberry(t.id * 7919 + 13), reedy = t.age === 0, foot = moundFoot(t.layers.length);
+  const lines = world.roads.filter(r => r.a === t.id || r.b === t.id).map(r => r.line);
+  const ring = (r: number, gap: number, chance: number, scale: number, first: number, inward: boolean): void => {
+    const n = Math.floor((r * Math.PI * 2) / gap), start = random();
+    for (let i = 0; i < n; i++) {
+      const loose = inward ? 0.12 : 0.5, a = ((i + start + (random() - 0.5) * loose) / n) * Math.PI * 2, d = r + (random() - 0.5) * (inward ? 0.7 : 3), x = Math.sin(a) * d, z = Math.cos(a) * d, roll = random(), v = Math.floor(random() * 97), bend = (random() - 0.5) * (inward ? 0.16 : 0.7);
+      const away = Math.min(...ways.map(g => { const turn = Math.abs(a - (g / WALL_PARTS) * Math.PI * 2) % (Math.PI * 2); return Math.min(turn, Math.PI * 2 - turn) * d; }));
+      if (roll > chance || (inward && !reedy && away < 3.9) || (!inward && away < 4.4) || lines.some(l => near(l, t.x + x, t.z + z) < 4.6)) continue;
+      if (!inward && (heightAt(map, t.x + x, t.z + z) < map.waterLevel + 1 || t.worksites.some(s => Math.hypot(s.x - t.x - x, s.z - t.z - z) < 12.5))) continue;
+      out.push({ x, z, ry: a + (inward ? Math.PI : 0) + bend, v, scale, order: first + (inward ? random() : Math.min(away, 30) * 0.5 + random() * 14) });
+    }
+  };
+  if (reedy) ring(24.3, 12.6, 1, 1.2, 0, true);
+  else ring(23.7, 4.75, 1, 0.9, 0, true);
+  // Outside the walls homes gather by the roads first, then all along the slope.
+  if (!reedy) for (let r = WALL_RADIUS + 5.6, i = 0; r < foot + 6; r += 5.4, i++) ring(r, 5.6, 0.74, 0.92, 100 + i * 7, false);
+  return out.sort((a, b) => a.order - b.order);
+}
+
+/** Directions, in radians, in which people can walk into the square without passing through a house. */
+export function waysIn(world: World, t: Town): number[] {
+  const ways = gates(world, t);
+  if (t.age > 0) return ways.map(g => (g / WALL_PARTS) * Math.PI * 2);
+  const homes = sites(world, t, ways), clear = [...Array(PLOTS).keys()].map(i => (i / PLOTS) * Math.PI * 2).filter(a => homes.every(h => Math.hypot(h.x - Math.sin(a) * 24, h.z - Math.cos(a) * 24) > 4.4));
+  return clear.length ? clear : [0];
+}
+
+function near(l: number[], x: number, z: number): number {
+  let best = Infinity;
+  for (let i = 0; i + 3 < l.length; i += 2) {
+    const dx = l[i + 2] - l[i], dz = l[i + 3] - l[i + 1], u = Math.min(1, Math.max(0, ((x - l[i]) * dx + (z - l[i + 1]) * dz) / (dx * dx + dz * dz || 1)));
+    best = Math.min(best, Math.hypot(x - l[i] - dx * u, z - l[i + 1] - dz * u));
+  }
+  return best;
+}
+
+/** Model of a town, in world space around (0, 0, 0) at the town's centre. `fine` is off for a town seen from far away. */
+export function townModel(world: World, t: Town, fine = true, people = t.people): BufferGeometry {
+  const k = new Kit(t.id * 7919), style = STYLES[t.age], map = world.map, top = groundAt(map, t.x, t.z), ways = gates(world, t);
+  const y = (x: number, z: number): number => groundAt(map, t.x + x, t.z + z) - top;
+  k.fine = fine; k.grounded = 0.2; k.vary = 0.07;
+
+  if (t.turning) {
+    // The old hall is down, and the next one grows inside its scaffold.
+    k.ceiling = 1 + Math.floor(rise(t) * 6) * 1.6; part(k, t.turning.to, 'hall', (k, s) => s.hall(k)); k.ceiling = Infinity;
+    scaffold(k, 17.5, 13.5, 11);
+  } else part(k, t.age, 'hall', (k, s) => s.hall(k));
 
   for (let i = 0; i < PLOTS; i++) {
-    const p = plotPosition(t, i), b = t.plots[i], x = p.x - t.x, z = p.z - t.z, ry = Math.atan2(x, z) + Math.PI;
+    const p = plotPosition(t, i), b = t.plots[i], x = p.x - t.x, z = p.z - t.z, ry = Math.atan2(x, z) + Math.PI, ground = y(x, z);
     // Doors face the square.
-    k.group({ x, y: y(x, z), z, ry }, () => {
-      // From the Bronze Age on, a free plot fills up with ordinary homes until something is built there.
-      if (!b && t.age > 0 && t.people > 12) { style.home(k, i + 3); k.group({ x: 3.4, z: 2.2, ry: 0.5 }, () => style.home(k, i * 5 + 1), 0.62); }
-      else if (!b) for (const [px, pz] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) k.box(0.14, 0.45, 0.14, S.wood, { x: px * 0.8, z: pz * 0.8 });
-      else if (b.progress < 1) { k.box(6, 0.4, 5, S.mud); scaffold(k, 6, 5, 4.5); }
-      else style.building(k, b.kind);
+    k.group({ x, y: ground, z, ry }, () => {
+      if (!b) {
+        // From the Bronze Age on, a free plot fills up with ordinary homes until something is built there.
+        const homes = t.age > 0 ? Math.min(3 + (i % 2), Math.floor(people / 9)) : 0;
+        for (let h = 0; h < homes; h++) { const v = i * 5 + h * 7 + t.id; k.group({ x: h % 2 ? 2.25 : -2.25, z: h < 2 ? 1.9 : -2.3, ry: ((v * 13) % 7 - 3) * 0.05 + (h < 2 ? 0 : Math.PI) }, () => home(k, t.age, v), 0.86); }
+        if (!homes && i % 2 === 0) k.group({ x: 2, z: 1 }, () => clutter(k, t.age, i + t.id));
+      } else if (b.progress < 1) {
+        const step = Math.floor(Math.max(0, b.progress) * STAGES) / STAGES;
+        k.box(7.4, 0.15, 6, S.sack);
+        k.ceiling = ground + 0.5 + step * 3.6; part(k, t.age, b.kind, (k, s) => s.building(k, b.kind)); k.ceiling = Infinity;
+        scaffold(k, 8, 6.4, 4.4);
+        for (let n = 0; n < 5; n++) k.box(2.6, 0.2, 0.26, S.scaffold, { x: 3.2, y: Math.floor(n / 2) * 0.2, z: 3.8 + (n % 2) * 0.4, ry: 0.1 });
+      } else part(k, t.age, b.kind, (k, s) => s.building(k, b.kind));
     });
   }
 
-  // Homes fill the ring inside the walls first, then spill down the slope and out along the roads.
-  const homes = t.age === 0 ? Math.min(9, Math.floor(t.people / 1.8)) : Math.min(48, 14 + Math.floor(t.people / 2.4));
-  const rings = t.age === 0 ? [{ r: 23.5, n: 9 }] : [{ r: 23.6, n: 15 }, { r: 38, n: 15 }, { r: 46, n: 18 }];
-  let left = homes, v = 0;
-  for (const ring of rings) for (let i = 0; i < ring.n && left > 0; i++) {
-    const j = (i * 7) % ring.n, a = ((j + 0.5 + (k.random() - 0.5) * 0.35) / ring.n) * Math.PI * 2, r = ring.r + (k.random() - 0.5) * (ring.r > 30 ? 5 : 0.8);
-    // Leave the four gates open.
-    const gate = Math.abs(((a / (Math.PI / 2) + 0.5) % 1) - 0.5) * r * (Math.PI / 2);
-    const x = Math.sin(a) * r, z = Math.cos(a) * r, wx = t.x + x, wz = t.z + z;
-    v++;
-    if (gate < 3.6 || heightAt(map, wx, wz) < map.waterLevel + 1 || (r > 30 && t.worksites.some(s => Math.hypot(s.x - wx, s.z - wz) < 13))) continue;
-    k.group({ x, y: y(x, z) - 0.15, z, ry: r > 30 ? a : a + Math.PI }, () => style.home(k, v), t.age === 0 ? 1.2 : 0.86);
-    left--;
-  }
+  const all = sites(world, t, ways), within = t.age === 0 ? 99 : all.filter(s => s.order < 100).length;
+  const homes = t.age === 0 ? Math.min(11, 5 + Math.floor(people / 4)) : Math.min(within, 12 + Math.floor(people * 0.8)) + Math.min(56, Math.floor(Math.max(0, people - 12) * 0.62));
+  all.slice(0, homes).forEach(s => k.group({ x: s.x, y: y(s.x, s.z) - 0.2, z: s.z, ry: s.ry }, () => home(k, t.age, s.v), s.scale));
+
+  // Odds and ends around the square, between the ways out.
+  if (fine) for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2 + 0.35, r = t.age === 0 ? 15 : 12.6, x = Math.sin(a) * r, z = Math.cos(a) * r; if (Math.abs(a - Math.PI * 2) > 0.3 && a > 0.3) k.group({ x, y: y(x, z), z }, () => clutter(k, t.age, i + t.id)); }
 
   if (style.wall && t.walls.length) {
-    const parts = WALL_SECTIONS * 3, run = 2 * WALL_RADIUS * Math.sin(Math.PI / parts);
-    for (let i = 0; i < parts; i++) {
-      const section = Math.floor(((i + 1) % parts) / 3), a = (i / parts) * Math.PI * 2, x = Math.sin(a) * WALL_RADIUS, z = Math.cos(a) * WALL_RADIUS;
-      const gate = i % 6 === 0;
-      if (t.walls[section % WALL_SECTIONS] <= 0) { k.group({ x, y: y(x, z) - 0.3, z, ry: a }, () => { for (let n = 0; n < 4; n++) k.box(1.4, 0.9, 1.4, S.stoneDark, { x: (n - 1.5) * 1.6, ry: n, z: (n % 2) * 1.2 }); }); continue; }
-      if (!gate) k.group({ x, y: y(x, z) - 0.4, z, ry: a }, () => style.wall!(k, run + 0.3));
-    }
+    const run = 2 * WALL_RADIUS * Math.sin(Math.PI / WALL_PARTS);
+    const around = (i: number, draw: (state: number) => void, sink: number): void => {
+      const a = (i / WALL_PARTS) * Math.PI * 2, x = Math.sin(a) * WALL_RADIUS, z = Math.cos(a) * WALL_RADIUS, section = Math.floor(((Math.round(i) + 1) % WALL_PARTS) / 3) % WALL_SECTIONS;
+      k.group({ x, y: y(x, z) - sink, z, ry: a }, () => draw(wallState(t, section)));
+    };
+    for (let i = 0; i < WALL_PARTS; i++) around(i, state => {
+      if (state === 0) rubble(k, i, 9);
+      else if (ways.includes(i)) part(k, t.age, 'gate', (k, s) => s.gate!(k, run + 0.3));
+      else if (state === 1) { const h = y(Math.sin((i / WALL_PARTS) * Math.PI * 2) * WALL_RADIUS, Math.cos((i / WALL_PARTS) * Math.PI * 2) * WALL_RADIUS); k.ceiling = h + 3.2 + (i % 3) * 0.9; part(k, t.age, 'wall', (k, s) => s.wall!(k, run + 0.3)); k.ceiling = Infinity; k.group({ z: 1.9 }, () => rubble(k, i, 4)); }
+      else part(k, t.age, 'wall', (k, s) => s.wall!(k, run + 0.3));
+    }, 0.5);
+    // Eight towers stand on the joints between runs, clear of the gates.
     for (let i = 0; i < 8; i++) {
-      const a = ((i + 0.5) / 8) * Math.PI * 2 + (i % 2 ? 0.24 : -0.24), x = Math.sin(a) * WALL_RADIUS, z = Math.cos(a) * WALL_RADIUS;
-      if (style.tower && t.walls[Math.round((a / (Math.PI * 2)) * 8) % 8] > 0) k.group({ x, y: y(x, z) - 0.5, z, ry: a }, () => style.tower!(k));
+      const at = [1.5, 2.5, 0.5].map(d => i * 3 + d).find(j => !ways.includes(Math.floor(j)) && !ways.includes(Math.ceil(j) % WALL_PARTS));
+      if (at !== undefined) around(at, state => { if (state) part(k, t.age, 'tower', (k, s) => s.tower!(k)); else rubble(k, i, 12); }, 0.6);
     }
   }
   return k.geometry();
 }
 
+function rubble(k: Kit, seed: number, n: number): void {
+  const random = mulberry(seed + 5);
+  for (let i = 0; i < n; i++) k.box(0.7 + random() * 0.9, 0.5 + random() * 0.6, 0.7 + random() * 0.8, i % 3 ? S.stoneDark : S.mudDark, { x: (random() - 0.5) * 6.6, y: i % 4 === 3 ? 0.7 : 0.1, z: (random() - 0.5) * 3, ry: random() * 3, rz: (random() - 0.5) * 0.6 });
+}
+
 export function scaffold(k: Kit, w: number, d: number, h: number): void {
   const x = w / 2, z = d / 2, bays = Math.max(1, Math.round(w / 3.5)), decks = Math.max(1, Math.round(h / 2.4));
-  for (let i = 0; i <= bays; i++) for (const zz of [-z, z]) k.box(0.18, h, 0.18, S.wood, { x: -x + (i / bays) * w, z: zz });
+  for (let i = 0; i <= bays; i++) for (const zz of [-z, z]) k.box(0.24, h + 0.6, 0.24, S.wood, { x: -x + (i / bays) * w, z: zz });
   for (let j = 1; j <= decks; j++) {
-    for (const zz of [-z, z]) k.box(w + 0.8, 0.2, 0.5, S.scaffold, { y: (j / decks) * h, z: zz });
-    for (const xx of [-x, x]) k.box(0.5, 0.2, d + 0.8, S.scaffold, { x: xx, y: (j / decks) * h });
+    for (const zz of [-z, z]) k.box(w + 1, 0.22, 0.6, S.scaffold, { y: (j / decks) * h, z: zz });
+    for (const xx of [-x, x]) k.box(0.6, 0.22, d + 1, S.scaffold, { x: xx, y: (j / decks) * h });
   }
 }
