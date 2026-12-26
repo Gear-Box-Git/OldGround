@@ -195,6 +195,8 @@ function plan(world: World, finder: Finder, c: Company, waiting: Set<EntityId>):
   // Nobody marches through a shut gate. The foot of the wall is as near as they get.
   const shut = c.order.type === 'move' ? finder.shutAt(c.owner, to.x, to.z) : undefined;
   if (shut && len(shut.x - c.x, shut.z - c.z) < TOWN_RADIUS + 7) { arrive(c); return; }
+  // Nor does anyone stand inside a wall or a river that was not there when the order came.
+  if (c.order.type === 'move' && len(to.x - c.x, to.z - c.z) < 12 && finder.grid(c.owner, c.kind, to.x, to.z).cost[cellOf(world.map, to.x, to.z)] === 0) { arrive(c); return; }
   const p = c.path, n = p.length;
   if (n > 0) {
     if (len(p[n - 2] - to.x, p[n - 1] - to.z) <= 6) return;
@@ -226,9 +228,9 @@ function next(c: Company): void {
 function search(world: World, ctx: SimContext, finder: Finder): void {
   if (!world.pathQueue.length) return;
   interface Want { c: Company; x: number; z: number; gx: number; gz: number; grid: Grid; cell: number }
-  const wants: Want[] = [], said = new Set<number>();
+  const wants: Want[] = [], said = new Set<number>(), byId = new Map(world.companies.map(c => [c.id, c]));
   for (const id of world.pathQueue) {
-    const c = findCompany(world, id), to = c && free(c) ? goal(world, c) : null;
+    const c = byId.get(id), to = c && free(c) ? goal(world, c) : null;
     if (!c || !to) continue;
     const o = c.order, m = o.type === 'move' ? o.march ?? to : to;
     wants.push({ c, x: to.x, z: to.z, gx: m.x, gz: m.z, grid: finder.grid(c.owner, c.kind, m.x, m.z), cell: cellOf(world.map, m.x, m.z) });

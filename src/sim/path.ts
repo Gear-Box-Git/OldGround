@@ -17,7 +17,7 @@ import { gatesOpen } from './town.ts';
 import type { SimContext } from './systems/system.ts';
 import { Ground, type MapState, type Town, type UnitKind, type World } from './types.ts';
 
-/** Attackers of a shut town stop here, and everyone else goes round. */
+/** Attackers of a shut town stop here, and everyone else goes round, a little wider so that nobody grazes it. */
 const FOOT_OF_WALL = TOWN_RADIUS + 5;
 const DX = [1, -1, 0, 0, 1, 1, -1, -1], DZ = [0, 0, 1, -1, 1, -1, 1, -1], FAR = [1, 1, 1, 1, 1.41421, 1.41421, 1.41421, 1.41421];
 
@@ -182,7 +182,7 @@ export class Finder {
     }
     for (const { t, how, ways } of walls) {
       if (t === into) continue;
-      const shut = how === 'shut', out = shut || !ways.length ? FOOT_OF_WALL : WALL_RADIUS + 3;
+      const shut = how === 'shut', out = shut || !ways.length ? FOOT_OF_WALL + CELL * 0.7 : WALL_RADIUS + 3;
       for (let z = Math.max(0, Math.floor((t.z - out) / CELL)); z <= Math.min(n - 1, (t.z + out) / CELL); z++) for (let x = Math.max(0, Math.floor((t.x - out) / CELL)); x <= Math.min(n - 1, (t.x + out) / CELL); x++) {
         const wx = (x + 0.5) * CELL, wz = (z + 0.5) * CELL, dx = wx - t.x, dz = wz - t.z, d = len(dx, dz);
         if (d >= out || (!shut && (d < WALL_RADIUS - 2.9 || t.walls[sectionFacing(t, wx, wz)] <= 0 || ways.some(g => dx * PARTS[g][0] + dz * PARTS[g][1] > 0 && Math.abs(dx * PARTS[g][1] - dz * PARTS[g][0]) < 4.5)))) continue;
@@ -216,13 +216,13 @@ export class Finder {
     if (start < 0 || goal < 0) return { path: null, work: 1 };
     let f = grid.fields.get(goal);
     if (!f) {
-      if (this.land.fields >= 24) { for (const g of this.land.grids.values()) g.fields.clear(); this.land.fields = 0; }
+      if (this.land.fields >= 72) { for (const g of this.land.grids.values()) g.fields.clear(); this.land.fields = 0; }
       grid.fields.set(goal, f = new Field(map.size, grid.cost, goal)); this.land.fields++;
     }
     const work = f.settle(start);
     if (f.order[start] === 0) return { path: null, work };
     const cells = [start];
-    for (let c = start; c !== goal;) cells.push(c = f.next[c]);
+    for (let c = start; c !== goal;) cells.push(c = f.next(c));
     return { path: this.pull(grid, ax, az, cells, bx, bz), work };
   }
 
@@ -296,10 +296,10 @@ class Heap {
  * makes no difference to the answer.
  */
 class Field {
-  /** The next cell on the way to the goal. */
-  readonly next: Int32Array;
   /** Place in the order in which cells were settled, from 1, or 0. */
   readonly order: Int32Array;
+  /** Which of the eight neighbours leads to the goal. A byte each, because many fields are kept. */
+  private readonly way: Uint8Array;
   private readonly dist: Float32Array;
   private readonly heap = new Heap();
   private readonly n: number;
@@ -308,13 +308,16 @@ class Field {
 
   constructor(n: number, cost: Float32Array, goal: number) {
     this.n = n; this.cost = cost;
-    this.next = new Int32Array(n * n).fill(-1); this.order = new Int32Array(n * n); this.dist = new Float32Array(n * n).fill(Infinity);
+    this.way = new Uint8Array(n * n); this.order = new Int32Array(n * n); this.dist = new Float32Array(n * n).fill(Infinity);
     this.dist[goal] = 0; this.heap.push(goal, 0);
   }
 
+  /** The next cell on the way to the goal. */
+  next(c: number): number { const w = this.way[c]; return c - DZ[w] * this.n - DX[w]; }
+
   /** Returns how many cells a fresh search would have settled to reach `cell`. */
   settle(cell: number): number {
-    const { n, cost, next, order, dist, heap } = this;
+    const { n, cost, way, order, dist, heap } = this;
     while (order[cell] === 0 && heap.cells.length) {
       const c = heap.cells[0]; heap.pop();
       if (order[c] > 0) continue;
@@ -326,7 +329,7 @@ class Field {
         const d = nz * n + nx;
         if (cost[d] === 0 || order[d] > 0 || (i > 3 && (cost[z * n + nx] === 0 || cost[nz * n + x] === 0))) continue;
         const v = g + (step + cost[d]) * 0.5 * FAR[i];
-        if (v < dist[d]) { dist[d] = v; next[d] = c; heap.push(d, dist[d]); }
+        if (v < dist[d]) { dist[d] = v; way[d] = i; heap.push(d, dist[d]); }
       }
     }
     return order[cell] || this.count;
