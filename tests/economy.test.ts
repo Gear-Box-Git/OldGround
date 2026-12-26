@@ -186,3 +186,33 @@ test('near-empty carts pay next to no toll', () => {
   };
   expect(earned(4)).toBeLessThan(earned(1) * 1.1);
 });
+
+test('two routes between the same towns never run side by side in open country', () => {
+  let laid = 0;
+  for (const map of ['two-rivers', 'broken-ridge', 'seven-ruins'] as const) for (const seed of [1, 2, 3, 4]) {
+    const b = new Bench(seed, { map }), t = addTown(b.world, 0, b.town.x > 256 ? b.town.x - 140 : b.town.x + 140, b.town.z, false, 0);
+    const first = addRoad(b.world, b.ctx, t, b.town), second = first && addRoad(b.world, b.ctx, t, b.town);
+    if (!first || !second) continue;
+    laid++;
+    const p = { x: 0, z: 0 }, q = { x: 0, z: 0 };
+    for (let i = 0; i < second.length; i += 5) {
+      alongLine(second.line, i, p);
+      if (Math.min(dist(p.x, p.z, t.x, t.z), dist(p.x, p.z, b.town.x, b.town.z)) < 55) continue;
+      for (let j = 0; j < first.length; j += 5) { alongLine(first.line, j, q); expect(dist(p.x, p.z, q.x, q.z), `${map} ${seed}`).toBeGreaterThan(15); }
+    }
+  }
+  expect(laid).toBeGreaterThan(5);
+});
+
+test('an ally eats at a camp, and a rival does not', () => {
+  const p = (team: number) => ({ name: 'x', people: 'oru' as const, team, controller: 'human' as const, difficulty: 'fair' as const });
+  const bread = (team: number): number => {
+    const b = new Bench(5, { players: [p(0), p(team), p(2)] }), m = b.world.map.size * 2;
+    b.world.players[1].goods.grain = 0; b.world.towns[1].people = 0;
+    b.world.depots.push({ id: b.world.nextId++, owner: 0, x: m, z: m, progress: 1, health: 1e6, grain: 200 });
+    const c = put(addCompany(b.world, b.ctx, b.world.towns[1], 'spears', false, 0), m + 15, m);
+    b.run(600); return c.bread;
+  };
+  expect(bread(0)).toBeGreaterThan(170);
+  expect(bread(1)).toBeLessThan(130);
+});
