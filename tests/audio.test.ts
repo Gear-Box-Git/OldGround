@@ -110,6 +110,13 @@ describe('ears', () => {
     expect(new Ears(b.world, 0).hear([storm(far.id)], over(b), 1)).toEqual([]);
   });
 
+  it('tells everyone once when a victory clock starts', () => {
+    const b = new Bench(), us = new Ears(b.world, 0), them = new Ears(b.world, 1);
+    b.world.conquest = { team: 0, since: 1 };
+    expect(shots(us.hear([], over(b), 1))).toEqual(['landmark']); expect(shots(them.hear([], over(b), 1))).toEqual(['storming']);
+    expect(us.hear([], over(b), 9)).toEqual([]);
+  });
+
   it('falls quiet when the match is over', () => {
     const b = new Bench(), ears = new Ears(b.world, 0), l = over(b);
     company(b, 0, b.town.x, b.town.z, { state: 'fighting' });

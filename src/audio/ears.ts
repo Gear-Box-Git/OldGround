@@ -79,6 +79,8 @@ export class Ears {
   private readonly fire = new Map<number, number>();
   /** Seconds of the match, which stand still in a pause. What is new goes by this; what overlaps goes by real time. */
   private get clock(): number { return this.world.tick / TICKS_PER_SECOND; }
+  /** The team whose victory clock is running. */
+  private holder: number | null = null;
   private ended = false;
   private roll: () => number;
 
@@ -116,6 +118,8 @@ export class Ears {
       case 'road-full': if (findRoad(world, e.roadId)?.owner === me) tell('full'); break;
       case 'lane-finished': if (findRoad(world, e.roadId)?.owner === me) tell('lane'); break;
       case 'cart-lost': if (seen(e.x, e.z) || this.mine(e.owner)) at('crash', e.x, e.z); if (this.mine(e.owner)) tell('raid', e.x, e.z); break;
+      case 'depot-built': if (this.mine(e.owner)) { const d = world.depots.find(d => d.id === e.depotId); tell('built', d?.x, d?.z); } break;
+      case 'depot-lost': if (seen(e.x, e.z) || this.mine(e.owner)) at('crash', e.x, e.z); if (this.mine(e.owner)) tell('raid', e.x, e.z); break;
       case 'mustered': { const c = findCompany(world, e.companyId); if (c && this.mine(c.owner)) tell('ready', c.x, c.z); break; }
       case 'volley': {
         const c = findCompany(world, e.companyId), foe = findCompany(world, e.targetId);
@@ -150,6 +154,9 @@ export class Ears {
       case 'match-over': this.end(e.team !== null && e.team === world.players[me].team, tell); break;
       case 'terrain-changed': case 'land-changed': case 'capture-decided': break;
     }
+    // A victory clock has started: a bell when it runs against you.
+    const holder = world.conquest?.team ?? null;
+    if (holder !== this.holder) { this.holder = holder; if (holder !== null) tell(holder === world.players[me].team ? 'landmark' : 'storming'); }
     if (world.tick % 5 === 0) this.watch(tell);
     const chosen = this.choose(found, now);
     // Only an alarm that is really heard counts. One that found no room is still owed.
