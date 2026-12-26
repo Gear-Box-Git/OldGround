@@ -1,5 +1,6 @@
 /** Carts carry goods to the capital. A lane takes one cart at a time through its gate, so roads fill up. */
 import { BALANCE } from '../data/balance.ts';
+import { MARCH } from '../data/march.ts';
 import { alongLine, allied, findCompany, findRoad, findTown, heightAt, seconds, TICKS_PER_SECOND } from '../geometry.ts';
 import { dist } from '../core/dmath.ts';
 import { addRoad } from '../spawn.ts';
@@ -87,14 +88,24 @@ export const roads: System = {
       }
     }
 
+    // Told once when a road fills, and again only after half the pile has gone. Two routes from one town fill together, so the first speaks for both.
+    if (every(world, TICKS_PER_SECOND)) for (const road of world.roads) {
+      const load = roadLoad(world, road);
+      if (load >= 0.95 && !road.full) {
+        road.full = true;
+        if (world.roads.find(r => r.a === road.a) === road) ctx.events.push({ type: 'road-full', roadId: road.id });
+      } else if (load < 0.5 && road.full) road.full = false;
+    }
+
     // Strangers trade too, so a buried market pays a little even before there is a second town.
     if (every(world, seconds(BALANCE.gifts.traderEvery))) for (const t of world.towns) if (world.tick >= t.resistsUntil && t.captor === null && !t.free) toll(world, t);
 
     // Every cart moves here, bread carts too. The supply system sends bread and hands it over.
     let gone = false;
+    const quick = new Set(world.towns.filter(t => t.capital && t.age >= 2).map(t => t.owner));
     for (const cart of world.carts) {
       const slope = Math.abs(heightAt(world.map, cart.x, cart.z) - heightAt(world.map, cart.x + 1, cart.z + 1));
-      cart.at += (R.cartSpeed * (cart.roadId === null ? 0.8 : 1)) / (1 + slope * 0.6) / TICKS_PER_SECOND;
+      cart.at += (R.cartSpeed * (cart.roadId === null ? 0.8 : quick.has(cart.owner) ? MARCH.roadSpeed : 1)) / (1 + slope * 0.6) / TICKS_PER_SECOND;
       const arrived = alongLine(cart.line, cart.at, p);
       cart.x = p.x; cart.z = p.z;
       for (const e of world.companies) {

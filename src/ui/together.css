@@ -1,8 +1,8 @@
 /* Playing together: finding a match, the lobby, and talk during a match. */
-.full .card.together { max-width: none; width: min(1080px, calc(100vw - 48px)); max-height: calc(100vh - 48px); overflow: auto; text-align: left; }
+.full .card.together { max-width: none; width: min(1080px, calc(100% - 48px)); overflow: auto; text-align: left; }
 .together h2 { font-size: 34px; } .together h3 { font-size: 24px; margin-top: 20px; }
 .together .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 44px; } .together .line { display: flex; gap: 10px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
-.together input, .together select, .talk input { font: 400 18px/1.2 var(--text); color: var(--ink); background: #fffaf0; border: 2px solid var(--edge); border-radius: 5px; padding: 8px 10px; min-width: 0; user-select: text; }
+.together input, .together select, .talk input { font: 400 18px/1.2 var(--text); color: var(--ink); background: #fffaf0; border: 2px solid #b9a57c; border-radius: 5px; padding: 8px 10px; min-width: 0; user-select: text; }
 .together input:focus-visible, .together select:focus-visible, .talk input:focus-visible { outline: 3px solid var(--teal); outline-offset: 0; }
 .together input { flex: 1 1 180px; } .together select:disabled { opacity: 1; border-color: transparent; background: none; appearance: none; padding-left: 0; color: var(--ink); }
 .together button { padding: 10px 18px; } .together button.plain { background: var(--tan); color: var(--ink); }
@@ -15,9 +15,8 @@
 .talk { position: absolute; right: 28px; top: 134px; width: 340px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; } .talk p { margin: 0; padding: 6px 12px; background: var(--paper); border-radius: 5px; box-shadow: 0 3px 0 #00000045; font-size: 17px; line-height: 1.25; overflow-wrap: anywhere; max-width: 100%; } .talk p.news-line { background: var(--ink); color: #fbeed3; }
 .talk input { width: 100%; pointer-events: auto; }
 .holdup { position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); font-weight: 700; font-size: 22px; text-align: center; }
-@media (max-width: 900px) { .together .cols { grid-template-columns: 1fr; } }
 .together .ping { margin-left: 8px; }
 /* The lobby keeps its buttons in sight and lets the seats scroll. */
 .full .card.lobby { display: flex; flex-direction: column; overflow: hidden; } .lobby > * { flex: none; } .lobby > .seats { flex: 0 1 auto; min-height: 110px; overflow-y: auto; }
 .together:focus { outline: none; }
-@media (max-height: 900px) { .full .card.together { padding: 16px 24px; max-height: calc(100vh - 24px); } .lobby .log { height: 58px; } .together td { height: 42px; padding: 3px 10px 3px 0; } .together td select { padding: 4px 8px; } .lobby .foot-row { margin-top: 10px; } }
+.tight .full > .card.together { padding: 16px 24px; max-height: calc(100% - 20px); } .tight .lobby .log { height: 58px; } .tight .together td { height: 42px; padding: 3px 10px 3px 0; } .tight .together td select { padding: 4px 8px; } .tight .lobby .foot-row { margin-top: 10px; }

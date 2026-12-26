@@ -21,7 +21,7 @@ Each area owns its files. Edit another area's file only for a line or two, and s
 | G | Computer opponents | `ai` | now |
 | H | Sound and music | `audio` | now |
 | I | Speed, saving, tests and releases | `app/match.ts`, `tests`, `tools`, `electron`, `render/index.ts`, `.github` | now |
-| J | Multiplayer | `net` | now: it needs only the contract. Ships in stage 3 |
+| J | Multiplayer | `net`, `app/together.ts`, `ui/together.css`, `electron/wires.ts` | now: it needs only the contract. Ships in stage 3 |
 | K | Tunnels, study and landmarks | `sim/systems/{tunnels,study,landmarks}.ts` and their data and layers | stage 2, after B and D |
 | L | Peoples, pacts, lookouts, depots and victories | `sim/data/peoples.ts`, `sim/systems/{pacts,victory}.ts` | stage 2, after C |
 | M | Ages four to seven | `render/models/ages`, later units, ships and aircraft | stage 2, after B and E |

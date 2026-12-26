@@ -10,6 +10,14 @@ What the design leaves open, what we chose and why. Add to the end. To change on
 4. **Every machine runs the whole match and shares only commands.** Eight players and thousands of soldiers then need almost no bandwidth. Peers compare hashes to spot a mismatch. Bots run on the host and send commands like people do.
 5. **All models are made in code.** Nothing to license, and team colours, ages and damage are just parameters.
 
+## Saving and speed
+
+- **I1.** **Saves live in the browser engine's own database,** in the desktop game too. A write there happens whole or not at all, which files do not promise. The game saves every 15 seconds, and keeps a few older automatic saves in case the newest already holds the fault. It also saves when the window loses focus or closes. Going back to an older save starts a new branch, so nothing played since is lost.
+- **I2.** **When the simulation throws, that world is over.** It may be half changed, so it is not saved again, and the player picks a save to go on from. An error while drawing is only reported.
+- **I3.** **Error reports stay on the player's machine.** The desktop game writes them to a folder that the settings can open. Nothing is sent.
+- **I4.** **A release raises `WORLD_VERSION` when the world's shape has changed since the last one.** Older saves are then listed but cannot be opened. Before 1.0 we do not convert them.
+- **I5.** **The picture gets lighter by itself on a slow machine:** fewer pixels, then shadows drawn every other frame, then none. If that does not help, the picture was not what was slow, and it goes back to fine.
+
 ## Rules
 
 6. **Gifts belong to the town that holds them,** and a town's gifts work for that town: its walls mend, its people eat free, its companies start trained. That makes the oldest town the best prize, as the design says, and keeps "eighteen gifts" a matter of one capital.
@@ -48,7 +56,7 @@ What the design leaves open, what we chose and why. Add to the end. To change on
 ## How it looks
 
 27. **People are drawn a third to a half larger than life.** At true size a man is a speck beside his house. The concept pictures enlarge them too. Only the drawing changes: distances in the rules stay in metres.
-28. **Gates stand where roads arrive.** The rules only care whether the wall holds. The picture puts one gate due south and one wherever a road meets the wall, so carts do not drive through stone.
+28. **Gates stand where roads arrive.** The picture and the rules put one gate due south and one wherever a road meets the wall, so carts do not drive through stone.
 29. **Boats, landings and the crowd in the square are scenery.** They follow the number of people and the water nearby, but carry nothing and cannot be hurt. Docks and trade ships will be real ones in stage 2.
 30. **Straw, brick, stone and tile are drawn by one shader,** chosen by the paint a shape is given. A new model gets its grain for free by using a colour from `STUFF`.
 31. **A rival's town out of sight stays as you last saw it.** Drawing its walls and houses as they are now would tell you what your scouts have not.
@@ -70,6 +78,32 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **B10. Half of the damage to fleeing soldiers is spared,** so most of them get home to their fields.
 - **B11. Companies earn rank by men felled:** 15, 40 and 90.
 
+## Interface and first steps
+
+- **F1. The interface is drawn at 1600 by 900 and scaled as a whole,** down to 76% and up to four times, then by the player's text size. Below about 1300 units of width it switches to a tighter layout. `npm run ui` opens every panel at eight window sizes and fails when something sticks out, overlaps or cuts off its words.
+- **F2. Plots and burials are chosen on the land.** The free plots glow, Enter takes the nearest, and Shift keeps building. In a Turning the ground opens at once, and each pick lights up the place where it will lie.
+- **F3. A greyed button still answers.** Clicking it says what is missing. Buttons and keys share one list of actions (`ui/actions.ts`), so they can never disagree.
+- **F4. A company belongs to one numbered group.** Forty companies then read as a few groups, each with one sign on the land and one chip on the screen that turns red when something in it is in trouble. Neighbours with the same trouble share one word.
+- **F5. Alarms go to the place.** A click or one key does it, the small map flashes, and things that repeat are counted on one card. Bad news pushes out good news.
+- **F6. What cannot wait stands above the news, whatever is selected:** the choice for a captured town, and the conquest countdown for both sides.
+- **F7. The lessons are done by doing.** Each step ends when the world shows that it happened, in whatever order the player got there. They point at one button or one place at a time, and can be skipped. When a road, a town or the army is lost, the lesson for it comes back. `tests/guide.test.ts` plays them to the letter and must win, and `npm run learn` clicks through them in the real game.
+- **F8. The first match starts with a fuller store** (160 timber, 120 clay) on fixed land, which cuts the first wait for clay from four minutes to two. Someone who does what the lessons say, and little else, wins in 21 or 22 minutes. An easy rival keeps two towns and three companies for now and only defends itself. Area G's new opponent will replace that.
+- **F9. The match ends with its story:** the turning points in order, and what each side left underground. The player may close it and look at the land.
+- **F10. Seven Ruins is not offered yet,** because its ruins do nothing before stage 2.
+- **F11. Everyone in a network match shares one clock,** so its speed cannot be changed there.
+- **F12. The interface never shows what fog hides.** News, order marks and lessons place a rival's town only once it is known. The one exception is the first match, which says in which direction the rival lives, because a newcomer would not know where to look.
+
+## Marching
+
+- **M1. Companies ordered together march together,** at the pace of the slowest. The middle of the group sets the pace: whoever is ahead slows down, whoever is behind hurries. Riders sent alone ride at full speed.
+- **M2. A group draws up by itself:** spears in front, archers behind them, siege crews and miners at the back, riders on the wings, six to a row. Each company takes the place nearest to it.
+- **M3. Lines become columns in narrow places** and on fast roads, and form again after them. Attackers draw up 50 metres from the target and then close in, each at its own speed. Archers stop where they can shoot.
+- **M4. The ground has a pace.** Forest takes 30% longer to cross, rock 25%, fords and sand 10%. Riders climb the side of a mound at about a quarter of their speed. Paths are chosen by time, with the same numbers.
+- **M5. From the Road Age, roads are 1.4 times faster** for carts and for the companies of their owner and allies. The owner's capital must have reached that age. Enemies get nothing from your roads.
+- **M6. Walls are solid.** Friends go in and out by the gates, which stand due south and wherever a road comes in, exactly where the picture shows them. Enemies get in where a section has fallen, or by the gates during a Turning.
+- **M7. Searches for a way have a share of each tick,** counted in cells and not in time, so every machine does the same work. In a mass order the last companies set off a moment after the first.
+- **M8. A march into an enemy town with shut gates ends at the foot of the wall.** To break in, order an attack. A company remembers 16 orders after the one it is carrying out.
+
 ## Sound
 
 33. **Every sound is made in code when the game starts,** by a worker, from struck modes, filtered noise and synthetic voices (`src/audio/sounds.ts`). Nothing to license, 17 kB to download, and each recipe is tested like any other function. It takes a few seconds, so the sounds a player needs first are made first.
@@ -77,3 +111,12 @@ These carry a letter, so that areas writing at the same time do not fight over n
 35. **You hear what you may see.** Sound goes through `sim/view.ts` like the screen does, so an army in a blind spot stays silent. News about your own nation is heard wherever you look, and leans towards the side it comes from.
 36. **An alarm rings once for each attack on a town.** It can ring again when no enemy has been near for 25 seconds, or when walls are still being hit a minute later.
 37. **Sound stops when another window is in front.** Players can turn that off beside the volumes.
+38. **An instrument is lost with its layer.** Each age brings one: reed flute, drum, strings, bells, brass, piano, radio. The capital's own age always plays. An older one plays while its layer lies under the capital with at least one of its three gifts unbroken. A new instrument is introduced by playing the main tune.
+39. **The music is written as it plays, from tunes composed for this game** (`src/audio/score.ts`). It has four moods: peace, someone near, war and the Turning. In peace it falls silent for a while after every few tunes, so that an hour of it does not wear thin.
+
+## The land
+
+- **Every map is the same turned half way round.** The first half of the players and the second half have identical land, so no seed favours a side. Half of all maps are also laid on their side, so they do not all look alike.
+- **Two Rivers is three strips.** Each side starts behind its own river, and the land between the rivers belongs to whoever crosses first. Fords are ankle deep and drawn paler than deep water. Two lone hills by each start hide what stands behind them until the town has risen a layer or two.
+- **Small gaps in your land are closed.** Lines of sight leave ragged edges. A cell goes the way of most of its neighbours, and patches under 45 cells (about 27 m across) join the land around them. Real blind spots are larger and stay.
+- **A new road moves the fields in its way** to the nearest free ground. If there is none, the field stays.

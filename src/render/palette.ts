@@ -21,7 +21,7 @@ export const LAYER_COLOURS: Record<Age, number> = {
 
 export const LAND = {
   grass: 0x9aa455, grassDark: 0x7f8f45, grassDry: 0xb5ab68, sand: 0xcab88e, rock: 0xa39882, dirt: 0xbb9e79, dirtDark: 0xa68b69,
-  riverbed: 0x5d8f80, water: 0x2ca4aa, soilTop: 0x6b3f22, soilMid: 0x6d5550, soilLow: 0x452b20,
+  riverbed: 0x5d8f80, shallows: 0x74bfae, water: 0x2ca4aa, soilTop: 0x6b3f22, soilMid: 0x6d5550, soilLow: 0x452b20,
 };
 
 export const STUFF = {

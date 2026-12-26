@@ -78,6 +78,15 @@ await ada.waitForFunction(() => (window as any).oldground.session.world.players[
 await bo.getByRole('button', { name: 'Play together' }).click(); await bo.getByRole('button', { name: 'Go back to your match' }).click();
 await ada.waitForFunction(() => (window as any).oldground.session.world.players[1].controller === 'human');
 check(await bo.evaluate(() => (window as any).oldground.session.me) === 1, 'the guest came back to the same seat');
+// The host is out, but the match needs them: they may watch, and the way out says what it does.
+await ada.evaluate(() => { const g = (window as any).oldground.session; g.send({ type: 'resign' }); });
+await ada.getByRole('button', { name: 'End the match for everyone' }).waitFor();
+await shot(ada, 'out');
+await ada.getByRole('button', { name: 'Watch the others' }).click();
+const watched = await tick(ada);
+await bo.waitForFunction(n => (window as any).oldground.session.world.tick > n + 20, watched);
+await ada.keyboard.press('Escape'); await ada.getByText('The match goes on').waitFor(); await shot(ada, 'menu'); await ada.keyboard.press('Escape');
+check(true, 'a host who is out can watch, and the match goes on');
 await one.app.close();
 await bo.getByText('You are on your own now').waitFor();
 await shot(bo, 'gone');

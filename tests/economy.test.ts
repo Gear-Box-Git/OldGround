@@ -42,7 +42,7 @@ test('an enemy beside a field stops its work, and people come back when it leave
 });
 
 test('a second road takes another way, and carries on when the first is cut', () => {
-  const b = new Bench().rich(), t = colony(b);
+  const b = new Bench(12).rich(), t = colony(b);
   b.run(1, { type: 'build-road', player: 0, fromId: t.id, toId: b.town.id });
   const [first, second] = b.world.roads, mid = { x: 0, z: 0 }, other = { x: 0, z: 0 };
   expect(second).toBeDefined();
@@ -215,4 +215,12 @@ test('an ally eats at a camp, and a rival does not', () => {
   };
   expect(bread(0)).toBeGreaterThan(170);
   expect(bread(1)).toBeLessThan(130);
+});
+
+test('a road says once that it is full, and again only after it has cleared', () => {
+  const b = new Bench(), t = colony(b), told = (): number => b.seen.filter(e => e.type === 'road-full').length;
+  b.town.people = 0; b.run(20); expect(told()).toBe(0);
+  t.waiting.clay = 600; b.run(300); expect(told()).toBe(1);
+  t.waiting.clay = 0; b.run(20); expect(told()).toBe(1);
+  t.waiting.clay = 600; b.run(20); expect(told()).toBe(2);
 });

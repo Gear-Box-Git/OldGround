@@ -3,9 +3,9 @@
  * the host and runs only what the host sends back. When the connection breaks it
  * tries again, and the host sends the whole world so it can catch up.
  */
-import { loadWorld, WORLD_VERSION, type Command, type CommandBody, type MatchConfig, type PlayerId, type World } from '../sim/index.ts';
+import { loadWorld, saveWorld, WORLD_VERSION, type Command, type CommandBody, type MatchConfig, type PlayerId, type World } from '../sim/index.ts';
 import { fingerprint } from './prints.ts';
-import { LocalTurns, type TurnSource } from './turns.ts';
+import { LocalTurns, type Recording, type TurnSource } from './turns.ts';
 import { cleanLine, fromHost, type GuestMessage, type HostMessage, type Link, type Room } from './wire.ts';
 
 /** Longer than the host allows a guest, because a host that is making its match is busy. */
@@ -66,7 +66,8 @@ export class GuestTurns implements TurnSource {
   behind(): number { return this.queue.length; }
   waiting(): string | null { return this.queue.length ? null : this.guest.why(); }
   pause(on: boolean): void { this.guest.tell({ t: 'pause', on }); }
-  close(): void { this.guest.close(); }
+  /** A session that makes way for a fresh start of the same match must not end the match. */
+  close(): void { if (this.guest.turns === this) this.guest.close(); }
 }
 
 export class Guest {
@@ -189,5 +190,6 @@ export class Guest {
 /** When the host is gone for good, a guest still has the whole world, and can play on with computers in the others' places. */
 export function carryOn(world: World, me: PlayerId): LocalTurns {
   const wanted = (id: PlayerId): 'human' | 'computer' => (id === me ? 'human' : 'computer');
-  return new LocalTurns(world.players.filter(p => p.alive && p.controller !== wanted(p.id)).map(p => ({ type: 'set-controller', controller: wanted(p.id), player: p.id })));
+  const recording: Recording = { version: 1, start: saveWorld(world), turns: [] };
+  return new LocalTurns(world.players.filter(p => p.alive && p.controller !== wanted(p.id)).map(p => ({ type: 'set-controller', controller: wanted(p.id), player: p.id })), recording);
 }

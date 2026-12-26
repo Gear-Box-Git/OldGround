@@ -6,25 +6,36 @@ import { UNITS } from '../sim/data/units.ts';
 import { roadCapacity, roadLoad } from '../sim/systems/roads.ts';
 import { turningNeeds } from '../sim/systems/towns.ts';
 import { giftCount, homesIn, peopleOf } from '../sim/town.ts';
-import { GIFT_KINDS, GOODS, UNIT_KINDS, type BuildingKind, type Company, type GiftKind, type Goods, type Priority, type Town } from '../sim/types.ts';
-import { button, el, number, setClass, setText } from './dom.ts';
-import type { Game, Panel } from './panel.ts';
+import { GIFT_KINDS, GOODS, UNIT_KINDS, type BuildingKind, type Company, type GiftKind, type Priority, type Road, type Town } from '../sim/types.ts';
 import type { CommandBody } from '../sim/index.ts';
+import { act, deed, NOT_YET, price, setShape, SHAPES, shapeOf } from './actions.ts';
+import { secondsToChoose } from './decide.ts';
+import { capital, count, el, number, setClass, setText, tip } from './dom.ts';
+import { keyOf, keys, type Action } from './keys.ts';
+import type { Game, Panel } from './panel.ts';
 
-const price = (c: Partial<Goods>): string => GOODS.filter(g => c[g]).map(g => `${c[g]} ${g}`).join(', ');
+const isGift = (kind: string): kind is GiftKind => (GIFT_KINDS as readonly string[]).includes(kind);
+/** "One buried layer, three gifts". */
+const under = (t: Town): string => { const l = t.layers.length, g = giftCount(t); return `${capital(count(l))} buried layer${l === 1 ? '' : 's'}, ${count(g)} gift${g === 1 ? '' : 's'}`; };
+export const BURIALS = 3;
 
-const isGift = (kind: string): boolean => (GIFT_KINDS as readonly string[]).includes(kind);
+/** How far a town is on its way to the next age, one part for each thing it needs. */
+export function turningParts(game: Game, t: Town): { name: string; have: number; need: number }[] {
+  const next = AGES[turningNeeds(game.world, t).to], goods = game.world.players[t.owner].goods;
+  return [...GOODS.filter(g => next.cost[g]).map(g => ({ name: capital(g), have: goods[g], need: next.cost[g]! })),
+    { name: 'People at home', have: t.people, need: next.people },
+    { name: 'Buildings to bury', have: t.plots.filter(p => p && p.progress >= 1 && isGift(p.kind)).length, need: BURIALS }];
+}
 
 export class DockPanel implements Panel {
   readonly root = el('div', 'foot');
   private readonly title = el('h2');
   private readonly text = el('p');
+  private readonly needs = el('p', 'needs');
   private readonly fill = el('i');
   private readonly bar = el('div', 'bar', this.fill);
-  private readonly dock = el('div', 'dock', el('div', 'card about', this.title, this.text, this.bar));
+  private readonly dock = el('div', 'dock', el('div', 'card about', this.title, this.text, this.needs, this.bar));
   private readonly choices = el('div', 'choices');
-  private menu: 'none' | 'build' | 'muster' | 'turn' = 'none';
-  private bury: number[] = [];
   private key = '';
   private live: (() => void)[] = [];
 
@@ -33,120 +44,193 @@ export class DockPanel implements Panel {
   update(game: Game): void {
     const { world, me, selected } = game;
     const companies = world.companies.filter(c => selected.has(c.id) && c.owner === me);
-    const town = world.towns.find(t => selected.has(t.id)), mine = town?.owner === me && town.captor === null;
-    if (!mine || town.turning) { this.menu = 'none'; this.bury = []; }
-    this.bury = this.bury.filter(p => town?.plots[p]);
-    const key = [companies.map(c => c.kind + c.id).join(), town?.id, mine, this.menu, this.bury.join(), town?.plots.map(p => (p ? p.kind + (p.progress >= 1) : '')).join(), !!town?.turning, town?.priority, world.roads.filter(r => r.a === town?.id).length, game.placing].join('|');
-    if (key !== this.key) { this.key = key; this.rebuild(game, companies, town, mine); }
+    const town = world.towns.find(t => selected.has(t.id)), mine = town?.owner === me, road = world.roads.find(r => selected.has(r.id) && r.owner === me);
+    if (!mine || town.turning || town.free || town.captor !== null) { game.menu = 'none'; }
+    // The Turning has the bottom of the screen to itself.
+    setClass(this.root, 'hidden', game.burying !== null);
+    if (game.burying) return;
+    const key = [companies.map(c => c.kind + c.id).join(), town?.id, town?.owner, town?.captor, town?.capital, town?.age, road?.id, game.menu, !!town?.turning, town?.priority, world.roads.filter(r => r.a === town?.id).length,
+      JSON.stringify(game.placing), town?.walls.some(h => h > 0 && h < AGES[town.age].wall * 0.95), companies.length ? world.carts.some(c => c.owner === me) : 0, town && world.tick < town.resistsUntil, town?.free, town?.plots.map(p => p?.kind).join(), Object.values(keys()).join()].join('|');
+    if (key !== this.key) { this.key = key; this.rebuild(game, companies, town, mine, road); }
     for (const f of this.live) f();
   }
 
-  private rebuild(game: Game, companies: Company[], town: Town | undefined, mine: boolean): void {
+  private rebuild(game: Game, companies: Company[], town: Town | undefined, mine: boolean, road: Road | undefined): void {
     this.live = [];
     this.choices.replaceChildren();
     while (this.dock.children.length > 1) this.dock.lastChild!.remove();
-    this.dock.classList.remove('hidden');
-    setClass(this.bar, 'hidden', true);
-    if (game.placing) { this.live.push(() => this.say('Choose a site', `${game.siteProblem ?? 'This is a good place. Click to found the town'}. Right-click to stop`)); return; }
+    setClass(this.dock, 'hidden', false); setClass(this.bar, 'hidden', true); setClass(this.needs, 'hidden', true);
+    if (game.placing) { this.placing(game); return; }
     if (companies.length) this.army(game, companies);
+    else if (town && town.captor === game.me) this.captured(game, town);
+    else if (town?.free && mine) this.say(`${town.name}, a free town`, 'It looks after itself, takes no orders and sends no goods. You see what it sees');
     else if (town && mine) this.town(game, town);
-    else if (town) this.say(town.name, `${AGES[town.age].name}. ${town.layers.length} buried layers, ${giftCount(town)} gifts. The oldest town is always the best prize`);
+    else if (town) this.say(town.name, `${AGES[town.age].name}. ${under(town)}. The oldest town is always the best prize`);
+    else if (road) this.road(game, road);
     else this.nation(game);
   }
 
   private say(title: string, text: string): void { setText(this.title, title); setText(this.text, text); }
-  private count(n: () => number, label: string): void { const b = el('b'); this.dock.append(el('div', 'card count', b, label)); this.live.push(() => setText(b, number(n()))); }
-  private act(label: string, click: () => void): HTMLButtonElement { const b = button(label, () => { click(); b.blur(); }); this.dock.append(b); return b; }
+  private progress(part: number): void { const w = `${(Math.min(1, Math.max(0, part)) * 100).toFixed(1)}%`; if (this.fill.style.width !== w) this.fill.style.width = w; }
+  private count(n: () => number, label: string, about: string, click?: () => void): void {
+    const b = el('b'), card = click ? el('button', 'card count', b, label) : el('div', 'card count', b, label);
+    if (click) card.addEventListener('click', () => { click(); card.blur(); });
+    tip(card, () => about); this.dock.append(card); this.live.push(() => setText(b, number(n())));
+  }
+
+  /** A button for an action, with its key. Greyed out it still answers, and says what is missing. */
+  private act(game: Game, action: Action, to = this.dock): void {
+    const d = deed(game, action);
+    if (!d || d.why === NOT_YET) return;
+    const b = el('button', 'act', d.label, el('kbd', '', keyOf(action)));
+    b.dataset.act = action;
+    b.addEventListener('click', () => { act(game, action); b.blur(); });
+    tip(b, () => { const now = deed(game, action); return now ? (now.why ? `${now.about}. ${now.why}` : now.about) : ''; });
+    to.append(b);
+    this.live.push(() => { const now = deed(game, action); setClass(b, 'off', !now || now.why !== null); setClass(b, 'on', action === game.menu); });
+  }
 
   /** A card that gives an order, greyed out with the reason when it cannot. */
-  private choice(game: Game, name: string, about: string, body: CommandBody, after?: () => void): void {
+  private choice(game: Game, name: string, about: string, body: CommandBody, run: () => void, mark: [string, string], stop: () => string | null = () => null): void {
     const small = el('span'), b = el('button', 'choice', el('b', '', name), small);
-    b.addEventListener('click', () => { game.send(body); after?.(); b.blur(); });
+    b.dataset[mark[0]] = mark[1];
+    b.addEventListener('click', () => { const why = stop() ?? game.why(body); if (why) game.tell(why, { bad: true }); else run(); b.blur(); });
+    tip(b, () => about);
     this.choices.append(b);
-    this.live.push(() => { const why = game.why(body); b.disabled = why !== null; setText(small, why ?? about); });
+    this.live.push(() => { const why = stop() ?? game.why(body); setClass(b, 'off', why !== null); setText(small, why ?? about); });
+  }
+
+  private placing(game: Game): void {
+    const p = game.placing!;
+    if (p === 'town') this.live.push(() => this.say('Choose where the new town will stand', `${game.siteProblem ?? 'This is a good place. Click to found the town'}. Right-click to stop`));
+    else if (p === 'depot') this.live.push(() => this.say('Choose where to pitch the camp', `${game.siteProblem ?? 'This is a good place. Click to pitch it'}. Right-click to stop`));
+    else this.live.push(() => this.say(`Choose a plot for the ${BUILDINGS[p.build].name.toLowerCase()}`, 'Click a glowing plot, or press Enter for the nearest one. Hold Shift to build more than one. Right-click to stop'));
   }
 
   private nation(game: Game): void {
-    const { world, me } = game, towns = () => world.towns.filter(t => t.owner === me), capital = towns().find(t => t.capital);
-    if (!capital) { this.dock.classList.add('hidden'); return; }
+    const { world, me } = game, towns = () => world.towns.filter(t => t.owner === me && !t.free), home = towns().find(t => t.capital);
+    if (!home) { this.dock.classList.add('hidden'); return; }
     this.live.push(() => {
-      const need = turningNeeds(world, capital);
-      this.say(capital.name, `${capital.layers.length} buried layers, ${giftCount(capital)} gifts. ${capital.age < world.config.maxAge ? `Next: ${AGES[need.to].name}` : 'The last age'}`);
+      const need = turningNeeds(world, home);
+      this.say(home.name, `${under(home)}. ${home.age < world.config.maxAge ? `Next: ${AGES[need.to].name}` : 'The last age'}`);
     });
-    this.count(() => towns().reduce((n, t) => n + t.people, 0), 'Workers');
-    this.count(() => towns().length, 'Towns');
-    this.count(() => world.carts.filter(c => c.owner === me).length, 'Carts');
-    this.count(() => world.companies.filter(c => c.owner === me).length, 'Companies');
+    const sites = (good: string) => () => towns().reduce((n, t) => n + t.worksites.filter(s => s.good === good && s.workers > 0).length, 0);
+    this.count(() => towns().reduce((n, t) => n + t.people, 0), 'Workers', 'People at home, at work in the fields, woods and pits');
+    this.count(sites('grain'), 'Farms', 'Fields with someone at work');
+    this.count(() => sites('clay')() + sites('metal')(), 'Pits', 'Clay and metal pits with someone at work');
+    this.count(() => world.carts.filter(c => c.owner === me).length, 'Carts', 'Carts on the road. Goods count only when they reach the capital');
+    this.count(() => world.companies.filter(c => c.owner === me).length, 'Companies', 'Click to pick all of them', () => game.select(world.companies.filter(c => c.owner === me && c.state !== 'broken').map(c => c.id)));
   }
 
   private town(game: Game, t: Town): void {
-    const { world } = game, road = world.roads.find(r => r.a === t.id);
+    const { world } = game;
     setClass(this.bar, 'hidden', false);
+    const parts = new Map<string, HTMLElement>();
     this.live.push(() => {
-      const need = turningNeeds(world, t), next = AGES[need.to];
-      if (t.turning) { this.say(`${t.name} turns to the ${AGES[t.turning.to].name}`, `The gates stand open for ${Math.ceil(t.turning.ticksLeft / 10)} seconds`); this.fill.style.width = `${100 - t.turning.ticksLeft / 4}%`; return; }
-      const live = world.roads.find(r => r.a === t.id);
+      setClass(this.needs, 'hidden', true);
+      const held = world.tick < t.resistsUntil ? Math.ceil((t.resistsUntil - world.tick) / 10) : 0, people = `${peopleOf(world, t)} of ${homesIn(t)} people`;
+      if (t.turning) { this.say(`${t.name} turns to the ${AGES[t.turning.to].name}`, `The gates stand open for ${Math.ceil(t.turning.ticksLeft / 10)} seconds`); this.progress(1 - t.turning.ticksLeft / 400); return; }
+      if (held) { this.say(t.name, `Its people resist you for ${held} more seconds. No work, no building and no soldiers until then`); this.progress(1 - held / 180); return; }
       if (!t.capital) {
-        const wait = GOODS.reduce((n, g) => n + t.waiting[g], 0), load = live ? roadLoad(world, live) : 1;
-        this.say(`${t.name}, ${AGES[t.age].name}`, live ? `${peopleOf(world, t)} of ${homesIn(t)} people. ${number(wait)} goods waiting. The road carries ${number(roadCapacity(live))} a minute${load >= 0.95 ? ' and is full' : ''}` : 'No road to the capital, so nothing arrives');
-        this.fill.style.width = `${load * 100}%`; return;
+        const live = world.roads.find(r => r.a === t.id), wait = GOODS.reduce((n, g) => n + t.waiting[g], 0), load = live ? roadLoad(world, live) : 1;
+        this.say(`${t.name}, ${AGES[t.age].name}`, live ? `${people}. ${number(wait)} goods wait for a cart. The road carries ${number(roadCapacity(live))} a minute${load >= 0.95 ? ' and is full' : ''}` : `${people}. No road to the capital, so nothing arrives`);
+        this.progress(load); return;
       }
-      if (t.age >= world.config.maxAge) { this.say(`${t.name}, ${AGES[t.age].name}`, `${peopleOf(world, t)} of ${homesIn(t)} people. ${giftCount(t)} gifts below. Take every rival capital to win`); this.fill.style.width = '100%'; return; }
-      if (this.menu !== 'turn' || this.bury.length === 0) this.say(next.name, need.reason ? `Needs ${price(next.cost)}, ${next.people} people at home and three buildings to bury. ${need.reason}` : 'Everything is ready. Choose Turn');
-      const g = world.players[t.owner].goods, part = GOODS.filter(k => next.cost[k]).map(k => Math.min(1, g[k] / next.cost[k]!));
-      part.push(Math.min(1, t.people / next.people), Math.min(1, t.plots.filter(p => p && p.progress >= 1 && isGift(p.kind)).length / 3));
-      this.fill.style.width = `${(part.reduce((a, b) => a + b, 0) / part.length) * 100}%`;
+      if (t.age >= world.config.maxAge) { this.say(`${t.name}, ${AGES[t.age].name}`, `${people}. ${capital(count(giftCount(t)))} gifts below. Take every rival capital to win`); this.progress(1); return; }
+      const need = turningNeeds(world, t), all = turningParts(game, t);
+      this.say(AGES[need.to].name, need.reason ? `${people}. The next age needs:` : `${people}. Everything is ready. Choose Turn`);
+      setClass(this.needs, 'hidden', need.reason === null);
+      for (const p of all) {
+        let e = parts.get(p.name);
+        if (!e) { e = el('span'); parts.set(p.name, e); }
+        if (e.parentElement !== this.needs) { if (!all.some(o => parts.get(o.name)?.parentElement === this.needs)) this.needs.replaceChildren(); this.needs.append(e); }
+        setText(e, `${p.name} ${number(Math.min(p.have, p.need))}/${p.need}`); setClass(e, 'done', p.have >= p.need);
+      }
+      this.progress(all.reduce((n, p) => n + Math.min(1, p.have / p.need), 0) / all.length);
     });
-    if (t.turning) return;
-    const open = (m: DockPanel['menu']) => () => { this.menu = this.menu === m ? 'none' : m; this.bury = []; };
-    const build = this.act('Build', open('build'));
-    this.act('Call up', open('muster'));
-    if (t.age < world.config.maxAge) { const b = this.act('Turn', open('turn')); this.live.push(() => { b.title = turningNeeds(world, t).reason ?? ''; }); }
-    if (road) { const b = this.act('Add a lane', () => game.send({ type: 'add-lane', roadId: road.id })); this.live.push(() => { const why = game.why({ type: 'add-lane', roadId: road.id }); b.disabled = why !== null; b.title = why ?? ''; }); }
-    if (t.capital) { const b = this.act('Found a town', () => { game.placing = 'town'; game.renderer.zoomTo(300); }), c = BALANCE.town.found; b.title = `Costs ${price(c)} and ${BALANCE.town.settlers} people`; this.live.push(() => { b.disabled = GOODS.some(g => world.players[t.owner].goods[g] < ((c as Partial<Goods>)[g] ?? 0)) || t.people < BALANCE.town.settlers + 6; }); }
-    if (!t.capital && !road) { const home = world.towns.find(o => o.owner === t.owner && o.capital); if (home) { const body: CommandBody = { type: 'build-road', fromId: t.id, toId: home.id }, b = this.act('Build a road', () => game.send(body)); this.live.push(() => { const why = game.why(body); b.disabled = why !== null; b.title = why ?? ''; }); } }
-    build.title = `${t.plots.filter(p => p === null).length} of 12 plots free`;
+    if (t.turning || world.tick < t.resistsUntil) return;
+    for (const a of ['build', 'muster', 'turn', 'lane'] as const) this.act(game, a);
+    if (t.capital) this.act(game, 'found');
+    const home = world.towns.find(o => o.owner === t.owner && o.capital);
+    if (home && !t.capital && !world.roads.some(r => r.a === t.id)) this.order(game, 'Build a road', 'Joins this town to the capital, so that its goods arrive', { type: 'build-road', fromId: t.id, toId: home.id });
+    if (t.walls.some(h => h < AGES[t.age].wall * 0.95)) this.order(game, 'Mend walls', 'Pays for repairs to every damaged section', { type: 'repair-walls', townId: t.id });
 
-    if (this.menu === 'none') for (const [p, name] of [['food', 'Food first'], ['building', 'Building first'], ['war', 'War first']] as [Priority, string][]) {
-      const b = el('button', `choice${t.priority === p ? ' on' : ''}`, el('b', '', name)); b.addEventListener('click', () => { game.send({ type: 'set-priority', townId: t.id, priority: p }); b.blur(); }); this.choices.append(b);
+    if (game.menu === 'none') for (const [p, name, about] of [['food', 'Food first', 'More people farm'], ['building', 'Building first', 'More people cut timber and dig clay'], ['war', 'War first', 'More people dig metal']] as [Priority, string, string][]) {
+      const b = el('button', `choice small${t.priority === p ? ' on' : ''}`, el('b', '', name)); b.dataset.first = p; tip(b, () => about);
+      b.addEventListener('click', () => { game.send({ type: 'set-priority', townId: t.id, priority: p }); b.blur(); }); this.choices.append(b);
     }
-    if (this.menu === 'build') {
-      const plot = t.plots.indexOf(null);
-      for (const [kind, b] of Object.entries(BUILDINGS) as [BuildingKind, (typeof BUILDINGS)[BuildingKind]][]) {
-        // Docks and airfields arrive with ships and aircraft.
-        if (kind === 'dock' || kind === 'airfield' || b.age > t.age + 1) continue;
-        const gift = isGift(kind) ? ` Buried: ${GIFTS[kind as GiftKind].gives.toLowerCase()}` : '';
-        this.choice(game, `${b.name} (${price(b.cost)})`, `${b.does}.${gift}`, { type: 'build', townId: t.id, plot: plot < 0 ? 0 : plot, kind });
-      }
+    if (game.menu === 'build') for (const [kind, b] of Object.entries(BUILDINGS) as [BuildingKind, (typeof BUILDINGS)[BuildingKind]][]) {
+      // Docks and airfields arrive with ships and aircraft.
+      if (kind === 'dock' || kind === 'airfield' || b.age > t.age + 1 || b.age > world.config.maxAge) continue;
+      const gift = isGift(kind) ? ` Buried: ${GIFTS[kind].gives.toLowerCase()}` : '';
+      this.choice(game, `${b.name}, ${price(b.cost)}`, `${b.does}.${gift}`, { type: 'build', townId: t.id, plot: Math.max(0, t.plots.indexOf(null)), kind },
+        () => { game.placing = { build: kind, townId: t.id }; game.renderer.look(t.x, t.z); }, ['build', kind], () => (t.plots.includes(null) ? null : 'No plot is free. Pull something down first'));
     }
-    if (this.menu === 'muster') for (const kind of UNIT_KINDS) {
+    if (game.menu === 'build' && t.plots.some(p => p)) {
+      const b = el('button', 'choice', el('b', '', 'Pull down'), 'Clears a plot for something else. You get nothing back');
+      b.dataset.build = 'clear'; b.addEventListener('click', () => { game.menu = 'clear'; }); this.choices.append(b);
+    }
+    if (game.menu === 'clear') for (const [kind, b] of Object.entries(BUILDINGS) as [BuildingKind, (typeof BUILDINGS)[BuildingKind]][]) {
+      // The newest goes first.
+      const plot = t.plots.findLastIndex(p => p?.kind === kind), many = t.plots.filter(p => p?.kind === kind).length, body: CommandBody = { type: 'clear-plot', townId: t.id, plot };
+      if (plot >= 0) this.choice(game, `Pull down ${many > 1 ? `one of ${count(many)} ` : 'the '}${b.name.toLowerCase()}${many > 1 ? 's' : ''}`, b.does, body, () => { game.send(body); game.menu = 'build'; }, ['clear', kind]);
+    }
+    if (game.menu === 'muster') for (const kind of UNIT_KINDS) {
       if (kind === 'miners' || UNITS[kind].age > world.config.maxAge) continue;
-      const u = UNITS[kind]; this.choice(game, `${u.name} (${price(u.cost)})`, `${u.men} people. ${u.does}`, { type: 'muster', townId: t.id, kind, standing: false });
-    }
-    if (this.menu === 'turn') {
-      t.plots.forEach((p, i) => {
-        if (!p || p.progress < 1 || !isGift(p.kind)) return;
-        const on = this.bury.includes(i), g = GIFTS[p.kind as GiftKind];
-        const b = el('button', `choice${on ? ' on' : ''}`, el('b', '', `Bury the ${g.name.toLowerCase()}`), g.gives);
-        b.addEventListener('click', () => { this.bury = on ? this.bury.filter(x => x !== i) : [...this.bury, i].slice(-3); b.blur(); });
-        this.choices.append(b);
-      });
-      const body: CommandBody = { type: 'turn', townId: t.id, bury: this.bury }, go = button(this.bury.length === 3 ? 'Bury all three' : `Choose ${3 - this.bury.length} to bury`, () => { game.send(body); this.menu = 'none'; });
-      this.choices.append(go);
-      this.live.push(() => { const why = game.why(body); go.disabled = why !== null; go.title = why ?? ''; if (why && this.bury.length !== 0) setText(this.text, why); });
+      const u = UNITS[kind], body: CommandBody = { type: 'muster', townId: t.id, kind, standing: false };
+      this.choice(game, `${u.name}, ${price(u.cost)}`, `${u.men} people. ${u.does}`, body, () => game.send(body), ['muster', kind]);
     }
   }
 
-  private army(game: Game, companies: Company[]): void {
-    const ids = companies.map(c => c.id), now = () => game.world.companies.filter(c => ids.includes(c.id));
+  private order(game: Game, label: string, about: string, body: CommandBody): void {
+    if (game.why(body) === NOT_YET) return;
+    const b = el('button', 'act', label);
+    b.dataset.act = body.type;
+    b.addEventListener('click', () => { const why = game.why(body); if (why) game.tell(why, { bad: true }); else game.send(body); b.blur(); });
+    tip(b, () => { const why = game.why(body); return why ? `${about}. ${why}` : about; });
+    this.dock.append(b); this.live.push(() => setClass(b, 'off', game.why(body) !== null));
+  }
+
+  private road(game: Game, road: Road): void {
+    const { world } = game;
+    setClass(this.bar, 'hidden', false);
     this.live.push(() => {
-      const c = now(), nerve = Math.min(...c.map(x => x.nerve)), bread = Math.min(...c.map(x => x.bread));
-      const s = Math.floor(bread);
-      this.say(c.length === 1 ? c[0].name : `${c.length} companies selected`, `Nerve is ${nerve > 70 ? 'high' : nerve > 35 ? 'shaken' : 'breaking'}. Bread for ${s >= 60 ? `${Math.floor(s / 60)} min ` : ''}${s % 60} s${c.length > 1 ? ' at least' : ''}`);
+      const from = world.towns.find(t => t.id === road.a), to = world.towns.find(t => t.id === road.b), load = roadLoad(world, road), shut = Math.ceil((road.cutUntil - world.tick) / 10), waits = from ? GOODS.reduce((n, g) => n + from.waiting[g], 0) : 0;
+      this.say(`The ${from?.name ?? ''} road`, shut > 0 ? `Raiders were here. It opens again in ${shut} seconds` : road.laneProgress >= 0 ? `A new lane is ${Math.round(road.laneProgress * 100)}% done` : `It carries ${number(roadCapacity(road))} goods a minute to ${to?.name ?? 'the capital'}. ${load >= 0.95 ? `It is full, and ${number(waits)} goods wait` : load > 0.4 ? 'It is filling up' : 'It is clear'}`);
+      this.progress(road.laneProgress >= 0 ? road.laneProgress : load);
+      setClass(this.bar, 'bad', road.laneProgress < 0 && load >= 0.95);
     });
-    for (const k of UNIT_KINDS) if (companies.some(c => c.kind === k)) this.count(() => now().filter(c => c.kind === k).reduce((n, c) => n + c.men, 0), UNITS[k].name);
-    this.act('Charge', () => game.send({ type: 'charge', companyIds: ids }));
-    this.act('Halt', () => game.send({ type: 'halt', companyIds: ids }));
-    this.act('Send home', () => game.send({ type: 'send-home', companyIds: ids }));
+    this.act(game, 'lane');
+    this.order(game, 'Second road', `Finds another way between the same towns, so that raiders cannot stop both. Costs ${price(BALANCE.roads.newRoadCost)}`, { type: 'build-road', fromId: road.a, toId: road.b });
+    this.act(game, 'found');
+  }
+
+  /** A town has fallen to you, and waits to hear what becomes of it. The choice stands at the top of the screen. */
+  private captured(game: Game, t: Town): void {
+    this.live.push(() => this.say(`${t.name} is yours`, `It has ${count(giftCount(t))} gifts below. You have ${secondsToChoose(game.world, t)} seconds to choose above what becomes of it`));
+  }
+
+  private army(game: Game, companies: Company[]): void {
+    const ids = new Set(companies.map(c => c.id)), now = () => game.world.companies.filter(c => ids.has(c.id));
+    this.live.push(() => {
+      const c = now(); if (!c.length) return;
+      const nerve = Math.min(...c.map(x => x.nerve)), s = Math.floor(Math.min(...c.map(x => x.bread))), least = c.length > 1 ? ' at least' : '';
+      const same = c.every(x => shapeOf(x) === shapeOf(c[0]));
+      this.say(c.length === 1 ? c[0].name : `${c.length} companies selected`, `${same ? SHAPES[shapeOf(c[0])].name : 'Mixed formation'}. Nerve is ${nerve > 70 ? 'high' : nerve > 35 ? 'shaken' : 'breaking'}. Bread for ${s >= 60 ? `${Math.floor(s / 60)} min ` : ''}${s % 60} s${least}`);
+    });
+    for (const k of UNIT_KINDS) if (companies.some(c => c.kind === k)) this.count(() => now().filter(c => c.kind === k).reduce((n, c) => n + c.men, 0), UNITS[k].name, `${UNITS[k].does} Click to pick only these`, () => game.select(now().filter(c => c.kind === k).map(c => c.id)));
+    for (const a of ['charge', 'guard'] as const) this.act(game, a);
+    let camp: HTMLElement | null = null;
+    if (game.why({ type: 'build-depot', x: companies[0].x, z: companies[0].z }) !== NOT_YET) {
+      const b = el('button', 'act', 'Pitch a camp'); tip(b, () => `A camp near the front keeps bread for every company close to it. Costs ${price(BALANCE.depot.cost)}`);
+      b.addEventListener('click', () => { game.placing = 'depot'; b.blur(); }); camp = b;
+    }
+    SHAPES.forEach((s, i) => {
+      const b = el('button', 'choice small', el('b', '', s.name)); b.dataset.shape = String(i); tip(b, () => s.about);
+      b.addEventListener('click', () => { setShape(game, now(), i); b.blur(); }); this.choices.append(b);
+      this.live.push(() => { const c = now(); setClass(b, 'on', c.length > 0 && c.every(x => shapeOf(x) === i)); });
+    });
+    this.act(game, 'halt', this.choices); this.act(game, 'dismiss', this.choices);
+    if (camp) this.choices.append(camp);
   }
 }

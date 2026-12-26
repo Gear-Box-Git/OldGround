@@ -1,15 +1,17 @@
 /** Playing together: the screens before a network match, and what goes with one while it runs. */
 import '../ui/together.css';
-import { version } from '../../package.json';
+import { VERSION } from './version.ts';
+import { MAPS } from '../sim/mapgen/index.ts';
+import { OPEN_MAPS } from '../ui/setup.ts';
 import { desktop, type Desktop, type Found } from '../net/desktop.ts';
 import { carryOn, Guest } from '../net/guest.ts';
 import { Host } from '../net/host.ts';
 import type { TurnSource } from '../net/turns.ts';
-import { cleanLine, MAPS, PORT, type Room, type Seat } from '../net/wire.ts';
+import { cleanLine, PORT, type Room, type Seat } from '../net/wire.ts';
 import { TEAMS } from '../render/palette.ts';
 import { PEOPLES } from '../sim/data/peoples.ts';
 import { WORLD_VERSION, type MatchConfig, type World } from '../sim/index.ts';
-import type { Age, MapKind, PeopleKind } from '../sim/types.ts';
+import type { Age, PeopleKind } from '../sim/types.ts';
 import { button, el, setText } from '../ui/dom.ts';
 
 /** What this needs from the rest of the program. */
@@ -34,8 +36,7 @@ export interface Company {
 }
 
 /** Two copies can play together only when they run the same rules. */
-const BUILD = `${version}/${WORLD_VERSION}`;
-const MAP_NAMES: Record<MapKind, string> = { 'two-rivers': 'Two Rivers', 'broken-ridge': 'The Broken Ridge', 'seven-ruins': 'Seven Ruins' };
+const BUILD = `${VERSION}/${WORLD_VERSION}`;
 /** The full match joins the list when all seven ages can be played. */
 const LENGTHS: { age: Age; name: string }[] = [{ age: 2, name: 'Short, three ages' }];
 const LEVELS = { easy: 'Easy', fair: 'Fair', hard: 'Hard' } as const;
@@ -234,7 +235,7 @@ class Party implements Company {
 
   private setup(room: Room): HTMLElement {
     const { host } = this;
-    return el('div', 'line', el('b', '', 'Map'), choice('Map', MAPS.map(m => [m, MAP_NAMES[m]] as const), room.map, host && (map => host.setMatch({ map }))),
+    return el('div', 'line', el('b', '', 'Map'), choice('Map', OPEN_MAPS.map(m => [m, MAPS[m].name] as const), room.map, host && (map => host.setMatch({ map }))),
       el('b', '', 'Length'), LENGTHS.length > 1 ? choice('Length', LENGTHS.map(l => [l.age, l.name] as const), room.maxAge, host && (maxAge => host.setMatch({ maxAge }))) : el('span', '', LENGTHS[0].name));
   }
 

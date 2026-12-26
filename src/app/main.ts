@@ -5,30 +5,67 @@ import '@fontsource/alegreya-sans/700.css';
 import '../ui/theme.css';
 import { Sound } from '../audio/index.ts';
 import { Renderer } from '../render/index.ts';
-import { AGES } from '../sim/data/ages.ts';
 import { checkCommand, hashWorld, type Command, type CommandBody, type MatchConfig, type SimEvent } from '../sim/index.ts';
 import { TICKS_PER_SECOND } from '../sim/geometry.ts';
 import { DockPanel } from '../ui/dock.ts';
 import { button, el } from '../ui/dom.ts';
+import { GroupPanel } from '../ui/groups.ts';
+import { GuidePanel, STEPS } from '../ui/guide.ts';
+import { actionFor, loadKeys, readLayout } from '../ui/keys.ts';
 import { LabelPanel } from '../ui/labels.ts';
 import { MinimapPanel } from '../ui/minimap.ts';
-import type { Game, Panel } from '../ui/panel.ts';
+import { NewsPanel } from '../ui/news.ts';
+import type { Game, Panel, Tell } from '../ui/panel.ts';
+import { fitUi, setTextSize } from '../ui/scale.ts';
+import { configFor, firstConfig, setupBox, type Choice } from '../ui/setup.ts';
 import { soundCard } from '../ui/sound.ts';
+import { endBox, Story } from '../ui/story.ts';
+import { TipPanel } from '../ui/tips.ts';
 import { TopPanel } from '../ui/top.ts';
+import { TurningPanel } from '../ui/turning.ts';
+import { brokenBox, howBox, savesBox, settingsBox } from './boxes.ts';
+import { describeWith, report, watchErrors } from './crash.ts';
 import { Input } from './input.ts';
-import { Match, quickMatch, type MatchOptions } from './match.ts';
+import { canSave, Match, quickMatch } from './match.ts';
+import { AUTOSAVE_TICKS, newRun, openSaves, problem, type About, type Run, type Saves, type Screen, type View } from './saves.ts';
 import { playTogether, type Company, type Stage } from './together.ts';
+import { readSettings, writeSettings } from './settings.ts';
 
 const ui = document.getElementById('ui')!;
 let session: Session | null = null;
+const shelf = openSaves();
+let saves: Saves | null = null;
+void shelf.then(s => { saves = s.saves; });
+const settings = readSettings();
+loadKeys(settings.keys); void readLayout(); setTextSize(settings.text); fitUi(ui);
+watchErrors();
+describeWith(() => ({ ...session?.facts() }));
 
-/** `show` runs a match behind the title screen, with nothing to click. `me` is the player at this machine. */
-interface SessionOptions extends MatchOptions { show?: boolean; me?: number; /** The others, in a network match. */ company?: Company | null }
+/** The land of the first match: gentle, with a pit and woods close to home. */
+const FIRST_SEED = 7;
+const SPEEDS = [0.5, 1, 2] as const;
+
+interface SessionOptions {
+  /** Runs a match behind the title screen, with nothing to click. */
+  show?: boolean;
+  /** The player at this machine. */
+  me?: number;
+  run?: Run;
+  view?: View;
+  screen?: Screen;
+  /** Starts the lessons of the first match. */
+  guided?: boolean;
+  /** The others, in a network match. */
+  company?: Company | null;
+}
 
 class Session implements Game {
   readonly me: number;
   readonly selected = new Set<number>();
+  readonly groups = new Map<number, number[]>();
+  hovered: number | null = null;
   cutTown: number | null = null;
+  menu: Game['menu'] = 'none';
   placing: Game['placing'] = null;
   burying: Game['burying'] = null;
   siteProblem: string | null = null;
@@ -36,9 +73,12 @@ class Session implements Game {
   speed = 1;
   readonly renderer: Renderer;
   readonly match: Match;
+  readonly story: Story;
+  readonly input: Input | null = null;
   private readonly sound: Sound;
   private readonly panels: Panel[] = [];
-  private readonly input: Input | null = null;
+  private readonly news = new NewsPanel();
+  private readonly guide: GuidePanel | null = null;
   private last = performance.now();
   private owed = 0;
   private sinceUi = 1;
@@ -46,70 +86,109 @@ class Session implements Game {
   private running = true;
   over = false;
   private readonly show: boolean;
+  readonly run: Run;
   readonly company: Company | null;
+  private warned = false;
 
-  constructor(config: MatchConfig, options: SessionOptions = {}) {
-    const show = this.show = options.show ?? false;
-    this.me = options.me ?? 0;
-    this.company = options.company ?? null;
-    this.match = new Match(config, options);
+  constructor(match: Match, { show = false, me = 0, run = newRun(), view, screen, guided = false, company = null }: SessionOptions = {}) {
+    this.show = show; this.me = me; this.match = match; this.run = run; this.company = company;
+    this.story = new Story(match.world.players.length, screen?.story);
     // A canvas keeps its graphics context for life, so each match gets a new one.
     const old = document.getElementById('land')!;
     this.canvas = el('canvas'); this.canvas.id = 'land'; old.replaceWith(this.canvas);
     this.renderer = new Renderer(this.canvas, this.world, this.me);
     this.sound = new Sound(this.world, this.me, show);
     if (!show) {
-      this.panels = [new LabelPanel(), new TopPanel(this), new MinimapPanel(this), new DockPanel()];
+      for (const [digit, ids] of screen?.groups ?? []) this.groups.set(digit, ids);
+      const pace = { speed: () => this.speed, next: () => this.setSpeed(SPEEDS[(SPEEDS.indexOf(this.speed as 1) + 1) % SPEEDS.length]), stopped: () => match.turns.waiting?.() ?? null };
+      if (guided || screen?.guide) this.guide = new GuidePanel(() => { settings.taught = true; writeSettings(settings); }, screen?.guide, at => this.news.ring(at));
+      this.panels = [new LabelPanel(), new TurningPanel(this), new TopPanel(this, pace), new MinimapPanel(this, this.news), new DockPanel(), new GroupPanel(), this.news, ...(this.guide ? [this.guide] : []), new TipPanel()];
       for (const p of this.panels) ui.append(p.root);
-      this.input = new Input(this, this.canvas, ui);
+      this.input = new Input(this, this.canvas, ui, { edge: () => settings.edge, goToAlarm: () => this.news.goToLast(this), faster: by => this.setSpeed(SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, SPEEDS.indexOf(this.speed as 1) + by))]) });
     }
+    this.renderer.setQuality(settings.quality);
+    if (view) { this.renderer.jump(view.x, view.z); this.renderer.setZoom(view.zoom); }
     this.fit();
     addEventListener('resize', this.fit);
     requestAnimationFrame(this.frame);
   }
 
   get world() { return this.match.world; }
-  private readonly fit = (): void => this.renderer.resize(innerWidth, innerHeight, devicePixelRatio);
+  private readonly fit = (): void => { fitUi(ui); this.renderer.resize(innerWidth, innerHeight, devicePixelRatio); };
   send(body: CommandBody): void { this.sound.ordered(body); this.match.turns.submit(this.me, body); }
   why(body: CommandBody): string | null { return checkCommand(this.world, { ...body, player: this.me } as Command, this.match.ctx); }
   select(ids: Iterable<number>): void { const next = [...ids]; this.selected.clear(); for (const id of next) this.selected.add(id); }
+  tell(text: string, more?: Tell): void { this.news.say(this, text, more); }
+  /** Everyone in a network match shares one clock, so there it stays at the usual pace. */
+  private setSpeed(speed: number): void {
+    if (this.match.turns.pause) { this.tell('Everyone shares the clock in this match'); return; }
+    this.speed = speed; this.tell(speed < 1 ? 'Half speed' : speed > 1 ? 'Double speed' : 'Usual speed');
+  }
+  /** Stops this machine's own clock. A network match goes on for everyone. */
+  pause(on: boolean): void { if (!this.match.turns.pause) this.paused = on; }
 
   /** Runs ticks at once, without drawing. Tests and screenshots use it. */
   skip(ticks: number): void { for (let i = 0; i < ticks; i++) this.tick(); }
 
+  /** Keeps the match as it is now. Resolves when it is on the disk. The copy is made at once, before another tick can change it. */
+  async save(kind: About['kind']): Promise<void> {
+    if (!saves) await shelf;
+    if (this.show || this.over || !canSave(this.match)) return;
+    const { focus, zoom } = this.renderer, screen: Screen = { groups: [...this.groups], guide: this.guide && this.guide.state.step < STEPS.length ? this.guide.state : undefined, story: this.story.tale };
+    await saves!.save(this.match, this.run, this.me, kind, { x: focus.x, z: focus.z, zoom }, screen);
+  }
+  autosave(): void { this.save('auto').catch(e => { report(e, 'saving'); if (!this.warned) { this.warned = true; warn('The game cannot save by itself just now. Your disk may be full.'); } }); }
+  /** For error reports. */
+  facts(): Record<string, unknown> { const { config, tick } = this.world; return { seed: config.seed, map: config.map, tick, players: config.players.length, ...this.renderer.stats(), quality: settings.quality }; }
+
   private tick(): boolean {
-    const events = this.match.tick();
+    let events: SimEvent[] | null;
+    try { events = this.match.tick(); } catch (e) { this.fail(e); return false; }
     if (!events) return false;
-    this.renderer.events(events, this.view(0, 1));
-    this.sound.events(events);
-    for (const p of this.panels) p.events?.(events, this);
+    // Telling and showing what happened may fail without harm to the match.
+    try { this.story.events(events, this.world); } catch (e) { report(e, 'telling the story'); }
+    if (this.world.tick % AUTOSAVE_TICKS === 0) this.autosave();
+    try { this.renderer.events(events, this.view(0, 1)); this.sound.events(events); for (const p of this.panels) p.events?.(events, this); } catch (e) { report(e, 'drawing'); }
     this.ended(events);
     return true;
   }
 
+  /** The simulation threw, so this world can no longer be trusted: stop it, keep it out of the saves, and offer the last good ones. */
+  private fail(e: unknown): void {
+    this.over = this.paused = true;
+    report(e, 'playing');
+    if (this.show) return;
+    // Every run of this match counts: after going back, the older saves belong to an earlier run.
+    void shelf.then(s => s.saves.list()).catch(() => []).then(list => { if (session === this) ui.append(brokenBox(list.filter(a => a.root === this.run.root), a => void resume(a), title)); });
+  }
+
   private view(dt: number, blend: number) {
-    return { world: this.world, me: this.me, dt, blend, selected: this.selected, hovered: this.input?.hovered ?? null, cutTown: this.cutTown, burying: this.burying, marks: dt > 0 ? this.input?.marks(dt) ?? [] : [], camera: this.renderer.camera, focus: this.renderer.focus, zoom: this.renderer.zoom, time: 0 };
+    return { world: this.world, me: this.me, dt, blend, selected: this.selected, hovered: this.hovered, cutTown: this.cutTown, burying: this.burying, marks: dt > 0 ? this.input?.marks(dt) ?? [] : [], camera: this.renderer.camera, focus: this.renderer.focus, zoom: this.renderer.zoom, time: 0 };
   }
 
   private readonly frame = (now: number): void => {
     if (!this.running) return;
     requestAnimationFrame(this.frame);
-    const passed = (now - this.last) / 1000, dt = Math.min(0.1, passed);
+    this.renderer.pace((now - this.last) / 1000);
+    const passed = (now - this.last) / 1000, dt = Math.min(0.1, passed), shared = !!this.match.turns.pause;
     this.last = now;
     // A match goes on for the others when you are out, so only its end stops the clock.
     if (!this.paused && !this.world.outcome) {
-      // Others wait for this machine, so a slow picture must not slow the match.
-      this.owed += (this.match.turns.pause ? Math.min(1, passed) : dt) * TICKS_PER_SECOND * this.speed;
+      // Others wait for this machine in a network match, so a slow picture must not slow the match.
+      this.owed += (shared ? Math.min(1, passed) : dt) * TICKS_PER_SECOND * this.speed;
       // In a network match, turns pile up here after a hiccup or on coming back. Run them quickly, not at the usual pace.
-      const late = this.match.turns.behind?.() ?? 0, most = late > 3 ? 30 : this.match.turns.pause ? 12 : 8;
+      const late = this.match.turns.behind?.() ?? 0, most = late > 3 ? 30 : shared ? 12 : 8;
       if (late > 3) this.owed = Math.max(this.owed, Math.min(late - 1, most));
       for (let n = 0; this.owed >= 1 && n < most; n++) { if (!this.tick()) { this.owed = 0; break; } this.owed--; }
       if (this.owed > 3) this.owed = 0;
     }
-    this.draw(dt);
+    // One bad frame must not end the match, so report it and try the next.
+    try { this.draw(dt); } catch (e) { report(e, 'drawing'); }
   };
 
   draw(dt: number): void {
+    // A stripped town takes its cut ground with it.
+    if (this.cutTown !== null && !this.world.towns.some(t => t.id === this.cutTown)) this.cutTown = null;
     if (this.show) this.renderer.turnBy(dt * 0.03);
     this.input?.update(dt);
     this.renderer.draw(this.view(dt, Math.min(1, this.owed)));
@@ -121,76 +200,168 @@ class Session implements Game {
   }
 
   private ended(events: SimEvent[]): void {
-    if (this.show || !(events.some(e => e.type === 'match-over') || events.some(e => e.type === 'player-out' && e.player === this.me))) return;
-    if (this.over) return;
-    this.over = true;
-    const won = this.world.outcome?.team === this.world.players[this.me].team;
-    const age = Math.max(0, ...this.world.towns.filter(t => t.owner === this.me).map(t => t.age));
-    const box = el('div', 'full', el('div', 'card', el('h2', '', won ? 'The land is yours' : 'Your towns are ruins now'),
-      el('p', '', won ? `You reached the ${AGES[age].name} and hold every rival capital, after ${Math.round(this.world.tick / 600)} minutes.` : 'Someone else will build on top of them.'),
-      el('div', 'row', button('Play again', () => { box.remove(); play(); }), button('Title', () => { box.remove(); title(); }))));
-    ui.append(box);
+    const final = events.some(e => e.type === 'match-over');
+    // Someone who is out of a network match may watch on, and is told how it ended.
+    if (this.show || (this.over && !(final && this.company)) || !(final || events.some(e => e.type === 'player-out' && e.player === this.me))) return;
+    this.finish();
+  }
+  finish(): void {
+    for (const e of ui.querySelectorAll('.end, .storyback')) e.remove();
+    this.over = true; this.burying = this.placing = this.cutTown = null; this.menu = 'none';
+    void shelf.then(({ saves }) => saves.finish(this.run.match)).catch(e => report(e, 'saving'));
+    if (this.guide) { settings.taught = true; writeSettings(settings); }
+    const back = button('Back to the story', () => { back.remove(); this.showStory(back); }, 'storyback');
+    this.showStory(back);
+  }
+  /** Shows how it went. The player may close it to look at the land, and open it again. */
+  private showStory(back: HTMLElement): void {
+    ui.append(endBox(this.world, this.me, this.story, { again: this.company ? null : () => (this.guide ? play(settings.choice) : again()), leaving: this.company?.hosting && !this.world.outcome ? 'End the match for everyone' : 'Title', look: () => ui.append(back), leave: title }));
   }
 
-  dispose(): void { this.running = false; this.input?.dispose(); for (const p of this.panels) p.root.remove(); removeEventListener('resize', this.fit); this.sound.dispose(); this.renderer.dispose(); }
+  stop(): void { this.running = false; }
+  dispose(): void { this.stop(); this.input?.dispose(); for (const p of this.panels) p.root.remove(); removeEventListener('resize', this.fit); this.sound.dispose(); this.renderer.dispose(); this.match.turns.close?.(); }
 }
 
 const freshSeed = (): number => Math.floor(Math.random() * 1e9);
+/** Sets up the same kind of match again, on new land. */
+let again: () => void = () => play(settings.choice);
 
-function play(seed = freshSeed()): void {
-  session?.dispose(); ui.replaceChildren();
-  session = new Session(quickMatch(seed));
-  const help = el('div', 'card help', el('h3', '', 'Your first minutes'), el('p', '', 'Click your town, then Build. Put up a kiln, a granary and a barracks: you need three buildings to bury. Add a house before you call up soldiers.'), el('p', '', 'With 200 clay and 20 people, choose Turn. Your town rises on what you buried.'), el('div', 'row', button('Got it', () => help.remove())));
-  ui.append(help);
+function start(match: Match, options: SessionOptions): Session {
+  // Going on to anything else means leaving the others.
+  if (session?.company && session.company !== options.company) session.company.leave();
+  session?.dispose(); session = null; ui.replaceChildren(); pauseCard = null;
+  return session = new Session(match, options);
 }
+function begin(config: MatchConfig, options: SessionOptions = {}): void { start(new Match(config), options); }
 
 /** The way in for network matches. */
 const stage: Stage = {
-  ui, title,
-  play(config, options) {
-    session?.dispose(); ui.replaceChildren();
-    session = new Session(config, options);
-    options.company?.dress();
-    return session.world;
+  ui, title: () => title(),
+  play(config, { me, turns, world, bots, company }) {
+    // After a break the same match goes on in a new session, so the player finds everything as it was.
+    const old = company && session?.company === company ? session : null, { focus, zoom } = old?.renderer ?? {};
+    const next = start(new Match(config, { turns, world, bots }), { me, company, view: focus && { x: focus.x, z: focus.z, zoom: zoom! }, screen: old ? { groups: [...old.groups], story: old.story.tale } : undefined });
+    if (old) { next.over = old.over; next.select([...old.selected].filter(id => next.world.companies.some(c => c.id === id) || next.world.towns.some(t => t.id === id))); }
+    company?.dress();
+    if (next.world.outcome) next.finish();
+    return next.world;
   },
-  world: () => (session && !document.querySelector('.menu') ? session.world : null),
+  world: () => (session?.input ? session.world : null),
 };
 
+/** A match against the computer. A bare number is a seed, for tests and pictures. */
+function play(choice: Choice | number = settings.choice): void {
+  if (typeof choice === 'number') { begin(quickMatch(choice)); return; }
+  again = () => play(choice);
+  settings.choice = choice; writeSettings(settings);
+  begin(configFor(choice, freshSeed()));
+}
+/** The first match, which teaches the game as it goes. */
+function learn(): void { begin(firstConfig(FIRST_SEED), { guided: true }); }
+
+function warn(text: string): void { const box = el('div', 'card notice', el('p', '', text), button('Got it', () => box.remove())); ui.append(box); }
+
+/** Saves the running match, then goes on to something that ends it. Asks first when it could not be saved. */
+async function keepThen(go: () => void): Promise<void> {
+  try { await session?.save('auto'); } catch (e) {
+    report(e, 'saving');
+    const box = el('div', 'full how', el('div', 'card', el('h2', '', 'This match could not be saved'), el('p', '', 'Your disk may be full. If you leave now, you lose what you played since the last save.'),
+      el('div', 'row', button('Stay', () => box.remove()), button('Leave anyway', () => { box.remove(); go(); }))));
+    ui.append(box);
+    return;
+  }
+  go();
+}
+
+let opening = false;
+/** Goes on with a saved match, paused, so that nothing happens before you have looked. */
+async function resume(about: About): Promise<void> {
+  if (opening) return;
+  opening = true;
+  const failed = (e: unknown): void => {
+    report(e, 'opening a save');
+    const box = el('div', 'full how', el('div', 'card', el('h2', '', 'This save will not open'), el('p', '', e instanceof Error ? e.message : String(e)),
+      // With no match to go back to, the title is the way on.
+      el('div', 'row', button('Close', () => { box.remove(); if (!session || session.over) title(); }))));
+    ui.append(box);
+  };
+  try {
+    // Read first: keeping the running match may clear away the very save we want.
+    const { match, run } = await (await shelf).saves.load(about);
+    await keepThen(() => {
+      try {
+        start(match, { run, view: about.view, screen: about.screen });
+        togglePause();
+      } catch (e) { failed(e); }
+    });
+  } catch (e) { failed(e); } finally { opening = false; }
+}
+
+async function openSavesBox(): Promise<void> {
+  if (opening || document.querySelector('.how')) return;
+  opening = true;
+  try {
+    const { saves, lasting } = await shelf, box = await savesBox(saves, lasting, a => void resume(a), () => { if (document.querySelector('.menu')) title(); });
+    ui.append(box);
+  } catch (e) { report(e, 'opening a save'); warn('Your saves cannot be read just now.'); } finally { opening = false; }
+}
+const openSettings = (): void => { if (!document.querySelector('.how')) ui.append(settingsBox(settings, () => { setTextSize(settings.text); fitUi(ui); session?.renderer.setQuality(settings.quality); })); };
+const openSound = (): void => { const card = soundCard(() => card.remove()); ui.append(card); };
+const openSetup = (): void => ui.append(setupBox(settings.choice, play));
+
 function title(): void {
-  session?.company?.leave();
-  session?.dispose(); ui.replaceChildren();
   const config = quickMatch(7);
   for (const p of config.players) p.controller = 'computer';
-  session = new Session(config, { show: true });
-  session.renderer.setZoom(170);
-  const menu = el('div', 'full menu', el('h1', '', 'Old Ground'), el('div', 'row', button('Play', () => play()), button('Play together', () => playTogether(stage)), button('How to play', () => ui.append(howTo())), button('Sound', openSound)));
-  ui.append(menu);
+  start(new Match(config), { show: true }).renderer.setZoom(170);
+  const first = [button('Your first match', learn), button('New match', openSetup)];
+  // Whoever has played it is offered a new match first.
+  if (settings.taught) first.reverse();
+  first[1].classList.add('quiet');
+  first.push(button('Play together', () => playTogether(stage), 'quiet'));
+  const row = el('div', 'row', ...first), more = el('div', 'row', button('How to play', () => ui.append(howBox()), 'quiet'), button('Settings', openSettings, 'quiet'), button('Sound', openSound, 'quiet'));
+  ui.append(el('div', 'full menu', el('h1', '', 'Old Ground'), el('p', '', 'Build a town, bury it, and build a better one on top.'), row, more));
+  // Only when there is something to open.
+  void shelf.then(({ saves }) => saves.list()).then(list => {
+    const last = list.find(a => !problem(a));
+    if (last) { for (const b of first) b.classList.add('quiet'); row.prepend(button('Go on', () => void resume(last))); }
+    if (list.length) more.prepend(button('Open a save', () => void openSavesBox(), 'quiet'));
+  }).catch(e => report(e, 'opening a save'));
 }
 
-function openSound(): void { const card = soundCard(() => card.remove()); ui.append(card); }
+/** Escape does what the way out of a card does, so that nothing it still has to do is skipped. */
+function closeBox(box: Element): void { const b = [...box.querySelectorAll('button')].find(b => ['Close', 'Back', 'Stay'].includes(b.textContent ?? '')); if (b) b.click(); else box.remove(); }
 
-function howTo(): HTMLElement {
-  const rows: [string, string][] = [['Left click or drag', 'Select a town or companies'], ['Right click', 'March, or attack what is there. Drag to choose the facing'], ['Shift', 'Add to the selection, or queue an order'], ['WASD or screen edge', 'Move. Wheel zooms, Q and E turn'], ['Hold Space', 'Cut the ground open'], ['F, H', 'All companies, home'], ['Ctrl + 1 to 9', 'Name a group. 1 to 9 picks it'], ['P, Esc', 'Pause']];
-  const table = el('table'); for (const [k, v] of rows) table.append(el('tr', '', el('td', '', k), el('td', '', v)));
-  const box = el('div', 'full how', el('div', 'card', el('h2', '', 'How to play'), table, el('div', 'row', button('Close', () => box.remove()))));
-  return box;
-}
-
-let pause: HTMLElement | null = null;
+let pauseCard: HTMLElement | null = null;
 addEventListener('keydown', e => {
-  const card = document.querySelector('.how');
-  if (card && e.code === 'Escape') { card.remove(); return; }
-  if (!session || session.over || e.repeat || card || !(e.code === 'KeyP' || e.code === 'Escape') || document.querySelector('.menu')) return;
-  if (session.placing) { session.placing = null; return; }
-  const s = session, { company } = s, close = (): void => { s.paused = false; pause?.remove(); pause = null; };
-  if (pause) { close(); return; }
-  // In a network match the others play on while one of us reads the menu.
-  s.paused = !company;
-  pause = el('div', 'full', el('div', 'card', el('h2', '', company ? 'The match goes on' : 'Paused'), el('div', 'row', button('Go on', close), ...company?.menu(close) ?? [], button('How to play', () => ui.append(howTo())), button('Sound', openSound), button(company?.hosting ? 'End the match for everyone' : 'Leave the match', () => { close(); title(); }))));
-  ui.append(pause);
+  if (e.repeat) return;
+  const escape = e.code === 'Escape', cards = document.querySelectorAll('.how');
+  if (cards.length) { if (escape) closeBox(cards[cards.length - 1]); return; }
+  if (!session?.input || (session.over && !session.company) || (!pauseCard && document.querySelector('.full')) || !(escape || actionFor(e.code) === 'pause')) return;
+  if (escape && !pauseCard && (session.input.back() || session.cutTown !== null)) { session.cutTown = null; return; }
+  togglePause();
 });
+
+function togglePause(): void {
+  const s = session!, open = pauseCard === null;
+  s.pause(open);
+  pauseCard?.remove(); pauseCard = null;
+  if (!open) return;
+  const close = (): void => { s.pause(false); pauseCard?.remove(); pauseCard = null; };
+  const save = button('Save', () => { save.disabled = true; s.save('hand').then(() => { save.textContent = 'Saved'; }, e => { report(e, 'saving'); save.textContent = 'Could not save'; save.disabled = false; }); });
+  // A network match lives on every player's machine, so it cannot be kept by one.
+  save.disabled = !canSave(s.match);
+  const { company } = s, leave = button(company?.hosting && !s.world.outcome ? 'End the match for everyone' : 'Leave the match', () => { leave.disabled = true; void keepThen(() => { if (session === s) { close(); title(); } }).finally(() => { leave.disabled = false; }); }, 'quiet');
+  pauseCard = el('div', 'full', el('div', 'card', el('h2', '', company ? 'The match goes on' : 'Paused'), el('div', 'row', button('Go on', close), ...(company ? company.menu(close) : [save, button('Open a save', () => void openSavesBox())])), el('div', 'row', button('Settings', openSettings, 'quiet'), button('Sound', openSound, 'quiet'), button('How to play', () => ui.append(howBox()), 'quiet'), leave)));
+  ui.append(pauseCard);
+}
+// You may be about to close the window or the lid. The desktop window also calls `closing` and waits for it.
+document.addEventListener('visibilitychange', () => { if (document.hidden) session?.autosave(); });
+addEventListener('blur', () => session?.autosave());
+// It stops drawing first, so that a slow picture does not hold up the save.
+// The others in a network match hear of it at once.
+const closing = async (): Promise<void> => { session?.stop(); session?.company?.leave(); await session?.save('auto'); };
 
 title();
 
 // Handle for screenshots and smoke tests.
-Object.assign(window, { oldground: { play, title, hash: () => hashWorld(session!.world), get session() { return session; } } });
+Object.assign(window, { oldground: { play, learn, title, resume, shelf, closing, hash: () => hashWorld(session!.world), get session() { return session; } } });
