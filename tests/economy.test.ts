@@ -116,9 +116,10 @@ test('a buried market pays tolls, and a second one pays as much again', () => {
     const sum = (): number => Object.values(b.world.players[0].goods).reduce((a, x) => a + x, 0), had = sum();
     b.run(1200); return sum() - had;
   };
-  expect(earned(0)).toBe(0);
-  expect(earned(1)).toBeGreaterThan(10);
-  expect(earned(2)).toBeCloseTo(earned(1) * 2, 3);
+  // The people eat the same every time, so what is left over is the toll.
+  const none = earned(0), one = earned(1) - none;
+  expect(one).toBeGreaterThan(10);
+  expect(earned(2) - none).toBeCloseTo(one * 2, 3);
 });
 
 test('a town with a buried well keeps growing on an empty store', () => {
