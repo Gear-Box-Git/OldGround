@@ -48,7 +48,7 @@ export function runNation(m: Mind): void {
   const active = mine.filter(t => !t.turning && t.captor === null && world.tick >= t.resistsUntil).sort((a, b) => Number(b.capital) - Number(a.capital) || b.people - a.people);
   for (const t of active) {
     setPriority(m, t);
-    if (peopleOf(world, t) >= homesIn(t) - 4 && have(t, 'house') < 7 && !t.plots.some(p => p?.kind === 'house' && p.progress < 1)) buy(build(t, 'house'));
+    if (peopleOf(world, t) >= homesIn(t) - 4 && have(t, 'house') < (t.capital ? 6 : 8) && !t.plots.some(p => p?.kind === 'house' && p.progress < 1)) buy(build(t, 'house'));
   }
   // People arrive town by town, so a well and another town are what makes a nation grow.
   if (level.grows > 2) for (const t of active) if (have(t, 'well') === 0) buy(build(t, 'well'));
@@ -60,6 +60,9 @@ export function runNation(m: Mind): void {
     else if (level.saves) for (const g of GOODS) purse[g] = Math.max(0, purse[g] - ((BALANCE.town.found as Partial<Goods>)[g] ?? 0));
   };
   if (world.tick > (T.first ?? 1200) && mine.length < level.grows) settle();
+  // A full road is work thrown away.
+  const widen = (): void => { for (const r of world.roads) if (r.owner === player && r.laneProgress < 0 && r.lanes < 3 && roadLoad(world, r) >= 1) buy({ cost: laneCost(r), body: { type: 'add-lane', roadId: r.id } }, level.grows > 2); };
+  if (capital && capital.age > 0) widen();
   if (capital && active.includes(capital)) {
     const early = m.who.warFirst && capital.age >= 1;
     if (early) recruit(m, active, buy, 0.6);
@@ -67,10 +70,9 @@ export function runNation(m: Mind): void {
     // A nation that means to grow spares nobody until its second town stands.
     if (level.grows < 3 || capital.age > 0 || mine.length > 1) recruit(m, active, buy, capital.age === 0 ? 0.35 : 1);
   }
-  for (const r of world.roads) if (r.owner === player && r.laneProgress < 0 && r.lanes < 3 && roadLoad(world, r) >= 1) buy({ cost: laneCost(r), body: { type: 'add-lane', roadId: r.id } }, false);
   if (capital) {
     for (const t of active) if (!t.capital && !world.roads.some(r => r.a === t.id && r.b === capital.id)) buy({ cost: BALANCE.roads.newRoadCost, body: { type: 'build-road', fromId: t.id, toId: capital.id } });
-    if (capital.age >= 1) settle();
+    if (capital.age >= 1) settle(); else widen();
   }
   for (const t of active) if (!t.capital) turn(m, t, buy);
   for (const t of active) {
@@ -142,7 +144,7 @@ function muster(m: Mind, t: Town, urgent: boolean): Want | null {
   const { world } = m, mine = world.companies.filter(c => c.owner === m.player && c.state !== 'broken');
   const mix = armyMix(m.who, m.foes, m.level.counters), kinds: UnitKind[] = [], count = (k: UnitKind): number => mine.filter(c => c.kind === k).length;
   // One crew for each 300 of wall they may meet, so a siege is over before help comes.
-  const wall = Math.max(0, ...m.marks.map(t => AGES[t.age].wall)), rams = Math.min(3, Math.max(1, Math.round(wall / 300)), Math.ceil(mine.length / 3));
+  const wall = Math.max(0, ...m.marks.map(t => AGES[t.age].wall)), rams = Math.min(3, Math.max(1, Math.round(wall / 300), Math.floor(mine.length / 6)));
   if (!urgent && mine.length >= 3 && count('siege') < rams) kinds.push('siege');
   kinds.push(...(Object.keys(mix) as FieldKind[]).sort((a, b) => count(a) / mix[a] - count(b) / mix[b]));
   for (const kind of kinds) {

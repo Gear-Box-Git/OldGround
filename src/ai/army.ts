@@ -203,7 +203,9 @@ function advance(m: Mind, main: Company[], target: Town): void {
   const need = Math.max(T.base ?? 2, garrison * level.odds * (T.mult ?? 1));
   const front = main.filter(c => resting(c) && dist(c.x, c.z, camp.x, camp.z) < 60), coming = main.filter(c => goingTo(c, camp, 40)), storming = main.filter(c => attacks(c, target.id));
   const early = m.world.tick < level.warFrom * 60 * TICKS_PER_SECOND, spare = main.length - Math.ceil(main.length * level.staysHome) - front.length - coming.length - storming.length;
-  const rest = main.filter(c => resting(c) && fresh(c) && !front.includes(c)).slice(0, early ? 0 : Math.max(0, spare));
+  // Whoever walks about at home can be called on too.
+  const free = main.filter(c => fresh(c) && !front.includes(c) && (resting(c) || (isHome(m, c) && c.order.type === 'move' && !c.queue.length && c.state !== 'fighting' && !coming.includes(c))));
+  const rest = free.slice(0, early ? 0 : Math.max(0, spare));
 
   if (front.length) {
     const late = coming.filter(c => dist(c.x, c.z, camp.x, camp.z) < 130), group = [...front, ...late];
@@ -249,7 +251,7 @@ function raid(m: Mind): Set<number> {
     on.add(c.id);
     const out = !atHome(world, c), danger = powerOf(near(m.foes, c, 42).filter(f => f.kind !== 'archers' && f.kind !== 'siege'));
     if (out && (danger > power(c) * 0.7 || c.bread < 50 || c.nerve < 55)) { if (!goingHome(m, c)) goHome(m, [c]); continue; }
-    if (c.state === 'fighting' || hunting(m, c) || (out ? goingHome(m, c) : !fresh(c))) continue;
+    if (c.state === 'fighting' || hunting(m, c) || c.queue.length || (out ? goingHome(m, c) : !fresh(c))) continue;
     // Archers and rams caught alone are the best prey of all.
     const prey = nearest(near(m.foes, c, 80).filter(f => (f.kind === 'archers' || f.kind === 'siege') && powerOf(near(m.foes, f, 35)) < 1.2), c);
     if (prey) { strike(m, [c], prey, [prey]); continue; }
