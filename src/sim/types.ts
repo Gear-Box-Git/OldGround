@@ -135,6 +135,10 @@ export interface Town {
   waiting: Goods;
   /** Health of each wall section, WALL_SECTIONS long, or empty before the Bronze Age. */
   walls: number[];
+  /** Wall health that is paid for and still to be laid (`repair-walls`). */
+  repairs: number;
+  /** A free town: a friend of `owner` that shares its sight, works for itself and takes no orders. */
+  free: boolean;
   turning: Turning | null;
   /** The town works for nobody until this tick, after capture. */
   resistsUntil: number;
@@ -236,7 +240,7 @@ export interface Company {
   /** Remaining way points: x0, z0, x1, z1, ... */
   path: number[];
   state: 'mustering' | 'ready' | 'marching' | 'fighting' | 'broken' | 'digging';
-  /** Ticks until a mustering company is ready, or until it can strike again. */
+  /** Ticks until a mustering company is ready, or until the weight of a charge is spent. */
   timer: number;
   charging: boolean;
   /** 0 raw, 1 trained, 2 veteran, 3 famous. */

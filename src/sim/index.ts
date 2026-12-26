@@ -11,7 +11,7 @@ import { shapeMound } from './geometry.ts';
 import { validateCommand } from './validate.ts';
 import type { MatchConfig, World } from './types.ts';
 
-export const WORLD_VERSION = 1;
+export const WORLD_VERSION = 2;
 
 export function createWorld(config: MatchConfig): World {
   const n = config.players.length;
