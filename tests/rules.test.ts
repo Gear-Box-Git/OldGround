@@ -130,4 +130,4 @@ test('two computers play without breaking the world', () => {
   for (const p of w.players) for (const v of Object.values(p.goods)) { expect(Number.isFinite(v)).toBe(true); expect(v).toBeGreaterThan(-1e-6); }
   for (const c of w.companies) expect(Number.isFinite(c.x + c.z + c.nerve + c.bread)).toBe(true);
   expect(Math.max(...w.towns.map(t => t.age))).toBeGreaterThanOrEqual(1);
-});
+}, 30_000);

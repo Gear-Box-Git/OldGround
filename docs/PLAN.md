@@ -14,7 +14,7 @@ Each area owns its files. Edit another area's file only for a line or two, and s
 | --- | --- | --- | --- |
 | A | Movement and pathfinding | `sim/path.ts`, `sim/systems/movement.ts` | now |
 | B | Combat and sieges | `sim/systems/combat.ts`, `siege.ts`, `sim/data/units.ts` | now |
-| C | Economy, roads, bread and balance | `sim/systems/economy.ts`, `roads.ts`, `supply.ts`, `towns.ts`, `sim/town.ts`, `sim/spawn.ts`, other `sim/data`, `tools/match.ts` | now |
+| C | Economy, roads, bread and balance | `sim/systems/economy.ts`, `roads.ts`, `supply.ts`, `towns.ts`, `sim/town.ts`, `sim/spawn.ts`, other `sim/data`, `tools/match.ts`, `tools/balance.ts` | now |
 | D | Land, sight and the cutaway | `sim/mapgen`, `sim/systems/sight.ts`, `render/ground.ts`, `render/ribbon.ts`, `render/layers/{terrain,nature,borders,roads,marks,cutaway}.ts` | now |
 | E | Models and animation | `render/kit.ts`, `materials.ts`, `palette.ts`, `pool.ts`, `render/models`, `render/layers/{towns,work,armies,effects}.ts` | now |
 | F | Interface and first steps | `ui`, `app/input.ts`, `app/main.ts`, `index.html` | now |

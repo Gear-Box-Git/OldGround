@@ -11,7 +11,7 @@ import { cellOf, inside, TICKS_PER_SECOND, TOWN_SPACING } from '../sim/geometry.
 import { checkCommand, type BuildingKind, type Command, type CommandBody, type PlayerId, type SimContext, type Town, type World } from '../sim/index.ts';
 import { roadLoad } from '../sim/systems/roads.ts';
 import { turningNeeds } from '../sim/systems/towns.ts';
-import { homesIn, peopleOf } from '../sim/town.ts';
+import { gatesOpen, homesIn, peopleOf } from '../sim/town.ts';
 import { knownTowns, visibleCompanies } from '../sim/view.ts';
 
 export interface Bot {
@@ -20,7 +20,7 @@ export interface Bot {
   think(world: World, ctx: SimContext): CommandBody[];
 }
 
-const PLAN: BuildingKind[] = ['kiln', 'granary', 'house', 'barracks', 'house', 'market', 'well', 'house', 'shrine', 'house', 'stable', 'house'];
+const PLAN: BuildingKind[] = ['kiln', 'granary', 'house', 'barracks', 'house', 'market', 'well', 'house', 'shrine', 'stable', 'workshop', 'house'];
 /** Seconds between thoughts, and how many companies it wants before it marches. */
 const LEVELS = { easy: { every: 6, army: 5 }, fair: { every: 3, army: 4 }, hard: { every: 1.5, army: 4 } } as const;
 
@@ -41,7 +41,7 @@ export function createBot(player: PlayerId, difficulty: 'easy' | 'fair' | 'hard'
         if (site && can({ type: 'found-town', fromId: capital.id, ...site })) out.push({ type: 'found-town', fromId: capital.id, ...site });
       }
       for (const r of world.roads) if (r.owner === player && roadLoad(world, r) >= 1 && can({ type: 'add-lane', roadId: r.id })) out.push({ type: 'add-lane', roadId: r.id });
-      if (capital) for (const t of mine) if (!t.capital && can({ type: 'build-road', fromId: t.id, toId: capital.id })) out.push({ type: 'build-road', fromId: t.id, toId: capital.id });
+      if (capital) for (const t of mine) if (!t.capital && !world.roads.some(r => r.a === t.id) && can({ type: 'build-road', fromId: t.id, toId: capital.id })) out.push({ type: 'build-road', fromId: t.id, toId: capital.id });
       runArmy(world, player, level.army, out);
       return out;
     },
@@ -64,13 +64,12 @@ function runTown(world: World, t: Town, can: (b: CommandBody) => boolean, out: C
   const crowded = peopleOf(world, t) >= homesIn(t) - 2;
   const have = (k: BuildingKind): number => t.plots.filter(p => p?.kind === k).length;
   const plot = t.plots.indexOf(null);
-  if (plot < 0) return;
   const need = PLAN.filter((k, i) => have(k) < PLAN.slice(0, i + 1).filter(x => x === k).length && BUILDINGS[k].age <= t.age);
   const kind = crowded && have('house') < 6 ? 'house' : need[0];
-  if (kind && can({ type: 'build', townId: t.id, plot, kind })) out.push({ type: 'build', townId: t.id, plot, kind });
-  if (t.people >= 26 || t.age >= 1) for (const unit of ['riders', 'archers', 'spears'] as const) {
+  if (plot >= 0 && kind && can({ type: 'build', townId: t.id, plot, kind })) out.push({ type: 'build', townId: t.id, plot, kind });
+  if (t.people >= 26 || t.age >= 1) for (const unit of ['siege', 'spears', 'archers', 'riders'] as const) {
     const many = world.companies.filter(c => c.homeId === t.id && c.kind === unit).length;
-    if (many < 2 && t.people - UNITS[unit].men >= 14 && can({ type: 'muster', townId: t.id, kind: unit, standing: false })) { out.push({ type: 'muster', townId: t.id, kind: unit, standing: false }); break; }
+    if (many < (unit === 'siege' ? 2 : 3) && (unit !== 'siege' || world.companies.filter(c => c.owner === t.owner).length >= 2) && t.people - UNITS[unit].men >= 14 && can({ type: 'muster', townId: t.id, kind: unit, standing: false })) { out.push({ type: 'muster', townId: t.id, kind: unit, standing: false }); break; }
   }
 }
 
@@ -95,7 +94,18 @@ function runArmy(world: World, player: PlayerId, size: number, out: CommandBody[
   if (army.length < size) return;
   const target = knownTowns(world, player).filter(t => world.players[t.owner].team !== world.players[player].team)
     .sort((a, b) => dist(a.x, a.z, home.x, home.z) - dist(b.x, b.z, home.x, home.z))[0];
-  if (target) { out.push({ type: 'attack', companyIds: idle, targetId: target.id, queue: false }); return; }
+  if (target) {
+    // Shut walls need rams and everyone at once, so gather out of reach of the wall first.
+    const l = dist(target.x, target.z, home.x, home.z) || 1, gather = { x: target.x + ((home.x - target.x) / l) * 85, z: target.z + ((home.z - target.z) / l) * 85 };
+    const free = army.filter(c => idle.includes(c.id)), there = free.filter(c => dist(c.x, c.z, gather.x, gather.z) < 45), ram = (list: typeof army): boolean => list.some(c => c.kind === 'siege');
+    if (gatesOpen(target)) out.push({ type: 'attack', companyIds: idle, targetId: target.id, queue: false });
+    else if (there.length >= size && ram(there)) out.push({ type: 'attack', companyIds: there.map(c => c.id), targetId: target.id, queue: false });
+    else {
+      const go = free.filter(c => !there.includes(c)).map(c => c.id);
+      if (go.length && ram(army)) out.push({ type: 'move', companyIds: go, ...gather, fx: target.x - home.x, fz: target.z - home.z, queue: false });
+    }
+    return;
+  }
   // Nobody found yet, so look where a rival could have started.
   const start = world.map.starts.filter((_, i) => world.players[i].alive && world.players[i].team !== world.players[player].team)[0];
   if (start) out.push({ type: 'move', companyIds: idle, x: start.x, z: start.z, fx: start.x - home.x, fz: start.z - home.z, queue: false });

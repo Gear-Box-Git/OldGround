@@ -25,3 +25,68 @@ What the design leaves open, what we chose and why. Add to the end. To change on
 16. **Capture cuts the roads.** A captured town keeps its layers but loses its road, and so does every town of a nation whose capital moves. Joining them up again costs timber and is the player's choice.
 17. **A captured town resists for three minutes:** no work, no growth, no building and no soldiers.
 18. **Someone who leaves a network match** is played by a computer until they return (`set-controller`, sent by the host).
+
+## Playing together
+
+- **One player's machine hosts, and everyone else talks only to it.** The host puts all commands in one order, so there is nothing to agree on between eight machines, and only the host needs a door open to the outside. The cost is that the match depends on the host: when they go, each guest can play on alone from the same world.
+- **Nobody runs ahead of the host, and the host waits for the slowest** once they are four seconds behind. A machine that makes no progress for 30 seconds, or says nothing for 15, is handed to a computer, so one bad line cannot hold up seven people for long.
+- **Coming back sends the whole world,** about a quarter of a megabyte, and then every turn since. The same road mends a world that has drifted. Seats are held by a secret number that only that guest's machine has.
+- **Anyone may pause and anyone may go on.** These are matches between friends. Each guest has five pauses.
+- **Both sides need the same version of the game.** Even a small change to the rules would pull two worlds apart.
+- **No accounts, no server, no password.** Friends find each other on the local network or type an address. Over the internet the host has to open port 47624 themselves. Web pages cannot connect, because the host refuses anything that sends an origin.
+## Economy and pace
+
+19. **People go where goods are short.** The priority sets each good's share, and a good the store is full of loses its pull. An empty store sends farmers out first. The design wants plans, not chores, so nobody has to move workers by hand.
+20. **An enemy company within 22 metres of a field or pit stops the work there.** Workers go elsewhere and return by themselves. This is what "riders raid farms" means here.
+21. **A second route swings wide of the first.** `build-road` between two joined towns lays one more road that swings at least 55 metres out and keeps 20 metres away outside the towns, so one company cannot shut both. Where the land leaves no such way, as at a single ford, there is no second road. Lanes cost more on long roads and more each time, so at some point another road or town is the better buy.
+22. **A camp (`build-depot`) needs a company on the spot.** It holds 200 grain, feeds friends within 30 metres, allies too, and sends carts to its own nation's companies. Its own bread comes from the nearest town, so the way there still has to be held. Raiders who burn it keep half.
+23. **A buried market takes a toll** from each cart that reaches or left its town, and from a stranger every 20 seconds, paid in whatever the nation is shortest of. A half-empty cart pays half, so extra lanes earn nothing by themselves. Without the strangers it would be worth nothing before a second town.
+24. **A buried well** keeps a town growing and unshaken when the store is empty, and brings people a little sooner. Never starving alone won too few matches to be worth burying.
+25. **Conquest is holding every rival's first capital for three minutes.** The clock starts when the last of them is taken and stops if one is won back. A nation with no town left is out at once, as before. Without this rule a beaten nation moved its capital and the match went on for another ten minutes.
+26. **Gifts are balanced by lot.** `npm run balance -- 200 --gifts` puts random gifts into each first Turning. Each kind should win between 40% and 60% of the matches it is in, whatever the computer would have chosen.
+
+## How it looks
+
+27. **People are drawn a third to a half larger than life.** At true size a man is a speck beside his house. The concept pictures enlarge them too. Only the drawing changes: distances in the rules stay in metres.
+28. **Gates stand where roads arrive.** The picture and the rules put one gate due south and one wherever a road meets the wall, so carts do not drive through stone.
+29. **Boats, landings and the crowd in the square are scenery.** They follow the number of people and the water nearby, but carry nothing and cannot be hurt. Docks and trade ships will be real ones in stage 2.
+30. **Straw, brick, stone and tile are drawn by one shader,** chosen by the paint a shape is given. A new model gets its grain for free by using a colour from `STUFF`.
+31. **A rival's town out of sight stays as you last saw it.** Drawing its walls and houses as they are now would tell you what your scouts have not.
+32. **The fallen lie for 14 seconds, 320 at most.** Long enough to show where the line stood, short enough that a long war stays fast.
+
+## Battles and sieges
+
+These carry a letter, so that areas writing at the same time do not fight over numbers. The amounts are in `sim/data/battle.ts` and `units.ts`.
+
+- **B1. Two ranks fight, and losing half the men breaks a company.** A front therefore lasts about half a minute, long enough to send riders round. An enemy at the side or behind takes nerve every second on top of the damage.
+- **B2. Nobody is stuck in a fight.** A company ordered away leaves and shows its back as it goes. A company ordered forward cannot march through an enemy.
+- **B3. A holding company looks after itself.** It steps out up to 16 m to meet an enemy, archers walk backwards from foot soldiers unless they stand higher, and riders go for archers who shoot at them. It never chases, so a line stays where it was put.
+- **B4. A charge costs nerve while it runs** and ends by itself at half nerve. Riders who charge set spears from the front take the shock themselves.
+- **B5. People at home defend their town.** Up to 40 throw stones from a shut wall, and every four count as one defender in the square. A lone company can take a hamlet but not a capital.
+- **B6. Only rams open walls in useful time.** Spears can do it if nobody is at home. Archers wait out of reach of stones.
+- **B7. Attackers go in where the wall is down,** and walk round to it if they must.
+- **B8. Mending walls costs clay and takes time,** and stops while an enemy is within 60 m. The kiln's gift mends all the time, but never closes a breach.
+- **B9. Keep, strip or free.** The captor has 20 seconds, and silence keeps the town. Stripping moves its three newest gifts into the capital's own layers and leaves a ruin with the rest. A capital with no layer gets goods instead. A free town stays on its liberator's side: it shares sight at once, never resists, makes no goods and takes no orders, and does not count as a town when deciding who is out.
+- **B10. Half of the damage to fleeing soldiers is spared,** so most of them get home to their fields.
+- **B11. Companies earn rank by men felled:** 15, 40 and 90.
+
+## Marching
+
+- **M1. Companies ordered together march together,** at the pace of the slowest. The middle of the group sets the pace: whoever is ahead slows down, whoever is behind hurries. Riders sent alone ride at full speed.
+- **M2. A group draws up by itself:** spears in front, archers behind them, siege crews and miners at the back, riders on the wings, six to a row. Each company takes the place nearest to it.
+- **M3. Lines become columns in narrow places** and on fast roads, and form again after them. Attackers draw up 50 metres from the target and then close in, each at its own speed. Archers stop where they can shoot.
+- **M4. The ground has a pace.** Forest takes 30% longer to cross, rock 25%, fords and sand 10%. Riders climb the side of a mound at about a quarter of their speed. Paths are chosen by time, with the same numbers.
+- **M5. From the Road Age, roads are 1.4 times faster** for carts and for the companies of their owner and allies. The owner's capital must have reached that age. Enemies get nothing from your roads.
+- **M6. Walls are solid.** Friends go in and out by the gates, which stand due south and wherever a road comes in, exactly where the picture shows them. Enemies get in where a section has fallen, or by the gates during a Turning.
+- **M7. Searches for a way have a share of each tick,** counted in cells and not in time, so every machine does the same work. In a mass order the last companies set off a moment after the first.
+- **M8. A march into an enemy town with shut gates ends at the foot of the wall.** To break in, order an attack. A company remembers 16 orders after the one it is carrying out.
+
+## Sound
+
+33. **Every sound is made in code when the game starts,** by a worker, from struck modes, filtered noise and synthetic voices (`src/audio/sounds.ts`). Nothing to license, 17 kB to download, and each recipe is tested like any other function. It takes a few seconds, so the sounds a player needs first are made first.
+34. **Crowds are loops and only single events are single sounds.** A battle of 300 soldiers plays one battle loop, turned up, and at most five new sounds a tick. That is what keeps a big war clear, and cheap.
+35. **You hear what you may see.** Sound goes through `sim/view.ts` like the screen does, so an army in a blind spot stays silent. News about your own nation is heard wherever you look, and leans towards the side it comes from.
+36. **An alarm rings once for each attack on a town.** It can ring again when no enemy has been near for 25 seconds, or when walls are still being hit a minute later.
+37. **Sound stops when another window is in front.** Players can turn that off beside the volumes.
+38. **An instrument is lost with its layer.** Each age brings one: reed flute, drum, strings, bells, brass, piano, radio. The capital's own age always plays. An older one plays while its layer lies under the capital with at least one of its three gifts unbroken. A new instrument is introduced by playing the main tune.
+39. **The music is written as it plays, from tunes composed for this game** (`src/audio/score.ts`). It has four moods: peace, someone near, war and the Turning. In peace it falls silent for a while after every few tunes, so that an hour of it does not wear thin.

@@ -14,6 +14,7 @@ export const owned = (world: World, id: number, player: number): string | null =
   const t = findTown(world, id);
   if (!t) return 'That town is gone';
   if (t.owner !== player) return 'That is not your town';
+  if (t.free) return 'A free town takes no orders';
   if (t.captor !== null) return 'Decide what to do with this town first';
   return world.tick < t.resistsUntil ? `Its people resist for ${Math.ceil((t.resistsUntil - world.tick) / TICKS_PER_SECOND)} more seconds` : null;
 };
@@ -82,7 +83,7 @@ export const towns: System = {
       check(world, c) {
         const bad = owned(world, c.fromId, c.player);
         if (bad) return bad;
-        const mine = world.towns.filter(t => t.owner === c.player);
+        const mine = world.towns.filter(t => t.owner === c.player && !t.free);
         if (mine.length >= BALANCE.town.max) return 'A nation holds six towns at most';
         if (!Number.isFinite(c.x) || !Number.isFinite(c.z) || !inside(world.map, c.x, c.z, 44)) return 'Too close to the edge of the land';
         if (world.land[cellOf(world.map, c.x, c.z)] !== c.player + 1) return 'You can only settle land your towns can see';
@@ -115,7 +116,7 @@ export const towns: System = {
       const mend = giftLevel(t, 'kiln');
       if (mend > 0) for (let i = 0; i < t.walls.length; i++) if (t.walls[i] > 0) t.walls[i] = Math.min(AGES[t.age].wall, t.walls[i] + (BALANCE.gifts.wallMend * mend) / TICKS_PER_SECOND);
 
-      const pace = BALANCE.growth / (1 + 0.25 * (countBuildings(t, 'well') > 0 ? 1 : 0) + 0.25 * Math.max(0, giftLevel(t, 'well') - 1));
+      const pace = BALANCE.growth / (1 + 0.25 * (countBuildings(t, 'well') > 0 ? 1 : 0) + 0.25 * giftLevel(t, 'well'));
       if (world.tick % seconds(pace) === 0 && !t.hungry && world.tick >= t.resistsUntil && peopleOf(world, t) < homesIn(t) && t.captor === null) t.people++;
 
       if (t.turning && --t.turning.ticksLeft <= 0) {
