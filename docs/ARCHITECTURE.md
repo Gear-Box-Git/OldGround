@@ -62,5 +62,6 @@ What a player may know comes from `src/sim/view.ts`. Bots, renderer and interfac
 - Branch from `main`, keep pull requests small, and squash when merging. `main` must always play.
 - `npm run check` before every push. `npm run build && npm run shots`, then look at the pictures, before any change people can see.
 - `npm run match -- <seed>` shows how a whole match goes in about ten seconds.
+- `npm run balance -- [matches]` plays many matches at once and reports length, winners, ages, roads and gifts. Run it before and after a change to numbers.
 - Decisions the design leaves open are recorded in [DECISIONS.md](DECISIONS.md).
 - The design and its pictures live outside this repository. Threads of this project find copies of the pictures in the project's files under `concept/`.

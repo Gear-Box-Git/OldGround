@@ -1,0 +1,150 @@
+import { expect, test } from 'vitest';
+import { BALANCE } from '../src/sim/data/balance.ts';
+import { dist } from '../src/sim/core/dmath.ts';
+import { alongLine } from '../src/sim/geometry.ts';
+import { addCompany, addRoad, addTown } from '../src/sim/spawn.ts';
+import { assignWorkers } from '../src/sim/systems/economy.ts';
+import { laneCost } from '../src/sim/systems/roads.ts';
+import { conquestClock } from '../src/sim/systems/victory.ts';
+import type { Company, GiftKind, Good, Town } from '../src/sim/types.ts';
+import { Bench } from './helpers.ts';
+
+const staff = (t: Town, good: Good): number => t.worksites.reduce((n, s) => n + (s.good === good ? s.workers : 0), 0);
+const bury = (t: Town, ...kinds: GiftKind[]): void => { t.layers.push({ age: 0, buried: kinds.map(kind => ({ kind, broken: false, studied: false })) }); };
+const put = (c: Company, x: number, z: number): Company => Object.assign(c, { x, z, order: { type: 'hold' } });
+const colony = (b: Bench): Town => { const t = addTown(b.world, 0, b.town.x, b.town.z > 256 ? b.town.z - 120 : b.town.z + 120, false, 0); addRoad(b.world, b.ctx, t, b.town); return t; };
+
+test('people leave a full store for the goods that are short', () => {
+  const t = new Bench().town; t.people = 30;
+  assignWorkers(t, { grain: 200, timber: 200, clay: 200, metal: 200 });
+  const farmers = staff(t, 'grain'), loggers = staff(t, 'timber');
+  assignWorkers(t, { grain: 3000, timber: 0, clay: 200, metal: 200 });
+  expect(staff(t, 'grain')).toBeLessThan(farmers);
+  expect(staff(t, 'timber')).toBeGreaterThan(loggers);
+  expect(t.worksites.reduce((n, s) => n + s.workers, 0)).toBe(30);
+});
+
+test('a town with an empty store feeds itself first, whatever its priority', () => {
+  const b = new Bench(); b.town.people = 40; b.town.priority = 'war';
+  Object.assign(b.world.players[0].goods, { grain: 0, timber: 0, clay: 0, metal: 0 });
+  b.run(1200);
+  expect(b.world.players[0].goods.grain).toBeGreaterThan(20);
+  expect(b.town.hungry).toBe(false);
+});
+
+test('an enemy beside a field stops its work, and people come back when it leaves', () => {
+  const b = new Bench(), field = b.town.worksites.find(s => s.good === 'grain')!; b.town.people = 60;
+  b.run(20); expect(field.workers).toBeGreaterThan(0);
+  const c = put(addCompany(b.world, b.ctx, b.world.towns[1], 'spears', false, 0), field.x, field.z);
+  b.run(20); expect(field.workers).toBe(0);
+  b.world.companies = b.world.companies.filter(o => o !== c);
+  b.run(20); expect(field.workers).toBeGreaterThan(0);
+});
+
+test('a second road takes another way, and carries on when the first is cut', () => {
+  const b = new Bench().rich(), t = colony(b);
+  b.run(1, { type: 'build-road', player: 0, fromId: t.id, toId: b.town.id });
+  const [first, second] = b.world.roads, mid = { x: 0, z: 0 }, other = { x: 0, z: 0 };
+  expect(second).toBeDefined();
+  alongLine(first.line, first.length / 2, mid);
+  let nearest = Infinity;
+  for (let at = 0; at < second.length; at += 2) { alongLine(second.line, at, other); nearest = Math.min(nearest, dist(mid.x, mid.z, other.x, other.z)); }
+  expect(nearest).toBeGreaterThan(25);
+  expect(b.run(1, { type: 'build-road', player: 0, fromId: t.id, toId: b.town.id })).toContainEqual(expect.objectContaining({ type: 'rejected' }));
+  t.waiting.clay = 500; first.cutUntil = 1e9; b.run(100);
+  expect(b.world.carts.length).toBeGreaterThan(0);
+  expect(b.world.carts.every(c => c.roadId === second.id)).toBe(true);
+});
+
+test('each lane costs more than the last', () => {
+  const b = new Bench(), t = colony(b), road = b.world.roads[0];
+  const one = laneCost(road).clay!; road.lanes = 3;
+  expect(laneCost(road).clay!).toBeGreaterThan(one * 1.7);
+  expect(t.id).toBe(road.a);
+});
+
+test('a raid stings: the goods wait, and most still arrive', () => {
+  const income = (raid: boolean): number => {
+    const b = new Bench(), t = colony(b), road = b.world.roads[0]; b.town.people = 0; b.run(10);
+    const had = b.world.players[0].goods.clay, at = { x: 0, z: 0 };
+    let c: Company | null = null;
+    for (let i = 0; i < 180; i++) {
+      t.waiting.clay += 20 / 3;
+      if (raid && i === 30) { alongLine(road.line, road.length / 2, at); c = put(addCompany(b.world, b.ctx, b.world.towns[1], 'riders', false, 0), at.x, at.z); }
+      if (i === 60) b.world.companies = b.world.companies.filter(o => o !== c);
+      b.run(10);
+    }
+    return b.world.players[0].goods.clay - had;
+  };
+  const quiet = income(false), raided = income(true);
+  expect(raided).toBeLessThan(quiet * 0.97);
+  expect(raided).toBeGreaterThan(quiet * 0.65);
+});
+
+test('a camp needs a company, feeds friends nearby and is restocked by carts', () => {
+  const b = new Bench(3).rich(), far = { x: 256, z: 256 }, order = { type: 'build-depot' as const, player: 0, ...far };
+  b.world.towns[1].people = 0;
+  expect(b.run(1, order)).toContainEqual(expect.objectContaining({ type: 'rejected' }));
+  const c = put(addCompany(b.world, b.ctx, b.town, 'spears', false, 0), far.x + 5, far.z);
+  // Nobody owns the middle of the land, so this company lives on what it is sent.
+  expect(b.run(1, order).filter(e => e.type === 'rejected')).toEqual([]);
+  b.run(250);
+  expect(b.world.depots[0].progress).toBe(1);
+  b.world.depots[0].grain = 30;
+  b.run(3000);
+  expect(c.bread).toBeGreaterThan(BALANCE.bread.carried * 0.9);
+  expect(b.world.depots[0].grain).toBeGreaterThan(BALANCE.bread.cartGrain);
+  expect(b.seen.some(e => e.type === 'hungry')).toBe(false);
+});
+
+test('raiders burn a camp and carry off half its grain', () => {
+  const b = new Bench(3), rival = b.world.towns[1];
+  b.world.players[0].goods.grain = 0; b.town.people = rival.people = 0;
+  b.world.depots.push({ id: b.world.nextId++, owner: 0, x: 256, z: 256, progress: 1, health: BALANCE.depot.health, grain: 100 });
+  const had = b.world.players[1].goods.grain;
+  put(addCompany(b.world, b.ctx, rival, 'riders', false, 0), 258, 256);
+  b.run(400);
+  expect(b.world.depots).toHaveLength(0);
+  expect(b.world.players[1].goods.grain - had).toBeGreaterThan(20);
+  expect(b.seen).toContainEqual(expect.objectContaining({ type: 'depot-lost', owner: 0, by: 1 }));
+});
+
+test('a buried market pays tolls, and a second one pays as much again', () => {
+  const earned = (n: number): number => {
+    const b = new Bench(); b.town.people = 0; b.town.worksites = [];
+    if (n) bury(b.town, ...Array<GiftKind>(n).fill('market'));
+    const sum = (): number => Object.values(b.world.players[0].goods).reduce((a, x) => a + x, 0), had = sum();
+    b.run(1200); return sum() - had;
+  };
+  expect(earned(0)).toBe(0);
+  expect(earned(1)).toBeGreaterThan(10);
+  expect(earned(2)).toBeCloseTo(earned(1) * 2, 3);
+});
+
+test('a town with a buried well keeps growing on an empty store', () => {
+  const b = new Bench(); bury(b.town, 'well'); b.town.worksites = []; b.world.players[0].goods.grain = 0;
+  b.run(900);
+  expect(b.town.people).toBeGreaterThan(17);
+});
+
+test('holding a rival’s first capital for three minutes wins, and winning it back stops the clock', () => {
+  const b = new Bench(), seat = b.world.towns[1]; b.world.players[1].goods.grain = 1e5;
+  const heir = addTown(b.world, 1, 60, 60, false, 10);
+  expect(conquestClock(b.world)).toBeNull();
+  const take = (by: number): void => { seat.owner = by; seat.capital = false; heir.capital = true; seat.resistsUntil = b.world.tick + BALANCE.town.resists * 10; };
+  take(0); b.run(1700);
+  expect(b.world.outcome).toBeNull();
+  expect(conquestClock(b.world)).toMatchObject({ team: 0 });
+  take(1); expect(conquestClock(b.world)).toBeNull();
+  b.run(200); expect(b.world.outcome).toBeNull();
+  take(0); b.run(1830);
+  expect(b.world.outcome).toMatchObject({ how: 'conquest', team: 0 });
+});
+
+test('with three nations, one seat is not enough', () => {
+  const p = (team: number) => ({ name: 'x', people: 'oru' as const, team, controller: 'human' as const, difficulty: 'fair' as const });
+  const b = new Bench(5, { players: [p(0), p(1), p(2)] }), [, one, two] = b.world.towns;
+  one.owner = 0; expect(conquestClock(b.world)).toBeNull();
+  two.owner = 0; expect(conquestClock(b.world)).toMatchObject({ team: 0 });
+  two.owner = 1; expect(conquestClock(b.world)).toBeNull();
+});

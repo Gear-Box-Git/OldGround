@@ -25,3 +25,14 @@ What the design leaves open, what we chose and why. Add to the end. To change on
 16. **Capture cuts the roads.** A captured town keeps its layers but loses its road, and so does every town of a nation whose capital moves. Joining them up again costs timber and is the player's choice.
 17. **A captured town resists for three minutes:** no work, no growth, no building and no soldiers.
 18. **Someone who leaves a network match** is played by a computer until they return (`set-controller`, sent by the host).
+
+## Economy and pace
+
+19. **People go where goods are short.** The priority sets each good's share, and a good the store is full of loses its pull. An empty store sends farmers out first. The design wants plans, not chores, so nobody has to move workers by hand.
+20. **An enemy company within 22 metres of a field or pit stops the work there.** Workers go elsewhere and return by themselves. This is what "riders raid farms" means here.
+21. **A second route swings wide of the first.** `build-road` between two joined towns lays one more road at least 55 metres to the side, so one raid cannot shut both. Lanes cost more on long roads and more each time, so at some point another road or town is the better buy.
+22. **A camp (`build-depot`) needs a company on the spot.** It holds 200 grain, feeds friends within 30 metres and sends carts further. Its own bread comes from the nearest town, so the way there still has to be held. Raiders who burn it keep half.
+23. **A buried market takes a toll** from each cart that reaches or left its town, and from a stranger every 20 seconds, paid in whatever the nation is shortest of. Without the strangers it would be worth nothing before a second town.
+24. **A buried well** keeps a town growing and unshaken when the store is empty, and brings people a little sooner. Never starving alone won too few matches to be worth burying.
+25. **Conquest is holding every rival's first capital for three minutes,** the time a captured town resists. The clock stops if one is won back. A nation with no town left is out at once, as before. Without this rule a beaten nation moved its capital and the match went on for another ten minutes.
+26. **Gifts are balanced by lot.** `npm run balance -- 200 --gifts` puts random gifts into each first Turning. Each kind should win between 40% and 60% of the matches it is in, whatever the computer would have chosen.

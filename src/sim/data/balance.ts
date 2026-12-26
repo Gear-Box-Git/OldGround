@@ -45,7 +45,7 @@ export const BALANCE = {
   },
 
   turning: { seconds: 40, burials: 3 },
-  gifts: { freeEaters: 20, freeEatersAgain: 15, wallMend: 2, toll: 4, /** A stranger's cart calls this often, in seconds. */ traderEvery: 20 },
+  gifts: { freeEaters: 20, freeEatersAgain: 15, wallMend: 4, toll: 3, /** A stranger's cart calls this often, in seconds. */ traderEvery: 20 },
   lookout: { cost: { timber: 50 }, seconds: 15, health: 150, sight: 90, eye: 12 },
   depot: {
     cost: { timber: 60, grain: 60 }, seconds: 20, health: 150,
