@@ -26,7 +26,8 @@ class Session implements Game {
   readonly me: number;
   readonly selected = new Set<number>();
   cutTown: number | null = null;
-  placing: 'town' | null = null;
+  placing: Game['placing'] = null;
+  burying: Game['burying'] = null;
   siteProblem: string | null = null;
   paused = false;
   speed = 1;
@@ -79,7 +80,7 @@ class Session implements Game {
   }
 
   private view(dt: number, blend: number) {
-    return { world: this.world, me: this.me, dt, blend, selected: this.selected, hovered: this.input?.hovered ?? null, cutTown: this.cutTown, marks: dt > 0 ? this.input?.marks(dt) ?? [] : [], camera: this.renderer.camera, focus: this.renderer.focus, zoom: this.renderer.zoom, time: 0 };
+    return { world: this.world, me: this.me, dt, blend, selected: this.selected, hovered: this.input?.hovered ?? null, cutTown: this.cutTown, burying: this.burying, marks: dt > 0 ? this.input?.marks(dt) ?? [] : [], camera: this.renderer.camera, focus: this.renderer.focus, zoom: this.renderer.zoom, time: 0 };
   }
 
   private readonly frame = (now: number): void => {
