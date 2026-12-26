@@ -54,6 +54,32 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: windows-picture, path: shots/, if-no-files-found: ignore }
+  # A pull request titled "Release ..." also builds both downloads, plays each, and keeps the very files that were played.
+  downloads:
+    if: startsWith(github.event.pull_request.title, 'Release')
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run dist:win
+      - name: Play both downloads
+        shell: pwsh
+        run: |
+          $v = node -p "require('./package.json').version"
+          if (-not (Test-Path "docs/releases/v$v.md")) { Write-Error "No release notes for $v"; exit 1 }
+          Expand-Archive "release/OldGround-$v-windows.zip" -DestinationPath try
+          foreach ($exe in "try/Old Ground.exe", "release/OldGround-$v.exe") {
+            Remove-Item shots -Recurse -ErrorAction SilentlyContinue
+            $p = Start-Process -FilePath $exe -ArgumentList "--smoke=$PWD\shots\windows.png" -PassThru -Wait
+            if (-not (Test-Path shots/windows.json)) { Write-Error "$exe wrote no report"; exit 1 }
+            Get-Content shots/windows.json
+            if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+          }
+      - uses: actions/upload-artifact@v7
+        with: { name: downloads, path: "release/OldGround-*", retention-days: 14 }
   # The only test machines with a graphics card. It tells us the speed; it does not fail the build.
   speed:
     runs-on: macos-latest
