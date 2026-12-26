@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest';
 import { dist } from '../src/sim/core/dmath.ts';
+import { quickMatch } from '../src/app/match.ts';
+import { checkCommand, createWorld, makeContext } from '../src/sim/index.ts';
 import { generateMap } from '../src/sim/mapgen/index.ts';
 import { findPath } from '../src/sim/path.ts';
 import { addRoad, addTown } from '../src/sim/spawn.ts';
@@ -67,4 +69,34 @@ test('a new road moves the fields in its way', () => {
     for (const o of b.world.towns) for (const s of o.worksites) if (s.good === 'grain') for (let i = 0; i + 3 < road.line.length; i += 2) for (let k = 0; k <= 1; k += 0.05)
       expect(dist(s.x, s.z, road.line[i] + (road.line[i + 2] - road.line[i]) * k, road.line[i + 1] + (road.line[i + 3] - road.line[i + 1]) * k), `seed ${seed}`).toBeGreaterThan(12);
   }
+});
+
+test('every start has four fields and pits its people can walk to, whatever the seed', () => {
+  for (const [map, players, seeds] of [['two-rivers', 2, 24], ['broken-ridge', 2, 24], ['seven-ruins', 2, 24], ['broken-ridge', 4, 8], ['broken-ridge', 8, 5], ['two-rivers', 8, 3]] as const) for (let seed = 60; seed < 60 + seeds; seed++) {
+    const side = quickMatch(seed).players[1], w = createWorld(quickMatch(seed, { map, players: Array.from({ length: players }, (_, i) => ({ ...side, team: i })) })), ctx = makeContext(), name = `${map} ${players} ${seed}`;
+    for (const t of w.towns) expect(t.worksites.filter(s => s.good === 'grain').length, name).toBe(4);
+    const s = w.map.starts[0];
+    for (const d of w.map.deposits.slice(0, 12)) expect(findPath(w, ctx, s.x, s.z, d.x, d.z, 0), `${name} pit at ${d.x}, ${d.z}`).not.toBeNull();
+  }
+});
+
+test('nobody can found a town that carts cannot leave', () => {
+  const b = new Bench(1).rich(), m = b.world.map;
+  b.town.people = 40; b.run(1);
+  // Look for river islands: dry land in our own land with no way to it.
+  let islands = 0;
+  for (let c = 0; c < m.ground.length; c += 3) {
+    const x = Math.round(((c % m.size) + 0.5) * 4), z = Math.round((Math.floor(c / m.size) + 0.5) * 4);
+    if (b.world.land[c] !== 1 || m.ground[c] === Ground.Water || Math.min(x, z, 512 - x, 512 - z) < 45 || dist(x, z, b.town.x, b.town.z) < 111 || findPath(b.world, b.ctx, x, z, b.town.x, b.town.z, 0)) continue;
+    islands++;
+    expect(checkCommand(b.world, { type: 'found-town', player: 0, fromId: b.town.id, x, z }, b.ctx)).toBe('No cart could reach the capital from there');
+  }
+  expect(islands).toBeGreaterThan(0);
+});
+
+test('a road leaves the fields of other nations alone', () => {
+  const b = new Bench(2), rival = b.world.towns[1], f = rival.worksites.find(s => s.good === 'grain')!, before = JSON.stringify(rival.worksites);
+  const t = addTown(b.world, 0, f.x > 256 ? f.x - 60 : f.x + 60, f.z, false, 0), at = { ...f };
+  addRoad(b.world, b.ctx, t, { ...t, id: -1, x: at.x, z: at.z });
+  expect(JSON.stringify(rival.worksites)).toBe(before);
 });

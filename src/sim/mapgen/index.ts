@@ -47,6 +47,8 @@ export function generateMap(kind: MapKind, players: number, seed: number, takeId
   if (swap) for (let i = 0; i < half; i++) plan[i] = turned(plan[i]);
   const all = [...plan, ...plan.map(turned)];
   map.starts = all.slice(0, players).map(lay);
+  /** Everyone gets level, open ground out to here for the first four fields. */
+  const open = spec.ridge ? 80 : 68;
   const startGap = (x: number, z: number): number => { let d = Infinity; for (const s of all) d = Math.min(d, dist(x, z, s.x, s.z)); return d; };
 
   // One river is drawn; the other is the same river, turned.
@@ -76,6 +78,8 @@ export function generateMap(kind: MapKind, players: number, seed: number, takeId
     // Steep under water, a short beach, then the bank. Fords have long easy banks.
     const bed = 1 + ford * (FORD - 1), shore = 1 - smoothstep(wide - 4, wide + 7 + ford * 9, d);
     h += (Math.min(h, bed) - h) * shore;
+    // Whatever stands beside a ford, there is an easy way up from it.
+    if (ford > 0) h += (Math.min(h, FORD + 1 + Math.max(0, d - wide) * 0.4) - h) * ford;
     return h + (6.6 - h) * isle * (h < 6.6 ? 1 : 0);
   };
 
@@ -114,7 +118,7 @@ export function generateMap(kind: MapKind, players: number, seed: number, takeId
   };
   for (let k = 0; k * 2 < w * w; k++) {
     const { x, z } = lay({ x: (k % w) * CELL, z: Math.floor(k / w) * CELL }), start = startGap(x, z);
-    let h = PLAIN + (even(land, x, z) - PLAIN) * smoothstep(TOWN_RADIUS, TOWN_RADIUS + 60, start);
+    let h = PLAIN + (even(land, x, z) - PLAIN) * smoothstep(spec.ridge ? open - 14 : TOWN_RADIUS, open + 40, start);
     for (const l of hills) {
       const dx = (x - l.x) / l.sx, dz = (z - l.z) / l.sz, d = Math.sqrt(dx * dx + dz * dz) / l.r;
       if (d < 1.3) h += l.h * (1 - smoothstep(0.1, 1.15, d + even((a, b) => noise2(a / 13, b / 13, seed + 4), x, z) * 0.1));
@@ -135,7 +139,7 @@ export function generateMap(kind: MapKind, players: number, seed: number, takeId
     else if (h < WATER + 0.9) paint(c, Ground.Sand);
     else if (h > 24 || slope > 5.5) paint(c, Ground.Rock);
     // Woods keep to dry ground and like the feet of hills.
-    else paint(c, startGap(x, z) > 60 && h > 6.2 && even(woods, x, z) > 0.12 - (h > 11 && h < 17 ? 0.08 : 0) ? Ground.Forest : Ground.Grass);
+    else paint(c, startGap(x, z) > open && h > 6.2 && even(woods, x, z) > 0.12 - (h > 11 && h < 17 ? 0.08 : 0) ? Ground.Forest : Ground.Grass);
   }
 
   // Nobody starts without timber: plant a grove where the woods are too far off.
@@ -151,13 +155,26 @@ export function generateMap(kind: MapKind, players: number, seed: number, takeId
     }
   }
 
+  // Only ground that people can walk to from a start.
+  const reach = new Uint8Array(cells), queue = [Math.floor(map.starts[0].z / CELL) * size + Math.floor(map.starts[0].x / CELL)];
+  reach[queue[0]] = 1;
+  for (let i = 0; i < queue.length; i++) {
+    const c = queue[i], x = c % size;
+    for (const d of [x > 0 ? c - 1 : -1, x < size - 1 ? c + 1 : -1, c - size, c + size]) {
+      if (d < 0 || d >= cells || reach[d] || map.ground[d] === Ground.Water) continue;
+      const k = Math.floor(d / size) * w + (d % size), H = map.height;
+      if (Math.max(Math.abs(H[k] - H[k + w + 1]), Math.abs(H[k + 1] - H[k + w])) > 1.6 * CELL) continue;
+      reach[d] = 1; queue.push(d);
+    }
+  }
+
   // Each start gets fair clay and metal nearby; more lies further out.
   const place = (good: Good, o: Spot, near: number, far: number, home: boolean): void => {
     for (let t = 0; t < 90; t++) {
       const a = rand(rng) * TAU, d = randRange(rng, near, far) + t * 0.2;
       const x = Math.round(clamp(o.x + dsin(a) * d, 24, width - 24)), z = Math.round(clamp(o.z + dcos(a) * d, 24, width - 24)), far2 = turned({ x, z });
-      const g = map.ground[Math.floor(z / CELL) * size + Math.floor(x / CELL)];
-      if (g === Ground.Water || g === Ground.Sand || dist(x, z, far2.x, far2.z) < 24) continue;
+      const dry = (s: Spot): boolean => { const c = Math.floor(s.z / CELL) * size + Math.floor(s.x / CELL); return reach[c] === 1 && map.ground[c] !== Ground.Sand; };
+      if (!dry({ x, z }) || !dry(far2) || dist(x, z, far2.x, far2.z) < 24) continue;
       if (map.deposits.some(p => dist(p.x, p.z, x, z) < 24) || all.some(s => { const l = lay(s); return dist(l.x, l.z, x, z) < 46; })) continue;
       // The first pits lie on the town's own bank.
       if (home && spec.river && wet(map, o, { x, z })) continue;

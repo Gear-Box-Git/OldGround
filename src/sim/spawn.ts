@@ -80,9 +80,9 @@ function fieldSpot(world: World, town: Town): { x: number; z: number } | null {
   return null;
 }
 
-/** A new road never runs over a field: the farmers plough another one, where there is room. */
+/** A new road never runs over a field of its own nation: the farmers plough another one, where there is room. */
 function clearFields(world: World, road: Road): void {
-  for (const t of world.towns) for (const s of t.worksites) {
+  for (const t of world.towns) if (t.owner === road.owner) for (const s of t.worksites) {
     if (s.good !== 'grain' || toLine(road.line, s.x, s.z) >= FIELD_CLEAR) continue;
     const spot = fieldSpot(world, t);
     // A new id, so whoever draws the land takes the old field away.
