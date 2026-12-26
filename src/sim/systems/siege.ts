@@ -2,6 +2,7 @@
 import { TAU, dist } from '../core/dmath.ts';
 import { BATTLE } from '../data/battle.ts';
 import { AGES } from '../data/ages.ts';
+import { BALANCE } from '../data/balance.ts';
 import { UNITS } from '../data/units.ts';
 import { allied, capitalOf, findCompany, findTown, moundFoot, seconds, TICKS_PER_SECOND, TOWN_RADIUS, WALL_SECTIONS } from '../geometry.ts';
 import { gatesOpen, nearestTown } from '../town.ts';
@@ -66,7 +67,7 @@ export const siege: System = {
 
   run(world, ctx) {
     for (const t of [...world.towns]) {
-      if (t.captor !== null && world.tick >= t.resistsUntil - seconds(C.resist - C.choose)) decide(world, ctx, t, 'keep');
+      if (t.captor !== null && world.tick >= t.resistsUntil - seconds(BALANCE.town.resists - C.choose)) decide(world, ctx, t, 'keep');
       const shut = !gatesOpen(t), below: Company[] = [];
       const inside: Company[] = [];
       let defenders = Math.floor(t.people / S.townsfolk), throwers = Math.min(S.throwers, Math.floor(t.people));
@@ -186,7 +187,7 @@ function capture(world: World, ctx: SimContext, t: Town, by: number): void {
   ctx.events.push({ type: 'town-captured', townId: t.id, from, by });
   world.roads = world.roads.filter(r => r.a !== t.id && r.b !== t.id);
   t.owner = by; t.turning = null; t.waiting = noGoods(); t.storm = null; t.study = null; t.repairs = 0; t.free = false;
-  t.resistsUntil = world.tick + seconds(C.resist);
+  t.resistsUntil = world.tick + seconds(BALANCE.town.resists);
   for (const c of world.companies) if (c.order.type === 'attack' && c.order.targetId === t.id) { c.order = { type: 'hold' }; c.path = []; }
   if (t.capital) {
     t.capital = false;

@@ -12,6 +12,12 @@ export interface TurnSource {
   take(tick: number): Command[] | null;
   /** Report a hash now and then so a network source can spot a desync. */
   report?(tick: number, hash: number): void;
+  /** Ticks that are here and not taken yet. When they pile up the match loop runs faster until it has caught up. Left out when it can never be late. */
+  behind?(): number;
+  /** Why the match stands still, in words for the screen, or null while it runs. */
+  waiting?(): string | null;
+  /** Stops or resumes the match for everyone. Left out when this machine can simply stop its own clock. */
+  pause?(on: boolean): void;
   close?(): void;
 }
 

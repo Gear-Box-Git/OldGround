@@ -73,8 +73,8 @@ export const BATTLE = {
     perClay: 5, laid: 5, enemyNear: 60,
   },
   capture: {
-    /** Seconds the people resist, and seconds the captor has to choose before the town is kept. */
-    resist: 180, choose: 20,
+    /** Seconds the captor has to choose before the town is kept. */
+    choose: 20,
     /** Gifts a stripped town gives up, and what a gift is worth in each good when the capital has no layer to put it in. */
     strip: 3, giftWorth: 60,
   },

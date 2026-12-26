@@ -325,5 +325,7 @@ export interface World {
   pathQueue: EntityId[];
   pacts: Pact[];
   offers: Offer[];
+  /** The team that holds every living rival's first capital, and since when. It wins when the clock runs out (systems/victory.ts). */
+  conquest?: { team: number; since: number } | null;
   outcome: Outcome | null;
 }
