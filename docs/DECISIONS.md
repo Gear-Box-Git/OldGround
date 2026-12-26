@@ -26,6 +26,14 @@ What the design leaves open, what we chose and why. Add to the end. To change on
 17. **A captured town resists for three minutes:** no work, no growth, no building and no soldiers.
 18. **Someone who leaves a network match** is played by a computer until they return (`set-controller`, sent by the host).
 
+## Playing together
+
+- **One player's machine hosts, and everyone else talks only to it.** The host puts all commands in one order, so there is nothing to agree on between eight machines, and only the host needs a door open to the outside. The cost is that the match depends on the host: when they go, each guest can play on alone from the same world.
+- **Nobody runs ahead of the host, and the host waits for the slowest** once they are four seconds behind. A machine that makes no progress for 30 seconds, or says nothing for 15, is handed to a computer, so one bad line cannot hold up seven people for long.
+- **Coming back sends the whole world,** about a quarter of a megabyte, and then every turn since. The same road mends a world that has drifted. Seats are held by a secret number that only that guest's machine has.
+- **Anyone may pause and anyone may go on.** These are matches between friends. Each guest has five pauses.
+- **Both sides need the same version of the game.** Even a small change to the rules would pull two worlds apart.
+- **No accounts, no server, no password.** Friends find each other on the local network or type an address. Over the internet the host has to open port 47624 themselves. Web pages cannot connect, because the host refuses anything that sends an origin.
 ## Economy and pace
 
 19. **People go where goods are short.** The priority sets each good's share, and a good the store is full of loses its pull. An empty store sends farmers out first. The design wants plans, not chores, so nobody has to move workers by hand.
