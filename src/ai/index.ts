@@ -21,14 +21,14 @@ export interface Bot {
 }
 
 export function createBot(player: PlayerId, difficulty: Difficulty): Bot {
-  const level = LEVELS[difficulty], pause = Math.round(level.every * TICKS_PER_SECOND);
+  const level = LEVELS[difficulty], pause = Math.round(level.every * TICKS_PER_SECOND), spots: Mind['spots'] = new Map();
   return {
     player,
     think(world, ctx) {
       if ((world.tick + player * 7) % pause !== 0 || world.outcome || !world.players[player].alive) return [];
       const out: CommandBody[] = [];
       const mind: Mind = {
-        world, player, level, who: characterOf(world, player), ...look(world, player),
+        world, ctx, spots, player, level, who: characterOf(world, player), ...look(world, player),
         can: body => checkCommand(world, { ...body, player } as Command, ctx) === null,
         say(body) { if (!this.can(body)) return false; out.push(body); return true; },
       };

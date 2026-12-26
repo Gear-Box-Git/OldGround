@@ -6,7 +6,8 @@ import { T } from './tmp.ts';
 import { BALANCE } from '../sim/data/balance.ts';
 import { dist } from '../sim/core/dmath.ts';
 import { hash2 } from '../sim/core/rng.ts';
-import { alongLine, allied, cellOf, findCompany, moundFoot, TICKS_PER_SECOND } from '../sim/geometry.ts';
+import { alongLine, allied, cellOf, findCompany, inside, lineLength, moundFoot, TICKS_PER_SECOND } from '../sim/geometry.ts';
+import { canStand, findPath } from '../sim/path.ts';
 import { atHome } from '../sim/systems/supply.ts';
 import { conquestClock, seatOf } from '../sim/systems/victory.ts';
 import { gatesOpen } from '../sim/town.ts';
@@ -51,7 +52,7 @@ function guard(m: Mind, list: readonly Company[], t: Town): void {
 }
 function goHome(m: Mind, list: readonly Company[]): void {
   const from = middleOf(list), town = nearest(m.mine, from)!;
-  move(m, list, towards(town, from, Math.min(45, dist(town.x, town.z, from.x, from.z))), from);
+  move(m, list, standBy(m, town, m.capital === town ? middleOf(m.marks.length ? m.marks : [from]) : m.capital ?? from, 45, false), from);
 }
 
 /** Attacks a company: foot from the front, riders from behind when the level knows how. */
@@ -113,8 +114,8 @@ function defend(m: Mind, main: Company[]): Set<number> {
     for (const c of free) { if (strength > danger * 1.6 + 0.3) break; if (c.kind === 'siege' && free.length > 1) continue; help.push(c); strength += power(c); }
     if (!help.length) continue;
     for (const c of help) busy.add(c.id);
-    const begun = help.some(c => hunting(m, c) || c.state === 'fighting');
-    if (t.storm || strength >= danger * m.level.odds * (begun ? 0.5 : 0.8)) {
+    const begun = powerOf(help.filter(c => hunting(m, c) || c.state === 'fighting')) > strength * 0.4;
+    if (t.storm || strength >= danger * m.level.odds * (begun ? T.stop ?? 0.6 : T.start ?? 1.1)) {
       const prey = enemies.find(c => c.kind === 'siege') ?? nearest(enemies, t)!;
       strike(m, help.filter(c => c.state !== 'fighting' && !hunting(m, c) && !(c.order.type === 'move' && c.queue.length)), prey, enemies);
     } else if (!world.towns.some(o => attacks(help[0], o.id) && allied(world, o.owner, m.player))) guard(m, help.filter(c => c.state !== 'fighting' || c.nerve < 50), t);
@@ -141,7 +142,36 @@ function chooseTarget(m: Mind, from: Spot): Town | undefined {
   return best;
 }
 const canSeeTown = (m: Mind, t: Town): boolean => sightAt(m.world, m.player, t.x, t.z) === 2;
-const camping = (m: Mind, target: Town): Spot => towards(target, m.capital ?? nearest(m.mine, target)!, CAMP);
+
+/** Where to draw up against a town, and where to wait in front of one's own. */
+const camping = (m: Mind, target: Town): Spot => standBy(m, target, m.capital ?? nearest(m.mine, target)!, CAMP, true);
+
+/** A place `far` metres from a town on the side of `side`, or further round when the land leaves no way there. */
+function standBy(m: Mind, town: Town, side: Spot, far: number, through: boolean): Spot {
+  const { world, ctx } = m, from = m.capital ?? m.mine[0], straight = towards(town, side, far), key = `${town.id} ${Math.round(straight.x)} ${Math.round(straight.z)} ${from.id}`, known = m.spots.get(key);
+  if (known) return known;
+  const dx = straight.x - town.x, dz = straight.z - town.z;
+  let best: Spot = town, shortest = Infinity;
+  for (const turn of [0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6, 2.3, -2.3, 3.1]) {
+    const c = Math.cos(turn), s = Math.sin(turn), spot = { x: town.x + dx * c - dz * s, z: town.z + dx * s + dz * c };
+    if (!inside(world.map, spot.x, spot.z, 14) || !canStand(world, ctx, spot.x, spot.z)) continue;
+    const there = findPath(world, ctx, from.x, from.z, spot.x, spot.z, m.player), on = there && findPath(world, ctx, spot.x, spot.z, town.x, town.z, m.player);
+    if (!there || !on) continue;
+    const long = through ? lineLength([from.x, from.z, ...there]) + lineLength([spot.x, spot.z, ...on]) * 1.5 : lineLength([spot.x, spot.z, ...on]) + Math.abs(turn) * far;
+    if (long < shortest * 0.93) { shortest = long; best = spot; }
+  }
+  m.spots.set(key, best);
+  return best;
+}
+
+/** Whether there is a way to a place from home. */
+function reachable(m: Mind, at: Spot): boolean {
+  const from = m.capital ?? m.mine[0], key = `${Math.round(at.x)} ${Math.round(at.z)} ${from.id}`, known = m.spots.get(key);
+  if (known) return known.x === at.x;
+  const way = findPath(m.world, m.ctx, from.x, from.z, at.x, at.z, m.player);
+  m.spots.set(key, way ? { x: at.x, z: at.z } : { x: -1, z: -1 });
+  return way !== null;
+}
 
 /** Turns back whoever is outnumbered or out of bread, and answers enemies met on the way. */
 function watchField(m: Mind, main: Company[], target: Town): void {
@@ -193,7 +223,7 @@ function advance(m: Mind, main: Company[], target: Town): void {
   // Too few are left out there, and nobody is coming to help.
   if (front.length && !storming.length && !coming.length && powerOf(front) < need * 0.8) goHome(m, front);
   // Otherwise stand between home and the enemy.
-  const town = nearest(m.mine, target)!, rally = towards(town, target, moundFoot(town.layers.length) + 14);
+  const town = nearest(m.mine, target)!, rally = standBy(m, town, target, moundFoot(town.layers.length) + 14, false);
   move(m, main.filter(c => resting(c) && fresh(c) && !front.includes(c) && dist(c.x, c.z, rally.x, rally.z) > 50), rally, target);
   const lost = main.filter(c => resting(c) && !fresh(c) && !isHome(m, c) && !front.includes(c));
   if (lost.length) goHome(m, lost);
@@ -236,7 +266,7 @@ function raid(m: Mind): Set<number> {
     // Work at one place for a minute, then at another. Lots are drawn for each place, so a danger at one changes nothing for the rest.
     const turn = Math.floor(world.tick / 700);
     let best: Spot | undefined, most = -1;
-    for (const t of m.marks) for (const s of t.worksites) if (dist(s.x, s.z, t.x, t.z) > 45 && powerOf(near(m.foes, s, 50)) < 0.5) {
+    for (const t of m.marks) for (const s of t.worksites) if (dist(s.x, s.z, t.x, t.z) > 45 && powerOf(near(m.foes, s, 50)) < 0.5 && reachable(m, s)) {
       const lot = hash2(turn, c.id, s.id);
       if (lot > most) { most = lot; best = s; }
     }

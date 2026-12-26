@@ -3,6 +3,7 @@ import { dist } from '../sim/core/dmath.ts';
 import { UNITS } from '../sim/data/units.ts';
 import { allied } from '../sim/geometry.ts';
 import type { CommandBody } from '../sim/commands.ts';
+import type { SimContext } from '../sim/systems/system.ts';
 import type { Company, PlayerId, Town, World } from '../sim/types.ts';
 import { knownTowns, visibleCompanies } from '../sim/view.ts';
 import type { Character } from './characters.ts';
@@ -21,6 +22,9 @@ export interface Sights {
 }
 export interface Mind extends Sights {
   world: World;
+  ctx: SimContext;
+  /** Places worked out so far. Only a shortcut: they follow from the land. */
+  spots: Map<string, Spot>;
   player: PlayerId;
   level: Level;
   who: Character;

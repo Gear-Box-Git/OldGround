@@ -51,18 +51,21 @@ export function runNation(m: Mind): void {
     if (peopleOf(world, t) >= homesIn(t) - 4 && have(t, 'house') < 7 && !t.plots.some(p => p?.kind === 'house' && p.progress < 1)) buy(build(t, 'house'));
   }
   // People arrive town by town, so a well and another town are what makes a nation grow.
-  if (level.grows) for (const t of active) if (have(t, 'well') === 0) buy(build(t, 'well'));
+  if (level.grows > 2) for (const t of active) if (have(t, 'well') === 0) buy(build(t, 'well'));
   const settle = (): void => {
-    if (!capital || mine.length >= Math.min(m.level.towns, m.who.towns + (level.grows ? 1 : 0)) || capital.people < BALANCE.town.settlers + 8) return;
+    if (!capital || mine.length >= Math.min(m.level.towns, Math.max(1, m.who.towns + level.grows - 2)) || capital.people < BALANCE.town.settlers + 8) return;
     const site = findSite(m, capital);
+    // No good place in this handful of tries: keep the price ready for the next.
     if (site) buy({ cost: BALANCE.town.found, body: { type: 'found-town', fromId: capital.id, ...site } });
+    else if (level.saves) for (const g of GOODS) purse[g] = Math.max(0, purse[g] - ((BALANCE.town.found as Partial<Goods>)[g] ?? 0));
   };
-  if (level.grows && world.tick > 1200 && mine.length < 3) settle();
+  if (world.tick > (T.first ?? 1200) && mine.length < level.grows) settle();
   if (capital && active.includes(capital)) {
     const early = m.who.warFirst && capital.age >= 1;
     if (early) recruit(m, active, buy, 0.6);
     turn(m, capital, buy);
-    recruit(m, active, buy, capital.age === 0 ? 0.35 : capital.age < world.config.maxAge ? 1 : 1);
+    // A nation that means to grow spares nobody until its second town stands.
+    if (level.grows < 3 || capital.age > 0 || mine.length > 1) recruit(m, active, buy, capital.age === 0 ? 0.35 : 1);
   }
   for (const r of world.roads) if (r.owner === player && r.laneProgress < 0 && r.lanes < 3 && roadLoad(world, r) >= 1) buy({ cost: laneCost(r), body: { type: 'add-lane', roadId: r.id } }, false);
   if (capital) {
