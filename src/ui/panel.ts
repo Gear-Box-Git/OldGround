@@ -1,5 +1,5 @@
 /** What every panel can read and do. */
-import type { CommandBody, SimEvent, World } from '../sim/index.ts';
+import type { BuildingKind, CommandBody, SimEvent, World } from '../sim/index.ts';
 import type { Renderer } from '../render/index.ts';
 
 export interface Game {
@@ -10,7 +10,9 @@ export interface Game {
   /** Town being cut open, or null. */
   cutTown: number | null;
   /** Set while the next click on the land places something. */
-  placing: 'town' | null;
+  placing: 'town' | { build: BuildingKind; townId: number } | null;
+  /** The Turning being prepared: which town, and the plots chosen for burial so far. */
+  burying: { townId: number; plots: readonly number[] } | null;
   /** Why the spot under the mouse will not do for a town, or null. */
   siteProblem: string | null;
   /** Gives an order for the local player. */
