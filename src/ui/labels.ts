@@ -1,101 +1,77 @@
-/** Name tags pinned to the land, and the news. */
-import { cellOf, heightAt, WALL_RADIUS } from '../sim/geometry.ts';
+/** Name tags pinned to the land: towns, buildings, roads and companies in trouble. */
+import { cellOf, findTown, WALL_RADIUS } from '../sim/geometry.ts';
+import { groundAt } from '../render/ground.ts';
 import { AGES } from '../sim/data/ages.ts';
-import type { SimEvent } from '../sim/index.ts';
 import { GIFTS } from '../sim/data/buildings.ts';
 import { roadLoad } from '../sim/systems/roads.ts';
 import { sectionAngle, STORM_TICKS } from '../sim/systems/siege.ts';
 import { UNITS } from '../sim/data/units.ts';
-import { canSee, knownTowns, visibleCompanies } from '../sim/view.ts';
+import { canSee, knownTowns } from '../sim/view.ts';
+import type { Company } from '../sim/index.ts';
 import { roomPosition } from '../render/layers/cutaway.ts';
-import { el, setText } from './dom.ts';
+import { el } from './dom.ts';
 import type { Game, Panel } from './panel.ts';
+import { middle, pinTo } from './pins.ts';
 
 const SIDES = ['South', 'South-east', 'East', 'North-east', 'North', 'North-west', 'West', 'South-west'];
+/** Companies this near each other in the same trouble share one tag. Metres at a zoom of 150. */
+const TOGETHER = 28;
 
 export class LabelPanel implements Panel {
-  readonly root = el('div');
+  readonly root = el('div', 'tags');
   private readonly tags = new Map<string, HTMLElement>();
-  private readonly news = el('div', 'news');
-  private warned = -1e9;
-  constructor() { this.root.append(this.news); }
-
-  /** Says so when enemies walk onto your land, at most every twenty seconds. */
-  update(game: Game): void {
-    const { world, me } = game, team = world.players[me].team;
-    if (world.tick - this.warned < 200) return;
-    const raider = visibleCompanies(world, me).find(c => world.players[c.owner].team !== team && c.state !== 'broken' && world.land[cellOf(world.map, c.x, c.z)] === me + 1);
-    if (!raider) return;
-    this.warned = world.tick;
-    const near = world.towns.filter(t => t.owner === me).sort((a, b) => Math.hypot(a.x - raider.x, a.z - raider.z) - Math.hypot(b.x - raider.x, b.z - raider.z))[0];
-    this.tell(near ? `Enemies are near ${near.name}` : 'Enemies are in your land', true, () => game.renderer.look(raider.x, raider.z));
-  }
 
   frame(game: Game): void {
-    const { world, me, renderer } = game, used = new Set<string>(), w = innerWidth, h = innerHeight;
-    const pin = (key: string, text: string, x: number, y: number, z: number, cls = ''): void => {
-      const p = renderer.project(x, y, z);
-      if (!p || p.x < -0.05 || p.x > 1.05 || p.y < 0 || p.y > 1.05) return;
-      used.add(key);
-      let t = this.tags.get(key);
-      if (!t) { t = el('div'); this.tags.set(key, t); this.root.append(t); }
-      const c = `tag ${cls}`; if (t.className !== c) t.className = c;
-      setText(t, text); t.style.left = `${(p.x * w).toFixed(1)}px`; t.style.top = `${(p.y * h).toFixed(1)}px`;
-    };
+    const { world, me, renderer } = game, used = new Set<string>(), ally = (owner: number): boolean => world.players[owner].team === world.players[me].team;
+    const pin = (key: string, text: string, x: number, y: number, z: number, cls = ''): void => { pinTo(this.root, this.tags, used, game, key, text, x, y, z, cls); };
     if (game.cutTown !== null) {
-      const t = world.towns.find(t => t.id === game.cutTown);
-      if (t) t.layers.forEach((l, i) => l.buried.forEach((b, s) => { const p = roomPosition(t, i, s); pin(`room${i}.${s}`, b.broken ? `${GIFTS[b.kind].name}, lost` : GIFTS[b.kind].name, p.x, p.y + 2.5, p.z, b.broken ? 'red' : 'dark'); }));
+      const t = findTown(world, game.cutTown);
+      if (t) t.layers.forEach((l, i) => l.buried.forEach((b, s) => { const p = roomPosition(t, i, s); pin(`room${i}.${s}`, b.broken ? `${GIFTS[b.kind].name}, lost` : GIFTS[b.kind].name, p.x, p.y + 0.7, p.z, `room ${b.broken ? 'red' : 'dark'}`); }));
     } else {
       for (const t of knownTowns(world, me)) {
-        const rival = world.players[t.owner].team !== world.players[me].team, y = heightAt(world.map, t.x, t.z) + [8, 13, 13, 13, 13, 13, 13][t.age];
-        if (t.turning && canSee(world, me, t)) pin(`t${t.id}`, `${t.name}, new ${AGES[t.turning.to].hall}, ${Math.round(100 - t.turning.ticksLeft / 4)}%`, t.x, y, t.z, rival ? 'red' : 'dark');
-        else if (t.storm && canSee(world, me, t)) pin(`t${t.id}`, `${t.name} is falling, ${Math.round((t.storm.ticks / STORM_TICKS) * 100)}%`, t.x, y, t.z, rival ? 'dark' : 'red');
-        else pin(`t${t.id}`, t.name + (rival ? ', rival town' : t.capital ? ', capital' : ''), t.x, y, t.z, rival ? 'red' : '');
+        const rival = !ally(t.owner), y = groundAt(world.map, t.x, t.z) + [8, 13, 13, 13, 13, 13, 13][t.age], seen = canSee(world, me, t);
+        if (t.turning && seen) pin(`t${t.id}`, `${t.name}, new ${AGES[t.turning.to].hall}, ${Math.round(100 - t.turning.ticksLeft / 4)}%`, t.x, y, t.z, rival ? 'red' : 'dark');
+        else if (t.storm && seen) pin(`t${t.id}`, `${t.name} is falling, ${Math.round((t.storm.ticks / STORM_TICKS) * 100)}%`, t.x, y, t.z, rival ? 'dark' : 'red');
+        else pin(`t${t.id}`, t.name + (rival ? t.capital ? ', rival capital' : ', rival town' : t.free ? ', free town' : t.capital ? ', capital' : ''), t.x, y, t.z, rival ? 'red' : '');
+        // The two weakest sections say enough. All eight would hide the town.
+        if (seen) t.walls.map((h, i) => ({ h, i })).filter(({ h }) => h > 0 && h <= AGES[t.age].wall * 0.97).sort((a, b) => a.h - b.h).slice(0, 2).forEach(({ h, i }) => {
+          const full = AGES[t.age].wall;
+          const a = sectionAngle(i), x = t.x + Math.sin(a) * WALL_RADIUS, z = t.z + Math.cos(a) * WALL_RADIUS;
+          pin(`w${t.id}.${i}`, `${SIDES[i]} wall, ${Math.ceil((h / full) * 100)}%`, x, groundAt(world.map, x, z) + 7, z, rival ? 'dark' : 'red');
+        });
       }
-      for (const t of knownTowns(world, me)) if (canSee(world, me, t)) t.walls.forEach((h, i) => {
-        const full = AGES[t.age].wall;
-        if (h <= 0 || h > full * 0.97) return;
-        const a = sectionAngle(i), x = t.x + Math.sin(a) * WALL_RADIUS, z = t.z + Math.cos(a) * WALL_RADIUS;
-        pin(`w${t.id}.${i}`, `${SIDES[i]} wall, ${Math.ceil((h / full) * 100)}%`, x, heightAt(world.map, x, z) + 7, z, world.players[t.owner].team === world.players[me].team ? 'red' : 'dark');
-      });
       for (const r of world.roads) if (r.owner === me) {
-        const i = Math.floor(r.line.length / 4) * 2, x = r.line[i], z = r.line[i + 1];
-        if (r.laneProgress >= 0) pin(`r${r.id}`, `New lane, ${Math.round(r.laneProgress * 100)}%`, x, heightAt(world.map, x, z) + 3, z, 'dark');
-        else if (roadLoad(world, r) >= 0.95) pin(`r${r.id}`, 'Road full', x, heightAt(world.map, x, z) + 3, z, 'red');
+        const { x, z } = middle(r.line), y = groundAt(world.map, x, z) + 3;
+        if (r.cutUntil > world.tick) pin(`r${r.id}`, `Road shut for ${Math.ceil((r.cutUntil - world.tick) / 10)} s`, x, y, z, 'red');
+        else if (r.laneProgress >= 0) pin(`r${r.id}`, `New lane, ${Math.round(r.laneProgress * 100)}%`, x, y, z, 'dark');
+        else if (roadLoad(world, r) >= 0.95) pin(`r${r.id}`, 'Road full', x, y, z, 'red');
+        else if (game.selected.has(r.id)) pin(`r${r.id}`, 'Road clear', x, y, z);
       }
+      for (const d of world.depots) if (canSee(world, me, d)) pin(`d${d.id}`, d.progress < 1 ? `Camp, ${Math.round(d.progress * 100)}%` : d.owner === me ? `Your camp, ${Math.floor(d.grain)} grain` : 'Enemy camp', d.x, groundAt(world.map, d.x, d.z) + 6, d.z, ally(d.owner) ? '' : 'red');
+
+      // Trouble first: each company gets at most one word, and neighbours with the same word share it.
+      const said: { text: (n: number) => string; cls: string; id: number; x: number; z: number; n: number }[] = [], near = TOGETHER * Math.max(1, renderer.zoom / 150);
+      const say = (c: Company, cls: string, text: (n: number) => string): void => {
+        const same = said.find(s => s.text === text && Math.abs(s.x / s.n - c.x) < near && Math.abs(s.z / s.n - c.z) < near);
+        if (same) { same.n++; same.x += c.x; same.z += c.z; } else said.push({ text, cls, id: c.id, x: c.x, z: c.z, n: 1 });
+      };
       for (const c of world.companies) if (canSee(world, me, c)) {
-        const y = heightAt(world.map, c.x, c.z) + 5.5;
-        if (c.state === 'broken') pin(`c${c.id}`, 'Broken', c.x, y, c.z, 'red');
-        else if (c.owner === me && c.nerve < 35) pin(`c${c.id}`, 'Nerve breaking', c.x, y, c.z, 'red');
-        else if (c.owner === me && c.bread < 90) pin(`c${c.id}`, c.bread > 0 ? `Bread for ${Math.floor(c.bread / 60) ? '1 min ' : ''}${Math.floor(c.bread % 60)} s` : 'No bread', c.x, y, c.z, 'dark');
+        if (c.id === game.hovered) pin(`c${c.id}`, `${ally(c.owner) ? c.name : `Enemy ${UNITS[c.kind].name.toLowerCase()}`}, ${c.men}`, c.x, groundAt(world.map, c.x, c.z) + 6.5, c.z, ally(c.owner) ? '' : 'red');
+        else if (c.state === 'broken') say(c, 'red', ally(c.owner) ? BROKEN : THEY_BROKE);
+        else if (c.owner !== me) continue;
+        else if (c.nerve < 35) say(c, 'red', NERVE);
+        else if (c.bread <= 0) say(c, 'red', NO_BREAD);
+        else if (c.bread < 40) say(c, 'dark', HUNGRY);
+        else if (c.bread < 100 && world.land[cellOf(world.map, c.x, c.z)] !== me + 1) { if (game.selected.has(c.id)) pin(`c${c.id}`, `Bread for ${c.bread >= 60 ? '1 min ' : ''}${Math.floor(c.bread % 60)} s`, c.x, groundAt(world.map, c.x, c.z) + 6.5, c.z, 'dark'); }
+      }
+      for (const s of said) { const x = s.x / s.n, z = s.z / s.n; pin(`s${s.id}`, s.text(s.n), x, groundAt(world.map, x, z) + 5.5, z, s.cls); }
+      for (const [digit, ids] of game.groups) {
+        const c = world.companies.filter(c => ids.includes(c.id));
+        if (c.length) { const lead = c[0]; pin(`g${digit}`, String(digit), lead.x, groundAt(world.map, lead.x, lead.z) + 2, lead.z, 'num'); }
       }
     }
     for (const [k, t] of this.tags) if (!used.has(k)) { t.remove(); this.tags.delete(k); }
   }
-
-  events(events: readonly SimEvent[], game: Game): void {
-    const { world, me } = game, town = (id: number): string => world.towns.find(t => t.id === id)?.name ?? 'A town', ours = (id: number): boolean => world.towns.find(t => t.id === id)?.owner === me;
-    for (const e of events) {
-      if (e.type === 'rejected' && e.player === me) this.tell(e.reason, true);
-      else if (e.type === 'turning-finished' && ours(e.townId)) this.tell(`${town(e.townId)} has reached the ${AGES[e.to].name}`);
-      else if (e.type === 'turning-started' && !ours(e.townId)) this.tell('A rival has begun a Turning. Its gates stand open', true);
-      else if (e.type === 'town-captured') this.tell(e.by === me ? `You hold ${town(e.townId)}` : e.from === me ? `${town(e.townId)} has fallen` : `${town(e.townId)} has changed hands`, e.from === me);
-      else if (e.type === 'storming' && ours(e.townId)) this.tell(`${town(e.townId)} is falling. Get soldiers into the square`, true);
-      else if (e.type === 'mustered') { const c = world.companies.find(c => c.id === e.companyId); if (c?.owner === me) this.tell(`${UNITS[c.kind].name} are ready. Press F to pick everyone`, false, () => { game.select([c.id]); game.renderer.look(c.x, c.z); }); }
-      else if (e.type === 'cart-lost' && e.owner === me) this.tell('A cart was lost on the road', true);
-      else if (e.type === 'hungry' && e.owner === me) this.tell('A company is running out of bread', true);
-      else if (e.type === 'broke') this.tell(e.owner === me ? 'One of your companies broke' : 'An enemy company broke', e.owner === me);
-      else if (e.type === 'lane-finished' && world.roads.find(r => r.id === e.roadId)?.owner === me) this.tell('A new lane is open');
-    }
-  }
-
-  /** `go` runs when the player clicks the message. */
-  tell(text: string, bad = false, go?: () => void): void {
-    if ([...this.news.children].some(c => c.textContent === text)) return;
-    const d = el('div', `card${bad ? ' bad' : ''}`, text);
-    if (go) { d.style.cursor = 'pointer'; d.addEventListener('click', go); }
-    this.news.append(d);
-    while (this.news.children.length > 4) this.news.firstChild!.remove();
-    setTimeout(() => d.remove(), 5000);
-  }
 }
+const word = (one: string, many: string) => (n: number): string => (n === 1 ? one : `${n} ${many}`);
+const BROKEN = word('Broken', 'broken'), THEY_BROKE = word('They run', 'on the run'), NERVE = word('Nerve breaking', 'losing nerve'), NO_BREAD = word('No bread', 'without bread'), HUNGRY = word('Hungry', 'hungry');

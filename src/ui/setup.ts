@@ -1,0 +1,52 @@
+/** Choosing the next match. */
+import { MAPS } from '../sim/mapgen/index.ts';
+import type { MapKind, MatchConfig } from '../sim/types.ts';
+import { button, el, setClass } from './dom.ts';
+
+export interface Choice { map: MapKind; difficulty: MatchConfig['players'][number]['difficulty']; rivals: number }
+/** Seven Ruins waits for its ruins, in stage 2. */
+export const OPEN_MAPS: readonly MapKind[] = ['two-rivers', 'broken-ridge'];
+export const FIRST_CHOICE: Choice = { map: 'two-rivers', difficulty: 'easy', rivals: 1 };
+
+const NAMES = [['Vess', 'veyle'], ['Kethra', 'keth'], ['Tamsin', 'tamsi']] as const;
+export const configFor = (c: Choice, seed: number): MatchConfig => ({
+  seed, map: c.map, maxAge: 2,
+  players: [{ name: 'You', people: 'oru', team: 0, controller: 'human', difficulty: 'fair' },
+    ...NAMES.slice(0, c.rivals).map(([name, people], i) => ({ name, people, team: i + 1, controller: 'computer' as const, difficulty: c.difficulty }))],
+});
+
+/** The first match: a store that skips the slowest minutes, so that there is always something to do next. */
+export function firstConfig(seed: number): MatchConfig {
+  const c = configFor(FIRST_CHOICE, seed);
+  c.players[0].setup = { goods: { timber: 160, clay: 120 } };
+  return c;
+}
+
+/** Reads a saved choice, and mends whatever is wrong with it. */
+export function readChoice(raw: unknown): Choice {
+  const c = (typeof raw === 'object' && raw !== null ? raw : {}) as Partial<Choice>;
+  return {
+    map: OPEN_MAPS.includes(c.map as MapKind) ? c.map! : FIRST_CHOICE.map,
+    difficulty: (['easy', 'fair', 'hard'] as const).find(d => d === c.difficulty) ?? FIRST_CHOICE.difficulty,
+    rivals: [1, 2, 3].find(n => n === c.rivals) ?? FIRST_CHOICE.rivals,
+  };
+}
+
+export function setupBox(last: Choice, play: (c: Choice) => void): HTMLElement {
+  const choice = { ...last };
+  const pick = <K extends keyof Choice>(key: K, title: string, options: readonly [Choice[K], string, string][]): HTMLElement => {
+    const all = options.map(([value, name, about]) => {
+      const b = el('button', 'choice', el('b', '', name), about);
+      b.setAttribute('aria-pressed', String(choice[key] === value)); setClass(b, 'on', choice[key] === value);
+      b.addEventListener('click', () => { choice[key] = value; all.forEach((o, i) => { const on = options[i][0] === value; setClass(o, 'on', on); o.setAttribute('aria-pressed', String(on)); }); });
+      return b;
+    });
+    return el('section', '', el('h3', '', title), el('div', `picks three${options.length === 2 ? ' two' : ''}`, ...all));
+  };
+  const box = el('div', 'full how setup', el('div', 'card', el('h2', '', 'A new match'),
+    pick('map', 'The land', OPEN_MAPS.map(m => [m, MAPS[m].name, MAPS[m].about] as [MapKind, string, string])),
+    pick('difficulty', 'Your rivals are', [['easy', 'Easy', 'Stays small and is in no hurry to attack'], ['fair', 'Fair', 'A steady rival that raids your roads'], ['hard', 'Hard', 'Quick, and waits for your Turnings']]),
+    pick('rivals', 'How many', [[1, 'One rival', 'About 20 minutes'], [2, 'Two rivals', 'Everyone against everyone'], [3, 'Three rivals', 'A bigger land, and a longer match']]),
+    el('div', 'row', button('Start', () => { box.remove(); play(choice); }), button('Back', () => box.remove(), 'quiet'))));
+  return box;
+}

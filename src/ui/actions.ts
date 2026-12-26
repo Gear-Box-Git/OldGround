@@ -1,0 +1,78 @@
+/** Everything a button or a key can do, in one place, so that both always agree. */
+import { BALANCE } from '../sim/data/balance.ts';
+import { dist } from '../sim/core/dmath.ts';
+import { laneCost, roadCapacity } from '../sim/systems/roads.ts';
+import { turningNeeds } from '../sim/systems/towns.ts';
+import { GOODS, type Company, type Goods, type Road, type Town } from '../sim/types.ts';
+import type { CommandBody } from '../sim/index.ts';
+import { listed } from './dom.ts';
+import type { Action } from './keys.ts';
+import type { Game } from './panel.ts';
+
+/** `why` says what stands in the way, or null. */
+export interface Deed { label: string; about: string; why: string | null; run(): void }
+
+export const price = (c: Partial<Goods>): string => listed(GOODS.filter(g => c[g]).map(g => `${c[g]} ${g}`));
+export const NOT_YET = 'Not in this version yet';
+
+/** The selected town, or the capital. */
+export const shownTown = (game: Game): Town | undefined => game.world.towns.find(t => game.selected.has(t.id)) ?? game.world.towns.find(t => t.owner === game.me && t.capital);
+export const myCapital = (game: Game): Town | undefined => game.world.towns.find(t => t.owner === game.me && t.capital);
+export const picked = (game: Game): Company[] => game.world.companies.filter(c => c.owner === game.me && game.selected.has(c.id));
+export const pickedRoad = (game: Game): Road | undefined => game.world.roads.find(r => r.owner === game.me && game.selected.has(r.id));
+
+/** How wide a company stands. */
+export const SHAPES = [
+  { name: 'Wide line', about: 'Covers the most ground', of: (men: number) => Math.ceil(men / 2) },
+  { name: 'Close ranks', about: 'The usual way to stand', of: (men: number) => Math.ceil(men / 3) },
+  { name: 'Deep column', about: 'Narrow, for gates and fords', of: (men: number) => Math.max(2, Math.ceil(men / 6)) },
+] as const;
+export const shapeOf = (c: Company): number => { let best = 0; SHAPES.forEach((s, i) => { if (Math.abs(s.of(c.maxMen) - c.frontage) < Math.abs(SHAPES[best].of(c.maxMen) - c.frontage)) best = i; }); return best; };
+/** Companies of different sizes need different widths, so this may be more than one order. */
+export function setShape(game: Game, companies: readonly Company[], shape: number): void {
+  const wide = new Map<number, number[]>();
+  for (const c of companies) { const f = Math.min(20, Math.max(2, SHAPES[shape].of(c.maxMen))); wide.set(f, [...wide.get(f) ?? [], c.id]); }
+  for (const [frontage, companyIds] of wide) game.send({ type: 'set-frontage', companyIds, frontage });
+}
+
+export function startTurning(game: Game, t: Town): void { game.menu = 'none'; game.placing = null; game.burying = { townId: t.id, plots: [] }; game.cutTown = t.id; }
+export function stopTurning(game: Game): void { game.burying = null; game.cutTown = null; }
+
+/** What an action would do now, or null when it means nothing for what is selected. */
+export function deed(game: Game, action: Action): Deed | null {
+  const { world, me } = game, companies = picked(game), companyIds = companies.map(c => c.id);
+  const shown = shownTown(game), town = shown?.owner === me && shown.captor === null && !shown.free ? shown : undefined;
+  const order = (label: string, about: string, body: CommandBody): Deed => ({ label, about, why: game.why(body), run: () => game.send(body) });
+  const pickTown = (t: Town): void => { if (!game.selected.has(t.id)) game.select([t.id]); };
+  switch (action) {
+    case 'build': return town && !town.turning ? { label: 'Build', about: `Raise a building. ${town.plots.filter(p => p === null).length} of 12 plots are free`, why: null, run() { const open = game.menu === 'build' && game.selected.has(town.id); pickTown(town); game.menu = open ? 'none' : 'build'; } } : null;
+    case 'muster': return town && !town.turning ? { label: 'Call up', about: 'Take people from the fields and make them soldiers', why: null, run() { const open = game.menu === 'muster' && game.selected.has(town.id); pickTown(town); game.menu = open ? 'none' : 'muster'; } } : null;
+    case 'turn': return town && !town.turning && town.age < world.config.maxAge ? { label: 'Turn', about: turningNeeds(world, town).reason ?? 'Choose three buildings to bury, and rise to the next age', why: null, run() { if (game.burying) stopTurning(game); else { pickTown(town); startTurning(game, town); } } } : null;
+    case 'found': {
+      const home = myCapital(game); if (!home) return null;
+      const f = BALANCE.town.found as Partial<Goods>, short = GOODS.filter(g => world.players[me].goods[g] < (f[g] ?? 0)), many = BALANCE.town.settlers + 6;
+      return { label: 'Found a town', about: `Costs ${price(f)}, and ${BALANCE.town.settlers} people move there`, why: short.length ? `Needs ${price(Object.fromEntries(short.map(g => [g, f[g]])))}` : home.people < many ? `Needs ${many} people at home` : null, run() { game.menu = 'none'; if (game.burying) stopTurning(game); game.placing = 'town'; game.renderer.zoomTo(300); } };
+    }
+    case 'lane': {
+      const road = pickedRoad(game) ?? world.roads.find(r => r.a === town?.id && r.owner === me); if (!road) return null;
+      return order('Add a lane', `This road carries ${Math.round(roadCapacity(road))} goods a minute. For ${price(laneCost(road))}, another lane carries ${Math.round(roadCapacity(road) / road.lanes)} more`, { type: 'add-lane', roadId: road.id });
+    }
+    case 'charge': return companies.length ? order('Charge', 'Run at the enemy and hit hard. It tires them', { type: 'charge', companyIds }) : null;
+    case 'halt': return companies.length ? order('Halt', 'Stop and hold this ground', { type: 'halt', companyIds }) : null;
+    case 'dismiss': return companies.length ? order('Send home', 'They walk home and go back to the fields', { type: 'send-home', companyIds }) : null;
+    case 'shape': return companies.length ? { label: 'Formation', about: 'How wide each company stands', why: null, run: () => setShape(game, companies, (shapeOf(companies[0]) + 1) % SHAPES.length) } : null;
+    case 'guard': {
+      if (!companies.length) return null;
+      const x = companies.reduce((n, c) => n + c.x, 0) / companies.length, z = companies.reduce((n, c) => n + c.z, 0) / companies.length;
+      const cart = world.carts.filter(k => k.owner === me).sort((a, b) => Number(b.cargo === 'bread') - Number(a.cargo === 'bread') || dist(a.x, a.z, x, z) - dist(b.x, b.z, x, z))[0];
+      return cart ? order('Guard the carts', 'Walk with the nearest cart and keep raiders off it', { type: 'guard', companyIds, targetId: cart.id }) : null;
+    }
+    default: return null;
+  }
+}
+
+/** Does it, or says why not. */
+export function act(game: Game, action: Action): void {
+  const d = deed(game, action);
+  if (d?.why) game.tell(d.why, { bad: true }); else d?.run();
+}

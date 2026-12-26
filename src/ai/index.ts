@@ -21,8 +21,8 @@ export interface Bot {
 }
 
 const PLAN: BuildingKind[] = ['kiln', 'granary', 'house', 'barracks', 'house', 'market', 'well', 'house', 'shrine', 'stable', 'workshop', 'house'];
-/** Seconds between thoughts, and how many companies it wants before it marches. */
-const LEVELS = { easy: { every: 6, army: 5 }, fair: { every: 3, army: 4 }, hard: { every: 1.5, army: 4 } } as const;
+/** Seconds between thoughts, how many companies it wants before it marches, and how many towns and companies it keeps. An easy rival only defends, so that the first match can be won by following its lessons. */
+const LEVELS = { easy: { every: 6, army: 4, towns: 2, most: 3 }, fair: { every: 3, army: 4, towns: 3, most: 99 }, hard: { every: 1.5, army: 4, towns: 3, most: 99 } } as const;
 
 export function createBot(player: PlayerId, difficulty: 'easy' | 'fair' | 'hard'): Bot {
   const level = LEVELS[difficulty], pause = Math.round(level.every * TICKS_PER_SECOND);
@@ -33,10 +33,10 @@ export function createBot(player: PlayerId, difficulty: 'easy' | 'fair' | 'hard'
       const out: CommandBody[] = [];
       const can = (body: CommandBody): boolean => checkCommand(world, { ...body, player } as Command, ctx) === null;
       const mine = world.towns.filter(t => t.owner === player);
-      for (const t of mine) runTown(world, t, can, out);
+      for (const t of mine) runTown(world, t, level.most, can, out);
 
       const capital = mine.find(t => t.capital);
-      if (capital && mine.length < 3 && capital.age >= 1) {
+      if (capital && mine.length < level.towns && capital.age >= 1) {
         const site = findSite(world, player, capital);
         if (site && can({ type: 'found-town', fromId: capital.id, ...site })) out.push({ type: 'found-town', fromId: capital.id, ...site });
       }
@@ -48,7 +48,7 @@ export function createBot(player: PlayerId, difficulty: 'easy' | 'fair' | 'hard'
   };
 }
 
-function runTown(world: World, t: Town, can: (b: CommandBody) => boolean, out: CommandBody[]): void {
+function runTown(world: World, t: Town, most: number, can: (b: CommandBody) => boolean, out: CommandBody[]): void {
   if (t.turning) return;
   const goods = world.players[t.owner].goods;
   const priority = goods.grain < 60 ? 'food' : t.age >= 1 && peopleOf(world, t) > 30 ? 'war' : 'building';
@@ -67,7 +67,7 @@ function runTown(world: World, t: Town, can: (b: CommandBody) => boolean, out: C
   const need = PLAN.filter((k, i) => have(k) < PLAN.slice(0, i + 1).filter(x => x === k).length && BUILDINGS[k].age <= t.age);
   const kind = crowded && have('house') < 6 ? 'house' : need[0];
   if (plot >= 0 && kind && can({ type: 'build', townId: t.id, plot, kind })) out.push({ type: 'build', townId: t.id, plot, kind });
-  if (t.people >= 26 || t.age >= 1) for (const unit of ['siege', 'spears', 'archers', 'riders'] as const) {
+  if ((t.people >= 26 || t.age >= 1) && world.companies.filter(c => c.owner === t.owner).length < most) for (const unit of ['siege', 'spears', 'archers', 'riders'] as const) {
     const many = world.companies.filter(c => c.homeId === t.id && c.kind === unit).length;
     if (many < (unit === 'siege' ? 2 : 3) && (unit !== 'siege' || world.companies.filter(c => c.owner === t.owner).length >= 2) && t.people - UNITS[unit].men >= 14 && can({ type: 'muster', townId: t.id, kind: unit, standing: false })) { out.push({ type: 'muster', townId: t.id, kind: unit, standing: false }); break; }
   }
