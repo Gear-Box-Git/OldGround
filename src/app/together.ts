@@ -5,7 +5,7 @@ import { desktop, type Desktop, type Found } from '../net/desktop.ts';
 import { carryOn, Guest } from '../net/guest.ts';
 import { Host } from '../net/host.ts';
 import type { TurnSource } from '../net/turns.ts';
-import { cleanLine, MAPS, type Room, type Seat } from '../net/wire.ts';
+import { cleanLine, MAPS, PORT, type Room, type Seat } from '../net/wire.ts';
 import { TEAMS } from '../render/palette.ts';
 import { PEOPLES } from '../sim/data/peoples.ts';
 import { WORLD_VERSION, type MatchConfig, type World } from '../sim/index.ts';
@@ -19,8 +19,6 @@ export interface Stage {
   play(config: MatchConfig, options: { me: number; turns: TurnSource; world?: World; bots: boolean; company: Company | null }): World;
   /** The world on screen, while a match is on. */
   world(): World | null;
-  /** True once the match on screen has shown its result. */
-  over(): boolean;
   title(): void;
 }
 
@@ -45,10 +43,13 @@ const SEAT_KEY = 'oldground.seat', NAME_KEY = 'oldground.name', RETURN_MS = 3 * 
 
 const recall = (key: string): string => { try { return localStorage.getItem(key) ?? ''; } catch { return ''; } };
 const keep = (key: string, value: string | null): void => { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch { /* It only saves some typing. */ } };
-interface Ticket { address: string; token: string; at: number }
+/** `playing` once the match had begun. Before that there is nothing to go back to. */
+interface Ticket { address: string; token: string; at: number; playing: boolean }
 function ticket(): Ticket | null {
   try { const t = JSON.parse(recall(SEAT_KEY)) as Ticket; return typeof t.address === 'string' && typeof t.token === 'string' && Date.now() - t.at < RETURN_MS ? t : null; } catch { return null; }
 }
+
+const forget = (address: string): void => { if (ticket()?.address === address) keep(SEAT_KEY, null); };
 
 /** The game listens for keys on the whole window, so what is typed here must stay here. */
 function field(label: string, value = '', most = 40): HTMLInputElement {
@@ -63,40 +64,52 @@ function choice<T extends string | number>(label: string, options: readonly (rea
   s.addEventListener('keydown', e => e.stopPropagation());
   return s;
 }
+/** Enter, but not the one that picks a word in Japanese or Chinese, and not a key held down. */
+const entered = (e: KeyboardEvent): boolean => e.key === 'Enter' && !e.isComposing && !e.repeat;
+/** Shows a card over everything, and keeps the keyboard out of the title menu behind it. */
+function dialog(stage: Stage, label: string, card: HTMLElement): HTMLElement {
+  const box = el('div', 'full', card);
+  card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', label); card.tabIndex = -1;
+  for (const m of document.querySelectorAll<HTMLElement>('.menu')) m.inert = true;
+  stage.ui.append(box);
+  if (!box.contains(document.activeElement)) card.focus({ preventScroll: true });
+  return box;
+}
 const chatLine = (from: string | null, text: string): HTMLElement => (from === null ? el('p', 'news-line', text) : el('p', '', el('b', '', `${from}: `), text));
 
 let current: Party | null = null;
 
 /** The first screen: host a match or join one. */
-export function playTogether(stage: Stage, problem = ''): void {
+export function playTogether(stage: Stage, problem = '', typed = ''): void {
   current?.drop(); current = null;
   document.querySelector('.together')?.parentElement?.remove();
-  const box = el('div', 'full'), card = el('div', 'card together'), wires = desktop();
-  box.append(card); stage.ui.append(box);
-  const back = button('Back', () => { looking = false; box.remove(); }, 'plain');
-  let looking = true;
+  const card = el('div', 'card together'), box = dialog(stage, 'Play together', card), wires = desktop();
+  let looking = true, trying: Party | null = null;
+  const back = button('Back', () => { looking = false; trying?.drop(); box.remove(); for (const m of document.querySelectorAll<HTMLElement>('.menu')) m.inert = false; }, 'plain');
   card.append(el('h2', '', 'Play together'));
   if (!wires) { card.append(el('p', '', 'Playing with others needs the desktop game, because a web page cannot host a match.'), el('div', 'foot-row', back)); return; }
 
-  const name = field('Your name', recall(NAME_KEY), 20), address = field('Address, like 192.168.1.20'), trouble = el('p', 'bad', problem), list = el('div', '', el('p', 'quiet', 'Looking…'));
+  const name = field('Your name', recall(NAME_KEY), 20), address = field('Address, like 192.168.1.20', typed, 80), trouble = el('p', 'bad', problem), list = el('div', '', el('p', 'quiet', 'Looking…'));
   trouble.setAttribute('role', 'alert');
-  const enter = (go: (name: string) => Promise<Party>): void => {
+  const enter = (doing: string, go: (name: string) => Party): void => {
+    if (trying) return;
     const n = cleanLine(name.value, 20);
     if (!n) { setText(trouble, 'First type a name the others will know you by.'); name.focus(); return; }
-    keep(NAME_KEY, n); setText(trouble, '');
-    for (const b of card.querySelectorAll('button')) b.disabled = true;
+    keep(NAME_KEY, n); setText(trouble, doing); trouble.className = 'quiet';
+    for (const b of card.querySelectorAll('button')) b.disabled = b !== back;
     looking = false;
-    go(n).then(party => { box.remove(); current = party; party.lobby(); }, (e: Error) => playTogether(stage, e.message));
+    const party = trying = go(n);
+    party.ready.then(() => { box.remove(); current = party; party.lobby(); }, (e: Error) => playTogether(stage, e.message, address.value));
   };
-  const join = (to: string, token = ''): void => enter(n => Party.join(stage, wires, n, to, token));
+  const join = (to: string, token = ''): void => enter(`Connecting to ${to}…`, n => Party.join(stage, wires, n, to, token));
   const byAddress = (): void => { const to = address.value.trim(); if (to) join(to, ticket()?.address === to ? ticket()!.token : ''); else { setText(trouble, 'Type the address your host gave you.'); address.focus(); } };
-  address.addEventListener('keydown', e => { if (e.key === 'Enter') byAddress(); });
+  address.addEventListener('keydown', e => { if (entered(e)) byAddress(); });
 
-  const old = ticket();
+  const old = ticket()?.playing ? ticket() : null;
   card.append(el('div', 'line', el('b', '', 'Your name'), name));
   if (old) card.append(el('div', 'line', button('Go back to your match', () => join(old.address, old.token)), el('span', 'quiet', `at ${old.address}. A computer is playing for you.`)));
   card.append(el('div', 'cols',
-    el('div', '', el('h3', '', 'Host a match'), el('p', '', 'Your computer runs the match for up to eight. If Windows asks, let the game use your network.'), el('div', 'line', button('Host', () => enter(n => Party.host(stage, wires, n)))), el('h3', '', 'Join by address'), el('div', 'line', address, button('Join', byAddress))),
+    el('div', '', el('h3', '', 'Host a match'), el('p', '', 'Your computer runs the match for up to eight. If Windows asks, let the game use your network.'), el('div', 'line', button('Host', () => enter('Opening your match…', n => Party.host(stage, wires, n)))), el('h3', '', 'Join by address'), el('div', 'line', address, button('Join', byAddress))),
     el('div', '', el('h3', '', 'On your network'), list)), trouble, el('div', 'foot-row', back));
   if (!name.value) name.focus();
 
@@ -119,11 +132,18 @@ export function playTogether(stage: Stage, problem = ''): void {
 /** This player's part in one network match, from the lobby to the end. */
 class Party implements Company {
   readonly hosting: boolean;
+  /** Settles when the lobby, or a match we came back to, is there. */
+  ready: Promise<void> = Promise.resolve();
   private readonly stage: Stage;
   private readonly wires: Desktop;
   private host: Host | null = null;
   private guest: Guest | null = null;
   private addresses: string[] = [];
+  private address = '';
+  /** The world of our match. When another is on screen, the player has gone on to something else. */
+  private world: World | null = null;
+  private lastTick = -1;
+  private movedAt = 0;
   private box: HTMLElement | null = null;
   private seats: HTMLElement | null = null;
   private readonly foot = el('div');
@@ -140,33 +160,40 @@ class Party implements Company {
 
   private constructor(stage: Stage, wires: Desktop, hosting: boolean) {
     this.stage = stage; this.wires = wires; this.hosting = hosting;
-    this.log.setAttribute('aria-live', 'polite'); this.holdup.setAttribute('role', 'status');
+    this.log.setAttribute('aria-live', 'polite'); this.talk.setAttribute('aria-live', 'polite'); this.foot.setAttribute('aria-live', 'polite'); this.holdup.setAttribute('role', 'status');
     this.timer = setInterval(() => this.pulse(), 250);
     // Closing the window tells the others at once, so nobody waits for a line that is gone.
     addEventListener('pagehide', () => { this.host?.close('The host has closed the game'); this.guest?.close(); }, { signal: this.off.signal });
-    addEventListener('keydown', e => { if (e.key === 'Enter' && !e.repeat && !e.altKey && this.turns && this.talk.isConnected && !document.querySelector('.full')) { e.preventDefault(); this.type(); } }, { signal: this.off.signal });
+    addEventListener('keydown', e => { if (entered(e) && !e.altKey && this.turns && this.talk.isConnected && !document.querySelector('.full') && !(e.target instanceof HTMLElement && e.target.matches('button:focus-visible, input, select'))) { e.preventDefault(); this.type(); } }, { signal: this.off.signal });
   }
 
-  static async host(stage: Stage, wires: Desktop, name: string): Promise<Party> {
+  static host(stage: Stage, wires: Desktop, name: string): Party {
     const p = new Party(stage, wires, true);
     const host = p.host = new Host(name, BUILD, {
       changed: () => p.changed(), said: (from, text) => p.said(from, text),
-      start: (config, me) => { wires.describe(p.beacon()); p.begin(me, host, () => host.run(stage.play(config, { me, turns: host, bots: true, company: p }))); },
+      start: (config, me) => { wires.describe(p.beacon()); p.begin(me, host, () => { const w = stage.play(config, { me, turns: host, bots: true, company: p }); host.run(w); return w; }); },
     });
-    try { p.addresses = (await wires.host(p.beacon(), link => host.connect(link))).addresses; } catch (e) { p.drop(); throw e; }
+    p.ready = wires.host(p.beacon(), link => host.connect(link)).then(({ port, addresses }) => { p.addresses = addresses.map(a => (port === PORT ? a : `${a}:${port}`)); }, (e: Error) => { p.drop(); throw e; });
     return p;
   }
 
-  static join(stage: Stage, wires: Desktop, name: string, address: string, token: string): Promise<Party> {
-    return new Promise((done, fail) => {
-      const p = new Party(stage, wires, false);
+  static join(stage: Stage, wires: Desktop, name: string, address: string, token: string): Party {
+    const p = new Party(stage, wires, false);
+    p.address = address;
+    const save = (t: string, playing: boolean): void => { token = t; keep(SEAT_KEY, JSON.stringify({ address, token: t, at: Date.now(), playing } satisfies Ticket)); };
+    p.ready = new Promise((done, fail) => {
       p.guest = new Guest(name, BUILD, () => wires.join(address), {
-        changed: () => { done(p); p.changed(); }, said: (from, text) => p.said(from, text),
-        token: t => keep(SEAT_KEY, JSON.stringify({ address, token: t, at: Date.now() } satisfies Ticket)),
-        start: ({ config, me, turns, world }) => p.begin(me, turns, () => turns.run(stage.play(config, { me, turns, world, bots: false, company: p }))),
-        lost: reason => { keep(SEAT_KEY, null); if (p.turns) { p.lost(reason); return; } const shown = current === p; p.drop(); fail(new Error(reason)); if (shown) playTogether(stage, reason); },
+        changed: () => { done(); p.changed(); }, said: (from, text) => p.said(from, text),
+        token: t => save(t, ticket()?.token === t && !!ticket()?.playing),
+        start: ({ config, me, turns, world }) => {
+          if (p.elsewhere()) { p.drop(); return; }
+          save(token, true);
+          p.begin(me, turns, () => { const w = stage.play(config, { me, turns, world, bots: false, company: p }); turns.run(w); return w; });
+        },
+        lost: (reason, final) => { if (final) forget(address); if (p.turns) { p.lost(reason, final); return; } const shown = current === p; p.drop(); fail(new Error(reason)); if (shown) playTogether(stage, reason); },
       }, token);
     });
+    return p;
   }
 
   // ------------------------------------------------------------------ before the match
@@ -174,12 +201,12 @@ class Party implements Company {
   /** Shows the lobby, unless the match is on already because we came back to it. */
   lobby(): void {
     if (this.turns || this.closed) return;
-    const card = el('div', 'card together'), box = this.box = el('div', 'full', card), say = field('Say something to the others', '', 200);
-    say.addEventListener('keydown', e => { if (e.key === 'Enter' && say.value) { this.say(say.value); say.value = ''; } });
+    const card = el('div', 'card together lobby'), say = field('Say something to the others', '', 200);
+    say.addEventListener('keydown', e => { if (entered(e) && say.value) { this.say(say.value); say.value = ''; } });
     card.append(el('h2', '', this.host ? 'Your match' : `${this.room().seats[0].name}’s match`));
     if (this.host) card.append(el('p', '', 'Friends on your network see this match in their list. ', ...(this.addresses.length ? ['Or give them this address: ', el('span', 'address', this.addresses[0]), this.addresses.length > 1 ? ` (or ${this.addresses.slice(1).join(', ')})` : ''] : [])));
-    card.append(this.seats = el('div'), this.log, el('div', 'line', say), this.foot);
-    this.drawn = ''; this.stage.ui.append(box); this.changed();
+    card.append(this.seats = el('div', 'seats'), this.log, el('div', 'line', say), this.foot);
+    this.drawn = ''; this.box = dialog(this.stage, 'Lobby', card); this.changed();
   }
 
   private room(): Room { return this.host?.room ?? this.guest!.room!; }
@@ -192,12 +219,13 @@ class Party implements Company {
     const room = this.room(), text = JSON.stringify([{ ...room, seats: room.seats.map(s => ({ ...s, ping: 0 })) }, this.mine()]);
     if (text === this.drawn) { this.showPings(room); return; }
     this.drawn = text;
-    const open = document.activeElement instanceof HTMLSelectElement && this.seats.contains(document.activeElement);
-    const at = open ? [...this.seats.querySelectorAll('select')].indexOf(document.activeElement as HTMLSelectElement) : -1;
+    // By name and not by place, because seats that fill up add controls above this one.
+    const parts = [this.seats, this.foot], name = (e: Element | null): string => e?.getAttribute('aria-label') ?? (e instanceof HTMLButtonElement ? e.dataset.key ?? e.textContent ?? '' : '');
+    const focused = parts.some(p => p.contains(document.activeElement)) ? name(document.activeElement) : '';
     this.seats.replaceChildren(this.setup(room), this.table(room));
     this.foot.replaceChildren(this.buttons(room));
     this.showPings(room);
-    if (at >= 0) this.seats.querySelectorAll('select')[at]?.focus();
+    if (focused) parts.flatMap(p => [...p.querySelectorAll<HTMLElement>('select, button')]).find(e => name(e) === focused)?.focus({ preventScroll: true });
   }
 
   private showPings(room: Room): void {
@@ -247,8 +275,9 @@ class Party implements Company {
       go.disabled = problem !== null;
       return el('div', 'foot-row', el('p', '', problem ?? 'Everyone is ready.'), leave, go);
     }
-    const ready = room.seats[guest!.seat].ready;
-    return el('div', 'foot-row', el('p', '', ready ? 'The match begins when the host starts it.' : 'Choose your people and team, then say you are ready.'), leave, button(ready ? 'Not ready' : 'Ready', () => guest!.choose({ ready: !ready })));
+    const ready = room.seats[guest!.seat].ready, toggle = button(ready ? 'Not ready' : 'Ready', () => guest!.choose({ ready: !ready }));
+    toggle.dataset.key = 'ready';
+    return el('div', 'foot-row', el('p', '', ready ? 'The match begins when the host starts it.' : 'Choose your people and team, then say you are ready.'), leave, toggle);
   }
 
   private beacon() {
@@ -259,11 +288,15 @@ class Party implements Company {
 
   // ------------------------------------------------------------------ during the match
 
-  private begin(me: number, turns: TurnSource, play: () => void): void {
+  private begin(me: number, turns: TurnSource, play: () => World): void {
+    // Someone in the middle of a line goes on typing, and must not find their letters turned into orders.
+    const typing = document.activeElement instanceof HTMLInputElement && (this.box?.contains(document.activeElement) || this.talk.contains(document.activeElement)) ? document.activeElement.value : null;
     this.box?.remove(); this.box = this.seats = null;
-    this.me = me; this.turns = turns; this.heldSince = 0;
-    play();
+    this.me = me; this.turns = turns; this.heldSince = 0; this.lastTick = -1;
+    this.world = play();
+    if (typing !== null) this.type(typing);
   }
+  private elsewhere(): boolean { return !!this.world && this.stage.world() !== this.world; }
 
   dress(): void { this.stage.ui.append(this.talk, this.holdup); }
 
@@ -274,7 +307,9 @@ class Party implements Company {
 
   private pulse(): void {
     this.host?.pulse(); this.guest?.pulse();
-    const why = this.stage.over() ? null : this.turns?.waiting?.() ?? null, now = performance.now();
+    const now = performance.now(), { world } = this;
+    if (world && world.tick !== this.lastTick) { this.lastTick = world.tick; this.movedAt = now; }
+    const why = !this.turns || world?.outcome || this.elsewhere() ? null : this.turns.waiting?.() ?? (this.guest && now - this.movedAt > 1500 ? 'Waiting for the host' : null);
     if (!why) this.heldSince = 0; else this.heldSince ||= now;
     // A short stop is only a hiccup, and a card that flashes is worse.
     const show = !!why && now - this.heldSince > 700;
@@ -292,25 +327,27 @@ class Party implements Company {
     this.talk.append(line); setTimeout(() => line.remove(), 12_000);
     while (this.talk.querySelectorAll('p').length > 6) this.talk.querySelector('p')!.remove();
   }
-  private type(): void {
-    const i = field('Say to everyone', '', 200);
-    i.addEventListener('keydown', e => { if (e.key === 'Enter' && i.value) this.say(i.value); if (e.key === 'Enter' || e.key === 'Escape') i.blur(); });
+  private type(text = ''): void {
+    const i = field('Say to everyone', text, 200);
+    i.addEventListener('keydown', e => { if (entered(e) && i.value) this.say(i.value); if (entered(e) || e.key === 'Escape') i.blur(); });
     i.addEventListener('blur', () => i.remove());
     this.talk.append(i); i.focus();
   }
 
-  /** The host is gone in the middle of a match. */
-  private lost(reason: string): void {
-    const world = this.stage.world(), { me } = this;
+  /** The host is gone in the middle of a match, or we are. */
+  private lost(reason: string, final: boolean): void {
+    const { me, world } = this, elsewhere = this.elsewhere(), saved = ticket();
     this.drop();
-    if (!world || world.outcome || this.stage.over()) return;
-    const box = el('div', 'full', el('div', 'card', el('h2', '', 'The others are gone'), el('p', '', `${reason}. You can play on from here with computers in their places.`),
-      el('div', 'row', button('Play on alone', () => { box.remove(); this.stage.play(world.config, { me, turns: carryOn(world, me), world, bots: true, company: null }); }), button('Title', () => { box.remove(); this.stage.title(); }))));
-    this.stage.ui.append(box);
+    if (!world || world.outcome || elsewhere) return;
+    const again = !final && saved && button('Try again', () => { box.remove(); this.stage.title(); playTogether(this.stage); });
+    const title = final ? 'You are on your own now' : 'The connection is gone';
+    const box = dialog(this.stage, title, el('div', 'card', el('h2', '', title), el('p', '', `${reason}. You can play on from here with computers in the others’ places.`),
+      el('div', 'row', again, button('Play on alone', () => { box.remove(); this.stage.play(world.config, { me, turns: carryOn(world, me), world, bots: true, company: null }); }), button('Title', () => { box.remove(); this.stage.title(); }))));
   }
 
   leave(): void {
-    if (this.stage.world()?.outcome || !this.turns) keep(SEAT_KEY, null);
+    // Nothing to come back to: the match has not begun, is over, or has no place for us.
+    if (!this.world || this.world.outcome || !this.world.players[this.me].alive) forget(this.address);
     this.drop();
   }
 

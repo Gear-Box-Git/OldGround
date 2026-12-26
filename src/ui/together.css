@@ -17,3 +17,7 @@
 .holdup { position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); font-weight: 700; font-size: 22px; text-align: center; }
 @media (max-width: 900px) { .together .cols { grid-template-columns: 1fr; } }
 .together .ping { margin-left: 8px; }
+/* The lobby keeps its buttons in sight and lets the seats scroll. */
+.full .card.lobby { display: flex; flex-direction: column; overflow: hidden; } .lobby > * { flex: none; } .lobby > .seats { flex: 0 1 auto; min-height: 110px; overflow-y: auto; }
+.together:focus { outline: none; }
+@media (max-height: 900px) { .full .card.together { padding: 16px 24px; max-height: calc(100vh - 24px); } .lobby .log { height: 58px; } .together td { height: 42px; padding: 3px 10px 3px 0; } .together td select { padding: 4px 8px; } .lobby .foot-row { margin-top: 10px; } }

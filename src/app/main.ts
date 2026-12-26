@@ -154,7 +154,6 @@ const stage: Stage = {
     return session.world;
   },
   world: () => (session && !document.querySelector('.menu') ? session.world : null),
-  over: () => !!session?.over,
 };
 
 function title(): void {

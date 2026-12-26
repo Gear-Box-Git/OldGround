@@ -23,8 +23,8 @@ export interface GuestHooks {
   start?(start: GuestStart): void;
   /** Keep this: with it, the same seat can be had back. */
   token?(token: string): void;
-  /** It is over with this host, and why. Called once. */
-  lost?(reason: string): void;
+  /** It is over with this host, and why. `final` when the host said so, and the seat is gone. Else only the line broke. Called once. */
+  lost?(reason: string, final: boolean): void;
 }
 
 /** The turns of one start. After a fresh start the old ones never give another tick. */
@@ -144,11 +144,11 @@ export class Guest {
 
   private act(m: HostMessage): void {
     switch (m.t) {
-      case 'no': case 'bye': this.end(m.reason); return;
+      case 'no': case 'bye': this.end(m.reason, true); return;
       case 'welcome': this.token = m.token; this.hooks.token?.(m.token); return;
       case 'room':
         // A host that puts us in a lobby has begun something new, and knows nothing of the match we were in.
-        if (this.phase === 'match' && !this.started) { this.end('The host has left that match'); return; }
+        if (this.phase === 'match' && !this.started) { this.end('The host has left that match', true); return; }
         this.room = m.room; this.seat = m.you;
         if (this.phase === 'joining') this.phase = 'lobby';
         this.hooks.changed?.();
@@ -179,10 +179,10 @@ export class Guest {
   }
   private later(): void { this.tryAt = this.clock() + Math.min(10_000, 500 * 2 ** this.tries++); }
   private drop(): void { const link = this.link; this.link = null; link?.close(); }
-  private end(reason: string): void {
+  private end(reason: string, final = false): void {
     if (this.phase === 'over') return;
     this.phase = 'over'; this.drop();
-    this.hooks.lost?.(reason);
+    this.hooks.lost?.(reason, final);
   }
 }
 

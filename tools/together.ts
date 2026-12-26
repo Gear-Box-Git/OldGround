@@ -62,7 +62,7 @@ check(same[0] === same[1], `both worlds are equal: ${same.join(' and ')}`);
 await bo.keyboard.press('Escape'); await bo.getByRole('button', { name: 'Resume for everyone' }).click();
 await ada.getByText('Paused by Bo').waitFor({ state: 'hidden' });
 await one.app.close();
-await bo.getByText('The others are gone').waitFor();
+await bo.getByText('You are on your own now').waitFor();
 await shot(bo, 'gone');
 await bo.getByRole('button', { name: 'Play on alone' }).click();
 const alone = await tick(bo);
