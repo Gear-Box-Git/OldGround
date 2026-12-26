@@ -4,6 +4,8 @@ import { createBot } from '../src/ai/index.ts';
 import type { Difficulty } from '../src/ai/levels.ts';
 import { Match, quickMatch } from '../src/app/match.ts';
 import { hashWorld, loadWorld, saveWorld, type SimEvent, type World } from '../src/sim/index.ts';
+import { cellOf, moundFoot } from '../src/sim/geometry.ts';
+import { seesTown } from '../src/sim/view.ts';
 import { GIFT_KINDS } from '../src/sim/types.ts';
 
 function versus(seed: number, levels: [Difficulty, Difficulty], world?: World): Match {
@@ -74,4 +76,12 @@ describe('computer opponents', () => {
     const bot = createBot(1, 'hard');
     for (let i = 0; i < 40; i++) { world.tick++; expect(bot.think(world, ctx)).toEqual([]); }
   });
+});
+
+it('a town is found when any side of its mound is in sight', () => {
+  const m = new Match(quickMatch(1)), w = m.world, t = w.towns.find(t => t.owner === 1)!;
+  w.players[0].sight.fill(0);
+  expect(seesTown(w, 0, t)).toBe(false);
+  w.players[0].sight[cellOf(w.map, t.x + moundFoot(t.layers.length) - 4, t.z)] = 2;
+  expect(seesTown(w, 0, t)).toBe(true);
 });

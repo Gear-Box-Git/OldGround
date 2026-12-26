@@ -215,3 +215,10 @@ test('waiting orders are kept, up to a limit', () => {
   expect(c.queue.length).toBeLessThanOrEqual(MARCH.queue);
   expect(out).toContainEqual(expect.objectContaining({ type: 'rejected', reason: expect.stringContaining('remember') }));
 });
+
+test('a road beside the south gate takes its place, so rock due south seals nobody in', () => {
+  const b = peace(new Bench(7)), t = b.town, a = (1 / WALL_PARTS) * Math.PI * 2;
+  t.age = 1; t.walls = Array(8).fill(300);
+  b.world.roads = [{ id: 9000, owner: 0, a: t.id, b: -1, line: [t.x, t.z, t.x + Math.sin(a) * 40, t.z + Math.cos(a) * 40], length: 40, lanes: 1, laneProgress: -1, laneFreeAt: [0], cutUntil: 0 }];
+  expect(gates(b.world, t)).toEqual([1]);
+});
