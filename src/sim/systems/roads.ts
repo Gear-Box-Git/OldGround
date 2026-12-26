@@ -52,6 +52,7 @@ export const roads: System = {
       check(world, c) {
         const a = findTown(world, c.fromId), b = findTown(world, c.toId);
         if (!a || !b || a === b || a.owner !== c.player || b.owner !== c.player) return 'A road joins two of your towns';
+        if (a.free || a.captor !== null) return a.free ? 'A free town keeps its goods' : 'Decide what to do with this town first';
         if (!b.capital) return 'Goods only count at the capital, so the road must lead there';
         if (world.roads.filter(r => r.a === a.id && r.b === b.id).length >= R.maxRoutes) return 'Two roads join these towns already. Add a lane';
         return lacks(world.players[c.player].goods, R.newRoadCost);
@@ -87,7 +88,7 @@ export const roads: System = {
     }
 
     // Strangers trade too, so a buried market pays a little even before there is a second town.
-    if (every(world, seconds(BALANCE.gifts.traderEvery))) for (const t of world.towns) if (world.tick >= t.resistsUntil && t.captor === null) toll(world, t);
+    if (every(world, seconds(BALANCE.gifts.traderEvery))) for (const t of world.towns) if (world.tick >= t.resistsUntil && t.captor === null && !t.free) toll(world, t);
 
     // Every cart moves here, bread carts too. The supply system sends bread and hands it over.
     let gone = false;
