@@ -74,6 +74,7 @@ export class EffectLayer implements Layer {
     for (const e of events) switch (e.type) {
       case 'clash': if (seen(e.x, e.z)) for (let i = 0; i < 4; i++) this.raise(e.x, groundAt(map, e.x, e.z), e.z, 1.5, 1.6, 8, 0.32); break;
       case 'cart-lost': if (seen(e.x, e.z)) this.burn(e.x, groundAt(map, e.x, e.z), e.z, 1.5, 11, true); break;
+      case 'depot-lost': if (seen(e.x, e.z)) for (const [dx, dz] of [[-3, -1.8], [2.6, -2.6], [1.8, 2.2]]) this.burn(e.x + dx, groundAt(map, e.x + dx, e.z + dz), e.z + dz, 1.5, 14 + dx, dx > 0); break;
       case 'broke': if (seen(e.x, e.z)) for (let i = 0; i < 9; i++) this.raise(e.x, groundAt(map, e.x, e.z), e.z, 1.9, 2.2, 11, 0.35); break;
       case 'wall-hit': { const t = town(e.townId); if (t) { const [x, y, z] = wall(t, e.section); for (let i = 0; i < 3; i++) this.raise(x, y + Math.random() * 3, z, 1.4, 1.5, 4, 0.5, 0xd2c5ae); } break; }
       case 'breach': { const t = town(e.townId); if (t) { const [x, y, z] = wall(t, e.section); for (let i = 0; i < 34; i++) this.raise(x, y + Math.random() * 4, z, 2.8, 3.6, 10, 0.6, 0xd2c5ae); this.burn(x - (x - t.x) * 0.16, groundAt(map, x, z) + 1, z - (z - t.z) * 0.16, 1.5, 26); } break; }

@@ -26,11 +26,22 @@ What the design leaves open, what we chose and why. Add to the end. To change on
 17. **A captured town resists for three minutes:** no work, no growth, no building and no soldiers.
 18. **Someone who leaves a network match** is played by a computer until they return (`set-controller`, sent by the host).
 
+## Economy and pace
+
+19. **People go where goods are short.** The priority sets each good's share, and a good the store is full of loses its pull. An empty store sends farmers out first. The design wants plans, not chores, so nobody has to move workers by hand.
+20. **An enemy company within 22 metres of a field or pit stops the work there.** Workers go elsewhere and return by themselves. This is what "riders raid farms" means here.
+21. **A second route swings wide of the first.** `build-road` between two joined towns lays one more road that swings at least 55 metres out and keeps 20 metres away outside the towns, so one company cannot shut both. Where the land leaves no such way, as at a single ford, there is no second road. Lanes cost more on long roads and more each time, so at some point another road or town is the better buy.
+22. **A camp (`build-depot`) needs a company on the spot.** It holds 200 grain, feeds friends within 30 metres, allies too, and sends carts to its own nation's companies. Its own bread comes from the nearest town, so the way there still has to be held. Raiders who burn it keep half.
+23. **A buried market takes a toll** from each cart that reaches or left its town, and from a stranger every 20 seconds, paid in whatever the nation is shortest of. A half-empty cart pays half, so extra lanes earn nothing by themselves. Without the strangers it would be worth nothing before a second town.
+24. **A buried well** keeps a town growing and unshaken when the store is empty, and brings people a little sooner. Never starving alone won too few matches to be worth burying.
+25. **Conquest is holding every rival's first capital for three minutes.** The clock starts when the last of them is taken and stops if one is won back. A nation with no town left is out at once, as before. Without this rule a beaten nation moved its capital and the match went on for another ten minutes.
+26. **Gifts are balanced by lot.** `npm run balance -- 200 --gifts` puts random gifts into each first Turning. Each kind should win between 40% and 60% of the matches it is in, whatever the computer would have chosen.
+
 ## How it looks
 
-19. **People are drawn a third to a half larger than life.** At true size a man is a speck beside his house. The concept pictures enlarge them too. Only the drawing changes: distances in the rules stay in metres.
-20. **Gates stand where roads arrive.** The rules only care whether the wall holds. The picture puts one gate due south and one wherever a road meets the wall, so carts do not drive through stone.
-21. **Boats, landings and the crowd in the square are scenery.** They follow the number of people and the water nearby, but carry nothing and cannot be hurt. Docks and trade ships will be real ones in stage 2.
-22. **Straw, brick, stone and tile are drawn by one shader,** chosen by the paint a shape is given. A new model gets its grain for free by using a colour from `STUFF`.
-23. **A rival's town out of sight stays as you last saw it.** Drawing its walls and houses as they are now would tell you what your scouts have not.
-24. **The fallen lie for 14 seconds, 320 at most.** Long enough to show where the line stood, short enough that a long war stays fast.
+27. **People are drawn a third to a half larger than life.** At true size a man is a speck beside his house. The concept pictures enlarge them too. Only the drawing changes: distances in the rules stay in metres.
+28. **Gates stand where roads arrive.** The rules only care whether the wall holds. The picture puts one gate due south and one wherever a road meets the wall, so carts do not drive through stone.
+29. **Boats, landings and the crowd in the square are scenery.** They follow the number of people and the water nearby, but carry nothing and cannot be hurt. Docks and trade ships will be real ones in stage 2.
+30. **Straw, brick, stone and tile are drawn by one shader,** chosen by the paint a shape is given. A new model gets its grain for free by using a colour from `STUFF`.
+31. **A rival's town out of sight stays as you last saw it.** Drawing its walls and houses as they are now would tell you what your scouts have not.
+32. **The fallen lie for 14 seconds, 320 at most.** Long enough to show where the line stood, short enough that a long war stays fast.
