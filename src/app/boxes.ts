@@ -3,6 +3,8 @@ import { AGES } from '../sim/data/ages.ts';
 import { TICKS_PER_SECOND } from '../sim/geometry.ts';
 import { QUALITIES, type Quality } from '../render/quality.ts';
 import { button, el } from '../ui/dom.ts';
+import { ACTIONS, bind, keyOf, keys, loadKeys, type Action } from '../ui/keys.ts';
+import { TEXT_SIZES } from '../ui/scale.ts';
 import { DESKTOP, openReports } from './crash.ts';
 import { problem, type About, type Saves } from './saves.ts';
 import { writeSettings, type Settings } from './settings.ts';
@@ -37,16 +39,66 @@ const WORDS: Record<Quality, [string, string]> = {
   low: ['Fast', 'No shadows and a softer picture, for a small laptop'],
 };
 
-export function settingsBox(settings: Settings, changed: () => void): HTMLElement {
-  const picks = QUALITIES.map(q => {
-    const b = button('', () => { settings.quality = q; writeSettings(settings); mark(); changed(); }, 'choice');
-    b.append(el('b', '', WORDS[q][0]), WORDS[q][1]);
-    return b;
-  });
-  const mark = (): void => picks.forEach((b, i) => b.classList.toggle('on', QUALITIES[i] === settings.quality));
+/** One row of cards where exactly one is on. */
+function picks<T>(options: readonly [T, string, string][], now: () => T, choose: (v: T) => void, cls = 'picks'): HTMLElement {
+  const all = options.map(([v, name, about]) => { const b = button('', () => { choose(v); mark(); }, 'choice'); b.append(el('b', '', name), about); return b; });
+  const mark = (): void => all.forEach((b, i) => { const on = options[i][0] === now(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
   mark();
-  const box = el('div', 'full how', el('div', 'card', el('h2', '', 'Settings'), el('h3', '', 'Picture'), el('div', 'picks', ...picks),
-    el('div', 'row', DESKTOP && button('Show error reports', openReports), button('Close', () => box.remove()))));
+  return el('div', cls, ...all);
+}
+
+export function settingsBox(settings: Settings, changed: () => void): HTMLElement {
+  const set = <K extends keyof Settings>(key: K) => (v: Settings[K]): void => { settings[key] = v; writeSettings(settings); changed(); };
+  const box = el('div', 'full how', el('div', 'card', el('h2', '', 'Settings'),
+    el('h3', '', 'Picture'), picks(QUALITIES.map(q => [q, ...WORDS[q]] as [Quality, string, string]), () => settings.quality, set('quality')),
+    el('h3', '', 'Size of words and buttons'), picks(TEXT_SIZES.map((t, i) => [t, ['Small', 'Usual', 'Large', 'Largest'][i], ''] as [number, string, string]), () => settings.text, set('text'), 'picks four'),
+    el('h3', '', 'Moving the view'), picks([[true, 'Edges and keys', 'The view also moves when the mouse touches the edge'], [false, 'Keys only', 'The edge of the screen does nothing']], () => settings.edge, set('edge')),
+    el('div', 'row', button('Change keys', () => box.after(keysBox(settings))), DESKTOP && button('Show error reports', openReports), button('Close', () => box.remove()))));
+  return box;
+}
+
+/** Click an action, then press its new key. */
+function keysBox(settings: Settings): HTMLElement {
+  const list = el('div', 'keys'), note = el('p', '', 'Click an action, then press its new key.'), off = new AbortController();
+  let waiting: Action | null = null;
+  const fill = (): void => list.replaceChildren(...(Object.keys(ACTIONS) as Action[]).map(a => {
+    const b = el('button', `choice small${a === waiting ? ' on' : ''}`, el('span', '', ACTIONS[a][0]), el('kbd', '', a === waiting ? '...' : keyOf(a)));
+    b.addEventListener('click', () => { waiting = a; fill(); });
+    return b;
+  }));
+  const keep = (): void => { settings.keys = { ...keys() }; writeSettings(settings); fill(); };
+  const close = (): void => { off.abort(); box.remove(); };
+  // First in line, so that the key being chosen does nothing else.
+  addEventListener('keydown', e => {
+    if (!waiting) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (e.code === 'Escape') { waiting = null; fill(); return; }
+    if (!bind(waiting, e.code)) { note.textContent = 'The game needs that key for itself. Press another.'; return; }
+    note.textContent = `${ACTIONS[waiting][0]} is on ${keyOf(waiting)} now.`; waiting = null; keep();
+  }, { capture: true, signal: off.signal });
+  const box = el('div', 'full how', el('div', 'card', el('h2', '', 'Keys'), note, list, el('div', 'row', button('Usual keys', () => { waiting = null; loadKeys(null); keep(); }), button('Close', close))));
+  // However the card is closed, stop listening.
+  new MutationObserver((_, o) => { if (!box.isConnected) { off.abort(); o.disconnect(); } }).observe(document.getElementById('ui')!, { childList: true });
+  fill();
+  return box;
+}
+
+export function howBox(): HTMLElement {
+  const pair = (a: Action, b: Action): string => `${keyOf(a)}, ${keyOf(b)}`;
+  const rows: [string, string][] = [
+    ['Left click or drag', 'Pick a town, a road or companies. Double-click picks every company of that kind'],
+    ['Right click', 'March, attack an enemy, or guard a friend. Drag to choose which way to face'],
+    ['Shift', 'Add to what is picked, or give an order for afterwards'],
+    [`${keyOf('up')}${keyOf('left')}${keyOf('down')}${keyOf('right')}, arrows, edges`, `Move. The wheel goes closer. ${pair('spinLeft', 'spinRight')} turn`],
+    [`Hold ${keyOf('cut')}`, 'Cut the ground open'],
+    [keyOf('alarm'), 'Go to the last alarm'],
+    [pair('home', 'next'), 'Your capital, your next town'],
+    [pair('army', 'idle'), 'Every company, companies with nothing to do'],
+    ['Ctrl + 1 to 9', 'Name a group. 1 to 9 picks it, and again goes there'],
+    [`${keyOf('pause')}, Esc`, 'Pause'],
+  ];
+  const table = el('table'); for (const [k, v] of rows) table.append(el('tr', '', el('td', '', k), el('td', '', v)));
+  const box = el('div', 'full how', el('div', 'card', el('h2', '', 'How to play'), el('p', '', 'Build a town, bury it, and build a better one on top. Goods from other towns count only when carts bring them to your capital. Armies need bread from a road behind them. Take every rival capital to win.'), table, el('div', 'row', button('Close', () => box.remove()))));
   return box;
 }
 

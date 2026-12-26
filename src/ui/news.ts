@@ -1,0 +1,110 @@
+/** What just happened. Alarms can take you to the place, with a click or a key, and show on the small map. */
+import { cellOf } from '../sim/geometry.ts';
+import { dist } from '../sim/core/dmath.ts';
+import { AGES } from '../sim/data/ages.ts';
+import { UNITS } from '../sim/data/units.ts';
+import type { SimEvent } from '../sim/index.ts';
+import { isRaided } from '../sim/systems/economy.ts';
+import { visibleCompanies } from '../sim/view.ts';
+import { DecidePanel } from './decide.ts';
+import { el, setText } from './dom.ts';
+import { keyOf } from './keys.ts';
+import { middle } from './pins.ts';
+import type { Game, Panel, Spot, Tell } from './panel.ts';
+
+interface Item { text: string; key: string; count: number; until: number; card: HTMLElement; words: HTMLElement; more: Tell }
+/** Seconds on screen. */
+const NEWS = 5, ALARM = 9;
+
+export class NewsPanel implements Panel {
+  readonly root = el('div', 'news');
+  private game: Game | null = null;
+  private readonly decide = new DecidePanel(() => this.game);
+  /** Places on the small map to flash, with the moment each began. */
+  readonly pings: { x: number; z: number; since: number }[] = [];
+  private readonly items: Item[] = [];
+  private last: Item['more'] | null = null;
+  private warned = -1e9;
+  /** When stones and raids were last spoken of, so that a long siege does not fill the screen. */
+  private stoned = -1e9;
+  private raided = -1e9;
+
+  constructor() { this.root.append(this.decide.root); }
+
+  /** Rings a place on the small map. */
+  ring(at: Spot): void { this.pings.push({ ...at, since: performance.now() / 1000 }); if (this.pings.length > 8) this.pings.shift(); }
+  /** Goes to the last alarm. False when there has been none. */
+  goToLast(game: Game): boolean { const m = this.last; if (!m) return false; this.go(game, m); return true; }
+  private go(game: Game, m: Tell): void { if (m.at) game.renderer.look(m.at.x, m.at.z); m.then?.(); }
+
+  /** Things that happen again while their card is up are counted on it instead. `plural` words the count. */
+  say(game: Game, text: string, more: Tell = {}, plural?: (n: number) => string): void {
+    const now = performance.now() / 1000, until = now + (more.bad ? ALARM : NEWS), key = plural ? plural(0) : text, old = this.items.find(i => i.key === key);
+    if (more.bad && more.at) { this.last = more; this.pings.push({ ...more.at, since: now }); if (this.pings.length > 8) this.pings.shift(); }
+    if (old) { old.count++; old.until = until; old.more = more; if (plural) setText(old.words, plural(old.count)); return; }
+    const words = el('span', '', text), card = el('button', `card${more.bad ? ' bad' : ''}`, words, more.at && more.bad && el('kbd', '', keyOf('alarm')));
+    const item: Item = { text, key, count: 1, until, card, words, more };
+    card.addEventListener('click', () => { this.go(game, item.more); this.drop(item); });
+    this.items.push(item); this.root.append(card);
+    // Good news makes room for bad.
+    while (this.items.length > 4) this.drop(this.items.find(i => !i.more.bad) ?? this.items[0]);
+  }
+  private drop(i: Item): void { const at = this.items.indexOf(i); if (at >= 0) this.items.splice(at, 1); i.card.remove(); }
+
+  update(game: Game): void {
+    const now = performance.now() / 1000, { world, me } = game, team = world.players[me].team;
+    this.game = game; this.decide.update(game);
+    for (const i of [...this.items]) if (i.until < now) this.drop(i);
+    while (this.pings.length && now - this.pings[0].since > 6) this.pings.shift();
+    // People stop work wherever an enemy stands close, seen or not.
+    if (world.tick - this.raided >= 300) {
+      const t = world.towns.find(t => t.owner === me && !t.free && t.worksites.some(s => isRaided(world, t, s))), s = t?.worksites.find(s => isRaided(world, t, s));
+      if (t && s) { this.raided = this.warned = world.tick; this.say(game, `Raiders are among the ${s.good === 'grain' ? 'fields' : s.good === 'timber' ? 'woods' : 'pits'} of ${t.name}. Nobody works there now`, { bad: true, at: { x: s.x, z: s.z } }); }
+    }
+    // Says so when enemies walk onto your land, at most every twenty seconds.
+    if (world.tick - this.warned < 200) return;
+    const raider = visibleCompanies(world, me).find(c => world.players[c.owner].team !== team && c.state !== 'broken' && world.land[cellOf(world.map, c.x, c.z)] === me + 1);
+    if (!raider) return;
+    this.warned = world.tick;
+    const near = world.towns.filter(t => t.owner === me).sort((a, b) => dist(a.x, a.z, raider.x, raider.z) - dist(b.x, b.z, raider.x, raider.z))[0];
+    this.say(game, near ? `Enemies are near ${near.name}` : 'Enemies are in your land', { bad: true, at: { x: raider.x, z: raider.z } });
+  }
+
+  events(events: readonly SimEvent[], game: Game): void {
+    const { world, me } = game, town = (id: number) => world.towns.find(t => t.id === id), ours = (id: number): boolean => town(id)?.owner === me;
+    const name = (id: number): string => town(id)?.name ?? 'A town', at = (id: number): Spot | undefined => town(id), bad = true;
+    for (const e of events) switch (e.type) {
+      case 'rejected': if (e.player === me) this.say(game, e.reason, { bad }); break;
+      case 'turning-finished': if (ours(e.townId)) this.say(game, `${name(e.townId)} has reached the ${AGES[e.to].name}`, { at: at(e.townId) }); break;
+      case 'turning-started': if (!ours(e.townId)) { const known = world.players[me].known.includes(e.townId); this.say(game, known ? `${name(e.townId)} has begun a Turning. Its gates stand open` : 'A rival has begun a Turning. Its gates stand open', { at: known ? at(e.townId) : undefined }); } break;
+      case 'town-founded': if (ours(e.townId)) this.say(game, `${name(e.townId)} is founded. Its goods come to the capital by road`, { at: at(e.townId) }); break;
+      case 'town-captured': if (town(e.townId)?.captor !== me && (e.by === me || e.from === me || world.players[me].known.includes(e.townId))) this.say(game, e.by === me ? `You hold ${name(e.townId)}. Its people resist for a while` : e.from === me ? `${name(e.townId)} has fallen` : `${name(e.townId)} has changed hands`, { bad: e.from === me, at: at(e.townId), then: e.by === me ? () => game.select([e.townId]) : undefined }); break;
+      case 'storming': if (ours(e.townId)) this.say(game, `${name(e.townId)} is falling. Get soldiers into the square`, { bad, at: at(e.townId) }); break;
+      case 'breach': if (ours(e.townId)) this.say(game, `The wall of ${name(e.townId)} is broken`, { bad, at: at(e.townId) }); break;
+      case 'stones': { const c = world.companies.find(c => c.id === e.targetId); if (c?.owner === me && world.tick - this.stoned > 600) { this.stoned = world.tick; this.say(game, `Stones rain from the wall of ${name(e.townId)}. Break it quickly, or draw back`, { bad, at: { x: c.x, z: c.z } }); } break; }
+      case 'capture-decided': {
+        if (e.by === me) this.say(game, e.choice === 'keep' ? `You keep ${name(e.townId)}. Its people resist for a while` : e.choice === 'free' ? `${name(e.townId)} is free, and shares its sight with you` : 'The town is stripped. Its gifts are on their way home', { at: at(e.townId) });
+        else if (e.choice === 'strip') { const r = world.ruins.find(r => r.id === e.ruinId); if (r && world.players[me].sight[cellOf(world.map, r.x, r.z)]) this.say(game, `${world.players[e.by].name} left ${r.name} in ruins`, { at: { x: r.x, z: r.z } }); }
+        break;
+      }
+      case 'depot-built': if (e.owner === me) { const d = world.depots.find(d => d.id === e.depotId); this.say(game, 'The camp is ready. Bread for the army waits there', { at: d && { x: d.x, z: d.z } }); } break;
+      case 'depot-lost': if (e.owner === me) this.say(game, 'A bread camp was burned', { bad, at: { x: e.x, z: e.z } }); break;
+      case 'mustered': { const c = world.companies.find(c => c.id === e.companyId); if (c?.owner === me) this.say(game, `${UNITS[c.kind].name} are ready at ${name(c.homeId)}`, { at: { x: c.x, z: c.z }, then: () => game.select([e.companyId]) }); break; }
+      case 'cart-lost': if (e.owner === me) this.say(game, 'A cart was lost on the road', { bad, at: { x: e.x, z: e.z } }, n => `${n} carts were lost on the road`); break;
+      case 'hungry': if (e.owner === me) { const c = world.companies.find(c => c.id === e.companyId); this.say(game, 'A company is running out of bread', { bad, at: c && { x: c.x, z: c.z }, then: () => game.select([e.companyId]) }, n => `${n} companies are running out of bread`); } break;
+      case 'broke': if (e.owner === me) this.say(game, 'One of your companies broke', { bad, at: { x: e.x, z: e.z } }, n => `${n} of your companies broke`); else if (world.players[me].sight[cellOf(world.map, e.x, e.z)] === 2) this.say(game, 'An enemy company broke', { at: { x: e.x, z: e.z } }, n => `${n} enemy companies broke`); break;
+      case 'road-full': this.roadFull(game, e.roadId); break;
+      case 'lane-finished': { const r = world.roads.find(r => r.id === e.roadId); if (r?.owner === me) this.say(game, 'A new lane is open'); break; }
+      case 'ranked': { const c = world.companies.find(c => c.id === e.companyId); if (c?.owner === me && e.rank >= 2) this.say(game, `${c.name} are ${e.rank === 2 ? 'veterans' : 'famous'} now`, { at: { x: c.x, z: c.z } }); break; }
+      case 'gift-lost': if (ours(e.townId)) this.say(game, `Miners broke into ${name(e.townId)}. A gift is lost`, { bad, at: at(e.townId) }); break;
+      case 'tunnel-spotted': if (ours(e.townId)) this.say(game, `Miners are digging towards ${name(e.townId)}`, { bad, at: at(e.townId), then: () => { game.cutTown = e.townId; } }); break;
+    }
+  }
+
+  /** The simulation says it once each time a road fills up. The red tag on it says the rest. */
+  private roadFull(game: Game, id: number): void {
+    const r = game.world.roads.find(r => r.id === id), from = r && game.world.towns.find(t => t.id === r.a);
+    if (!r || r.owner !== game.me ) return;
+    this.say(game, `The ${from?.name ?? ''} road is full. Add a lane, or found a town elsewhere`, { at: middle(r.line), then: () => game.select([id]) });
+  }
+}

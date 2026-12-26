@@ -3,11 +3,14 @@
  * IndexedDB: a write either happens whole or not at all, so a crash in the middle
  * of saving never spoils an older save.
  */
+import type { Seen } from '../ui/guide.ts';
+import type { Tale } from '../ui/story.ts';
 import { WORLD_VERSION } from '../sim/index.ts';
 import { loadMatch, saveMatch, type Match } from './match.ts';
 import { VERSION } from './version.ts';
 
 export interface View { x: number; z: number; zoom: number }
+export interface Screen { groups?: [number, number[]][]; guide?: { step: number; seen: Seen }; story?: Tale }
 /** What the list shows, kept apart from the match so that listing stays quick. */
 export interface About {
   id: string;
@@ -24,6 +27,8 @@ export interface About {
   town: string;
   rivals: string[];
   view: View;
+  /** What the screen remembers besides the match: groups, lessons and the story so far. */
+  screen?: Screen;
   game: string;
   world: number;
 }
@@ -56,11 +61,11 @@ export class Saves {
   private queue<T>(job: () => Promise<T>): Promise<T> { const run = this.busy.then(job); this.busy = run.catch(() => {}); return run; }
 
   /** The match is copied before this returns, so it may play on at once. */
-  save(match: Match, run: Run, me: number, kind: About['kind'], view: View): Promise<void> {
+  save(match: Match, run: Run, me: number, kind: About['kind'], view: View, screen?: Screen): Promise<void> {
     const w = match.world, home = w.towns.find(t => t.owner === me && t.capital), at = this.clock();
     const about: About = {
       id: `${kind}-${run.match}-${w.tick}`, kind, match: run.match, root: run.root, at, tick: w.tick, age: home?.age ?? 0, town: home?.name ?? '',
-      rivals: w.players.filter(p => p.team !== w.players[me].team).map(p => p.name), view, game: VERSION, world: WORLD_VERSION,
+      rivals: w.players.filter(p => p.team !== w.players[me].team).map(p => p.name), view, screen: screen && structuredClone(screen), game: VERSION, world: WORLD_VERSION,
     };
     const text = saveMatch(match);
     return this.queue(async () => this.shelf.change({ about, text }, kind === 'auto' ? spare(await this.shelf.list(), about) : []));

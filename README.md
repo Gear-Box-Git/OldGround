@@ -45,6 +45,8 @@ npm run check      # types and tests
 npm run match -- 3 # computer against computer, no screen
 npm run matches    # twelve whole computer matches, looking for trouble
 npm run try        # save, crash and recovery in a browser, after npm run build
+npm run ui         # every panel at eight window sizes, after npm run build
+npm run learn      # clicks through the lessons of the first match, after npm run build
 npm run frames     # what each part of a big battle's picture costs, after npm run build
 npm run shots      # pictures of set scenes, after npm run build
 npm run listen     # set scenes as sound files

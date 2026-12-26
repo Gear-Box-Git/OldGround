@@ -1,0 +1,87 @@
+/**
+ * Opens every panel at several window sizes, checks that nothing sticks out or
+ * covers something else, and takes pictures: npm run ui -- [size ...]. Needs npm
+ * run build first.
+ */
+import { mkdirSync } from 'node:fs';
+import { chromium } from 'playwright';
+import { preview } from 'vite';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+/** Width, height and text size. */
+const SIZES: Record<string, [number, number, number]> = { small: [1024, 640, 1], 'small-large': [1024, 640, 1.3], laptop: [1366, 768, 1], usual: [1600, 900, 1], 'usual-large': [1600, 900, 1.3], wide: [2560, 1080, 1], tall: [1280, 1024, 1.15], '4k': [3840, 2160, 1] };
+type Scene = (g: any, o: any) => void;
+const rich = (g: any): void => { Object.assign(g.world.players[0].goods, { grain: 12900, timber: 12900, clay: 12900, metal: 12300 }); };
+const SCENES: Record<string, Scene> = {
+  guide: () => {},
+  build: g => { g.select([g.world.towns[0].id]); g.menu = 'build'; },
+  plots: g => { g.select([g.world.towns[0].id]); g.placing = { build: 'kiln', townId: g.world.towns[0].id }; },
+  turning: g => { rich(g); const t = g.world.towns[0]; t.people = 60; ['granary', 'barracks', 'kiln', 'market', 'well', 'shrine', 'granary'].forEach((kind, plot) => { t.plots[plot] = { kind, progress: 1, health: 300 }; }); g.menu = 'none'; g.placing = null; g.burying = { townId: t.id, plots: [0, 1] }; g.cutTown = t.id; },
+  muster: g => { g.burying = null; g.cutTown = null; const t = g.world.towns[0]; t.age = 1; t.walls = Array(8).fill(200); g.select([t.id]); g.menu = 'muster'; },
+  army: g => { const w = g.world, t = w.towns[0]; g.menu = 'none'; const kinds = ['spears', 'archers', 'riders', 'siege'];
+    for (let i = 0; i < 40; i++) w.companies.push({ id: w.nextId++, owner: 0, kind: kinds[i % 4], name: `Company ${i}`, homeId: t.id, standing: false, men: 20, maxMen: 20, wound: 0, nerve: i % 9 ? 100 : 20, bread: i % 7 ? 170 : 30, x: t.x - 60 + (i % 10) * 13, z: t.z + 45 + Math.floor(i / 10) * 13, fx: 0, fz: 1, frontage: 7, order: { type: 'hold' }, queue: [], path: [], state: 'ready', timer: 0, charging: false, rank: 0, record: { fights: 0, felled: 0, since: 0 } });
+    w.carts.push({ id: w.nextId++, owner: 0, cargo: 'bread', load: { grain: 20, timber: 0, clay: 0, metal: 0 }, roadId: null, toId: w.companies[0].id, line: [t.x, t.z, t.x + 50, t.z], at: 0, health: 40, x: t.x, z: t.z });
+    for (let d = 1; d <= 4; d++) g.groups.set(d, w.companies.slice(d * 5, d * 5 + 5).map((c: any) => c.id)); g.select(w.companies.map((c: any) => c.id)); g.renderer.jump(t.x, t.z + 50); g.renderer.setZoom(170);
+    for (const s of ['Enemies are near Orumai', 'A cart was lost on the road', 'Orumai is falling. Get soldiers into the square', 'Not enough timber']) g.tell(s, { bad: true, at: t }); },
+  clear: g => { g.placing = null; const t = g.world.towns[0]; ['granary', 'barracks', 'kiln', 'market', 'well', 'shrine', 'house', 'house', 'stable', 'workshop'].forEach((kind, plot) => { t.plots[plot] = { kind, progress: 1, health: 300 }; }); g.select([t.id]); g.menu = 'clear'; },
+  captured: g => { g.menu = 'none'; const w = g.world, t = w.towns[1]; Object.assign(t, { owner: 0, captor: 0, capital: false, resistsUntil: w.tick + 1750 }); g.select([t.id]); },
+  freed: g => { const t = g.world.towns[1]; Object.assign(t, { captor: null, free: true, resistsUntil: 0 }); g.select([t.id]); },
+  conquest: g => { const w = g.world; w.towns[1].free = false; w.towns[1].captor = null; w.conquest = { team: 1, since: w.tick }; },
+  nation: g => { g.world.conquest = null; g.select([]); },
+  settings: (_g, o) => { o.key('Escape'); [...document.querySelectorAll('button')].find(b => b.textContent === 'Settings')!.click(); },
+  keys: () => { [...document.querySelectorAll('button')].find(b => b.textContent === 'Change keys')!.click(); },
+  how: () => { document.querySelectorAll('.how').forEach(e => e.remove()); [...document.querySelectorAll('button')].find(b => b.textContent === 'How to play')!.click(); },
+  end: g => { document.querySelectorAll('.full').forEach(e => e.remove()); const w = g.world, s = g.story, t = w.towns[0];
+    t.layers = [{ age: 0, buried: [{ kind: 'granary' }, { kind: 'barracks' }, { kind: 'kiln' }] }, { age: 1, buried: [{ kind: 'market' }, { kind: 'well' }, { kind: 'shrine' }] }]; w.towns[1].layers = [t.layers[0]];
+    for (let i = 0; i < 14; i++) s.tale.lines.push({ tick: i * 700, text: 'Orumai rose to the Road Age, on top of a granary, a barracks and a kiln', who: i % 2, weight: 5 });
+    w.outcome = { how: 'conquest', team: 0, tick: 9000 }; g.ended([{ type: 'match-over', team: 0 }]); },
+  title: (_g, o) => { o.title(); },
+  setup: () => { [...document.querySelectorAll('button')].find(b => b.textContent === 'New match')!.click(); },
+};
+
+const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(SIZES);
+mkdirSync('shots/ui', { recursive: true });
+const server = await preview({ preview: { port: 4183, host: '127.0.0.1' }, logLevel: 'error' });
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+let bad = 0;
+const visit = async (name: string): Promise<void> => {
+  const [width, height, text] = SIZES[name], page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
+  page.on('pageerror', e => { bad++; console.log(name, 'threw', e.message); });
+  page.on('console', m => { if (m.type() === 'error') { bad++; console.log(name, m.text().slice(0, 300)); } });
+  await page.addInitScript('globalThis.__name = f => f');
+  await page.addInitScript(`localStorage.setItem('oldground.settings', '{"quality":"low","text":${text}}')`);
+  await page.goto('http://127.0.0.1:4183/');
+  await page.waitForFunction(() => (window as any).oldground?.session);
+  await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(() => { const o = (window as any).oldground; o.learn(); o.session.paused = true; o.session.skip(5); o.key = (code: string) => dispatchEvent(new KeyboardEvent('keydown', { code })); });
+  for (const [scene, set] of Object.entries(SCENES)) {
+    const wrong = await page.evaluate(code => {
+      const o = (window as any).oldground;
+      (new Function('g', 'o', 'rich', `(${code[0]})(g, o)`) as any)(o.session, o, new Function('g', `(${code[1]})(g)`));
+      o.session.paused = true; o.session.stop();
+      for (let i = 0; i < 8; i++) o.session.draw(0.12);
+      o.session.draw(0);
+      const out: string[] = [], seen = (e: Element): DOMRect | null => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? r : null; };
+      const label = (e: Element): string => `${e.className || e.tagName} "${(e.textContent ?? '').slice(0, 24)}"`;
+      const full = document.querySelector('.full'), parts = full ? [...document.querySelectorAll('.full:last-of-type > .card')] : [...document.querySelectorAll('.goods, .age, .clock, .soil, .map, .groups, .guide, .about, .act, .count, .choice, .turnfoot .head, .news .card')];
+      const boxes = parts.flatMap(e => { const r = seen(e); return r ? [{ e, r }] : []; });
+      for (const { e, r } of boxes) if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) out.push(`${label(e)} sticks out`);
+      for (const { e } of boxes) if (e.scrollWidth > e.clientWidth + 2) out.push(`${label(e)} is too narrow for its words`);
+      boxes.forEach((a, i) => boxes.slice(i + 1).forEach(b => {
+        if (a.e.contains(b.e) || b.e.contains(a.e)) return;
+        const x = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), y = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+        if (x > 2 && y > 2) out.push(`${label(a.e)} covers ${label(b.e)}`);
+      }));
+      return out;
+    }, [set.toString(), rich.toString()] as const);
+    for (const w of wrong) { bad++; console.log(`${name} ${scene}: ${w}`); }
+    await page.screenshot({ path: `shots/ui/${name}-${scene}.jpg`, quality: 80 });
+  }
+  await page.close(); console.log(name, 'done');
+};
+// A few at a time, because each draws on the processor.
+const queue = [...names];
+await Promise.all([0, 1, 2].map(async () => { for (let n = queue.shift(); n; n = queue.shift()) await visit(n); }));
+await browser.close(); await server.close();
+console.log(bad ? `${bad} things to fix` : 'Every panel fits');
+process.exit(bad ? 1 : 0);

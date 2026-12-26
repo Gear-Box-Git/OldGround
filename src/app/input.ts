@@ -1,128 +1,244 @@
 /** Mouse and keyboard on the land. */
 import { dist } from '../sim/core/dmath.ts';
-import { TOWN_RADIUS } from '../sim/geometry.ts';
+import { plotPosition, TOWN_RADIUS } from '../sim/geometry.ts';
 import { canSee, knowsTown } from '../sim/view.ts';
 import { groundAt } from '../render/ground.ts';
-import { shownTown } from '../ui/top.ts';
 import type { Mark } from '../render/view.ts';
-import type { CommandBody } from '../sim/index.ts';
-import { el } from '../ui/dom.ts';
-import type { Game } from '../ui/panel.ts';
+import type { CommandBody, Company, Town } from '../sim/index.ts';
+import { act, myCapital, picked, shownTown, stopTurning } from '../ui/actions.ts';
+import { boxOpen, el } from '../ui/dom.ts';
+import { pickGroup } from '../ui/groups.ts';
+import { actionFor, type Action } from '../ui/keys.ts';
+import type { Game, Spot } from '../ui/panel.ts';
+import { scale } from '../ui/scale.ts';
+
+type At = { clientX: number; clientY: number };
+/** Two clicks this close together are one double click, in milliseconds. */
+const DOUBLE = 350;
+
+export interface InputOptions { edge(): boolean; goToAlarm(): boolean; faster(by: 1 | -1): void }
 
 export class Input {
-  hovered: number | null = null;
-  private readonly keys = new Set<string>();
+  private readonly held = new Set<string>();
   private readonly band = el('div', 'band hidden');
   private down: { x: number; y: number } | null = null;
-  private aim: { x: number; z: number } | null = null;
+  private aim: Spot | null = null;
   private mouse = { x: -1, y: -1 };
-  private readonly groups = new Map<string, number[]>();
   private readonly off = new AbortController();
   private readonly game: Game;
+  private readonly options: InputOptions;
   private orders: Mark[] = [];
+  private clicked = { at: 0, id: -1 };
 
-  constructor(game: Game, canvas: HTMLCanvasElement, ui: HTMLElement) {
-    this.game = game;
+  constructor(game: Game, canvas: HTMLCanvasElement, ui: HTMLElement, options: InputOptions) {
+    this.game = game; this.options = options;
     ui.append(this.band);
     const o = { signal: this.off.signal };
     canvas.addEventListener('contextmenu', e => e.preventDefault(), o);
-    canvas.addEventListener('wheel', e => { e.preventDefault(); game.renderer.zoomBy(Math.exp(Math.sign(e.deltaY) * 0.14)); }, { ...o, passive: false });
+    canvas.addEventListener('wheel', e => { e.preventDefault(); game.renderer.zoomBy(Math.exp(Math.max(-1, Math.min(1, e.deltaY / 100)) * 0.14)); }, { ...o, passive: false });
     canvas.addEventListener('pointerdown', e => {
       canvas.setPointerCapture(e.pointerId);
       if (e.button === 0) this.down = { x: e.clientX, y: e.clientY };
-      if (e.button === 2) { this.aim = this.ground(e); if (game.placing) { game.placing = null; this.aim = null; } }
+      if (e.button === 2) { this.aim = this.ground(e); if (this.back()) this.aim = null; }
     }, o);
     canvas.addEventListener('pointermove', e => {
       this.mouse = { x: e.clientX, y: e.clientY };
       if (e.buttons & 4) game.renderer.pan(-e.movementX * game.renderer.zoom / innerHeight * 0.6, e.movementY * game.renderer.zoom / innerHeight * 0.75);
-      const d = this.down, big = d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6;
+      const d = this.down, big = d && !game.placing && !game.burying && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6, k = scale();
       this.band.classList.toggle('hidden', !big);
-      if (d && big) Object.assign(this.band.style, { left: `${Math.min(d.x, e.clientX)}px`, top: `${Math.min(d.y, e.clientY)}px`, width: `${Math.abs(d.x - e.clientX)}px`, height: `${Math.abs(d.y - e.clientY)}px` });
-      this.hovered = d ? null : this.thingAt(e);
+      if (d && big) Object.assign(this.band.style, { left: `${Math.min(d.x, e.clientX) / k}px`, top: `${Math.min(d.y, e.clientY) / k}px`, width: `${Math.abs(d.x - e.clientX) / k}px`, height: `${Math.abs(d.y - e.clientY) / k}px` });
+      game.hovered = d || game.placing || game.burying ? null : this.thingAt(e);
+      canvas.style.cursor = game.placing ? 'crosshair' : game.hovered !== null ? 'pointer' : '';
     }, o);
     canvas.addEventListener('pointerup', e => { if (e.button === 0) this.pick(e); if (e.button === 2) this.order(e); }, o);
-    canvas.addEventListener('pointerleave', () => { this.mouse = { x: -1, y: -1 }; }, o);
+    canvas.addEventListener('pointercancel', () => { this.down = this.aim = null; this.band.classList.add('hidden'); }, o);
+    canvas.addEventListener('pointerleave', () => { this.mouse = { x: -1, y: -1 }; game.hovered = null; }, o);
     addEventListener('keydown', e => this.key(e), o);
-    addEventListener('keyup', e => { this.keys.delete(e.code); if (e.code === 'Space') game.cutTown = null; }, o);
-    addEventListener('blur', () => { this.keys.clear(); game.cutTown = null; this.mouse = { x: -1, y: -1 }; }, o);
+    addEventListener('keyup', e => { this.held.delete(e.code); if (actionFor(e.code) === 'cut' && !game.burying) game.cutTown = null; }, o);
+    addEventListener('blur', () => { this.held.clear(); if (!game.burying) game.cutTown = null; this.mouse = { x: -1, y: -1 }; }, o);
   }
 
-  private ground(e: { clientX: number; clientY: number }): { x: number; z: number } | null { return this.game.renderer.pick((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2); }
+  /** Steps out of whatever is open: placing, the Turning, then a list. False when nothing was. */
+  back(): boolean {
+    const { game } = this;
+    if (game.placing) game.placing = null;
+    else if (game.burying) stopTurning(game);
+    else if (game.menu !== 'none') game.menu = 'none';
+    else return false;
+    return true;
+  }
 
-  /** Company, or else town, under the mouse. */
-  private thingAt(e: { clientX: number; clientY: number }): number | null {
+  private ground(e: At): Spot | null { return this.game.renderer.pick((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2); }
+
+  /** Company, or else town, or else one of your roads, under the mouse. */
+  private thingAt(e: At): number | null {
     const g = this.ground(e), { world, me } = this.game;
     if (!g) return null;
     let best: number | null = null, bd = 7;
     for (const c of world.companies) if (canSee(world, me, c)) { const d = dist(c.x, c.z, g.x, g.z); if (d < bd) { bd = d; best = c.id; } }
-    return best ?? world.towns.find(t => knowsTown(world, me, t) && dist(t.x, t.z, g.x, g.z) < TOWN_RADIUS)?.id ?? null;
+    if (best !== null) return best;
+    const town = world.towns.find(t => knowsTown(world, me, t) && dist(t.x, t.z, g.x, g.z) < TOWN_RADIUS);
+    if (town) return town.id;
+    bd = 6;
+    for (const r of world.roads) if (r.owner === me) for (let i = 0; i + 3 < r.line.length; i += 2) {
+      const [ax, az, bx, bz] = r.line.slice(i, i + 4), l2 = (bx - ax) ** 2 + (bz - az) ** 2, t = l2 ? Math.max(0, Math.min(1, ((g.x - ax) * (bx - ax) + (g.z - az) * (bz - az)) / l2)) : 0;
+      const d = dist(ax + (bx - ax) * t, az + (bz - az) * t, g.x, g.z);
+      if (d < bd) { bd = d; best = r.id; }
+    }
+    return best;
+  }
+
+  /** The free plot under a point, or the nearest one within reach. */
+  private plotAt(town: Town, g: Spot | null, reach: number): number | null {
+    let best: number | null = null, bd = reach;
+    if (g) town.plots.forEach((p, i) => { if (p) return; const at = plotPosition(town, i), d = dist(at.x, at.z, g.x, g.z); if (d < bd) { bd = d; best = i; } });
+    return best;
+  }
+
+  /** Where the thing being placed would go: the order for it, or null when the mouse is nowhere useful. */
+  private site(e: At): CommandBody | null {
+    const { game } = this, p = game.placing, g = this.ground(e);
+    if (!p || !g) return null;
+    if (p === 'town') { const from = myCapital(game); return from ? { type: 'found-town', fromId: from.id, x: Math.round(g.x), z: Math.round(g.z) } : null; }
+    if (p === 'depot') return { type: 'build-depot', x: Math.round(g.x), z: Math.round(g.z) };
+    const town = game.world.towns.find(t => t.id === p.townId), plot = town ? this.plotAt(town, g, 9) : null;
+    return plot === null ? null : { type: 'build', townId: p.townId, plot, kind: p.build };
+  }
+  /** Places it. `more` keeps the hand full for another. */
+  private place(body: CommandBody | null, more: boolean): void {
+    const { game } = this;
+    if (!body) return;
+    const why = game.why(body);
+    if (why) { game.tell(why, { bad: true }); return; }
+    game.send(body);
+    if (!more || body.type !== 'build') { game.placing = null; if (body.type === 'build') game.menu = 'none'; }
   }
 
   private pick(e: PointerEvent): void {
-    const { game } = this, d = this.down;
+    const { game } = this, { world, me } = game, d = this.down;
     this.down = null; this.band.classList.add('hidden');
-    if (!d) return;
-    if (game.placing === 'town') { const g = this.ground(e), from = game.world.towns.find(t => t.owner === game.me && t.capital); if (!g || !from) return; const body: CommandBody = { type: 'found-town', fromId: from.id, x: Math.round(g.x), z: Math.round(g.z) }; if (game.why(body) === null) { game.send(body); game.placing = null; } return; }
+    if (!d || game.burying) return;
+    if (game.placing) { this.place(this.site(e), e.shiftKey); return; }
     if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) {
-      const [x0, x1] = [Math.min(d.x, e.clientX) / innerWidth, Math.max(d.x, e.clientX) / innerWidth], [y0, y1] = [Math.min(d.y, e.clientY) / innerHeight, Math.max(d.y, e.clientY) / innerHeight];
-      const ids = game.world.companies.filter(c => { if (c.owner !== game.me) return false; const p = game.renderer.project(c.x, groundAt(game.world.map, c.x, c.z) + 1, c.z); return p && p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1; }).map(c => c.id);
-      game.select(e.shiftKey ? [...game.selected, ...ids] : ids);
+      const ids = this.inside(Math.min(d.x, e.clientX), Math.min(d.y, e.clientY), Math.max(d.x, e.clientX), Math.max(d.y, e.clientY)).map(c => c.id);
+      game.select(e.shiftKey ? [...picked(game).map(c => c.id), ...ids] : ids);
       return;
     }
-    const id = this.thingAt(e);
-    if (e.shiftKey && id !== null) game.select(game.selected.has(id) ? [...game.selected].filter(x => x !== id) : [...game.selected, id]);
-    else game.select(id === null ? [] : [id]);
+    const id = this.thingAt(e), company = world.companies.find(c => c.id === id && c.owner === me), twice = e.timeStamp - this.clicked.at < DOUBLE && this.clicked.id === id;
+    this.clicked = { at: e.timeStamp, id: id ?? -1 };
+    if (company && twice) game.select(this.inside(0, 0, innerWidth, innerHeight).filter(c => c.kind === company.kind).map(c => c.id));
+    else if (company && e.shiftKey) { const now = picked(game).map(c => c.id); game.select(now.includes(company.id) ? now.filter(x => x !== company.id) : [...now, company.id]); }
+    else { if (game.cutTown !== null && id !== game.cutTown) game.cutTown = null; game.menu = 'none'; game.select(id === null ? [] : [id]); }
   }
 
-  /** Right click: attack what is there, or march there. Drag to choose which way to face. */
+  /** Your companies inside a part of the screen. */
+  private inside(x0: number, y0: number, x1: number, y1: number): Company[] {
+    const { world, me, renderer } = this.game;
+    return world.companies.filter(c => {
+      if (c.owner !== me || c.state === 'broken') return false;
+      const p = renderer.project(c.x, groundAt(world.map, c.x, c.z) + 1, c.z);
+      return p && p.x * innerWidth >= x0 && p.x * innerWidth <= x1 && p.y * innerHeight >= y0 && p.y * innerHeight <= y1;
+    });
+  }
+
+  /** Right click: attack an enemy, guard a friend, or march there. Drag to choose which way to face. */
   private order(e: PointerEvent): void {
     const { game } = this, { world, me } = game, from = this.aim, to = this.ground(e);
     this.aim = null;
-    const companyIds = world.companies.filter(c => c.owner === me && game.selected.has(c.id)).map(c => c.id);
+    const group = picked(game), companyIds = group.map(c => c.id);
     if (!from || !to || !companyIds.length) return;
-    const dragged = dist(from.x, from.z, to.x, to.z) > 6, id = dragged ? null : this.thingAt(e), foe = [...world.companies, ...world.towns].find(t => t.id === id && world.players[t.owner].team !== world.players[me].team);
-    if (foe) { this.mark('attack', foe.x, foe.z); game.send({ type: 'attack', companyIds, targetId: foe.id, queue: e.shiftKey }); return; }
-    const group = world.companies.filter(c => companyIds.includes(c.id)), cx = group.reduce((n, c) => n + c.x, 0) / group.length, cz = group.reduce((n, c) => n + c.z, 0) / group.length;
-    const fx = dragged ? to.x - from.x : from.x - cx, fz = dragged ? to.z - from.z : from.z - cz;
-    const l = Math.hypot(fx, fz) || 1;
+    const dragged = dist(from.x, from.z, to.x, to.z) > 6, id = dragged ? null : this.thingAt(e), team = world.players[me].team;
+    const foe = [...world.companies, ...world.towns].find(t => t.id === id && world.players[t.owner].team !== team);
+    if (foe) { this.mark('attack', foe.x, foe.z); this.give({ type: 'attack', companyIds, targetId: foe.id, queue: e.shiftKey }); return; }
+    const friend = dragged ? undefined : world.carts.find(c => c.owner === me && dist(c.x, c.z, to.x, to.z) < 6) ?? world.companies.find(c => c.id === id && !companyIds.includes(c.id));
+    if (friend) { this.mark('go', friend.x, friend.z); this.give({ type: 'guard', companyIds, targetId: friend.id }); return; }
+    const cx = group.reduce((n, c) => n + c.x, 0) / group.length, cz = group.reduce((n, c) => n + c.z, 0) / group.length;
+    const fx = dragged ? to.x - from.x : from.x - cx, fz = dragged ? to.z - from.z : from.z - cz, l = Math.hypot(fx, fz) || 1;
     this.mark('go', from.x, from.z, fx / l, fz / l);
-    game.send({ type: 'move', companyIds, x: from.x, z: from.z, fx, fz: fx === 0 && fz === 0 ? 1 : fz, queue: e.shiftKey });
+    this.give({ type: 'move', companyIds, x: from.x, z: from.z, fx, fz: fx === 0 && fz === 0 ? 1 : fz, queue: e.shiftKey });
   }
+  private give(body: CommandBody): void { const why = this.game.why(body); if (why) this.game.tell(why, { bad: true }); else this.game.send(body); }
 
   private mark(kind: Mark['kind'], x: number, z: number, fx = 0, fz = 0): void { this.orders.push({ kind, x, z, fx, fz, age: 0, size: 5 }); }
 
   /** Signs to draw on the ground this frame. */
   marks(dt: number): Mark[] {
     this.orders = this.orders.filter(m => (m.age += dt) < 1.4);
-    const { game } = this, out = [...this.orders], at = { clientX: this.mouse.x, clientY: this.mouse.y };
-    if (this.aim && game.selected.size) { const g = this.ground(at), d = g ? dist(this.aim.x, this.aim.z, g.x, g.z) : 0; if (g && d > 6) out.push({ kind: 'go', x: this.aim.x, z: this.aim.z, fx: (g.x - this.aim.x) / d, fz: (g.z - this.aim.z) / d, age: 0, size: 5 }); }
-    if (game.placing === 'town') {
-      const g = this.ground(at), from = game.world.towns.find(t => t.owner === game.me && t.capital);
-      game.siteProblem = !g || !from ? 'Point at your land' : game.why({ type: 'found-town', fromId: from.id, x: Math.round(g.x), z: Math.round(g.z) });
-      if (g) out.push({ kind: game.siteProblem ? 'bad' : 'good', x: g.x, z: g.z, fx: 0, fz: 0, age: 0, size: TOWN_RADIUS + 4 });
+    const { game } = this, out = [...this.orders], at = { clientX: this.mouse.x, clientY: this.mouse.y }, over = this.mouse.x >= 0;
+    if (this.aim && picked(game).length) { const g = this.ground(at), d = g ? dist(this.aim.x, this.aim.z, g.x, g.z) : 0; if (g && d > 6) out.push({ kind: 'go', x: this.aim.x, z: this.aim.z, fx: (g.x - this.aim.x) / d, fz: (g.z - this.aim.z) / d, age: 0, size: 5 }); }
+    const p = game.placing;
+    if (p === 'town' || p === 'depot') {
+      const g = over ? this.ground(at) : null, body = g && this.site(at);
+      game.siteProblem = !body ? 'Point at your land' : game.why(body);
+      if (g) out.push({ kind: game.siteProblem ? 'bad' : 'good', x: g.x, z: g.z, fx: 0, fz: 0, age: 0, size: p === 'town' ? TOWN_RADIUS + 4 : 8 });
+    } else if (p) {
+      const town = game.world.towns.find(t => t.id === p.townId), near = town && over ? this.plotAt(town, this.ground(at), 9) : null;
+      if (!town || town.owner !== game.me || !town.plots.includes(null)) game.placing = null;
+      else town.plots.forEach((b, i) => { if (!b) { const s = plotPosition(town, i); out.push({ kind: i === near ? 'good' : 'plot', x: s.x, z: s.z, fx: 0, fz: 0, age: 0, size: i === near ? 5 : 4 }); } });
+    }
+    // Where the picked companies are going. Those that march together share one sign.
+    const shown: Spot[] = [];
+    for (const c of picked(game)) for (const o of [c.order, ...c.queue]) {
+      const to = o.type === 'move' ? o.march ?? o : o.type === 'attack' ? game.world.companies.find(t => t.id === o.targetId && canSee(game.world, game.me, t)) ?? game.world.towns.find(t => t.id === o.targetId && knowsTown(game.world, game.me, t)) : null;
+      if (!to || shown.length >= 12 || shown.some(s => dist(s.x, s.z, to.x, to.z) < 30)) continue;
+      shown.push(to); out.push({ kind: 'order', x: to.x, z: to.z, fx: o.type === 'move' ? o.fx : 0, fz: o.type === 'move' ? o.fz : 0, age: 0, size: 5 });
     }
     return out;
   }
 
   private key(e: KeyboardEvent): void {
     const { game } = this, { world, me } = game;
+    if (boxOpen() || e.target instanceof HTMLInputElement) return;
+    if (e.code === 'Tab' || e.code === 'Space') e.preventDefault();
     if (e.repeat) return;
-    this.keys.add(e.code);
-    if (e.code === 'Space') { e.preventDefault(); game.cutTown = shownTown(game)?.id ?? null; }
-    else if (e.code === 'KeyH') { const t = shownTown(game); if (t) { game.renderer.look(t.x, t.z); game.select([t.id]); } }
-    else if (e.code === 'KeyF') game.select(world.companies.filter(c => c.owner === me && c.state !== 'broken').map(c => c.id));
-    else if (/^Digit[1-9]$/.test(e.code)) {
-      if (e.ctrlKey) { e.preventDefault(); this.groups.set(e.code, world.companies.filter(c => game.selected.has(c.id) && c.owner === me).map(c => c.id)); }
-      else { const ids = (this.groups.get(e.code) ?? []).filter(id => world.companies.some(c => c.id === id)); if (ids.length) game.select(ids); }
+    if (/^Digit[1-9]$/.test(e.code)) {
+      const digit = Number(e.code.slice(5));
+      if (!e.ctrlKey && !e.metaKey) { pickGroup(game, digit); return; }
+      e.preventDefault();
+      const ids = picked(game).map(c => c.id);
+      // A company belongs to one group, so its number is never in doubt.
+      for (const [d, had] of game.groups) if (d !== digit) game.groups.set(d, had.filter(id => !ids.includes(id)));
+      if (ids.length) game.groups.set(digit, ids); else game.groups.delete(digit);
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    this.held.add(e.code);
+    const p = game.placing;
+    if (e.code === 'Enter' && p && typeof p === 'object') {
+      const town = world.towns.find(t => t.id === p.townId), plot = town ? this.plotAt(town, this.mouse.x >= 0 ? this.ground({ clientX: this.mouse.x, clientY: this.mouse.y }) : { x: town.x, z: town.z + 20 }, Infinity) : null;
+      if (plot !== null) this.place({ type: 'build', townId: p.townId, plot, kind: p.build }, e.shiftKey);
+      return;
+    }
+    const action = actionFor(e.code);
+    if (action) this.run(action, me);
+  }
+
+  private run(action: Action, me: number): void {
+    const { game } = this, { world } = game;
+    // While you choose what to bury, only the view and the way out work.
+    if (game.burying && !['turn', 'alarm', 'faster', 'slower'].includes(action)) return;
+    switch (action) {
+      case 'cut': game.cutTown = shownTown(game)?.id ?? null; break;
+      case 'home': { const t = myCapital(game); if (t) { game.renderer.look(t.x, t.z); game.select([t.id]); } break; }
+      case 'next': { const all = world.towns.filter(t => t.owner === me), t = all[(all.findIndex(t => game.selected.has(t.id)) + 1) % all.length]; if (t) { game.menu = 'none'; game.placing = null; game.renderer.look(t.x, t.z); game.select([t.id]); } break; }
+      case 'army': game.select(world.companies.filter(c => c.owner === me && c.state !== 'broken' && c.state !== 'mustering').map(c => c.id)); break;
+      case 'idle': { const c = world.companies.filter(c => c.owner === me && c.state === 'ready' && c.order.type === 'hold'); game.select(c.map(c => c.id)); if (c.length) game.renderer.look(c[0].x, c[0].z); else game.tell('Every company has something to do'); break; }
+      case 'alarm': if (game.burying) stopTurning(game); if (!this.options.goToAlarm()) game.tell('No alarms so far'); break;
+      case 'faster': this.options.faster(1); break;
+      case 'slower': this.options.faster(-1); break;
+      default: act(game, action);
     }
   }
 
   update(dt: number): void {
-    const k = this.keys, r = this.game.renderer, on = (...c: string[]): number => (c.some(x => k.has(x)) ? 1 : 0), { x, y } = this.mouse, edge = 3;
-    const right = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft') + (x >= innerWidth - edge ? 1 : 0) - (x >= 0 && x < edge ? 1 : 0);
-    const up = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown') + (y >= 0 && y < edge ? 1 : 0) - (y >= innerHeight - edge ? 1 : 0);
+    const { game } = this, r = game.renderer, { x, y } = this.mouse, edge = 3, on = (a: Action, arrow = ''): number => ([...this.held].some(c => c === arrow || actionFor(c) === a) ? 1 : 0);
+    if (boxOpen()) { this.held.clear(); return; }
+    if (game.burying) return;
+    const push = this.options.edge() && x >= 0;
+    const right = on('right', 'ArrowRight') - on('left', 'ArrowLeft') + (push && x >= innerWidth - edge ? 1 : 0) - (push && x < edge ? 1 : 0);
+    const up = on('up', 'ArrowUp') - on('down', 'ArrowDown') + (push && y < edge ? 1 : 0) - (push && y >= innerHeight - edge ? 1 : 0);
     if (right || up) r.pan(right * dt * r.zoom * 0.75, up * dt * r.zoom * 0.75);
-    const turn = on('KeyE') - on('KeyQ');
+    const turn = on('spinRight') - on('spinLeft');
     if (turn) r.turnBy(turn * dt * 1.4);
   }
 
