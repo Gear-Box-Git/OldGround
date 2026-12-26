@@ -5,6 +5,7 @@
  * Paint a shape TEAM and each instance shows it in its owner's colour.
  */
 import * as THREE from 'three';
+import { SURFACES } from './palette.ts';
 
 /** Stands for "the owner's colour". */
 export const TEAM = -1;
@@ -15,12 +16,30 @@ export interface At {
   rx?: number; ry?: number; rz?: number;
 }
 
+/**
+ * A part that swings about an axis running left to right through (y, z). `walk` and `act` say how far
+ * it follows the two angles that Pool.pose gives each figure. Positive tips the top forwards.
+ */
+export interface Limb { y: number; z?: number; walk?: number; act?: number }
+
 const c = new THREE.Color();
+const ab = new THREE.Vector3(), ac = new THREE.Vector3();
 
 export class Kit {
   private readonly pos: number[] = [];
   private readonly col: number[] = [];
+  private readonly nor: number[] = [];
+  /** 1 for the owner's colour, else minus the surface number (palette.ts), which the material draws as straw, brick and so on. */
   private readonly team: number[] = [];
+  private readonly limbs: number[] = [];
+  private joint: [number, number, number, number] = [0, 0, 0, 0];
+  private jointed = false;
+  /** Nothing rises above this height: walls that are still going up. */
+  ceiling = Infinity;
+  /** Off for models seen from far away. Skip what is smaller than a hand span when it is. */
+  fine = true;
+  /** How much darker walls get where they meet the ground, 0 for not at all. */
+  grounded = 0;
   private readonly frame = new THREE.Matrix4();
   private readonly stack: THREE.Matrix4[] = [];
   private readonly m = new THREE.Matrix4();
@@ -44,25 +63,60 @@ export class Kit {
     return this;
   }
 
+  /** Everything drawn inside `draw` swings as one limb. */
+  limb(l: Limb, draw: () => void): this {
+    const before = this.joint;
+    this.v.set(0, l.y, l.z ?? 0).applyMatrix4(this.frame);
+    this.joint = [this.v.y, this.v.z, l.walk ?? 0, l.act ?? 0]; this.jointed = true;
+    draw();
+    this.joint = before;
+    return this;
+  }
+
   private matrix(at: At): THREE.Matrix4 {
     this.e.set(at.rx ?? 0, at.ry ?? 0, at.rz ?? 0, 'YZX');
     return this.m.makeRotationFromEuler(this.e).setPosition(at.x ?? 0, at.y ?? 0, at.z ?? 0);
   }
 
-  /** Flat faces from a list of polygons, each a list of points, anticlockwise from outside. */
-  faces(polys: number[][][], colour: number | number[], at: At = {}): this {
-    const m = this.matrix(at).clone().premultiply(this.frame), shade = 1 + (this.random() - 0.5) * 2 * this.vary;
+  /**
+   * Faces from a list of polygons, each a list of points, anticlockwise from outside. They are flat unless
+   * `round` gives a direction for each point, in the same shape as `polys`.
+   */
+  faces(polys: number[][][], colour: number | number[], at: At = {}, round?: number[][][]): this {
+    const own = this.matrix(at).clone(), m = own.clone().premultiply(this.frame), shade = 1 + (this.random() - 0.5) * 2 * this.vary;
     polys.forEach((poly, n) => {
       const paint = Array.isArray(colour) ? colour[n % colour.length] : colour;
       if (paint === TEAM) c.setRGB(1, 1, 1); else c.setHex(paint);
-      const pts = poly.map(p => this.v.set(p[0], p[1], p[2]).applyMatrix4(m).toArray());
-      for (let i = 1; i + 1 < pts.length; i++) for (const p of [pts[0], pts[i], pts[i + 1]]) {
-        this.pos.push(p[0], p[1], p[2]);
-        this.col.push(c.r * shade, c.g * shade, c.b * shade);
-        this.team.push(paint === TEAM ? 1 : 0);
+      const kind = paint === TEAM ? 1 : -(SURFACES.get(paint) ?? 0);
+      const pts = poly.map(p => {
+        const low = this.grounded ? 1 - this.grounded * Math.max(0, 1 - Math.max(0, this.v.set(p[0], p[1], p[2]).applyMatrix4(own).y) / 1.6) : 1;
+        this.v.set(p[0], p[1], p[2]).applyMatrix4(m);
+        return [this.v.x, Math.min(this.v.y, this.ceiling), this.v.z, low];
+      });
+      const dirs = round?.[n].map(d => this.v.set(d[0], d[1], d[2]).transformDirection(m).toArray());
+      for (let i = 1; i + 1 < pts.length; i++) {
+        const [p, q, r] = [pts[0], pts[i], pts[i + 1]];
+        ab.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]).cross(ac.set(r[0] - p[0], r[1] - p[1], r[2] - p[2]));
+        const area = ab.length();
+        // Faces squashed flat by the ceiling are dropped.
+        if (area < 1e-7) continue;
+        ab.divideScalar(area);
+        for (const j of [0, i, i + 1]) {
+          const at = pts[j], d = dirs?.[j];
+          this.pos.push(at[0], at[1], at[2]);
+          if (d) this.nor.push(d[0], d[1], d[2]); else this.nor.push(ab.x, ab.y, ab.z);
+          this.col.push(c.r * shade * at[3], c.g * shade * at[3], c.b * shade * at[3]);
+          this.team.push(kind); this.limbs.push(...this.joint);
+        }
       }
     });
     return this;
+  }
+
+  /** Cloth seen from both sides, and lit the same on both, so a flag never turns black against the sun. */
+  cloth(polys: number[][][], colour: number, at: At = {}): this {
+    const both = polys.flatMap(p => [p, [...p].reverse()]);
+    return this.faces(both, colour, at, both.map(p => p.map(() => [-0.45, 0.75, 0.3])));
   }
 
   /** Box standing on y = 0. `taper` shrinks the top. Colours: one, or [sides, top]. */
@@ -74,21 +128,23 @@ export class Kit {
   }
 
   /** Drum, cone or prism standing on y = 0. A top radius of 0 gives a point. */
-  drum(r0: number, r1: number, h: number, sides: number, colour: number | [number, number], at: At = {}): this {
-    const [side, top] = Array.isArray(colour) ? colour : [colour, colour], polys: number[][][] = [], paint: number[] = [], cap: number[][] = [];
+  drum(r0: number, r1: number, h: number, sides: number, colour: number | [number, number], at: At = {}, smooth = sides > 6): this {
+    const [side, top] = Array.isArray(colour) ? colour : [colour, colour], polys: number[][][] = [], paint: number[] = [], cap: number[][] = [], round: number[][][] = [], rise = (r0 - r1) / (h || 1);
     for (let i = 0; i < sides; i++) {
       const p = (i / sides) * Math.PI * 2, q = ((i + 1) / sides) * Math.PI * 2;
       const a = [Math.sin(p) * r0, 0, Math.cos(p) * r0], b = [Math.sin(q) * r0, 0, Math.cos(q) * r0];
       const A = [Math.sin(p) * r1, h, Math.cos(p) * r1], B = [Math.sin(q) * r1, h, Math.cos(q) * r1];
       polys.push(r1 > 0 ? [a, b, B, A] : [a, b, A]); paint.push(side);
+      const dp = [Math.sin(p), rise, Math.cos(p)], dq = [Math.sin(q), rise, Math.cos(q)];
+      round.push(r1 > 0 ? [dp, dq, dq, dp] : [dp, dq, [dp[0] + dq[0], rise * 2, dp[2] + dq[2]]]);
       cap.push(A);
     }
-    if (r1 > 0) { polys.push(cap); paint.push(top); }
-    return this.faces(polys, paint, at);
+    if (r1 > 0) { polys.push(cap); paint.push(top); round.push(cap.map(() => [0, 1, 0])); }
+    return this.faces(polys, paint, at, smooth ? round : undefined);
   }
 
-  /** A lump: a ball with `detail` rings, squashed by sy. Good for leaves, smoke, helmets and rocks. */
-  ball(r: number, colour: number, at: At = {}, sy = 1, detail = 4, rough = 0): this {
+  /** A lump: a ball with `detail` rings, squashed by sy. Smooth for leaves, smoke and helmets; `rough` ones are flat-faced rocks. */
+  ball(r: number, colour: number, at: At = {}, sy = 1, detail = 4, rough = 0, smooth = rough === 0): this {
     const rings = detail, sides = detail * 2, polys: number[][][] = [];
     const point = (i: number, j: number): number[] => {
       const t = (i / rings) * Math.PI, p = ((j % sides) / sides) * Math.PI * 2;
@@ -99,7 +155,7 @@ export class Kit {
       const a = point(i, j), b = point(i + 1, j), d = point(i + 1, j + 1), e = point(i, j + 1);
       polys.push(i === 0 ? [a, b, d] : i === rings - 1 ? [a, b, e] : [a, b, d, e]);
     }
-    return this.faces(polys, colour, at);
+    return this.faces(polys, colour, at, smooth ? polys.map(p => p.map(([x, y, z]) => [x, y / (sy * sy), z])) : undefined);
   }
 
   /** Pitched roof with its ridge along x, over a w by d building. */
@@ -121,7 +177,8 @@ export class Kit {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     g.setAttribute('team', new THREE.Float32BufferAttribute(this.team, 1));
-    g.computeVertexNormals();
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
+    if (this.jointed) g.setAttribute('limb', new THREE.Float32BufferAttribute(this.limbs, 4));
     return g;
   }
 }

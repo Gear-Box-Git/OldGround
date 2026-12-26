@@ -26,7 +26,7 @@ export class Renderer {
   spin = 0;
   private readonly aim = { x: 0, z: 0, zoom: 150, spin: 0 };
   private readonly scene = new THREE.Scene();
-  private readonly sun = new THREE.DirectionalLight(0xffe9c4, 3.1);
+  private readonly sun = new THREE.DirectionalLight(0xffe3bd, 2.75);
   private readonly layers: Layer[];
   private readonly world: World;
   private cut = 0;
@@ -40,10 +40,10 @@ export class Renderer {
     this.gl.shadowMap.type = THREE.PCFShadowMap;
     this.gl.toneMapping = THREE.NoToneMapping;
     this.scene.background = new THREE.Color(SKY);
-    this.scene.add(new THREE.HemisphereLight(0xdfe8f2, 0x8c7a52, 1.25), this.sun, this.sun.target);
+    this.scene.add(new THREE.HemisphereLight(0xe6ebf0, 0xa89268, 1.5), this.sun, this.sun.target);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
-    this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.25;
+    this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.25; this.sun.shadow.radius = 2.6; this.sun.shadow.intensity = 0.78;
     this.layers = [new TerrainLayer(world), new NatureLayer(world), new RoadLayer(), new WorkLayer(), new TownLayer(), new ArmyLayer(), new BorderLayer(), new MarkLayer(), new EffectLayer(), new CutawayLayer()];
     for (const l of this.layers) this.scene.add(l.root);
     const home = world.towns.find(t => t.owner === me && t.capital) ?? world.towns[0];
@@ -86,7 +86,7 @@ export class Renderer {
     const reach = Math.min(420, dist * 0.78 + 24), sc = this.sun.shadow.camera, texel = (reach * 2) / 2048;
     if (Math.abs(sc.right - reach) > reach * 0.06) { sc.left = -reach; sc.right = reach; sc.top = reach; sc.bottom = -reach; sc.near = 10; sc.far = 1400; sc.updateProjectionMatrix(); }
     const sx = Math.round(fx / texel) * texel, sz = Math.round((fz - dist * 0.08) / texel) * texel;
-    this.sun.target.position.set(sx, 0, sz); this.sun.position.set(sx - 330, 420, sz + 190);
+    this.sun.target.position.set(sx, 0, sz); this.sun.position.set(sx - 380, 370, sz + 175);
 
     const full: View = { ...view, camera: this.camera, focus: this.focus, zoom: this.zoom, time: this.clock };
     for (const l of this.layers) l.update(full);
