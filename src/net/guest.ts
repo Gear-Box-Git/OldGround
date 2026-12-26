@@ -9,7 +9,7 @@ import { LocalTurns, type TurnSource } from './turns.ts';
 import { cleanLine, fromHost, type GuestMessage, type HostMessage, type Link, type Room } from './wire.ts';
 
 /** Longer than the host allows a guest, because a host that is making its match is busy. */
-const SILENT_MS = 25_000, GIVE_UP_MS = 120_000;
+const SILENT_MS = 25_000, GIVE_UP_MS = 60_000;
 /** While catching up, tell the host how far we are this often, in ticks. */
 const TELL_EVERY = 5;
 const KEEP_PRINTS = 4;

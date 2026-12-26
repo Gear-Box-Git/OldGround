@@ -6,7 +6,7 @@ import '../ui/theme.css';
 import { Sound } from '../audio/index.ts';
 import { Renderer } from '../render/index.ts';
 import { AGES } from '../sim/data/ages.ts';
-import { checkCommand, type Command, type CommandBody, type MatchConfig, type SimEvent } from '../sim/index.ts';
+import { checkCommand, hashWorld, type Command, type CommandBody, type MatchConfig, type SimEvent } from '../sim/index.ts';
 import { TICKS_PER_SECOND } from '../sim/geometry.ts';
 import { DockPanel } from '../ui/dock.ts';
 import { button, el } from '../ui/dom.ts';
@@ -17,12 +17,13 @@ import { soundCard } from '../ui/sound.ts';
 import { TopPanel } from '../ui/top.ts';
 import { Input } from './input.ts';
 import { Match, quickMatch, type MatchOptions } from './match.ts';
+import { playTogether, type Company, type Stage } from './together.ts';
 
 const ui = document.getElementById('ui')!;
 let session: Session | null = null;
 
 /** `show` runs a match behind the title screen, with nothing to click. `me` is the player at this machine. */
-interface SessionOptions extends MatchOptions { show?: boolean; me?: number }
+interface SessionOptions extends MatchOptions { show?: boolean; me?: number; /** The others, in a network match. */ company?: Company | null }
 
 class Session implements Game {
   readonly me: number;
@@ -45,10 +46,12 @@ class Session implements Game {
   private running = true;
   over = false;
   private readonly show: boolean;
+  readonly company: Company | null;
 
   constructor(config: MatchConfig, options: SessionOptions = {}) {
     const show = this.show = options.show ?? false;
     this.me = options.me ?? 0;
+    this.company = options.company ?? null;
     this.match = new Match(config, options);
     // A canvas keeps its graphics context for life, so each match gets a new one.
     const old = document.getElementById('land')!;
@@ -91,13 +94,14 @@ class Session implements Game {
   private readonly frame = (now: number): void => {
     if (!this.running) return;
     requestAnimationFrame(this.frame);
-    const dt = Math.min(0.1, (now - this.last) / 1000);
+    const passed = (now - this.last) / 1000, dt = Math.min(0.1, passed);
     this.last = now;
     // A match goes on for the others when you are out, so only its end stops the clock.
     if (!this.paused && !this.world.outcome) {
-      this.owed += dt * TICKS_PER_SECOND * this.speed;
+      // Others wait for this machine, so a slow picture must not slow the match.
+      this.owed += (this.match.turns.pause ? Math.min(1, passed) : dt) * TICKS_PER_SECOND * this.speed;
       // In a network match, turns pile up here after a hiccup or on coming back. Run them quickly, not at the usual pace.
-      const late = this.match.turns.behind?.() ?? 0, most = late > 3 ? 30 : 8;
+      const late = this.match.turns.behind?.() ?? 0, most = late > 3 ? 30 : this.match.turns.pause ? 12 : 8;
       if (late > 3) this.owed = Math.max(this.owed, Math.min(late - 1, most));
       for (let n = 0; this.owed >= 1 && n < most; n++) { if (!this.tick()) { this.owed = 0; break; } this.owed--; }
       if (this.owed > 3) this.owed = 0;
@@ -140,13 +144,27 @@ function play(seed = freshSeed()): void {
   ui.append(help);
 }
 
+/** The way in for network matches. */
+const stage: Stage = {
+  ui, title,
+  play(config, options) {
+    session?.dispose(); ui.replaceChildren();
+    session = new Session(config, options);
+    options.company?.dress();
+    return session.world;
+  },
+  world: () => (session && !document.querySelector('.menu') ? session.world : null),
+  over: () => !!session?.over,
+};
+
 function title(): void {
+  session?.company?.leave();
   session?.dispose(); ui.replaceChildren();
   const config = quickMatch(7);
   for (const p of config.players) p.controller = 'computer';
   session = new Session(config, { show: true });
   session.renderer.setZoom(170);
-  const menu = el('div', 'full menu', el('h1', '', 'Old Ground'), el('div', 'row', button('Play', () => play()), button('How to play', () => ui.append(howTo())), button('Sound', openSound)));
+  const menu = el('div', 'full menu', el('h1', '', 'Old Ground'), el('div', 'row', button('Play', () => play()), button('Play together', () => playTogether(stage)), button('How to play', () => ui.append(howTo())), button('Sound', openSound)));
   ui.append(menu);
 }
 
@@ -165,16 +183,15 @@ addEventListener('keydown', e => {
   if (card && e.code === 'Escape') { card.remove(); return; }
   if (!session || session.over || e.repeat || card || !(e.code === 'KeyP' || e.code === 'Escape') || document.querySelector('.menu')) return;
   if (session.placing) { session.placing = null; return; }
-  session.paused = !session.paused;
-  pause?.remove(); pause = null;
-  if (session.paused) {
-    const s = session, close = (): void => { s.paused = false; pause?.remove(); pause = null; };
-    pause = el('div', 'full', el('div', 'card', el('h2', '', 'Paused'), el('div', 'row', button('Go on', close), button('How to play', () => ui.append(howTo())), button('Sound', openSound), button('Leave the match', () => { close(); title(); }))));
-    ui.append(pause);
-  }
+  const s = session, { company } = s, close = (): void => { s.paused = false; pause?.remove(); pause = null; };
+  if (pause) { close(); return; }
+  // In a network match the others play on while one of us reads the menu.
+  s.paused = !company;
+  pause = el('div', 'full', el('div', 'card', el('h2', '', company ? 'The match goes on' : 'Paused'), el('div', 'row', button('Go on', close), ...company?.menu(close) ?? [], button('How to play', () => ui.append(howTo())), button('Sound', openSound), button(company?.hosting ? 'End the match for everyone' : 'Leave the match', () => { close(); title(); }))));
+  ui.append(pause);
 });
 
 title();
 
 // Handle for screenshots and smoke tests.
-Object.assign(window, { oldground: { play, title, get session() { return session; } } });
+Object.assign(window, { oldground: { play, title, hash: () => hashWorld(session!.world), get session() { return session; } } });

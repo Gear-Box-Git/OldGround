@@ -22,6 +22,7 @@
     "bench": "tsx tools/bench.ts",
     "shots": "tsx tools/shots.ts",
     "soak": "tsx tools/soak.ts",
+    "together": "tsx tools/together.ts",
     "smoke": "tsx tools/smoke.ts",
     "listen": "tsx tools/listen.ts",
     "desktop": "npm run build && electron .",

@@ -1,0 +1,19 @@
+/* Playing together: finding a match, the lobby, and talk during a match. */
+.full .card.together { max-width: none; width: min(1080px, calc(100vw - 48px)); max-height: calc(100vh - 48px); overflow: auto; text-align: left; }
+.together h2 { font-size: 34px; } .together h3 { font-size: 24px; margin-top: 20px; }
+.together .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 44px; } .together .line { display: flex; gap: 10px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+.together input, .together select, .talk input { font: 400 18px/1.2 var(--text); color: var(--ink); background: #fffaf0; border: 2px solid var(--edge); border-radius: 5px; padding: 8px 10px; min-width: 0; user-select: text; }
+.together input:focus-visible, .together select:focus-visible, .talk input:focus-visible { outline: 3px solid var(--teal); outline-offset: 0; }
+.together input { flex: 1 1 180px; } .together select:disabled { opacity: 1; border-color: transparent; background: none; appearance: none; padding-left: 0; color: var(--ink); }
+.together button { padding: 10px 18px; } .together button.plain { background: var(--tan); color: var(--ink); }
+.together .found:first-child { border: 0; } .together .found { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-top: 2px solid var(--tan); } .together .found span { color: #6f5d49; }
+.together .bad { color: var(--red); font-weight: 700; } .together .quiet { color: #6f5d49; }
+.together table { width: 100%; border-collapse: collapse; margin-top: 14px; border-spacing: 0; } .together th { font-size: 16px; padding: 0 10px 4px 0; text-align: left; } .together td { border-top: 2px solid var(--tan); padding: 5px 10px 5px 0; height: 52px; } .together td select { width: 100%; }
+.together td:first-child { width: 34px; } .together .dot { display: block; width: 22px; height: 22px; border-radius: 50%; } .together .state { white-space: nowrap; width: 150px; } .together .yes { color: #08666a; font-weight: 700; }
+.together .log { height: 104px; overflow-y: auto; margin-top: 8px; padding: 6px 10px; background: #efe2c2; border-radius: 5px; font-size: 17px; user-select: text; } .log p { margin: 0; overflow-wrap: anywhere; } .log .news-line { color: #6f5d49; font-style: italic; }
+.together .foot-row { display: flex; gap: 12px; align-items: center; margin-top: 18px; } .together .foot-row p { flex: 1; margin: 0; } .together .address { font-weight: 700; user-select: text; }
+.talk { position: absolute; right: 28px; top: 134px; width: 340px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; } .talk p { margin: 0; padding: 6px 12px; background: var(--paper); border-radius: 5px; box-shadow: 0 3px 0 #00000045; font-size: 17px; line-height: 1.25; overflow-wrap: anywhere; max-width: 100%; } .talk p.news-line { background: var(--ink); color: #fbeed3; }
+.talk input { width: 100%; pointer-events: auto; }
+.holdup { position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); font-weight: 700; font-size: 22px; text-align: center; }
+@media (max-width: 900px) { .together .cols { grid-template-columns: 1fr; } }
+.together .ping { margin-left: 8px; }

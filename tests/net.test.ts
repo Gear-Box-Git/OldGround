@@ -156,7 +156,7 @@ test('when the host ends it, a guest can play on alone from the same world', asy
   expect(world.players.map(p => p.controller)).toEqual(['computer', 'human', 'computer']);
 });
 
-test('a guest gives up after two minutes without a host', async () => {
+test('a guest gives up after a minute without a host', async () => {
   const t = new Table(), [bo] = await t.sit('Bo');
   await t.begin(); await t.run(20);
   bo.reachable = false; bo.link!.close();
