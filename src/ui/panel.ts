@@ -11,6 +11,8 @@ export interface Game {
   cutTown: number | null;
   /** Set while the next click on the land places something. */
   placing: 'town' | null;
+  /** Why the spot under the mouse will not do for a town, or null. */
+  siteProblem: string | null;
   /** Gives an order for the local player. */
   send(body: CommandBody): void;
   /** Why an order cannot be given now, or null. */

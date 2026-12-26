@@ -1,8 +1,8 @@
 /** Marching, turning and keeping companies apart. */
 import { len } from '../core/dmath.ts';
 import { UNITS } from '../data/units.ts';
-import { findCompany, findTown, heightAt, inside, TICKS_PER_SECOND } from '../geometry.ts';
-import { canStand, findPath } from '../path.ts';
+import { allied, findCompany, findTown, heightAt, inside, TICKS_PER_SECOND } from '../geometry.ts';
+import { canStand, findPath, nearestStand } from '../path.ts';
 import { nearestTown } from '../town.ts';
 import type { Company, EntityId, Order, World } from '../types.ts';
 import { isHungry } from './supply.ts';
@@ -35,15 +35,15 @@ export const movement: System = {
   handlers: {
     move: {
       check: (world, c) => some(world, c.companyIds, c.player) ?? (Number.isFinite(c.x + c.z + c.fx + c.fz) && inside(world.map, c.x, c.z) ? null : 'That is off the map'),
-      run(world, c) {
+      run(world, c, ctx) {
         const group = mine(world, c.companyIds, c.player);
-        const l = len(c.fx, c.fz) || 1, fx = c.fx / l, fz = c.fz / l;
+        const l = len(c.fx, c.fz), fx = l > 0 ? c.fx / l : group[0].fx, fz = l > 0 ? c.fz / l : group[0].fz;
         // Companies form a line across the facing, spears in the middle of it, in up to rows of six.
         const perRow = Math.min(6, group.length);
         group.forEach((g, i) => {
           const row = Math.floor(i / perRow), inRow = Math.min(perRow, group.length - row * perRow);
           const side = ((i % perRow) - (inRow - 1) / 2) * 14, back = row * 12;
-          const order: Order = { type: 'move', x: c.x - fz * side - fx * back, z: c.z + fx * side - fz * back, fx, fz };
+          const at = nearestStand(world, ctx, c.x - fz * side - fx * back, c.z + fx * side - fz * back), order: Order = { type: 'move', ...at, fx, fz };
           if (c.queue && g.order.type !== 'hold') g.queue.push(order); else setOrder(g, order);
         });
       },
@@ -51,7 +51,7 @@ export const movement: System = {
     attack: {
       check(world, c) {
         const t = findCompany(world, c.targetId) ?? findTown(world, c.targetId);
-        return some(world, c.companyIds, c.player) ?? (!t ? 'The target is gone' : world.players[t.owner].team === world.players[c.player].team ? 'That is a friend' : null);
+        return some(world, c.companyIds, c.player) ?? (!t ? 'The target is gone' : allied(world, t.owner, c.player) ? 'That is a friend' : null);
       },
       run(world, c) {
         for (const g of mine(world, c.companyIds, c.player)) {
@@ -59,7 +59,12 @@ export const movement: System = {
         }
       },
     },
-    guard: { check: (world, c) => some(world, c.companyIds, c.player), run(world, c) { for (const g of mine(world, c.companyIds, c.player)) setOrder(g, { type: 'guard', targetId: c.targetId }); } },
+    guard: {
+      check(world, c) {
+        const t = findCompany(world, c.targetId) ?? findTown(world, c.targetId) ?? world.carts.find(k => k.id === c.targetId);
+        return some(world, c.companyIds, c.player) ?? (!t ? 'There is nothing to guard' : allied(world, t.owner, c.player) ? null : 'You can only guard friends');
+      },
+      run(world, c) { for (const g of mine(world, c.companyIds, c.player)) setOrder(g, { type: 'guard', targetId: c.targetId }); } },
     halt: { check: (world, c) => some(world, c.companyIds, c.player), run(world, c) { for (const g of mine(world, c.companyIds, c.player)) setOrder(g, { type: 'hold' }); } },
     charge: { check: (world, c) => some(world, c.companyIds, c.player), run(world, c) { for (const g of mine(world, c.companyIds, c.player)) g.charging = true; } },
     'set-frontage': {
@@ -94,7 +99,7 @@ function march(world: World, ctx: SimContext, c: Company): void {
   const n = c.path.length, stale = n > 0 && len(c.path[n - 2] - to.x, c.path[n - 1] - to.z) > 6;
   if (n === 0 || (stale && every(world, 10, c.id))) {
     const path = findPath(world, ctx, c.x, c.z, to.x, to.z, c.owner);
-    if (!path) { if (c.state !== 'broken') setOrder(c, { type: 'hold' }); return; }
+    if (!path) { if (c.state !== 'broken') { ctx.events.push({ type: 'rejected', player: c.owner, command: 'move', reason: 'There is no way there' }); setOrder(c, { type: 'hold' }); } return; }
     c.path = path;
   }
   const u = UNITS[c.kind];
@@ -113,8 +118,9 @@ function march(world: World, ctx: SimContext, c: Company): void {
 }
 
 function next(c: Company): void {
-  if (c.order.type === 'attack' || c.order.type === 'guard') setOrder(c, c.queue[0] ?? { type: 'hold' });
-  else if (c.order.type === 'hold' && c.queue.length) { const [first, ...rest] = c.queue; setOrder(c, first); c.queue = rest; }
+  if (c.order.type === 'hold' && !c.queue.length) return;
+  const [first, ...rest] = c.queue;
+  setOrder(c, first ?? { type: 'hold' }); c.queue = rest;
 }
 
 /** Standing companies of one side drift apart so banners never stack up. */

@@ -44,7 +44,7 @@ export class MinimapPanel implements Panel {
     const hex = (h: number): string => '#' + h.toString(16).padStart(6, '0');
     for (const t of knownTowns(world, me)) { c.fillStyle = '#f7edd6'; c.fillRect(f.x + t.x * f.k - 9, t.z * f.k - 9, 18, 18); c.fillStyle = hex(TEAMS[t.owner].cloth); c.fillRect(f.x + t.x * f.k - 6, t.z * f.k - 6, 12, 12); }
     for (const a of visibleCompanies(world, me)) { c.fillStyle = hex(TEAMS[a.owner].glow); c.beginPath(); c.arc(f.x + a.x * f.k, a.z * f.k, 5, 0, 7); c.fill(); }
-    const corners = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([x, y]) => game.renderer.pick(x, y)).filter(p => p !== null);
-    if (corners.length > 2) { c.strokeStyle = '#fff6df'; c.lineWidth = 3; c.beginPath(); corners.forEach((p, i) => (i ? c.lineTo(f.x + p.x * f.k, p.z * f.k) : c.moveTo(f.x + p.x * f.k, p.z * f.k))); c.closePath(); c.stroke(); }
+    const corners = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([x, y]) => game.renderer.overPlane(x, y));
+    { c.strokeStyle = '#fff6df'; c.lineWidth = 3; c.beginPath(); corners.forEach((p, i) => (i ? c.lineTo(f.x + p.x * f.k, p.z * f.k) : c.moveTo(f.x + p.x * f.k, p.z * f.k))); c.closePath(); c.stroke(); }
   }
 }

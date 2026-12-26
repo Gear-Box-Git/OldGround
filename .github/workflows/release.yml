@@ -1,7 +1,7 @@
 name: Release
-# Push a tag such as v0.2.0, matching the version in package.json.
-on:
-  push: { tags: ["v*"] }
+# Started by hand: Actions, Release, Run workflow. It releases the version in package.json,
+# with the notes in docs/releases/v<version>.md, and makes the tag.
+on: workflow_dispatch
 permissions: { contents: write }
 jobs:
   windows:
@@ -13,14 +13,17 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: npm run check
-      - name: Tag matches the version
+      - name: Read the version
         shell: bash
-        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+        run: |
+          v=$(node -p "require('./package.json').version")
+          test -f "docs/releases/v$v.md"
+          echo "VERSION=$v" >> "$GITHUB_ENV"
       - run: npm run dist:win
       - name: Play both downloads
         shell: pwsh
         run: |
-          $v = $env:GITHUB_REF_NAME.TrimStart('v')
+          $v = $env:VERSION
           Expand-Archive "release/OldGround-$v-windows.zip" -DestinationPath try
           foreach ($exe in "try/Old Ground.exe", "release/OldGround-$v.exe") {
             Remove-Item shots -Recurse -ErrorAction SilentlyContinue
@@ -33,7 +36,6 @@ jobs:
         shell: bash
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          notes="docs/releases/$GITHUB_REF_NAME.md"
-          pre=$([[ "$GITHUB_REF_NAME" == v0.* ]] && echo --prerelease || true)
+          pre=$([[ "$VERSION" == 0.* ]] && echo --prerelease || true)
           (cd release && sha256sum OldGround-*.exe OldGround-*.zip > SHA256.txt)
-          gh release create "$GITHUB_REF_NAME" release/OldGround-*.exe release/OldGround-*.zip release/SHA256.txt --title "Old Ground ${GITHUB_REF_NAME#v}" --notes-file "$notes" $pre
+          gh release create "v$VERSION" release/OldGround-*.exe release/OldGround-*.zip release/SHA256.txt --target "$GITHUB_SHA" --title "Old Ground $VERSION" --notes-file "docs/releases/v$VERSION.md" $pre

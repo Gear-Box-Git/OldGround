@@ -12,7 +12,8 @@ const u32 = new Uint32Array(f64.buffer);
 export function hashWorld(world: World): number {
   let h = 0x811c9dc5;
   const mix = (n: number): void => { h = Math.imul(h ^ n, 0x01000193); h ^= h >>> 15; };
-  const num = (v: number): void => { f64[0] = v; mix(u32[0]); mix(u32[1]); };
+  // Adding 0 turns -0 into 0, as JSON does.
+  const num = (v: number): void => { f64[0] = v + 0; mix(u32[0]); mix(u32[1]); };
   const visit = (v: unknown): void => {
     if (typeof v === 'number') num(v);
     else if (typeof v === 'string') { mix(v.length); for (let i = 0; i < v.length; i++) mix(v.charCodeAt(i)); }

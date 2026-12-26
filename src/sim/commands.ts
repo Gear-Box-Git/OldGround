@@ -15,6 +15,7 @@ export type CommandBody =
   | { type: 'settle-ruin'; fromId: EntityId; ruinId: EntityId }
   | { type: 'capture-choice'; townId: EntityId; choice: 'keep' | 'strip' | 'free' }
   | { type: 'ring-bell'; townId: EntityId }
+  | { type: 'repair-walls'; townId: EntityId }
   // land and roads
   | { type: 'add-lane'; roadId: EntityId }
   | { type: 'build-road'; fromId: EntityId; toId: EntityId }
@@ -30,13 +31,17 @@ export type CommandBody =
   | { type: 'charge'; companyIds: EntityId[] }
   | { type: 'halt'; companyIds: EntityId[] }
   | { type: 'set-frontage'; companyIds: EntityId[]; frontage: number }
-  | { type: 'dig'; companyIds: EntityId[]; townId: EntityId }
+  | { type: 'dig'; companyIds: EntityId[]; townId: EntityId; layer: number; slot: number }
+  | { type: 'counter-dig'; companyIds: EntityId[]; tunnelId: EntityId }
   // study
   | { type: 'study'; townId: EntityId; layer: number; slot: number }
   | { type: 'choose-idea'; townId: EntityId; idea: string }
   // rivals
   | { type: 'offer-pact'; to: PlayerId; kind: 'trade' | 'sight' | 'ally' }
+  | { type: 'answer-pact'; from: PlayerId; kind: 'trade' | 'sight' | 'ally'; accept: boolean }
   | { type: 'break-pact'; to: PlayerId }
+  /** The host gives a player who left to a computer, or back when they return. */
+  | { type: 'set-controller'; controller: 'human' | 'computer' }
   | { type: 'resign' };
 
 export type CommandType = CommandBody['type'];
@@ -81,4 +86,6 @@ export type SimEvent =
   | { type: 'landmark-finished'; landmarkId: EntityId }
   | { type: 'pact'; a: PlayerId; b: PlayerId; kind: 'trade' | 'sight' | 'ally'; made: boolean }
   | { type: 'player-out'; player: PlayerId }
-  | { type: 'match-over'; team: number };
+  | { type: 'pact-offered'; from: PlayerId; to: PlayerId; kind: 'trade' | 'sight' | 'ally' }
+  | { type: 'storming'; townId: EntityId; by: PlayerId }
+  | { type: 'match-over'; team: number | null };

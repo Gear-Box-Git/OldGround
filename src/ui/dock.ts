@@ -1,5 +1,6 @@
 /** The bottom of the screen: what is selected and what it can do. */
 import { AGES } from '../sim/data/ages.ts';
+import { BALANCE } from '../sim/data/balance.ts';
 import { BUILDINGS, GIFTS } from '../sim/data/buildings.ts';
 import { UNITS } from '../sim/data/units.ts';
 import { roadCapacity, roadLoad } from '../sim/systems/roads.ts';
@@ -12,8 +13,10 @@ import type { CommandBody } from '../sim/index.ts';
 
 const price = (c: Partial<Goods>): string => GOODS.filter(g => c[g]).map(g => `${c[g]} ${g}`).join(', ');
 
+const isGift = (kind: string): boolean => (GIFT_KINDS as readonly string[]).includes(kind);
+
 export class DockPanel implements Panel {
-  readonly root = el('div');
+  readonly root = el('div', 'foot');
   private readonly title = el('h2');
   private readonly text = el('p');
   private readonly fill = el('i');
@@ -44,7 +47,7 @@ export class DockPanel implements Panel {
     while (this.dock.children.length > 1) this.dock.lastChild!.remove();
     this.dock.classList.remove('hidden');
     setClass(this.bar, 'hidden', true);
-    if (game.placing) { this.say('Choose a site', 'Click land your towns can see, away from other towns. Right-click to stop'); return; }
+    if (game.placing) { this.live.push(() => this.say('Choose a site', `${game.siteProblem ?? 'This is a good place. Click to found the town'}. Right-click to stop`)); return; }
     if (companies.length) this.army(game, companies);
     else if (town && mine) this.town(game, town);
     else if (town) this.say(town.name, `${AGES[town.age].name}. ${town.layers.length} buried layers, ${giftCount(town)} gifts. The oldest town is always the best prize`);
@@ -89,9 +92,9 @@ export class DockPanel implements Panel {
         this.fill.style.width = `${load * 100}%`; return;
       }
       if (t.age >= world.config.maxAge) { this.say(`${t.name}, ${AGES[t.age].name}`, `${peopleOf(world, t)} of ${homesIn(t)} people. ${giftCount(t)} gifts below. Take every rival capital to win`); this.fill.style.width = '100%'; return; }
-      this.say(next.name, `Needs ${price(next.cost)}, ${next.people} people at home and three buildings to bury`);
+      if (this.menu !== 'turn' || this.bury.length === 0) this.say(next.name, need.reason ? `Needs ${price(next.cost)}, ${next.people} people at home and three buildings to bury. ${need.reason}` : 'Everything is ready. Choose Turn');
       const g = world.players[t.owner].goods, part = GOODS.filter(k => next.cost[k]).map(k => Math.min(1, g[k] / next.cost[k]!));
-      part.push(Math.min(1, t.people / next.people));
+      part.push(Math.min(1, t.people / next.people), Math.min(1, t.plots.filter(p => p && p.progress >= 1 && isGift(p.kind)).length / 3));
       this.fill.style.width = `${(part.reduce((a, b) => a + b, 0) / part.length) * 100}%`;
     });
     if (t.turning) return;
@@ -100,7 +103,8 @@ export class DockPanel implements Panel {
     this.act('Call up', open('muster'));
     if (t.age < world.config.maxAge) { const b = this.act('Turn', open('turn')); this.live.push(() => { b.title = turningNeeds(world, t).reason ?? ''; }); }
     if (road) { const b = this.act('Add a lane', () => game.send({ type: 'add-lane', roadId: road.id })); this.live.push(() => { const why = game.why({ type: 'add-lane', roadId: road.id }); b.disabled = why !== null; b.title = why ?? ''; }); }
-    if (t.capital) { const b = this.act('Found a town', () => { game.placing = 'town'; }); b.title = 'Costs 80 grain, 120 timber, 40 clay and 8 people'; }
+    if (t.capital) { const b = this.act('Found a town', () => { game.placing = 'town'; game.renderer.zoomTo(300); }), c = BALANCE.town.found; b.title = `Costs ${price(c)} and ${BALANCE.town.settlers} people`; this.live.push(() => { b.disabled = GOODS.some(g => world.players[t.owner].goods[g] < ((c as Partial<Goods>)[g] ?? 0)) || t.people < BALANCE.town.settlers + 6; }); }
+    if (!t.capital && !road) { const home = world.towns.find(o => o.owner === t.owner && o.capital); if (home) { const body: CommandBody = { type: 'build-road', fromId: t.id, toId: home.id }, b = this.act('Build a road', () => game.send(body)); this.live.push(() => { const why = game.why(body); b.disabled = why !== null; b.title = why ?? ''; }); } }
     build.title = `${t.plots.filter(p => p === null).length} of 12 plots free`;
 
     if (this.menu === 'none') for (const [p, name] of [['food', 'Food first'], ['building', 'Building first'], ['war', 'War first']] as [Priority, string][]) {
@@ -111,7 +115,7 @@ export class DockPanel implements Panel {
       for (const [kind, b] of Object.entries(BUILDINGS) as [BuildingKind, (typeof BUILDINGS)[BuildingKind]][]) {
         // Docks and airfields arrive with ships and aircraft.
         if (kind === 'dock' || kind === 'airfield' || b.age > t.age + 1) continue;
-        const gift = (GIFT_KINDS as readonly string[]).includes(kind) ? ` Buried: ${GIFTS[kind as GiftKind].gives.toLowerCase()}` : '';
+        const gift = isGift(kind) ? ` Buried: ${GIFTS[kind as GiftKind].gives.toLowerCase()}` : '';
         this.choice(game, `${b.name} (${price(b.cost)})`, `${b.does}.${gift}`, { type: 'build', townId: t.id, plot: plot < 0 ? 0 : plot, kind });
       }
     }
@@ -121,7 +125,7 @@ export class DockPanel implements Panel {
     }
     if (this.menu === 'turn') {
       t.plots.forEach((p, i) => {
-        if (!p || p.progress < 1 || !(GIFT_KINDS as readonly string[]).includes(p.kind)) return;
+        if (!p || p.progress < 1 || !isGift(p.kind)) return;
         const on = this.bury.includes(i), g = GIFTS[p.kind as GiftKind];
         const b = el('button', `choice${on ? ' on' : ''}`, el('b', '', `Bury the ${g.name.toLowerCase()}`), g.gives);
         b.addEventListener('click', () => { this.bury = on ? this.bury.filter(x => x !== i) : [...this.bury, i].slice(-3); b.blur(); });

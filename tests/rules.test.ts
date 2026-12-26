@@ -55,7 +55,7 @@ test('goods from a second town count only when a cart arrives, and a busy road f
 test('a company abroad eats its bread and goes hungry without carts', () => {
   const b = new Bench(), rival = b.world.towns[1];
   b.world.players[0].goods.grain = 0; b.town.people = 0; rival.people = 0;
-  const c = put(addCompany(b.world, b.town, 'spears', false, 0), rival.x + 60, rival.z, 1, 0);
+  const c = put(addCompany(b.world, b.ctx, b.town, 'spears', false, 0), rival.x + 60, rival.z, 1, 0);
   b.run(1000);
   expect(c.bread).toBeCloseTo(80, 0);
   b.run(1500);
@@ -64,14 +64,14 @@ test('a company abroad eats its bread and goes hungry without carts', () => {
 });
 
 test('at home bread is free', () => {
-  const b = new Bench(), [x, z] = field(b), c = put(addCompany(b.world, b.town, 'spears', false, 0), x, z, 0, 1);
+  const b = new Bench(), [x, z] = field(b), c = put(addCompany(b.world, b.ctx, b.town, 'spears', false, 0), x, z, 0, 1);
   c.bread = 20; b.run(200);
   expect(c.bread).toBe(BALANCE.bread.carried);
 });
 
 test('a company hit from behind breaks sooner than one hit in front', () => {
   const holds = (fx: number): number => {
-    const b = new Bench(), [x, z] = field(b), a = put(addCompany(b.world, b.town, 'spears', false, 0), x, z, fx, 0), e = put(addCompany(b.world, b.world.towns[1], 'spears', false, 0), x + 6, z, -1, 0);
+    const b = new Bench(), [x, z] = field(b), a = put(addCompany(b.world, b.ctx, b.town, 'spears', false, 0), x, z, fx, 0), e = put(addCompany(b.world, b.ctx, b.world.towns[1], 'spears', false, 0), x + 6, z, -1, 0);
     let t = 0; while (a.state !== 'broken' && e.state !== 'broken' && t < 3000) { b.run(1); t++; }
     return a.state === 'broken' ? t : 3000 + t;
   };
@@ -79,7 +79,7 @@ test('a company hit from behind breaks sooner than one hit in front', () => {
 });
 
 test('broken people go home to their fields', () => {
-  const b = new Bench(), [x, z] = field(b), c = put(addCompany(b.world, b.town, 'spears', false, 0), x, z + 10, 0, 1);
+  const b = new Bench(), [x, z] = field(b), c = put(addCompany(b.world, b.ctx, b.town, 'spears', false, 0), x, z + 10, 0, 1);
   b.town.people = 10; c.nerve = -5;
   b.run(400);
   expect(b.world.companies).not.toContain(c);
@@ -101,7 +101,7 @@ test('rivals start out of sight of each other, and a hill hides what stands behi
 });
 
 test('orders for other people’s things are refused', () => {
-  const b = new Bench().rich(), c = addCompany(b.world, b.world.towns[1], 'spears', false, 0);
+  const b = new Bench().rich(), c = addCompany(b.world, b.ctx, b.world.towns[1], 'spears', false, 0);
   const out = b.run(1, { type: 'move', player: 0, companyIds: [c.id], x: 50, z: 50, fx: 1, fz: 0, queue: false }, { type: 'build', player: 0, townId: b.world.towns[1].id, plot: 0, kind: 'house' });
   expect(out.filter(e => e.type === 'rejected')).toHaveLength(2);
 });
@@ -115,7 +115,7 @@ test('every start can reach every other on every map', () => {
 });
 
 test('storming an undefended town takes it, and losing the last town ends the match', () => {
-  const b = new Bench(), rival = b.world.towns[1], c = put(addCompany(b.world, b.town, 'spears', false, 0), rival.x + 40, rival.z, -1, 0);
+  const b = new Bench(), rival = b.world.towns[1], c = put(addCompany(b.world, b.ctx, b.town, 'spears', false, 0), rival.x + 40, rival.z, -1, 0);
   c.order = { type: 'attack', targetId: rival.id };
   b.run(600);
   expect(rival.owner).toBe(0);

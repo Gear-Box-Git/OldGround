@@ -1,0 +1,63 @@
+/**
+ * Turns anything at all into a safe command, or null. Commands from a network, a
+ * replay file or a bot are only text until this has looked at them: after it, ids
+ * are whole numbers, positions are finite and names are real names.
+ */
+import type { Command, CommandType } from './commands.ts';
+import { BUILDINGS } from './data/buildings.ts';
+import { UNITS } from './data/units.ts';
+
+type Rule = (v: unknown) => boolean;
+const id: Rule = v => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < 0x80000000;
+const spot: Rule = v => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e5;
+const yes: Rule = v => typeof v === 'boolean';
+const word: Rule = v => typeof v === 'string' && v.length > 0 && v.length <= 40;
+const one = (...of: string[]): Rule => v => typeof v === 'string' && of.includes(v);
+const list = (most: number): Rule => v => Array.isArray(v) && v.length <= most && v.every(id);
+const ids = list(400), pact = one('trade', 'sight', 'ally');
+
+const FIELDS: { [T in CommandType]: Record<Exclude<keyof Extract<Command, { type: T }>, 'type' | 'player'>, Rule> } = {
+  build: { townId: id, plot: id, kind: one(...Object.keys(BUILDINGS)) },
+  'clear-plot': { townId: id, plot: id },
+  'set-priority': { townId: id, priority: one('food', 'building', 'war') },
+  turn: { townId: id, bury: list(12) },
+  'found-town': { fromId: id, x: spot, z: spot },
+  'settle-ruin': { fromId: id, ruinId: id },
+  'capture-choice': { townId: id, choice: one('keep', 'strip', 'free') },
+  'ring-bell': { townId: id },
+  'repair-walls': { townId: id },
+  'add-lane': { roadId: id },
+  'build-road': { fromId: id, toId: id },
+  'build-lookout': { x: spot, z: spot },
+  'build-depot': { x: spot, z: spot },
+  'build-landmark': { townId: id, kind: word, x: spot, z: spot },
+  muster: { townId: id, kind: one(...Object.keys(UNITS)), standing: yes },
+  'send-home': { companyIds: ids },
+  move: { companyIds: ids, x: spot, z: spot, fx: spot, fz: spot, queue: yes },
+  attack: { companyIds: ids, targetId: id, queue: yes },
+  guard: { companyIds: ids, targetId: id },
+  charge: { companyIds: ids },
+  halt: { companyIds: ids },
+  'set-frontage': { companyIds: ids, frontage: id },
+  dig: { companyIds: ids, townId: id, layer: id, slot: id },
+  'counter-dig': { companyIds: ids, tunnelId: id },
+  study: { townId: id, layer: id, slot: id },
+  'choose-idea': { townId: id, idea: word },
+  'offer-pact': { to: id, kind: pact },
+  'answer-pact': { from: id, kind: pact, accept: yes },
+  'break-pact': { to: id },
+  'set-controller': { controller: one('human', 'computer') },
+  resign: {},
+};
+
+export function validateCommand(raw: unknown): Command | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const c = raw as Record<string, unknown>;
+  if (typeof c.type !== 'string' || !Object.hasOwn(FIELDS, c.type) || !id(c.player)) return null;
+  const rules = FIELDS[c.type as CommandType] as Record<string, Rule>, clean: Record<string, unknown> = { type: c.type, player: c.player };
+  for (const [k, ok] of Object.entries(rules)) {
+    if (!Object.hasOwn(c, k) || !ok(c[k])) return null;
+    clean[k] = c[k];
+  }
+  return clean as unknown as Command;
+}
