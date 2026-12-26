@@ -55,10 +55,12 @@ const take = async (name: string): Promise<void> => {
     // A few frames so models are built and the camera arrives.
     for (let i = 0; i < 14; i++) g.draw(0.08);
     g.draw(0);
+    // Drawing on and on would keep the camera waiting on a slow machine.
+    g.stop();
     // Without a graphics card, drawing on would leave no time to take the picture.
     g.stop();
   }, { code: name, title: name === 'title', table: Object.fromEntries(Object.entries(SCENES).map(([k, v]) => [k, v.toString()])) });
-  await page.screenshot({ path: `shots/${name}.png` });
+  await page.screenshot({ path: `shots/${name}.png`, timeout: 90_000 });
   const s = await page.evaluate(() => (window as any).oldground.session.renderer.stats());
   console.log(`shots/${name}.png`, s);
   await page.close();
