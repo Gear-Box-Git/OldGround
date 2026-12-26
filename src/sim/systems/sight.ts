@@ -5,71 +5,141 @@
  */
 import { BALANCE } from '../data/balance.ts';
 import { CELL, cellOf, heightAt, moundFoot, sharesSight, townEyeHeight } from '../geometry.ts';
-import { Ground, type MapState, type World } from '../types.ts';
-import { every, type System } from './system.ts';
+import { Ground, type Lookout, type MapState, type Town, type World } from '../types.ts';
+import { every, type SimContext, type System } from './system.ts';
 
 const S = BALANCE.sight;
 
-/**
- * Calls `see(cell, distance)` for each cell in view. A cell may be reported more than once.
- * Ground nearer than `clearTo` is always seen and blocks nothing: a town knows its own mound.
- */
-export function castSight(map: MapState, x: number, z: number, eye: number, range: number, see: (cell: number, d: number) => void, clearTo = 0): void {
-  const n = map.size, r = Math.ceil(range / CELL), ox = Math.floor(x / CELL), oz = Math.floor(z / CELL), w = n + 1, h = map.height;
-  if (ox < 0 || oz < 0 || ox >= n || oz >= n) return;
-  see(oz * n + ox, 0);
+/** Lines of sight over an open plain: for each ray, the cells it crosses and how far away they are. */
+interface Rays { ends: Int32Array; dx: Int16Array; dz: Int16Array; d: Float64Array }
+const RAYS = new Map<number, Rays>();
+function raysFor(range: number): Rays {
+  const had = RAYS.get(range);
+  if (had) return had;
+  const r = Math.ceil(range / CELL), ends: number[] = [], dx: number[] = [], dz: number[] = [], ds: number[] = [];
   const ray = (tx: number, tz: number): void => {
-    let top = -Infinity;
     const steps = Math.max(Math.abs(tx), Math.abs(tz)), len = Math.sqrt(tx * tx + tz * tz) / steps;
     for (let i = 1; i <= steps; i++) {
       const d = i * len * CELL;
-      if (d > range) return;
-      const cx = ox + Math.floor((tx * i) / steps + 0.5), cz = oz + Math.floor((tz * i) / steps + 0.5);
-      if (cx < 0 || cz < 0 || cx >= n || cz >= n) return;
-      const k = cz * w + cx, ground = Math.max(map.waterLevel, (h[k] + h[k + w + 1]) * 0.5);
-      if (d < clearTo) { see(cz * n + cx, d); continue; }
-      // Judge the cell by what stands on it: a man, or a mast on the water. Bare ground blocks the view.
-      const tall = map.ground[cz * n + cx] === Ground.Water ? 8 : 2;
-      if ((ground + tall - eye) / d >= top) see(cz * n + cx, d);
-      const slope = (ground - eye) / d;
-      if (slope > top) top = slope;
+      if (d > range) break;
+      dx.push(Math.floor((tx * i) / steps + 0.5)); dz.push(Math.floor((tz * i) / steps + 0.5)); ds.push(d);
     }
+    ends.push(ds.length);
   };
   for (let i = -r; i <= r; i++) { ray(i, -r); ray(i, r); ray(-r, i); ray(r, i); }
+  const rays = { ends: Int32Array.from(ends), dx: Int16Array.from(dx), dz: Int16Array.from(dz), d: Float64Array.from(ds) };
+  RAYS.set(range, rays);
+  return rays;
+}
+
+/** For each cell: the height that blocks the view, and the height of what may be seen there. */
+interface Relief { map: MapState; version: number; bare: Float64Array; tall: Float64Array }
+interface View { x: number; z: number; eye: number; range: number; clearTo: number; version: number; cells: Int32Array; d: Float64Array }
+interface Cache { relief: Relief; views: Map<number, View>; /** Nearest distance to each cell in the cast under way, and which cast that was. */ near: Float64Array; stamp: Int32Array; run: number; found: Int32Array }
+
+function relief(map: MapState): Relief {
+  const n = map.size, w = n + 1, h = map.height, bare = new Float64Array(n * n), tall = new Float64Array(n * n);
+  for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
+    const k = z * w + x, c = z * n + x;
+    bare[c] = Math.max(map.waterLevel, (h[k] + h[k + w + 1]) * 0.5);
+    // Judge the cell by what stands on it: a man, or a mast on the water. Bare ground blocks the view.
+    tall[c] = bare[c] + (map.ground[c] === Ground.Water ? 8 : 2);
+  }
+  return { map, version: map.version, bare, tall };
+}
+
+function cacheFor(map: MapState, ctx: SimContext): Cache {
+  let c = ctx.cache.sight as Cache | undefined;
+  if (!c || c.relief.map !== map) {
+    const cells = map.size * map.size;
+    ctx.cache.sight = c = { relief: relief(map), views: new Map(), near: new Float64Array(cells), stamp: new Int32Array(cells), run: 0, found: new Int32Array(cells) };
+  }
+  if (c.relief.version !== map.version) c.relief = relief(map);
+  return c;
+}
+
+/**
+ * Every cell in view from a point, once each, with its distance. The answer is
+ * kept under `id` until the viewer or the land changes. Ground nearer than
+ * `clearTo` is always seen and blocks nothing: a town knows its own mound.
+ */
+export function viewFrom(map: MapState, ctx: SimContext, id: number, x: number, z: number, eye: number, range: number, clearTo = 0): View {
+  const cache = cacheFor(map, ctx), had = cache.views.get(id);
+  if (had && had.x === x && had.z === z && had.eye === eye && had.range === range && had.clearTo === clearTo && had.version === map.version) return had;
+  const n = map.size, ox = Math.floor(x / CELL), oz = Math.floor(z / CELL), { near, stamp, found } = cache, { bare, tall } = cache.relief, run = ++cache.run;
+  let count = 0;
+  if (ox >= 0 && oz >= 0 && ox < n && oz < n) {
+    const { ends, dx, dz, d: far } = raysFor(range);
+    const home = oz * n + ox;
+    stamp[home] = run; near[home] = 0; found[count++] = home;
+    for (let r = 0, i = 0; r < ends.length; r++) {
+      const end = ends[r];
+      for (let top = -Infinity; i < end; i++) {
+        const cx = ox + dx[i], cz = oz + dz[i];
+        if (cx < 0 || cz < 0 || cx >= n || cz >= n) break;
+        const c = cz * n + cx, d = far[i];
+        if (d >= clearTo) {
+          const seen = (tall[c] - eye) / d >= top, slope = (bare[c] - eye) / d;
+          if (slope > top) top = slope;
+          if (!seen) continue;
+        }
+        if (stamp[c] !== run) { stamp[c] = run; near[c] = d; found[count++] = c; } else if (d < near[c]) near[c] = d;
+      }
+      i = end;
+    }
+  }
+  const cells = found.slice(0, count), d = new Float64Array(count);
+  for (let i = 0; i < count; i++) d[i] = near[cells[i]];
+  const view: View = { x, z, eye, range, clearTo, version: map.version, cells, d };
+  cache.views.set(id, view);
+  return view;
 }
 
 export const townRange = (layers: number): number => S.town + layers * S.perLayer;
 
+const ofTown = (map: MapState, ctx: SimContext, t: Town): View => viewFrom(map, ctx, t.id, t.x, t.z, townEyeHeight(t), townRange(t.layers.length), moundFoot(t.layers.length) + 6);
+const ofLookout = (map: MapState, ctx: SimContext, l: Lookout): View => viewFrom(map, ctx, l.id, l.x, l.z, heightAt(map, l.x, l.z) + BALANCE.lookout.eye, BALANCE.lookout.sight);
+
 export const sight: System = {
   name: 'sight',
   run(world, ctx) {
-    if (every(world, 20, 1) || world.tick === 1) drawLand(world) && ctx.events.push({ type: 'land-changed' });
-    for (const p of world.players) if (every(world, 5, p.id) || world.tick === 1) look(world, p.id);
+    if (every(world, 20, 1) || world.tick === 1) drawLand(world, ctx) && ctx.events.push({ type: 'land-changed' });
+    for (const p of world.players) if (every(world, 5, p.id) || world.tick === 1) look(world, ctx, p.id);
+    if (every(world, 600)) forget(world, ctx);
   },
 };
 
-function look(world: World, player: number): void {
+function look(world: World, ctx: SimContext, player: number): void {
   const map = world.map, seen = world.players[player].sight;
   for (let i = 0; i < seen.length; i++) if (seen[i] === 2) seen[i] = 1;
-  const see = (cell: number): void => { seen[cell] = 2; };
+  const see = ({ cells }: View): void => { for (let i = 0; i < cells.length; i++) seen[cells[i]] = 2; };
   const ours = (owner: number): boolean => sharesSight(world, owner, player);
-  for (const t of world.towns) if (ours(t.owner)) castSight(map, t.x, t.z, townEyeHeight(t), townRange(t.layers.length), see, moundFoot(t.layers.length) + 6);
-  for (const l of world.lookouts) if (ours(l.owner) && l.progress >= 1) castSight(map, l.x, l.z, heightAt(map, l.x, l.z) + BALANCE.lookout.eye, BALANCE.lookout.sight, see);
-  for (const c of world.companies) if (ours(c.owner)) castSight(map, c.x, c.z, heightAt(map, c.x, c.z) + S.eye, S.company, see);
+  for (const t of world.towns) if (ours(t.owner)) see(ofTown(map, ctx, t));
+  for (const l of world.lookouts) if (ours(l.owner) && l.progress >= 1) see(ofLookout(map, ctx, l));
+  for (const c of world.companies) if (ours(c.owner)) see(viewFrom(map, ctx, c.id, c.x, c.z, heightAt(map, c.x, c.z) + S.eye, S.company));
   const known = world.players[player].known;
   for (const t of world.towns) if (seen[cellOf(map, t.x, t.z)] === 2 && !known.includes(t.id)) known.push(t.id);
 }
 
 /** Each cell goes to the town with the strongest claim: the share of its range left over at that distance. */
-function drawLand(world: World): boolean {
+function drawLand(world: World, ctx: SimContext): boolean {
   const map = world.map, land = world.land, claim = new Float32Array(land.length), next = new Uint8Array(land.length);
-  const stake = (owner: number, range: number) => (cell: number, d: number): void => {
-    const c = 1 - d / (range + 1);
-    if (c > claim[cell]) { claim[cell] = c; next[cell] = owner + 1; }
+  const stake = (owner: number, { cells, d, range }: View): void => {
+    for (let i = 0; i < cells.length; i++) {
+      const c = 1 - d[i] / (range + 1), cell = cells[i];
+      if (c > claim[cell]) { claim[cell] = c; next[cell] = owner + 1; }
+    }
   };
-  for (const t of world.towns) { const r = townRange(t.layers.length); castSight(map, t.x, t.z, townEyeHeight(t), r, stake(t.owner, r), moundFoot(t.layers.length) + 6); }
-  for (const l of world.lookouts) if (l.progress >= 1) castSight(map, l.x, l.z, heightAt(map, l.x, l.z) + BALANCE.lookout.eye, BALANCE.lookout.sight, stake(l.owner, BALANCE.lookout.sight));
+  for (const t of world.towns) stake(t.owner, ofTown(map, ctx, t));
+  for (const l of world.lookouts) if (l.progress >= 1) stake(l.owner, ofLookout(map, ctx, l));
   let changed = false;
   for (let i = 0; i < land.length; i++) if (land[i] !== next[i]) { land[i] = next[i]; changed = true; }
   return changed;
+}
+
+/** Drops what gone companies, towns and lookouts saw. */
+function forget(world: World, ctx: SimContext): void {
+  const views = cacheFor(world.map, ctx).views, alive = new Set<number>();
+  for (const list of [world.towns, world.lookouts, world.companies]) for (const e of list) alive.add(e.id);
+  for (const id of views.keys()) if (!alive.has(id)) views.delete(id);
 }
