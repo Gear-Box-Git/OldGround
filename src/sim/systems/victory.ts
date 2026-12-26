@@ -14,7 +14,7 @@ export const victory: System = {
   run(world, ctx) {
     if (world.outcome || !every(world, 10)) return;
     // Conquest: with every rival capital held, a nation with no town left is out.
-    for (const p of world.players) if (p.alive && !world.towns.some(t => t.owner === p.id)) knockOut(world, ctx, p.id);
+    for (const p of world.players) if (p.alive && !world.towns.some(t => t.owner === p.id && !t.free)) knockOut(world, ctx, p.id);
     const teams = new Set(world.players.filter(p => p.alive).map(p => p.team));
     if (teams.size === 0) win(world, ctx, 'last-standing', null);
     else if (teams.size === 1 && new Set(world.players.map(p => p.team)).size > 1) win(world, ctx, 'conquest', [...teams][0]);

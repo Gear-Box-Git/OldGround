@@ -46,6 +46,22 @@ What the design leaves open, what we chose and why. Add to the end. To change on
 31. **A rival's town out of sight stays as you last saw it.** Drawing its walls and houses as they are now would tell you what your scouts have not.
 32. **The fallen lie for 14 seconds, 320 at most.** Long enough to show where the line stood, short enough that a long war stays fast.
 
+## Battles and sieges
+
+These carry a letter, so that areas writing at the same time do not fight over numbers. The amounts are in `sim/data/battle.ts` and `units.ts`.
+
+- **B1. Two ranks fight, and losing half the men breaks a company.** A front therefore lasts about half a minute, long enough to send riders round. An enemy at the side or behind takes nerve every second on top of the damage.
+- **B2. Nobody is stuck in a fight.** A company ordered away leaves and shows its back as it goes. A company ordered forward cannot march through an enemy.
+- **B3. A holding company looks after itself.** It steps out up to 16 m to meet an enemy, archers walk backwards from foot soldiers unless they stand higher, and riders go for archers who shoot at them. It never chases, so a line stays where it was put.
+- **B4. A charge costs nerve while it runs** and ends by itself at half nerve. Riders who charge set spears from the front take the shock themselves.
+- **B5. People at home defend their town.** Up to 40 throw stones from a shut wall, and every four count as one defender in the square. A lone company can take a hamlet but not a capital.
+- **B6. Only rams open walls in useful time.** Spears can do it if nobody is at home. Archers wait out of reach of stones.
+- **B7. Attackers go in where the wall is down,** and walk round to it if they must.
+- **B8. Mending walls costs clay and takes time,** and stops while an enemy is within 60 m. The kiln's gift mends all the time, but never closes a breach.
+- **B9. Keep, strip or free.** The captor has 20 seconds, and silence keeps the town. Stripping moves its three newest gifts into the capital's own layers and leaves a ruin with the rest. A capital with no layer gets goods instead. A free town stays on its liberator's side: it shares sight at once, never resists, makes no goods and takes no orders, and does not count as a town when deciding who is out.
+- **B10. Half of the damage to fleeing soldiers is spared,** so most of them get home to their fields.
+- **B11. Companies earn rank by men felled:** 15, 40 and 90.
+
 ## Sound
 
 33. **Every sound is made in code when the game starts,** by a worker, from struck modes, filtered noise and synthetic voices (`src/audio/sounds.ts`). Nothing to license, 17 kB to download, and each recipe is tested like any other function. It takes a few seconds, so the sounds a player needs first are made first.
