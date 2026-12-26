@@ -2,11 +2,12 @@
 import * as THREE from 'three';
 import { alongLine, lineLength, plotPosition, sharesSight } from '../../sim/geometry.ts';
 import type { Town, World, Worksite } from '../../sim/index.ts';
-import { knowsTown, sightAt } from '../../sim/view.ts';
+import { canSee, knowsTown, sightAt } from '../../sim/view.ts';
 import { groundAt } from '../ground.ts';
 import { Kit } from '../kit.ts';
 import { landMaterial } from '../materials.ts';
 import { boat, LOADS, worker, type LoadKind } from '../models/figures.ts';
+import { camp } from '../models/camp.ts';
 import { gates, waysIn } from '../models/town.ts';
 import { STUFF as S, TEAMS } from '../palette.ts';
 import { Eye, Pool } from '../pool.ts';
@@ -27,6 +28,8 @@ export class WorkLayer implements Layer {
   private readonly boats: Pool;
   private readonly eye = new Eye();
   private readonly mat = landMaterial({ grain: 0.2 });
+  private readonly cloths = TEAMS.map(t => landMaterial({ team: t.cloth, grain: 0.12 }));
+  private readonly camp = new Map<number, { key: string; mesh: THREE.Mesh; x: number; z: number }>();
   private readonly drawn = new Map<number, THREE.Mesh>();
   private readonly ways = new Map<string, { line: number[]; length: number }>();
   private readonly water = new Map<number, (Waterway & { length: number }) | null>();
@@ -54,8 +57,29 @@ export class WorkLayer implements Layer {
       this.fleet(view, t, cloth);
     }
     for (const [id, m] of this.drawn) if (id > 0 ? !sites.has(id) : !world.towns.some(t => t.id === -id)) { this.root.remove(m); m.geometry.dispose(); this.drawn.delete(id); if (id < 0) this.water.delete(-id); }
+    this.camps(view);
     for (const p of pools) p.end();
     this.boats.end();
+  }
+
+  /** Supply camps. One out of sight stays as we last saw it. */
+  private camps(view: View): void {
+    const { world, me, time } = view;
+    for (const [id, had] of this.camp) if (!world.depots.some(d => d.id === id) && sightAt(world, me, had.x, had.z) === 2) { this.root.remove(had.mesh); had.mesh.geometry.dispose(); this.camp.delete(id); }
+    for (const d of world.depots) {
+      if (!canSee(world, me, d)) continue;
+      const key = `${d.owner}|${Math.floor(Math.min(1, d.progress) * 4)}|${Math.ceil(d.grain / 20)}`, had = this.camp.get(d.id), base = groundAt(world.map, d.x, d.z), cloth = TEAMS[d.owner].cloth;
+      if (had?.key !== key) {
+        if (had) { this.root.remove(had.mesh); had.mesh.geometry.dispose(); }
+        const mesh = new THREE.Mesh(camp(d.progress, d.grain, (x, z) => groundAt(world.map, d.x + x, d.z + z) - base), this.cloths[d.owner % this.cloths.length]);
+        mesh.position.set(d.x, base, d.z); mesh.castShadow = mesh.receiveShadow = true;
+        this.root.add(mesh); this.camp.set(d.id, { key, mesh, x: d.x, z: d.z });
+      }
+      for (let i = 0; i < 3; i++) {
+        const a = i * 2.1 + 0.6 + Math.sin(time * 0.12 + i * 2) * 0.35, moving = Math.abs(Math.cos(time * 0.12 + i * 2)) > 0.45, way = Math.cos(time * 0.12 + i * 2) > 0 ? 1 : -1, x = d.x + Math.sin(a) * 6.6, z = d.z + Math.cos(a) * 6.6;
+        this.person(world, d.progress < 1 ? 'axe' : i ? 'sack' : 'none', x, z, d.progress < 1 ? a + Math.PI : a + (way * Math.PI) / 2, cloth, d.progress >= 1 && moving ? time * 3 + i : 0, d.progress < 1 ? 0.3 + Math.sin(time * 5 + i * 2) * 0.6 : 0);
+      }
+    }
   }
 
   private person(world: World, load: LoadKind, x: number, z: number, turn: number, cloth: number, walk: number, act = 0, lean = 0): void {
