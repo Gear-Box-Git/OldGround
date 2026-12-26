@@ -24,6 +24,8 @@
     "soak": "tsx tools/soak.ts",
     "matches": "tsx tools/matches.ts",
     "try": "tsx tools/try.ts",
+    "ui": "tsx tools/ui.ts",
+    "learn": "tsx tools/learn.ts",
     "frames": "tsx tools/frames.ts",
     "listen": "tsx tools/listen.ts",
     "desktop": "npm run build && electron .",

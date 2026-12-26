@@ -78,6 +78,21 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **B10. Half of the damage to fleeing soldiers is spared,** so most of them get home to their fields.
 - **B11. Companies earn rank by men felled:** 15, 40 and 90.
 
+## Interface and first steps
+
+- **F1. The interface is drawn at 1600 by 900 and scaled as a whole,** down to 76% and up to four times, then by the player's text size. Below about 1300 units of width it switches to a tighter layout. `npm run ui` opens every panel at eight window sizes and fails when something sticks out, overlaps or cuts off its words.
+- **F2. Plots and burials are chosen on the land.** The free plots glow, Enter takes the nearest, and Shift keeps building. In a Turning the ground opens at once, and each pick lights up the place where it will lie.
+- **F3. A greyed button still answers.** Clicking it says what is missing. Buttons and keys share one list of actions (`ui/actions.ts`), so they can never disagree.
+- **F4. A company belongs to one numbered group.** Forty companies then read as a few groups, each with one sign on the land and one chip on the screen that turns red when something in it is in trouble. Neighbours with the same trouble share one word.
+- **F5. Alarms go to the place.** A click or one key does it, the small map flashes, and things that repeat are counted on one card. Bad news pushes out good news.
+- **F6. What cannot wait stands above the news, whatever is selected:** the choice for a captured town, and the conquest countdown for both sides.
+- **F7. The lessons are done by doing.** Each step ends when the world shows that it happened, in whatever order the player got there. They point at one button or one place at a time, and can be skipped. When a road, a town or the army is lost, the lesson for it comes back. `tests/guide.test.ts` plays them to the letter and must win, and `npm run learn` clicks through them in the real game.
+- **F8. The first match starts with a fuller store** (160 timber, 120 clay) on fixed land, which cuts the first wait for clay from four minutes to two. Someone who does what the lessons say, and little else, wins in 21 or 22 minutes. An easy rival keeps two towns and three companies for now and only defends itself. Area G's new opponent will replace that.
+- **F9. The match ends with its story:** the turning points in order, and what each side left underground. The player may close it and look at the land.
+- **F10. Seven Ruins is not offered yet,** because its ruins do nothing before stage 2.
+- **F11. Everyone in a network match shares one clock,** so its speed cannot be changed there.
+- **F12. The interface never shows what fog hides.** News, order marks and lessons place a rival's town only once it is known. The one exception is the first match, which says in which direction the rival lives, because a newcomer would not know where to look.
+
 ## Marching
 
 - **M1. Companies ordered together march together,** at the pace of the slowest. The middle of the group sets the pace: whoever is ahead slows down, whoever is behind hurries. Riders sent alone ride at full speed.

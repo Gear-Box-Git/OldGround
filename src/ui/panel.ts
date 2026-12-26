@@ -2,15 +2,25 @@
 import type { BuildingKind, CommandBody, SimEvent, World } from '../sim/index.ts';
 import type { Renderer } from '../render/index.ts';
 
+export interface Spot { x: number; z: number }
+/** Something the player should hear about. With `at`, a click or the alarm key goes there. */
+export interface Tell { bad?: boolean; at?: Spot; /** Runs after the view has gone there. */ then?: () => void }
+
 export interface Game {
   readonly world: World;
   readonly me: number;
   readonly renderer: Renderer;
+  /** Ids of companies, towns or a road. */
   readonly selected: Set<number>;
+  /** Named groups of companies, by the digit that picks them. */
+  readonly groups: Map<number, number[]>;
+  hovered: number | null;
   /** Town being cut open, or null. */
   cutTown: number | null;
+  /** The list open above the selected town's buttons. */
+  menu: 'none' | 'build' | 'muster' | 'clear';
   /** Set while the next click on the land places something. */
-  placing: 'town' | { build: BuildingKind; townId: number } | null;
+  placing: 'town' | 'depot' | { build: BuildingKind; townId: number } | null;
   /** The Turning being prepared: which town, and the plots chosen for burial so far. */
   burying: { townId: number; plots: readonly number[] } | null;
   /** Why the spot under the mouse will not do for a town, or null. */
@@ -20,6 +30,7 @@ export interface Game {
   /** Why an order cannot be given now, or null. */
   why(body: CommandBody): string | null;
   select(ids: Iterable<number>): void;
+  tell(text: string, more?: Tell): void;
 }
 
 /** One panel, in one file. `update` runs about ten times a second; `frame` every frame, for things pinned to the land. */

@@ -25,7 +25,7 @@ const tick = (page: Page): Promise<number> => page.evaluate(() => (window as any
 
 let page = await open();
 check('a new player is not offered saves', await page.getByRole('button', { name: 'Go on' }).count() === 0);
-await click(page, 'Play');
+await click(page, 'New match'); await click(page, 'Start');
 await page.evaluate(() => { const o = (window as any).oldground; o.session.skip(1000); });
 await page.waitForFunction(async () => (await (await (window as any).oldground.shelf).saves.list()).length > 0);
 await page.close(); // No warning, no goodbye.

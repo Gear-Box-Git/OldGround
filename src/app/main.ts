@@ -5,22 +5,30 @@ import '@fontsource/alegreya-sans/700.css';
 import '../ui/theme.css';
 import { Sound } from '../audio/index.ts';
 import { Renderer } from '../render/index.ts';
-import { AGES } from '../sim/data/ages.ts';
-import { checkCommand, type Command, type CommandBody, type SimEvent } from '../sim/index.ts';
+import { checkCommand, type Command, type CommandBody, type MatchConfig, type SimEvent } from '../sim/index.ts';
 import { TICKS_PER_SECOND } from '../sim/geometry.ts';
 import { DockPanel } from '../ui/dock.ts';
 import { button, el } from '../ui/dom.ts';
+import { GroupPanel } from '../ui/groups.ts';
+import { GuidePanel, STEPS } from '../ui/guide.ts';
+import { actionFor, loadKeys, readLayout } from '../ui/keys.ts';
 import { LabelPanel } from '../ui/labels.ts';
 import { MinimapPanel } from '../ui/minimap.ts';
-import type { Game, Panel } from '../ui/panel.ts';
+import { NewsPanel } from '../ui/news.ts';
+import type { Game, Panel, Tell } from '../ui/panel.ts';
+import { fitUi, setTextSize } from '../ui/scale.ts';
+import { configFor, firstConfig, setupBox, type Choice } from '../ui/setup.ts';
 import { soundCard } from '../ui/sound.ts';
+import { endBox, Story } from '../ui/story.ts';
+import { TipPanel } from '../ui/tips.ts';
 import { TopPanel } from '../ui/top.ts';
-import { brokenBox, savesBox, settingsBox } from './boxes.ts';
+import { TurningPanel } from '../ui/turning.ts';
+import { brokenBox, howBox, savesBox, settingsBox } from './boxes.ts';
 import { describeWith, report, watchErrors } from './crash.ts';
 import { Input } from './input.ts';
 import { canSave, Match, quickMatch } from './match.ts';
-import { AUTOSAVE_TICKS, newRun, openSaves, problem, type About, type Run, type Saves, type View } from './saves.ts';
-import { readSettings } from './settings.ts';
+import { AUTOSAVE_TICKS, newRun, openSaves, problem, type About, type Run, type Saves, type Screen, type View } from './saves.ts';
+import { readSettings, writeSettings } from './settings.ts';
 
 const ui = document.getElementById('ui')!;
 let session: Session | null = null;
@@ -28,16 +36,33 @@ const shelf = openSaves();
 let saves: Saves | null = null;
 void shelf.then(s => { saves = s.saves; });
 const settings = readSettings();
+loadKeys(settings.keys); void readLayout(); setTextSize(settings.text); fitUi(ui);
 watchErrors();
 describeWith(() => ({ ...session?.facts() }));
 
-/** `show` runs a match behind the title screen, with nothing to click. `me` is the player at this machine. */
-interface SessionOptions { show?: boolean; me?: number; run?: Run; view?: View }
+/** The land of the first match: gentle, with a pit and woods close to home. */
+const FIRST_SEED = 7;
+const SPEEDS = [0.5, 1, 2] as const;
+
+interface SessionOptions {
+  /** Runs a match behind the title screen, with nothing to click. */
+  show?: boolean;
+  /** The player at this machine. */
+  me?: number;
+  run?: Run;
+  view?: View;
+  screen?: Screen;
+  /** Starts the lessons of the first match. */
+  guided?: boolean;
+}
 
 class Session implements Game {
   readonly me: number;
   readonly selected = new Set<number>();
+  readonly groups = new Map<number, number[]>();
+  hovered: number | null = null;
   cutTown: number | null = null;
+  menu: Game['menu'] = 'none';
   placing: Game['placing'] = null;
   burying: Game['burying'] = null;
   siteProblem: string | null = null;
@@ -45,9 +70,12 @@ class Session implements Game {
   speed = 1;
   readonly renderer: Renderer;
   readonly match: Match;
+  readonly story: Story;
+  readonly input: Input | null = null;
   private readonly sound: Sound;
   private readonly panels: Panel[] = [];
-  private readonly input: Input | null = null;
+  private readonly news = new NewsPanel();
+  private readonly guide: GuidePanel | null = null;
   private last = performance.now();
   private owed = 0;
   private sinceUi = 1;
@@ -56,21 +84,23 @@ class Session implements Game {
   over = false;
   private readonly show: boolean;
   readonly run: Run;
+  private warned = false;
 
-  constructor(match: Match, { show = false, me = 0, run = newRun(), view }: SessionOptions = {}) {
-    this.show = show;
-    this.me = me;
-    this.match = match;
-    this.run = run;
+  constructor(match: Match, { show = false, me = 0, run = newRun(), view, screen, guided = false }: SessionOptions = {}) {
+    this.show = show; this.me = me; this.match = match; this.run = run;
+    this.story = new Story(match.world.players.length, screen?.story);
     // A canvas keeps its graphics context for life, so each match gets a new one.
     const old = document.getElementById('land')!;
     this.canvas = el('canvas'); this.canvas.id = 'land'; old.replaceWith(this.canvas);
     this.renderer = new Renderer(this.canvas, this.world, this.me);
     this.sound = new Sound(this.world, this.me, show);
     if (!show) {
-      this.panels = [new LabelPanel(), new TopPanel(this), new MinimapPanel(this), new DockPanel()];
+      for (const [digit, ids] of screen?.groups ?? []) this.groups.set(digit, ids);
+      const pace = { speed: () => this.speed, next: () => this.setSpeed(SPEEDS[(SPEEDS.indexOf(this.speed as 1) + 1) % SPEEDS.length]), stopped: () => match.turns.waiting?.() ?? null };
+      if (guided || screen?.guide) this.guide = new GuidePanel(() => { settings.taught = true; writeSettings(settings); }, screen?.guide, at => this.news.ring(at));
+      this.panels = [new LabelPanel(), new TurningPanel(this), new TopPanel(this, pace), new MinimapPanel(this, this.news), new DockPanel(), new GroupPanel(), this.news, ...(this.guide ? [this.guide] : []), new TipPanel()];
       for (const p of this.panels) ui.append(p.root);
-      this.input = new Input(this, this.canvas, ui);
+      this.input = new Input(this, this.canvas, ui, { edge: () => settings.edge, goToAlarm: () => this.news.goToLast(this), faster: by => this.setSpeed(SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, SPEEDS.indexOf(this.speed as 1) + by))]) });
     }
     this.renderer.setQuality(settings.quality);
     if (view) { this.renderer.jump(view.x, view.z); this.renderer.setZoom(view.zoom); }
@@ -80,10 +110,18 @@ class Session implements Game {
   }
 
   get world() { return this.match.world; }
-  private readonly fit = (): void => this.renderer.resize(innerWidth, innerHeight, devicePixelRatio);
+  private readonly fit = (): void => { fitUi(ui); this.renderer.resize(innerWidth, innerHeight, devicePixelRatio); };
   send(body: CommandBody): void { this.sound.ordered(body); this.match.turns.submit(this.me, body); }
   why(body: CommandBody): string | null { return checkCommand(this.world, { ...body, player: this.me } as Command, this.match.ctx); }
   select(ids: Iterable<number>): void { const next = [...ids]; this.selected.clear(); for (const id of next) this.selected.add(id); }
+  tell(text: string, more?: Tell): void { this.news.say(this, text, more); }
+  /** Everyone in a network match shares one clock, so there it stays at the usual pace. */
+  private setSpeed(speed: number): void {
+    if (this.match.turns.pause) { this.tell('Everyone shares the clock in this match'); return; }
+    this.speed = speed; this.tell(speed < 1 ? 'Half speed' : speed > 1 ? 'Double speed' : 'Usual speed');
+  }
+  /** Stops this machine's own clock. A network match goes on for everyone. */
+  pause(on: boolean): void { if (!this.match.turns.pause) this.paused = on; }
 
   /** Runs ticks at once, without drawing. Tests and screenshots use it. */
   skip(ticks: number): void { for (let i = 0; i < ticks; i++) this.tick(); }
@@ -92,11 +130,10 @@ class Session implements Game {
   async save(kind: About['kind']): Promise<void> {
     if (!saves) await shelf;
     if (this.show || this.over || !canSave(this.match)) return;
-    const { focus, zoom } = this.renderer;
-    await saves!.save(this.match, this.run, this.me, kind, { x: focus.x, z: focus.z, zoom });
+    const { focus, zoom } = this.renderer, screen: Screen = { groups: [...this.groups], guide: this.guide && this.guide.state.step < STEPS.length ? this.guide.state : undefined, story: this.story.tale };
+    await saves!.save(this.match, this.run, this.me, kind, { x: focus.x, z: focus.z, zoom }, screen);
   }
   autosave(): void { this.save('auto').catch(e => { report(e, 'saving'); if (!this.warned) { this.warned = true; warn('The game cannot save by itself just now. Your disk may be full.'); } }); }
-  private warned = false;
   /** For error reports. */
   facts(): Record<string, unknown> { const { config, tick } = this.world; return { seed: config.seed, map: config.map, tick, players: config.players.length, ...this.renderer.stats(), quality: settings.quality }; }
 
@@ -104,8 +141,9 @@ class Session implements Game {
     let events: SimEvent[] | null;
     try { events = this.match.tick(); } catch (e) { this.fail(e); return false; }
     if (!events) return false;
+    // Telling and showing what happened may fail without harm to the match.
+    try { this.story.events(events, this.world); } catch (e) { report(e, 'telling the story'); }
     if (this.world.tick % AUTOSAVE_TICKS === 0) this.autosave();
-    // Showing what happened may fail without harm to the match.
     try { this.renderer.events(events, this.view(0, 1)); this.sound.events(events); for (const p of this.panels) p.events?.(events, this); } catch (e) { report(e, 'drawing'); }
     this.ended(events);
     return true;
@@ -121,7 +159,7 @@ class Session implements Game {
   }
 
   private view(dt: number, blend: number) {
-    return { world: this.world, me: this.me, dt, blend, selected: this.selected, hovered: this.input?.hovered ?? null, cutTown: this.cutTown, burying: this.burying, marks: dt > 0 ? this.input?.marks(dt) ?? [] : [], camera: this.renderer.camera, focus: this.renderer.focus, zoom: this.renderer.zoom, time: 0 };
+    return { world: this.world, me: this.me, dt, blend, selected: this.selected, hovered: this.hovered, cutTown: this.cutTown, burying: this.burying, marks: dt > 0 ? this.input?.marks(dt) ?? [] : [], camera: this.renderer.camera, focus: this.renderer.focus, zoom: this.renderer.zoom, time: 0 };
   }
 
   private readonly frame = (now: number): void => {
@@ -144,6 +182,8 @@ class Session implements Game {
   };
 
   draw(dt: number): void {
+    // A stripped town takes its cut ground with it.
+    if (this.cutTown !== null && !this.world.towns.some(t => t.id === this.cutTown)) this.cutTown = null;
     if (this.show) this.renderer.turnBy(dt * 0.03);
     this.input?.update(dt);
     this.renderer.draw(this.view(dt, Math.min(1, this.owed)));
@@ -155,30 +195,41 @@ class Session implements Game {
   }
 
   private ended(events: SimEvent[]): void {
-    if (this.show || !(events.some(e => e.type === 'match-over') || events.some(e => e.type === 'player-out' && e.player === this.me))) return;
-    if (this.over) return;
-    this.over = true;
+    if (this.show || this.over || !(events.some(e => e.type === 'match-over') || events.some(e => e.type === 'player-out' && e.player === this.me))) return;
+    this.over = true; this.burying = this.placing = this.cutTown = null; this.menu = 'none';
     void shelf.then(({ saves }) => saves.finish(this.run.match)).catch(e => report(e, 'saving'));
-    const won = this.world.outcome?.team === this.world.players[this.me].team;
-    const age = Math.max(0, ...this.world.towns.filter(t => t.owner === this.me).map(t => t.age));
-    const box = el('div', 'full', el('div', 'card', el('h2', '', won ? 'The land is yours' : 'Your towns are ruins now'),
-      el('p', '', won ? `You reached the ${AGES[age].name} and hold every rival capital, after ${Math.round(this.world.tick / 600)} minutes.` : 'Someone else will build on top of them.'),
-      el('div', 'row', button('Play again', () => { box.remove(); play(); }), button('Title', () => { box.remove(); title(); }))));
-    ui.append(box);
+    if (this.guide) { settings.taught = true; writeSettings(settings); }
+    const back = button('Back to the story', () => { back.remove(); this.showStory(back); }, 'storyback');
+    this.showStory(back);
+  }
+  /** Shows how it went. The player may close it to look at the land, and open it again. */
+  private showStory(back: HTMLElement): void {
+    ui.append(endBox(this.world, this.me, this.story, { again: () => (this.guide ? play(settings.choice) : again()), look: () => ui.append(back), leave: title }));
   }
 
   stop(): void { this.running = false; }
-  dispose(): void { this.stop(); this.input?.dispose(); for (const p of this.panels) p.root.remove(); removeEventListener('resize', this.fit); this.sound.dispose(); this.renderer.dispose(); }
+  dispose(): void { this.stop(); this.input?.dispose(); for (const p of this.panels) p.root.remove(); removeEventListener('resize', this.fit); this.sound.dispose(); this.renderer.dispose(); this.match.turns.close?.(); }
 }
 
 const freshSeed = (): number => Math.floor(Math.random() * 1e9);
+/** Sets up the same kind of match again, on new land. */
+let again: () => void = () => play(settings.choice);
 
-function play(seed = freshSeed()): void {
-  session?.dispose(); ui.replaceChildren();
-  session = new Session(new Match(quickMatch(seed)));
-  const help = el('div', 'card help', el('h3', '', 'Your first minutes'), el('p', '', 'Click your town, then Build. Put up a kiln, a granary and a barracks: you need three buildings to bury. Add a house before you call up soldiers.'), el('p', '', 'With 200 clay and 20 people, choose Turn. Your town rises on what you buried.'), el('div', 'row', button('Got it', () => help.remove())));
-  ui.append(help);
+function start(match: Match, options: SessionOptions): Session {
+  session?.dispose(); session = null; ui.replaceChildren(); pauseCard = null;
+  return session = new Session(match, options);
 }
+function begin(config: MatchConfig, options: SessionOptions = {}): void { start(new Match(config), options); }
+
+/** A match against the computer. A bare number is a seed, for tests and pictures. */
+function play(choice: Choice | number = settings.choice): void {
+  if (typeof choice === 'number') { begin(quickMatch(choice)); return; }
+  again = () => play(choice);
+  settings.choice = choice; writeSettings(settings);
+  begin(configFor(choice, freshSeed()));
+}
+/** The first match, which teaches the game as it goes. */
+function learn(): void { begin(firstConfig(FIRST_SEED), { guided: true }); }
 
 function warn(text: string): void { const box = el('div', 'card notice', el('p', '', text), button('Got it', () => box.remove())); ui.append(box); }
 
@@ -211,8 +262,7 @@ async function resume(about: About): Promise<void> {
     const { match, run } = await (await shelf).saves.load(about);
     await keepThen(() => {
       try {
-        session?.dispose(); session = null; ui.replaceChildren(); pause = null;
-        session = new Session(match, { run, view: about.view });
+        start(match, { run, view: about.view, screen: about.screen });
         togglePause();
       } catch (e) { failed(e); }
     });
@@ -227,55 +277,53 @@ async function openSavesBox(): Promise<void> {
     ui.append(box);
   } catch (e) { report(e, 'opening a save'); warn('Your saves cannot be read just now.'); } finally { opening = false; }
 }
-const openSettings = (): void => { if (!document.querySelector('.how')) ui.append(settingsBox(settings, () => session?.renderer.setQuality(settings.quality))); };
+const openSettings = (): void => { if (!document.querySelector('.how')) ui.append(settingsBox(settings, () => { setTextSize(settings.text); fitUi(ui); session?.renderer.setQuality(settings.quality); })); };
+const openSound = (): void => { const card = soundCard(() => card.remove()); ui.append(card); };
+const openSetup = (): void => ui.append(setupBox(settings.choice, play));
 
 function title(): void {
-  session?.dispose(); ui.replaceChildren();
   const config = quickMatch(7);
   for (const p of config.players) p.controller = 'computer';
-  session = new Session(new Match(config), { show: true });
-  session.renderer.setZoom(170);
-  const row = el('div', 'row', button('Play', () => play()), button('How to play', () => ui.append(howTo())), button('Sound', openSound), button('Settings', openSettings));
-  const menu = el('div', 'full menu', el('h1', '', 'Old Ground'), row);
-  ui.append(menu);
+  start(new Match(config), { show: true }).renderer.setZoom(170);
+  const first = [button('Your first match', learn), button('New match', openSetup)];
+  // Whoever has played it is offered a new match first.
+  if (settings.taught) first.reverse();
+  first[1].classList.add('quiet');
+  const row = el('div', 'row', ...first), more = el('div', 'row', button('How to play', () => ui.append(howBox()), 'quiet'), button('Settings', openSettings, 'quiet'), button('Sound', openSound, 'quiet'));
+  ui.append(el('div', 'full menu', el('h1', '', 'Old Ground'), el('p', '', 'Build a town, bury it, and build a better one on top.'), row, more));
   // Only when there is something to open.
   void shelf.then(({ saves }) => saves.list()).then(list => {
     const last = list.find(a => !problem(a));
-    if (last) row.prepend(button('Go on', () => void resume(last)));
-    if (list.length) row.insertBefore(button('Open a save', () => void openSavesBox()), row.lastChild);
+    if (last) { for (const b of first) b.classList.add('quiet'); row.prepend(button('Go on', () => void resume(last))); }
+    if (list.length) more.prepend(button('Open a save', () => void openSavesBox(), 'quiet'));
   }).catch(e => report(e, 'opening a save'));
 }
 
-function openSound(): void { const card = soundCard(() => card.remove()); ui.append(card); }
+/** Escape does what the way out of a card does, so that nothing it still has to do is skipped. */
+function closeBox(box: Element): void { const b = [...box.querySelectorAll('button')].find(b => ['Close', 'Back', 'Stay'].includes(b.textContent ?? '')); if (b) b.click(); else box.remove(); }
 
-function howTo(): HTMLElement {
-  const rows: [string, string][] = [['Left click or drag', 'Select a town or companies'], ['Right click', 'March, or attack what is there. Drag to choose the facing'], ['Shift', 'Add to the selection, or queue an order'], ['WASD or screen edge', 'Move. Wheel zooms, Q and E turn'], ['Hold Space', 'Cut the ground open'], ['F, H', 'All companies, home'], ['Ctrl + 1 to 9', 'Name a group. 1 to 9 picks it'], ['P, Esc', 'Pause']];
-  const table = el('table'); for (const [k, v] of rows) table.append(el('tr', '', el('td', '', k), el('td', '', v)));
-  const box = el('div', 'full how', el('div', 'card', el('h2', '', 'How to play'), table, el('div', 'row', button('Close', () => box.remove()))));
-  return box;
-}
-
-let pause: HTMLElement | null = null;
+let pauseCard: HTMLElement | null = null;
 addEventListener('keydown', e => {
-  const card = document.querySelector('.how');
-  if (card && e.code === 'Escape') { card.remove(); return; }
-  if (!session || session.over || e.repeat || card || !(e.code === 'KeyP' || e.code === 'Escape') || document.querySelector('.menu')) return;
-  if (session.placing) { session.placing = null; return; }
+  if (e.repeat) return;
+  const escape = e.code === 'Escape', cards = document.querySelectorAll('.how');
+  if (cards.length) { if (escape) closeBox(cards[cards.length - 1]); return; }
+  if (!session?.input || session.over || !(escape || actionFor(e.code) === 'pause')) return;
+  if (escape && !pauseCard && (session.input.back() || session.cutTown !== null)) { session.cutTown = null; return; }
   togglePause();
 });
 
 function togglePause(): void {
-  const s = session!;
-  s.paused = !s.paused;
-  pause?.remove(); pause = null;
-  if (!s.paused) return;
-  const close = (): void => { s.paused = false; pause?.remove(); pause = null; };
+  const s = session!, open = pauseCard === null;
+  s.pause(open);
+  pauseCard?.remove(); pauseCard = null;
+  if (!open) return;
+  const close = (): void => { s.pause(false); pauseCard?.remove(); pauseCard = null; };
   const save = button('Save', () => { save.disabled = true; s.save('hand').then(() => { save.textContent = 'Saved'; }, e => { report(e, 'saving'); save.textContent = 'Could not save'; save.disabled = false; }); });
   // A network match lives on every player's machine, so it cannot be kept by one.
   save.disabled = !canSave(s.match);
-  const leave = button('Leave the match', () => { leave.disabled = true; void keepThen(() => { if (session === s) { close(); title(); } }).finally(() => { leave.disabled = false; }); });
-  pause = el('div', 'full', el('div', 'card', el('h2', '', 'Paused'), el('div', 'row', button('Go on', close), save, button('Open a save', () => void openSavesBox())), el('div', 'row', button('Settings', openSettings), button('Sound', openSound), button('How to play', () => ui.append(howTo())), leave)));
-  ui.append(pause);
+  const leave = button('Leave the match', () => { leave.disabled = true; void keepThen(() => { if (session === s) { close(); title(); } }).finally(() => { leave.disabled = false; }); }, 'quiet');
+  pauseCard = el('div', 'full', el('div', 'card', el('h2', '', 'Paused'), el('div', 'row', button('Go on', close), save, button('Open a save', () => void openSavesBox())), el('div', 'row', button('Settings', openSettings, 'quiet'), button('Sound', openSound, 'quiet'), button('How to play', () => ui.append(howBox()), 'quiet'), leave)));
+  ui.append(pauseCard);
 }
 // You may be about to close the window or the lid. The desktop window also calls `closing` and waits for it.
 document.addEventListener('visibilitychange', () => { if (document.hidden) session?.autosave(); });
@@ -286,4 +334,4 @@ const closing = async (): Promise<void> => { session?.stop(); await session?.sav
 title();
 
 // Handle for screenshots and smoke tests.
-Object.assign(window, { oldground: { play, title, resume, shelf, closing, get session() { return session; } } });
+Object.assign(window, { oldground: { play, learn, title, resume, shelf, closing, get session() { return session; } } });

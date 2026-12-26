@@ -4,6 +4,7 @@ import { Ground } from '../sim/types.ts';
 import { knownTowns, visibleCompanies } from '../sim/view.ts';
 import { TEAMS } from '../render/palette.ts';
 import { el } from './dom.ts';
+import type { NewsPanel } from './news.ts';
 import type { Game, Panel } from './panel.ts';
 
 export class MinimapPanel implements Panel {
@@ -11,8 +12,10 @@ export class MinimapPanel implements Panel {
   private readonly canvas = el('canvas');
   private readonly small = document.createElement('canvas');
   private at = 0;
+  private readonly pings: NewsPanel['pings'];
 
-  constructor(game: Game) {
+  constructor(game: Game, news: NewsPanel) {
+    this.pings = news.pings;
     this.root = el('div', 'card map', this.canvas);
     this.canvas.width = 480; this.canvas.height = 376;
     this.small.width = this.small.height = game.world.map.size;
@@ -44,6 +47,7 @@ export class MinimapPanel implements Panel {
     const hex = (h: number): string => '#' + h.toString(16).padStart(6, '0');
     for (const t of knownTowns(world, me)) { c.fillStyle = '#f7edd6'; c.fillRect(f.x + t.x * f.k - 9, t.z * f.k - 9, 18, 18); c.fillStyle = hex(TEAMS[t.owner].cloth); c.fillRect(f.x + t.x * f.k - 6, t.z * f.k - 6, 12, 12); }
     for (const a of visibleCompanies(world, me)) { c.fillStyle = hex(TEAMS[a.owner].glow); c.beginPath(); c.arc(f.x + a.x * f.k, a.z * f.k, 5, 0, 7); c.fill(); }
+    for (const p of this.pings) { const age = performance.now() / 1000 - p.since; if (age > 6) continue; c.strokeStyle = '#b8281c'; c.lineWidth = 5; c.beginPath(); c.arc(f.x + p.x * f.k, p.z * f.k, 8 + (age % 1) * 34, 0, 7); c.stroke(); }
     const corners = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([x, y]) => game.renderer.overPlane(x, y));
     { c.strokeStyle = '#fff6df'; c.lineWidth = 3; c.beginPath(); corners.forEach((p, i) => (i ? c.lineTo(f.x + p.x * f.k, p.z * f.k) : c.moveTo(f.x + p.x * f.k, p.z * f.k))); c.closePath(); c.stroke(); }
   }
