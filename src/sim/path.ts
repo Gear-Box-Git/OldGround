@@ -28,6 +28,10 @@ export interface Grid {
   /** 1 on a road that speeds this player up, or null when there is none. */
   road: Uint8Array | null;
   fields: Map<number, Field>;
+  /** The same for two grids only if they are the same land for the same traveller. */
+  key: string;
+  /** Last tick anyone asked for it. */
+  used: number;
 }
 interface Land {
   map: MapState; version: number;
@@ -125,13 +129,15 @@ export class Finder {
     const into = k.shut.find(t => len(x - t.x, z - t.z) < FOOT_OF_WALL), key = into ? `${k.key}|${into.id}` : k.key;
     let g = land.grids.get(key);
     if (!g) {
-      if (land.grids.size >= 24) { for (const old of land.grids.values()) land.fields -= old.fields.size; land.grids.clear(); land.fields = 0; }
-      land.grids.set(key, g = this.build(horse ? land.riders : land.foot, k.shut, into, k.roads));
+      // Make room, but never throw out what this tick or the last one needed.
+      if (land.grids.size >= 64) for (const [name, old] of land.grids) if (old.used < world.tick - 1) { land.fields -= old.fields.size; land.grids.delete(name); }
+      land.grids.set(key, g = this.build(key, horse ? land.riders : land.foot, k.shut, into, k.roads));
     }
+    g.used = world.tick;
     return g;
   }
 
-  private build(base: Float32Array, shut: Town[], into: Town | undefined, roads: World['roads']): Grid {
+  private build(key: string, base: Float32Array, shut: Town[], into: Town | undefined, roads: World['roads']): Grid {
     const { world } = this, map = world.map, n = map.size, cost = base.slice(), road = roads.length ? new Uint8Array(n * n) : null;
     for (const r of roads) for (let i = 0; i + 3 < r.line.length; i += 2) {
       const dx = r.line[i + 2] - r.line[i], dz = r.line[i + 3] - r.line[i + 1], steps = Math.ceil(len(dx, dz) / 2);
@@ -146,7 +152,12 @@ export class Finder {
         if (closed ? d < out : Math.abs(d - WALL_RADIUS) < 2.9 && Math.min(dx, dz) > 4.5 && t.walls[sectionFacing(t, wx, wz)] > 0) cost[z * n + x] = 0;
       }
     }
-    return { cost, road, fields: new Map() };
+    return { cost, road, fields: new Map(), key, used: world.tick };
+  }
+
+  /** The enemy town with shut gates that a point lies in, if any. */
+  shutAt(player: number, x: number, z: number): Town | undefined {
+    return this.world.towns.find(t => len(x - t.x, z - t.z) < FOOT_OF_WALL && shutTo(this.world, t, player));
   }
 
   /** Time to walk a straight line, or Infinity when something is in the way. */

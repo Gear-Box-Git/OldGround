@@ -35,3 +35,4 @@ What the design leaves open, what we chose and why. Add to the end. To change on
 23. **From the Road Age, roads are 1.4 times faster** for carts and for the companies of their owner and allies. The owner's capital must have reached that age. Enemies get nothing from your roads.
 24. **Walls are solid.** Everyone goes in and out by the four gates, or over a fallen section.
 25. **Searches for a way have a share of each tick,** counted in cells and not in time, so every machine does the same work. In a mass order the last companies set off a moment after the first.
+26. **A march into an enemy town with shut gates ends at the foot of the wall.** To break in, order an attack. A company remembers 16 orders after the one it is carrying out.

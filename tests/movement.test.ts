@@ -145,3 +145,50 @@ test('one search for a group finds ways as good as searching for each', () => {
     expect(all).toBeLessThan(one * 1.08); expect(one).toBeLessThan(all * 1.08);
   }
 });
+
+// One test for each bug the review of this work proved.
+
+test('one friend standing in a gate or a ford stops nobody', () => {
+  const b = peace(new Bench(7)), t = b.town;
+  const pass = (from: readonly [number, number], to: readonly [number, number], friend: [number, number]): void => {
+    b.world.companies = [];
+    squad(b, 1, friend); const who = squad(b, 1, from);
+    b.run(1, go(who, to, 1, 0));
+    expect(until(b, () => resting(who), 1200), `friend at ${friend}`).toBeLessThan(1200);
+  };
+  for (const x of [325, 335, 340, 345]) for (const z of [275, 285]) pass(WEST, EAST, [x, z]);
+  t.age = 1; t.walls = Array(8).fill(300);
+  for (const off of [-4, 0, 4]) for (const r of [24, 27, 30]) pass([t.x, t.z], [t.x, t.z + 60], [t.x + off, t.z + r]);
+});
+
+test('in a war round many walled towns, a save plays on the same', () => {
+  const config = quickMatch(7), b = peace(new Bench(7, { players: Array.from({ length: 8 }, (_, i) => ({ ...config.players[i % 2], team: i })) })), w = b.world;
+  for (const t of w.towns) { t.age = 1; t.walls = Array(8).fill(300); for (let i = 0; i < 20; i++) addCompany(w, b.ctx, t, i % 3 ? 'spears' : 'riders', false, 0); }
+  const orders = w.towns.flatMap((t, i): Command[] => [1, 2, 3, 4].map(k => ({ type: 'attack', player: t.owner, companyIds: w.companies.filter(c => c.owner === t.owner).slice(k * 5 - 5, k * 5).map(c => c.id), targetId: w.towns[(i + k) % 8].id, queue: false })));
+  b.run(1, ...orders);
+  for (let i = 0; i < 6; i++) {
+    const copy = loadWorld(saveWorld(w)), ctx = makeContext();
+    for (let k = 0; k < 3; k++) { b.run(1); step(copy, [], ctx); }
+    expect(hashWorld(copy)).toBe(hashWorld(w));
+  }
+});
+
+test('a march into a shut enemy town ends at the wall, and the next order follows', () => {
+  const b = peace(new Bench(7)), e = b.world.towns[1], [c] = squad(b, 1, [e.x, e.z + 70]);
+  e.age = 1; e.walls = Array(8).fill(300);
+  b.run(1, go([c], [e.x, e.z], 0, -1), { ...go([c], [e.x, e.z + 80], 0, 1), queue: true } as Command);
+  expect(until(b, () => resting([c]) && !c.queue.length, 600)).toBeLessThan(500);
+  expect(dist(c.x, c.z, e.x, e.z + 80)).toBeLessThan(2);
+});
+
+test('waiting orders are kept, up to a limit', () => {
+  const b = peace(new Bench(7)), [c] = squad(b, 1, [250, 300]), later = (x: number): Command => ({ ...go([c], [x, 300], 1, 0), queue: true } as Command);
+  b.run(1, go([c], [256, 300], 1, 0), later(262), later(268));
+  until(b, () => c.order.type === 'hold', 100);
+  expect(c.queue).toHaveLength(2);
+  b.run(1, later(274));
+  expect(c.queue.length).toBeGreaterThanOrEqual(2);
+  const out = b.run(1, ...Array.from({ length: 40 }, () => later(280)));
+  expect(c.queue.length).toBeLessThanOrEqual(MARCH.queue);
+  expect(out).toContainEqual(expect.objectContaining({ type: 'rejected', reason: expect.stringContaining('remember') }));
+});

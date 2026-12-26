@@ -9,7 +9,7 @@
 import { clamp, len } from '../core/dmath.ts';
 import { MARCH } from '../data/march.ts';
 import { UNITS } from '../data/units.ts';
-import { allied, cellOf, findCompany, findTown, heightAt, inside, TICKS_PER_SECOND, WALL_RADIUS } from '../geometry.ts';
+import { allied, cellOf, findCompany, findTown, heightAt, inside, TICKS_PER_SECOND, TOWN_RADIUS, WALL_RADIUS } from '../geometry.ts';
 import { Finder, nearestStand, roomAt, type Grid } from '../path.ts';
 import { nearestTown } from '../town.ts';
 import { Ground, type Company, type EntityId, type March, type Order, type World } from '../types.ts';
@@ -21,6 +21,9 @@ const mine = (world: World, ids: EntityId[], player: number): Company[] => {
   return world.companies.filter(c => c.owner === player && ids.includes(c.id) && c.state !== 'broken');
 };
 const some = (world: World, ids: EntityId[], player: number): string | null => (mine(world, ids, player).length ? null : 'No company can take that order');
+
+/** Why another order cannot wait behind the ones they have. */
+const full = (world: World, c: { companyIds: EntityId[]; player: number; queue: boolean }): string | null => (c.queue && mine(world, c.companyIds, c.player).every(g => g.queue.length >= MARCH.queue) ? 'They have as many orders as they can remember' : null);
 
 export function setOrder(c: Company, order: Order): void {
   c.order = order; c.path = []; c.queue = []; c.charging = false; c.stall = 0;
@@ -42,7 +45,7 @@ export const movement: System = {
   name: 'movement',
   handlers: {
     move: {
-      check: (world, c) => some(world, c.companyIds, c.player) ?? (Number.isFinite(c.x + c.z + c.fx + c.fz) && inside(world.map, c.x, c.z) ? null : 'That is off the map'),
+      check: (world, c) => some(world, c.companyIds, c.player) ?? (Number.isFinite(c.x + c.z + c.fx + c.fz) && inside(world.map, c.x, c.z) ? full(world, c) : 'That is off the map'),
       run(world, c, ctx) {
         const group = mine(world, c.companyIds, c.player), from = middle(group, c.queue);
         const l = len(c.fx, c.fz), fx = l > 0 ? c.fx / l : group[0].fx, fz = l > 0 ? c.fz / l : group[0].fz;
@@ -57,7 +60,7 @@ export const movement: System = {
     attack: {
       check(world, c) {
         const t = findCompany(world, c.targetId) ?? findTown(world, c.targetId);
-        return some(world, c.companyIds, c.player) ?? (!t ? 'The target is gone' : allied(world, t.owner, c.player) ? 'That is a friend' : null);
+        return some(world, c.companyIds, c.player) ?? (!t ? 'The target is gone' : allied(world, t.owner, c.player) ? 'That is a friend' : full(world, c));
       },
       run(world, c, ctx) {
         const group = mine(world, c.companyIds, c.player), from = middle(group, c.queue), t = (findCompany(world, c.targetId) ?? findTown(world, c.targetId))!;
@@ -97,7 +100,8 @@ export const movement: System = {
 const free = (c: Company): boolean => c.state !== 'mustering' && c.state !== 'digging' && c.state !== 'fighting';
 
 function give(c: Company, order: Order, queue: boolean): void {
-  if (queue && c.order.type !== 'hold') c.queue.push(order); else setOrder(c, order);
+  if (!queue || (c.order.type === 'hold' && !c.queue.length)) setOrder(c, order);
+  else if (c.queue.length < MARCH.queue) c.queue.push(order);
 }
 
 /** Middle of a group, or of where its orders so far will take it. */
@@ -131,12 +135,15 @@ export function lineUp(world: World, ctx: SimContext, group: Company[], x: numbe
     for (let i = 0; i < taken.length; i += 2) if (len(taken[i] - px, taken[i + 1] - pz) < MARCH.gap) return false;
     return true;
   };
+  const wide = MARCH.perRow * 2, most = wide * (14 + Math.ceil(group.length / 4));
+  let tried = 0;
   const put = (company: Company, side: number, back: number): void => {
     let at = spot(side, back);
     // No room there: take the first free place further back.
-    if (!fits(at)) search: for (let row = 0; row < 14; row++) for (let i = 0; i < MARCH.perRow * 2; i++) {
-      const p = spot((i % 2 ? 1 : -1) * (Math.floor(i / 2) + 0.5) * (MARCH.gap + 1), (row % 2 ? -1 : 1) * Math.ceil(row / 2) * (MARCH.gap + 1));
-      if (fits(p)) { at = p; break search; }
+    // A place that did not do for one company will not do for the next, so the search goes on where it stopped.
+    if (!fits(at)) for (; tried < most; tried++) {
+      const i = tried % wide, row = Math.floor(tried / wide), p = spot((i % 2 ? 1 : -1) * (Math.floor(i / 2) + 0.5) * (MARCH.gap + 1), (row % 2 ? -1 : 1) * Math.ceil(row / 2) * (MARCH.gap + 1));
+      if (fits(p)) { at = p; break; }
     }
     if (finder.line(grid, x, z, ...at) === Infinity) at = [x, z];
     taken.push(...at); out.push({ company, x: at[0], z: at[1] });
@@ -166,7 +173,11 @@ export function lineUp(world: World, ctx: SimContext, group: Company[], x: numbe
 function nearEnough(world: World, c: Company): number {
   const o = c.order;
   if (o.type === 'move') return 0.8;
-  if (o.type === 'guard') return 14;
+  if (o.type === 'guard') {
+    // A big guard needs a wider ring.
+    const n = world.companies.filter(g => g.owner === c.owner && g.order.type === 'guard' && g.order.targetId === o.targetId).length;
+    return 14 + (n > 4 ? Math.sqrt(n) * 4.5 : 0);
+  }
   if (o.type !== 'attack') return 8;
   if (findTown(world, o.targetId)) return 12;
   // Archers stop where they can shoot.
@@ -179,6 +190,9 @@ function plan(world: World, finder: Finder, c: Company, waiting: Set<EntityId>):
   const to = goal(world, c);
   if (!to) { if (c.state === 'marching') c.state = 'ready'; next(c); return; }
   if (len(to.x - c.x, to.z - c.z) <= nearEnough(world, c)) { arrive(c); return; }
+  // Nobody marches through a shut gate. The foot of the wall is as near as they get.
+  const shut = c.order.type === 'move' ? finder.shutAt(c.owner, to.x, to.z) : undefined;
+  if (shut && len(shut.x - c.x, shut.z - c.z) < TOWN_RADIUS + 7) { arrive(c); return; }
   const p = c.path, n = p.length;
   if (n > 0) {
     if (len(p[n - 2] - to.x, p[n - 1] - to.z) <= 6) return;
@@ -222,7 +236,7 @@ function search(world: World, ctx: SimContext, finder: Finder): void {
   for (const first of wants) {
     if (cells <= 0 || done.size >= MARCH.searchWays) break;
     if (done.has(first)) continue;
-    const mates = wants.filter(w => w.cell === first.cell && w.grid === first.grid && !done.has(w)), together = mates.length >= MARCH.shareFrom;
+    const mates = wants.filter(w => w.cell === first.cell && w.grid.key === first.grid.key && !done.has(w)), together = mates.length >= MARCH.shareFrom;
     let most = 0;
     for (const w of together ? mates : [first]) {
       const { c, grid } = w, r = together ? finder.shared(grid, c.x, c.z, w.gx, w.gz, w.x, w.z) : finder.alone(grid, c.x, c.z, w.x, w.z);
@@ -344,7 +358,8 @@ function advance(world: World, ctx: SimContext, finder: Finder): void {
         if (moving && !broken && o.state !== 'broken' && o.state !== 'mustering' && d < MARCH.block && rx * dx + rz * dz > 0) blocked = true;
         continue;
       }
-      if (broken || o.state === 'broken') continue;
+      // The broken push through, and so does whoever has been stuck for long.
+      if (broken || o.state === 'broken' || (c.stall ?? 0) > 60) continue;
       if (standing) {
         if (speed[j] === 0 && o.state === 'ready' && d < MARCH.gap) { pushX -= (rx / d) * (MARCH.gap - d) * 0.05; pushZ -= (rz / d) * (MARCH.gap - d) * 0.05; }
         continue;
@@ -364,9 +379,17 @@ function advance(world: World, ctx: SimContext, finder: Finder): void {
       }
     }
     if (blocked) { c.stall = (c.stall ?? 0) + 1; continue; }
+    const cost = (grids[i] ?? finder.grid(c.owner, c.kind, c.x, c.z)).cost, open = (x: number, z: number): boolean => inside(map, x, z, 2) && cost[cellOf(map, x, z)] > 0;
     if (turn !== 0) {
-      const t = clamp(turn, -2.5, 2.5), x = dx - dz * t, z = dz + dx * t, l = len(x, z);
-      dx = x / l; dz = z / l;
+      // Not into the water or a wall: then round the other side, or else straight on.
+      const t = clamp(turn, -2.5, 2.5);
+      let clear = false;
+      for (const side of [t, -t]) {
+        const x = dx - dz * side, z = dz + dx * side, l = len(x, z);
+        if (!open(c.x + (x / l) * 3, c.z + (z / l) * 3)) continue;
+        dx = x / l; dz = z / l; clear = true; break;
+      }
+      if (!clear) { turn = 0; pushX = 0; pushZ = 0; }
     }
     let vx = dx * step + pushX, vz = dz * step + pushZ;
     if (moving) {
@@ -375,7 +398,6 @@ function advance(world: World, ctx: SimContext, finder: Finder): void {
       const l = len(vx, vz), most = speed[i] * 1.15;
       if (l > most) { vx *= most / l; vz *= most / l; }
     } else if (vx === 0 && vz === 0) continue;
-    const cost = (grids[i] ?? finder.grid(c.owner, c.kind, c.x, c.z)).cost, open = (x: number, z: number): boolean => inside(map, x, z, 2) && cost[cellOf(map, x, z)] > 0;
     // At the water's edge, slide along it.
     if (open(c.x + vx, c.z + vz) || !open(c.x, c.z)) { toX[i] = c.x + vx; toZ[i] = c.z + vz; }
     else if (open(c.x + vx, c.z)) toX[i] = c.x + vx;
@@ -390,7 +412,7 @@ function advance(world: World, ctx: SimContext, finder: Finder): void {
     // Wheel towards the way ahead rather than snapping round.
     const l = len(mx, mz), wx = l > speed[i] * 0.3 ? mx / l : dirX[i], wz = l > speed[i] * 0.3 ? mz / l : dirZ[i], fx = c.fx + wx * 0.3, fz = c.fz + wz * 0.3, k = len(fx, fz);
     if (k > 0.05) { c.fx = fx / k; c.fz = fz / k; } else { c.fx = -wz; c.fz = wx; }
-    if (mx * dirX[i] + mz * dirZ[i] > speed[i] * 0.25) { c.stall = 0; continue; }
+    if (mx * dirX[i] + mz * dirZ[i] > speed[i] * 0.25) { c.stall = Math.max(0, (c.stall ?? 0) - 2); continue; }
     c.stall = (c.stall ?? 0) + 1;
     // Someone has its place, or the way is stopped up. Settle for near enough, or look for another way.
     if (c.order.type === 'move' && c.stall > 12 && left[i] < 24) arrive(c);

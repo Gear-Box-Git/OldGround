@@ -22,8 +22,11 @@ export const MARCH = {
   /** Attackers stay in line until they are this near. */
   closeIn: 50,
 
+  /** A company remembers this many orders after the one it is carrying out. */
+  queue: 16,
+
   /** Searching stops for this tick after this many cells, or after this many companies have their way. The rest wait for the next one. */
-  searchCells: 9000, searchWays: 24,
+  searchCells: 9000, searchWays: 16,
   /** With this many companies going to one place, one search serves them all. */
   shareFrom: 3,
 } as const;
