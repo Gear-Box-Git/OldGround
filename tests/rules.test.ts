@@ -93,9 +93,11 @@ test('rivals start out of sight of each other, and a hill hides what stands behi
   const n = b.world.map.size, w = n + 1, zc = Math.floor(b.town.z / 4), dir = b.town.x > n * 2 ? -1 : 1, hill = Math.floor(b.town.x / 4) + dir * 14;
   const spot = { owner: 1, x: b.town.x + dir * 80, z: b.town.z };
   for (let z = 0; z <= n; z++) for (let x = 0; x <= n; x++) b.world.map.height[z * w + x] = 9;
+  b.world.map.version++;
   b.run(20);
   expect(canSee(b.world, 0, spot)).toBe(true);
   for (let z = zc - 8; z <= zc + 9; z++) for (let x = hill - 1; x <= hill + 2; x++) b.world.map.height[z * w + x] = 26;
+  b.world.map.version++;
   b.run(20);
   expect(canSee(b.world, 0, spot)).toBe(false);
 });
