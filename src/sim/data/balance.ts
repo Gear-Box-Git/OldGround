@@ -2,9 +2,15 @@
 export const BALANCE = {
   start: { goods: { grain: 120, timber: 80, clay: 45, metal: 0 }, people: 15 },
   /** Goods one worker makes in a minute, before age and building bonuses. */
-  workRate: { grain: 7.5, timber: 9, clay: 7, metal: 5 },
+  workRate: { grain: 7, timber: 7.5, clay: 7, metal: 5 },
+  /** Worker places at one field, timber camp or pit. */
+  places: { grain: 7, timber: 9, clay: 10, metal: 9 },
+  /** Goods in store at which people feel half as much need for more of the same. */
+  comfort: 200,
+  /** An enemy company this near a worksite stops the work there. Metres. */
+  raidReach: 22,
   /** Grain one person eats in a minute. */
-  eats: 1.6,
+  eats: 2,
   /** Seconds between new people while there is food and room. */
   growth: 8,
   houseHomes: 10,
@@ -13,13 +19,19 @@ export const BALANCE = {
     cartLoad: 20, cartSpeed: 6, cartHealth: 40,
     /** Seconds between carts on one lane, so a lane carries 60 / headway carts a minute. */
     headway: 7,
-    laneCost: { timber: 40, clay: 60 }, laneSeconds: 40, newRoadCost: { timber: 60 },
+    /** The second lane of a 120 metre road. Longer roads and later lanes cost more in proportion. */
+    laneCost: { timber: 40, clay: 60 }, laneSeconds: 40,
+    newRoadCost: { timber: 60 },
     maxLanes: 4,
+    /** Roads between the same two towns, and how far the second swings out from the first. Metres. */
+    maxRoutes: 2, swing: [55, 80],
+    /** Seconds a road stays shut after a raid. */
+    cutSeconds: 15,
     /** Seconds a cart may wait half empty before it leaves anyway. */
     patience: 20,
   },
 
-  town: { found: { grain: 80, timber: 120, clay: 40 }, settlers: 8, max: 6 },
+  town: { found: { grain: 80, timber: 120, clay: 40 }, settlers: 8, max: 6, /** Seconds a captured town works for nobody. */ resists: 180 },
 
   bread: {
     /** Seconds of bread a company carries. */
@@ -33,10 +45,18 @@ export const BALANCE = {
   },
 
   turning: { seconds: 40, burials: 3 },
-  gifts: { freeEaters: 20, freeEatersAgain: 15, wallMend: 2, toll: 4 },
+  gifts: { freeEaters: 20, freeEatersAgain: 15, wallMend: 2, toll: 4, /** A stranger's cart calls this often, in seconds. */ traderEvery: 20 },
   lookout: { cost: { timber: 50 }, seconds: 15, health: 150, sight: 90, eye: 12 },
-  depot: { cost: { timber: 60, grain: 60 }, seconds: 20, health: 150 },
+  depot: {
+    cost: { timber: 60, grain: 60 }, seconds: 20, health: 150,
+    /** Grain it holds, and what it still holds when no more carts are sent for. */
+    holds: 200, restock: 140,
+    /** Only where a company of yours stands this near, and never this near an enemy town. Metres. */
+    reach: 40, clear: 75, max: 4,
+    /** Friends this near eat from it. Damage each enemy man does to it in a second. */
+    feeds: 30, burn: 0.5,
+  },
   sight: { town: 130, perLayer: 22, company: 60, eye: 2 },
   muster: { seconds: 12 },
-  victory: { deepRootsSeconds: 480, longViewShare: 0.6 },
+  victory: { deepRootsSeconds: 480, longViewShare: 0.6, conquestSeconds: 180 },
 } as const;

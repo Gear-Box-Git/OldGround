@@ -1,48 +1,90 @@
-/** Bread. Companies fill up inside their own land, eat what they carry outside it, and carts follow them. */
+/** Bread. Companies fill up inside their own land, eat what they carry outside it, and carts follow them. Camps keep bread close to the front. */
 import { BALANCE } from '../data/balance.ts';
 import { dist } from '../core/dmath.ts';
-import { allied, cellOf, findCompany, TICKS_PER_SECOND } from '../geometry.ts';
-import { findPath } from '../path.ts';
+import { allied, cellOf, findCompany, inside, seconds, TICKS_PER_SECOND } from '../geometry.ts';
+import { canStand, findPath } from '../path.ts';
 import { nearestTown } from '../town.ts';
-import type { Company, World } from '../types.ts';
-import { every, newId, noGoods, type System } from './system.ts';
+import type { Company, Depot, World } from '../types.ts';
+import { every, lacks, newId, noGoods, pay, type SimContext, type System } from './system.ts';
 
-const B = BALANCE.bread;
+const B = BALANCE.bread, D = BALANCE.depot;
 export const atHome = (world: World, c: Company): boolean => {
   const o = world.land[cellOf(world.map, c.x, c.z)];
   return o > 0 && allied(world, o - 1, c.owner);
 };
 export const isHungry = (c: Company): boolean => c.bread < B.hungry;
 
+/** Grain that keeps one company going for a second. */
+const GRAIN_A_SECOND = B.cartGrain / B.cartSeconds;
+
+function campFor(world: World, c: Company, reach: number, grain: number): Depot | undefined {
+  let best: Depot | undefined, bd = reach;
+  for (const d of world.depots) if (d.owner === c.owner && d.progress >= 1 && d.grain >= grain) {
+    const far = dist(d.x, d.z, c.x, c.z);
+    if (far < bd) { bd = far; best = d; }
+  }
+  return best;
+}
+
+/** Sends one cart of bread over open ground. False when there is no way. */
+function sendBread(world: World, ctx: SimContext, owner: number, from: { x: number; z: number }, to: { id: number; x: number; z: number }): boolean {
+  const line = findPath(world, ctx, from.x, from.z, to.x, to.z, owner);
+  if (!line) return false;
+  line.unshift(from.x, from.z);
+  const load = noGoods(); load.grain = B.cartGrain;
+  world.carts.push({ id: newId(world), owner, cargo: 'bread', load, roadId: null, toId: to.id, line, at: 0, health: BALANCE.roads.cartHealth, x: from.x, z: from.z });
+  return true;
+}
+const cartComing = (world: World, id: number): boolean => world.carts.some(k => k.cargo === 'bread' && k.toId === id);
+
 export const supply: System = {
   name: 'supply',
+  handlers: {
+    'build-depot': {
+      check(world, c, ctx) {
+        if (!Number.isFinite(c.x) || !Number.isFinite(c.z) || !inside(world.map, c.x, c.z, 8) || !canStand(world, ctx, c.x, c.z)) return 'A camp needs dry, level ground';
+        if (!world.companies.some(k => k.owner === c.player && k.state !== 'broken' && k.state !== 'mustering' && dist(k.x, k.z, c.x, c.z) < D.reach)) return 'A company must be there to pitch the camp';
+        if (world.towns.some(t => !allied(world, t.owner, c.player) && dist(t.x, t.z, c.x, c.z) < D.clear)) return 'Too close to an enemy town';
+        const mine = world.depots.filter(d => d.owner === c.player);
+        if (mine.length >= D.max) return `You can keep ${D.max} camps at most`;
+        if (mine.some(d => dist(d.x, d.z, c.x, c.z) < D.reach)) return 'There is a camp here already';
+        return lacks(world.players[c.player].goods, D.cost);
+      },
+      run(world, c) {
+        pay(world.players[c.player].goods, D.cost);
+        world.depots.push({ id: newId(world), owner: c.player, x: c.x, z: c.z, progress: 0, health: D.health, grain: D.cost.grain });
+      },
+    },
+  },
+
   run(world, ctx) {
     for (const c of world.companies) {
       if (c.state === 'mustering') continue;
       if (atHome(world, c)) { c.bread = Math.min(B.carried, c.bread + B.refill / TICKS_PER_SECOND); continue; }
-      const before = c.bread;
+      const before = c.bread, camp = campFor(world, c, D.feeds, 1);
+      if (camp) {
+        const eaten = Math.min(B.carried - c.bread, B.refill / TICKS_PER_SECOND, camp.grain / GRAIN_A_SECOND);
+        c.bread += eaten; camp.grain -= eaten * GRAIN_A_SECOND;
+        continue;
+      }
       c.bread = Math.max(0, c.bread - 1 / TICKS_PER_SECOND);
       if (before >= B.hungry && c.bread < B.hungry) ctx.events.push({ type: 'hungry', companyId: c.id, owner: c.owner });
 
-      const store = world.players[c.owner].goods;
-      if (c.state === 'broken' || !every(world, 20, c.id) || c.bread > B.carried * 0.75 || store.grain < B.cartGrain) continue;
-      if (world.carts.some(k => k.cargo === 'bread' && k.toId === c.id)) continue;
-      const from = nearestTown(world, c.owner, c.x, c.z);
-      const line = from && findPath(world, ctx, from.x, from.z, c.x, c.z, c.owner);
-      if (!from || !line) continue;
-      store.grain -= B.cartGrain;
-      line.unshift(from.x, from.z);
-      const load = noGoods(); load.grain = B.cartGrain;
-      world.carts.push({ id: newId(world), owner: c.owner, cargo: 'bread', load, roadId: null, toId: c.id, line, at: 0, health: BALANCE.roads.cartHealth, x: from.x, z: from.z });
+      if (c.state === 'broken' || !every(world, 20, c.id) || c.bread > B.carried * 0.75 || cartComing(world, c.id)) continue;
+      // Bread comes from the nearest town or camp that has some.
+      const store = world.players[c.owner].goods, town = nearestTown(world, c.owner, c.x, c.z);
+      const near = campFor(world, c, town ? dist(town.x, town.z, c.x, c.z) : Infinity, B.cartGrain);
+      if (near) { if (sendBread(world, ctx, c.owner, near, c)) near.grain -= B.cartGrain; }
+      else if (town && store.grain >= B.cartGrain && sendBread(world, ctx, c.owner, town, c)) store.grain -= B.cartGrain;
     }
 
     let used = false;
     for (const cart of world.carts) {
       if (cart.cargo !== 'bread') continue;
-      const c = findCompany(world, cart.toId);
-      if (c && dist(cart.x, cart.z, c.x, c.z) < 12) {
-        c.bread = Math.min(B.carried, c.bread + B.cartSeconds); cart.health = 0; used = true;
-      } else if (c && every(world, 30, cart.id)) {
+      const c = findCompany(world, cart.toId), camp = c ? undefined : world.depots.find(d => d.id === cart.toId);
+      if (camp && dist(cart.x, cart.z, camp.x, camp.z) < 6) { camp.grain = Math.min(D.holds, camp.grain + cart.load.grain); cart.health = 0; used = true; }
+      else if (c && dist(cart.x, cart.z, c.x, c.z) < 12) { c.bread = Math.min(B.carried, c.bread + B.cartSeconds); cart.health = 0; used = true; }
+      else if (c && every(world, 30, cart.id)) {
         // The company has moved on, so follow it.
         const n = cart.line.length;
         if (dist(cart.line[n - 2], cart.line[n - 1], c.x, c.z) > 12) {
@@ -52,5 +94,33 @@ export const supply: System = {
       }
     }
     if (used) world.carts = world.carts.filter(k => k.health > 0);
+    camps(world, ctx);
   },
+
+  onPlayerOut(world, _ctx, player) { world.depots = world.depots.filter(d => d.owner !== player); },
 };
+
+/** Camps are pitched, restocked from the nearest town, and burnt by enemies who reach them. */
+function camps(world: World, ctx: SimContext): void {
+  let gone = false;
+  for (const d of world.depots) {
+    if (d.progress < 1) {
+      d.progress = Math.min(1, d.progress + 1 / seconds(D.seconds));
+      if (d.progress > 1 - 1e-9) { d.progress = 1; ctx.events.push({ type: 'depot-built', depotId: d.id, owner: d.owner }); }
+    } else if (every(world, 20, d.id) && d.grain < D.restock && !cartComing(world, d.id)) {
+      const store = world.players[d.owner].goods, town = nearestTown(world, d.owner, d.x, d.z);
+      if (town && store.grain >= B.cartGrain && sendBread(world, ctx, d.owner, town, d)) store.grain -= B.cartGrain;
+    }
+    for (const e of world.companies) {
+      if (e.owner === d.owner || e.state === 'broken' || e.state === 'mustering' || e.state === 'fighting' || dist(e.x, e.z, d.x, d.z) > 12 || allied(world, e.owner, d.owner)) continue;
+      d.health -= (e.men * D.burn) / TICKS_PER_SECOND;
+      if (d.health > 0) continue;
+      // As with carts, half goes to the raiders and half burns.
+      world.players[e.owner].goods.grain += d.grain / 2;
+      ctx.events.push({ type: 'depot-lost', depotId: d.id, owner: d.owner, by: e.owner, x: d.x, z: d.z });
+      gone = true;
+      break;
+    }
+  }
+  if (gone) world.depots = world.depots.filter(d => d.health > 0);
+}

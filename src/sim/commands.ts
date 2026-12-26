@@ -72,6 +72,8 @@ export type SimEvent =
   | { type: 'road-full'; roadId: EntityId }
   | { type: 'lane-finished'; roadId: EntityId }
   | { type: 'cart-lost'; cartId: EntityId; owner: PlayerId; by: PlayerId; x: number; z: number }
+  | { type: 'depot-built'; depotId: EntityId; owner: PlayerId }
+  | { type: 'depot-lost'; depotId: EntityId; owner: PlayerId; by: PlayerId; x: number; z: number }
   | { type: 'mustered'; companyId: EntityId }
   | { type: 'volley'; companyId: EntityId; targetId: EntityId }
   | { type: 'clash'; aId: EntityId; bId: EntityId; x: number; z: number }
