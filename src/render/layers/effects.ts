@@ -13,7 +13,7 @@ import type { Layer, View } from '../view.ts';
 
 interface Puff { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; size: number; colour: number; to: number; soft: number; /** Its shape, 0 to 6.28. */ seed: number }
 interface Fire { x: number; y: number; z: number; size: number; age: number; life: number; wreck: boolean }
-interface Flight { ax: number; ay: number; az: number; bx: number; by: number; bz: number; age: number; life: number; stone: boolean }
+interface Flight { ax: number; ay: number; az: number; bx: number; by: number; bz: number; age: number; life: number; /** 0 for an arrow, else how big a stone. */ stone: number }
 
 const DUST = 0xd9c4a0, SOOT = 0x4a4340;
 /** Thick smoke and dust each have a limit, so a big battle never drowns in them. */
@@ -63,7 +63,7 @@ export class EffectLayer implements Layer {
     if (this.fires.length > 40) this.fires.shift();
     this.fires.push({ x, y, z, size, age: 0, life, wreck });
   }
-  private shoot(ax: number, ay: number, az: number, bx: number, by: number, bz: number, stone: boolean): void {
+  private shoot(ax: number, ay: number, az: number, bx: number, by: number, bz: number, stone = 0): void {
     if (this.flights.length < 500) this.flights.push({ ax, ay, az, bx, by, bz, age: -Math.random() * 0.5, life: 0.5 + Math.hypot(bx - ax, bz - az) / 42, stone });
   }
 
@@ -77,18 +77,21 @@ export class EffectLayer implements Layer {
       case 'depot-lost': if (seen(e.x, e.z)) for (const [dx, dz] of [[-3, -1.8], [2.6, -2.6], [1.8, 2.2]]) this.burn(e.x + dx, groundAt(map, e.x + dx, e.z + dz), e.z + dz, 1.5, 14 + dx, dx > 0); break;
       case 'broke': if (seen(e.x, e.z)) for (let i = 0; i < 9; i++) this.raise(e.x, groundAt(map, e.x, e.z), e.z, 1.9, 2.2, 11, 0.35); break;
       case 'wall-hit': { const t = town(e.townId); if (t) { const [x, y, z] = wall(t, e.section); for (let i = 0; i < 3; i++) this.raise(x, y + Math.random() * 3, z, 1.4, 1.5, 4, 0.5, 0xd2c5ae); } break; }
-      case 'breach': { const t = town(e.townId); if (t) { const [x, y, z] = wall(t, e.section); for (let i = 0; i < 34; i++) this.raise(x, y + Math.random() * 4, z, 2.8, 3.6, 10, 0.6, 0xd2c5ae); this.burn(x - (x - t.x) * 0.16, groundAt(map, x, z) + 1, z - (z - t.z) * 0.16, 1.5, 26); } break; }
+      case 'breach': { const t = town(e.townId); if (t) { const [x, y, z] = wall(t, e.section); for (let i = 0; i < 34; i++) this.raise(x, y + Math.random() * 4, z, 2.8, 3.6, 10, 0.6, 0xd2c5ae); // Blocks burst outwards and roll down the slope.
+        const l = Math.hypot(x - t.x, z - t.z) || 1, ox = (x - t.x) / l, oz = (z - t.z) / l;
+        for (let i = 0; i < 26; i++) { const along = any(18), far = 3 + Math.random() * 9, ax = x + oz * along, az = z - ox * along, bx = ax + ox * far + any(3), bz = az + oz * far + any(3); this.shoot(ax, groundAt(map, ax, az) + 1.5 + Math.random() * 4, az, bx, groundAt(map, bx, bz) + 0.2, bz, 1.4 + Math.random() * 1.6); }
+        this.burn(x - (x - t.x) * 0.16, groundAt(map, x, z) + 1, z - (z - t.z) * 0.16, 1.5, 26); } break; }
       case 'town-captured': { const t = town(e.townId); if (t) for (let i = 0; i < 4; i++) { const a = i * 1.7 + t.id, x = t.x + Math.sin(a) * 22, z = t.z + Math.cos(a) * 22; this.burn(x, groundAt(map, x, z) + 3, z, 1.2, 16 + i * 4); } break; }
       case 'turning-finished': { const t = town(e.townId); if (t) for (let i = 0; i < 150; i++) { const a = Math.random() * 6.28, r = 12 + Math.sqrt(Math.random()) * 28, x = t.x + Math.sin(a) * r, z = t.z + Math.cos(a) * r; this.raise(x, groundAt(map, x, z), z, 3.4, 4, 2, 0.42); } break; }
       case 'built': { const t = town(e.townId); if (t) { const a = ((e.plot + 0.5) / 12) * Math.PI * 2, x = t.x + Math.sin(a) * 18, z = t.z + Math.cos(a) * 18; for (let i = 0; i < 8; i++) this.raise(x, groundAt(map, x, z), z, 1.7, 1.6, 7, 0.4); } break; }
       case 'volley': {
         const c = world.companies.find(c => c.id === e.companyId), t = world.companies.find(c => c.id === e.targetId);
-        if (c && t && canSee(world, me, c)) for (let i = 0; i < Math.min(14, c.men); i++) { const ax = c.x + any(9), az = c.z + any(9), bx = t.x + any(8), bz = t.z + any(8); this.shoot(ax, groundAt(map, ax, az) + 1.8, az, bx, groundAt(map, bx, bz) + 0.4, bz, false); }
+        if (c && t && canSee(world, me, c)) for (let i = 0; i < Math.min(14, c.men); i++) { const ax = c.x + any(9), az = c.z + any(9), bx = t.x + any(8), bz = t.z + any(8); this.shoot(ax, groundAt(map, ax, az) + 1.8, az, bx, groundAt(map, bx, bz) + 0.4, bz); }
         break;
       }
       case 'stones': {
         const t = town(e.townId), c = world.companies.find(c => c.id === e.targetId);
-        if (t && c) { const l = Math.hypot(c.x - t.x, c.z - t.z) || 1, wx = t.x + ((c.x - t.x) / l) * WALL_RADIUS, wz = t.z + ((c.z - t.z) / l) * WALL_RADIUS; for (let i = 0; i < 5; i++) { const x = wx + any(8), z = wz + any(8), bx = c.x + any(6), bz = c.z + any(6); this.shoot(x, groundAt(map, x, z) + 5.5, z, bx, groundAt(map, bx, bz), bz, true); } }
+        if (t && c) { const l = Math.hypot(c.x - t.x, c.z - t.z) || 1, wx = t.x + ((c.x - t.x) / l) * WALL_RADIUS, wz = t.z + ((c.z - t.z) / l) * WALL_RADIUS; for (let i = 0; i < 8; i++) { const x = wx + any(8), z = wz + any(8), bx = c.x + any(6), bz = c.z + any(6); this.shoot(x, groundAt(map, x, z) + 5.5, z, bx, groundAt(map, bx, bz), bz, 1.25); } }
         break;
       }
     }
@@ -150,10 +153,14 @@ export class EffectLayer implements Layer {
     // The hearth in front of a longhouse never goes out.
     for (const t of view.world.towns) if (t.age === 0 && !t.turning && sightAt(view.world, view.me, t.x, t.z) === 2) this.flames.add(t.x, groundAt(view.world.map, t.x, t.z + 8.8) + 0.1, t.z + 8.8, Math.sin(time * 7) * 0.4, 0.9 + Math.sin(time * 11 + t.id) * 0.14);
 
-    this.flights = this.flights.filter(f => (f.age += dt) < f.life);
+    this.flights = this.flights.filter(f => {
+      if ((f.age += dt) < f.life) return true;
+      if (f.stone) this.raise(f.bx, f.by, f.bz, 0.55 * f.stone, 0.9, 0.3, 0.5);
+      return false;
+    });
     for (const f of this.flights) if (f.age > 0) {
       const t = f.age / f.life, d = Math.hypot(f.bx - f.ax, f.bz - f.az), lob = d * (f.stone ? 0.1 : 0.22), y = f.ay + (f.by - f.ay) * t + 4 * lob * t * (1 - t);
-      (f.stone ? this.stones : this.arrows).add(f.ax + (f.bx - f.ax) * t, y, f.az + (f.bz - f.az) * t, Math.atan2(f.bx - f.ax, f.bz - f.az), 1, 0xffffff, f.stone ? f.age * 7 : -Math.atan2(4 * lob * (1 - 2 * t) + f.by - f.ay, d));
+      (f.stone ? this.stones : this.arrows).add(f.ax + (f.bx - f.ax) * t, y, f.az + (f.bz - f.az) * t, Math.atan2(f.bx - f.ax, f.bz - f.az), f.stone || 1, 0xffffff, f.stone ? f.age * 7 : -Math.atan2(4 * lob * (1 - 2 * t) + f.by - f.ay, d));
     }
     this.smoke.end(); this.haze.end(); this.flames.end(); this.wrecks.end(); this.arrows.end(); this.stones.end();
   }
