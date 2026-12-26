@@ -4,8 +4,9 @@
  * the line to it, so hills cast blind spots.
  */
 import { BALANCE } from '../data/balance.ts';
-import { CELL, cellOf, heightAt, moundFoot, sharesSight, townEyeHeight } from '../geometry.ts';
+import { CELL, heightAt, moundFoot, sharesSight, townEyeHeight } from '../geometry.ts';
 import { Ground, type Lookout, type MapState, type Town, type World } from '../types.ts';
+import { seesTown } from '../view.ts';
 import { every, type SimContext, type System } from './system.ts';
 
 const S = BALANCE.sight;
@@ -118,7 +119,7 @@ function look(world: World, ctx: SimContext, player: number): void {
   for (const l of world.lookouts) if (ours(l.owner) && l.progress >= 1) see(ofLookout(map, ctx, l));
   for (const c of world.companies) if (ours(c.owner)) see(viewFrom(map, ctx, c.id, c.x, c.z, heightAt(map, c.x, c.z) + S.eye, S.company));
   const known = world.players[player].known;
-  for (const t of world.towns) if (seen[cellOf(map, t.x, t.z)] === 2 && !known.includes(t.id)) known.push(t.id);
+  for (const t of world.towns) if (!known.includes(t.id) && seesTown(world, player, t)) known.push(t.id);
 }
 
 /** Each cell goes to the town with the strongest claim: the share of its range left over at that distance. */

@@ -107,7 +107,7 @@ const shutTo = (world: World, t: Town, player: number): boolean => !gatesOpen(t)
 export const WALL_PARTS = 24;
 const PARTS: readonly (readonly [number, number])[] = Array.from({ length: WALL_PARTS }, (_, i) => [dsin((i / WALL_PARTS) * TAU), dcos((i / WALL_PARTS) * TAU)]);
 
-/** Parts of a town's wall ring that have a gate: one due south, and one wherever a road comes in. The picture and the rules share this. */
+/** Parts of a town's wall ring that have a gate: one wherever a road comes in, and one due south unless a road comes in beside it. The picture and the rules share this. */
 export function gates(world: World, t: Town): number[] {
   const parts = [0];
   for (const r of world.roads) {
@@ -119,7 +119,9 @@ export function gates(world: World, t: Town): number[] {
       if (len(dx, dz) < WALL_RADIUS && i < n - 1) continue;
       let g = 0;
       for (let k = 1; k < WALL_PARTS; k++) if (dx * PARTS[k][0] + dz * PARTS[k][1] > dx * PARTS[g][0] + dz * PARTS[g][1] + 1e-9) g = k;
-      if (parts.every(p => { const d = Math.abs(p - g); return Math.min(d, WALL_PARTS - d) > 1; })) parts.push(g);
+      const beside = parts.findIndex(p => { const d = Math.abs(p - g); return Math.min(d, WALL_PARTS - d) <= 1; });
+      // Beside the south gate the road's own gate takes its place: due south may be rock, and then nobody could leave.
+      if (beside < 0) parts.push(g); else if (beside === 0 && parts[0] === 0) parts[0] = g;
       break;
     }
   }

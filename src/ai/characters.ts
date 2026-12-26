@@ -21,10 +21,10 @@ export interface Character {
 }
 
 export const CHARACTERS: readonly Character[] = [
-  { name: 'the Hammer', gifts: { granary: 1, barracks: 2, kiln: 0.8, market: 0.7, well: 1, shrine: 1.5 }, mix: { spears: 3, archers: 2, riders: 1 }, towns: 2, armed: 1.1, warFirst: true, raiders: 0 },
-  { name: 'the Wolf', gifts: { granary: 1.2, barracks: 1.3, kiln: 0.7, market: 1.4, well: 1, shrine: 1 }, mix: { spears: 2, archers: 1.5, riders: 2.5 }, towns: 3, armed: 1, warFirst: true, raiders: 1 },
-  { name: 'the Mason', gifts: { granary: 1.3, barracks: 0.8, kiln: 1.8, market: 1, well: 1.5, shrine: 0.8 }, mix: { spears: 2.5, archers: 2.5, riders: 1 }, towns: 3, armed: 0.9, warFirst: false, raiders: 0 },
-  { name: 'the Merchant', gifts: { granary: 1, barracks: 0.8, kiln: 0.8, market: 2, well: 1.4, shrine: 1 }, mix: { spears: 2, archers: 2, riders: 1.5 }, towns: 4, armed: 0.95, warFirst: false, raiders: 0 },
+  { name: 'the Hammer', gifts: { granary: 1, barracks: 2, kiln: 0.8, market: 0.7, well: 0.7, shrine: 1.5 }, mix: { spears: 3, archers: 2, riders: 1 }, towns: 2, armed: 1.1, warFirst: true, raiders: 0 },
+  { name: 'the Wolf', gifts: { granary: 1.2, barracks: 1.3, kiln: 0.7, market: 1.4, well: 0.7, shrine: 1 }, mix: { spears: 2, archers: 1.5, riders: 2.5 }, towns: 3, armed: 1, warFirst: true, raiders: 1 },
+  { name: 'the Mason', gifts: { granary: 1.3, barracks: 0.8, kiln: 1.8, market: 1, well: 1.0, shrine: 0.8 }, mix: { spears: 2.5, archers: 2.5, riders: 1 }, towns: 3, armed: 0.9, warFirst: false, raiders: 0 },
+  { name: 'the Merchant', gifts: { granary: 1, barracks: 0.8, kiln: 0.8, market: 2, well: 1.0, shrine: 1 }, mix: { spears: 2, archers: 2, riders: 1.5 }, towns: 4, armed: 0.95, warFirst: false, raiders: 0 },
 ];
 
 /** Fixed for the match, so a loaded save meets the same opponent. */

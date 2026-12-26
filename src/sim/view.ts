@@ -1,5 +1,5 @@
 /** What one player is allowed to know. The screen and computer opponents both look through here. */
-import { cellOf, sharesSight } from './geometry.ts';
+import { cellOf, inside, moundFoot, sharesSight } from './geometry.ts';
 import type { Cart, Company, PlayerId, Town, World } from './types.ts';
 
 /** 0 never seen, 1 seen before, 2 in sight now. */
@@ -8,6 +8,10 @@ const friendly = (world: World, player: PlayerId, owner: PlayerId): boolean => s
 
 export const canSee = (world: World, player: PlayerId, thing: { owner: PlayerId; x: number; z: number }): boolean =>
   friendly(world, player, thing.owner) || sightAt(world, player, thing.x, thing.z) === 2;
+/** Whether any side of a town is in sight. From low ground its own mound hides the middle. */
+export const seesTown = (world: World, player: PlayerId, t: Town): boolean =>
+  sightAt(world, player, t.x, t.z) === 2 || EDGE.some(([x, z]) => { const r = moundFoot(t.layers.length) - 4; return inside(world.map, t.x + x * r, t.z + z * r) && sightAt(world, player, t.x + x * r, t.z + z * r) === 2; });
+const EDGE: readonly (readonly [number, number])[] = [[1, 0], [0.7, 0.7], [0, 1], [-0.7, 0.7], [-1, 0], [-0.7, -0.7], [0, -1], [0.7, -0.7]];
 /** Towns do not move, so one seen before stays known. */
 export const knowsTown = (world: World, player: PlayerId, t: Town): boolean => friendly(world, player, t.owner) || world.players[player].known.includes(t.id);
 

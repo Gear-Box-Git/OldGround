@@ -52,7 +52,7 @@ export function runNation(m: Mind): void {
   // People arrive town by town, so a well and another town are what makes a nation grow.
   if (level.grows > 2) for (const t of active) if (have(t, 'well') === 0) buy(build(t, 'well'));
   const settle = (): void => {
-    if (!capital || mine.length >= Math.min(m.level.towns, Math.max(1, m.who.towns + level.grows - 2)) || capital.people < BALANCE.town.settlers + 8) return;
+    if (!capital || mine.length >= townsWanted(m) || capital.people < BALANCE.town.settlers + 8) return;
     const site = findSite(m, capital);
     // No good place in this handful of tries: keep the price ready for the next.
     if (site) buy({ cost: BALANCE.town.found, body: { type: 'found-town', fromId: capital.id, ...site } });
@@ -80,6 +80,12 @@ export function runNation(m: Mind): void {
   }
 }
 
+/** With stores that nobody uses up, hands are what is missing, and another town brings them. */
+function townsWanted(m: Mind): number {
+  const goods = m.world.players[m.player].goods, idle = m.level.grows > 1 && GOODS.every(g => goods[g] > 500) ? 2 : 0;
+  return Math.min(m.level.towns, Math.max(1, m.who.towns + m.level.grows - 2)) + idle;
+}
+
 function build(t: Town, kind: BuildingKind): Want | null {
   const plot = t.plots.indexOf(null);
   return plot < 0 || t.age < BUILDINGS[kind].age ? null : { cost: BUILDINGS[kind].cost, body: { type: 'build', townId: t.id, plot, kind } };
@@ -96,7 +102,7 @@ function turn(m: Mind, t: Town, buy: (w: Want | null, keep?: boolean) => boolean
   const { world } = m;
   if (t.age >= world.config.maxAge || (t.age > 0 && world.tick < m.level.lingers * 600) || (!t.capital && t.age >= (m.capital?.age ?? 0))) return;
   const plan = burialPlan(world, t, m.who), gifts = t.plots.filter(p => p && isGift(p.kind)).length;
-  if (gifts < 3 || plan.some(k => have(t, k) === 0)) {
+  if (gifts < 3 || plan.some(k => have(t, k) < plan.filter(o => o === k).length)) {
     for (const k of plan) if (have(t, k) < plan.filter(o => o === k).length) { buy(build(t, k)); if (!m.level.saves) break; }
     if (gifts < 3) return;
   }
@@ -106,6 +112,8 @@ function turn(m: Mind, t: Town, buy: (w: Want | null, keep?: boolean) => boolean
     const idle = m.army.filter(c => c.homeId === t.id && c.order.type === 'hold' && dist(c.x, c.z, t.x, t.z) < 120).sort((x, y) => power(x) - power(y))[0];
     if (idle) m.say({ type: 'send-home', companyIds: [idle.id] });
   }
+  // What the plan needs is still going up.
+  if (t.plots.some(p => p && isGift(p.kind) && p.progress < 1 && plan.includes(p.kind))) return;
   if (powerOf(near(m.foes, t, 170)) > 0.3) return;
   const bury = t.plots.map((b, i) => ({ b, i })).filter(p => p.b && p.b.progress >= 1 && isGift(p.b.kind)).sort((x, y) => rank(plan, x.b!.kind) - rank(plan, y.b!.kind)).map(p => p.i);
   const chosen: number[] = [], left = [...plan];

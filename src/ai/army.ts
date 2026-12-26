@@ -11,7 +11,7 @@ import { atHome } from '../sim/systems/supply.ts';
 import { conquestClock, seatOf } from '../sim/systems/victory.ts';
 import { gatesOpen } from '../sim/town.ts';
 import type { Company, Town } from '../sim/types.ts';
-import { sightAt, visibleCarts } from '../sim/view.ts';
+import { knownTowns, seesTown, sightAt, visibleCarts } from '../sim/view.ts';
 import { middleOf, near, nearest, power, powerOf, towards, type Mind, type Spot } from './mind.ts';
 
 /** Metres from an enemy town where an army draws up: too far for its soldiers to come out one by one, near enough for one rush. */
@@ -28,7 +28,9 @@ const goingHome = (m: Mind, c: Company): boolean => c.order.type === 'move' && m
 export function runArmy(m: Mind): void {
   if (!m.army.length || !m.mine.length || winSeatBack(m)) return;
   refit(m);
-  const raiders = raid(m), busy = defend(m, m.army.filter(c => !raiders.has(c.id)));
+  const eyes = explore(m), raiders = raid(m, eyes);
+  for (const id of eyes) raiders.add(id);
+  const busy = defend(m, m.army.filter(c => !raiders.has(c.id)));
   const main = m.army.filter(c => !raiders.has(c.id) && !busy.has(c.id));
   if (!main.length || holdSeat(m, main)) return;
   const target = chooseTarget(m, middleOf(main));
@@ -139,7 +141,7 @@ function chooseTarget(m: Mind, from: Spot): Town | undefined {
   }
   return best;
 }
-const canSeeTown = (m: Mind, t: Town): boolean => sightAt(m.world, m.player, t.x, t.z) === 2;
+const canSeeTown = (m: Mind, t: Town): boolean => seesTown(m.world, m.player, t);
 
 /** Where to draw up against a town, and where to wait in front of one's own. */
 const camping = (m: Mind, target: Town): Spot => standBy(m, target, m.capital ?? nearest(m.mine, target)!, CAMP, true);
@@ -207,7 +209,7 @@ function advance(m: Mind, main: Company[], target: Town): void {
 
   if (front.length) {
     const late = coming.filter(c => dist(c.x, c.z, camp.x, camp.z) < 130), group = [...front, ...late];
-    if ((open || rams(group) || rams(storming)) && (storming.length ? powerOf(front) + powerOf(storming) >= need * 0.8 : powerOf(group) >= need && (open || powerOf(late) < 0.2))) { assault(m, open ? group : front, target); return; }
+    if ((open || rams(group) || rams(storming)) && (storming.length ? powerOf(front) + powerOf(storming) >= need * 0.8 : powerOf(group) >= need && (open || powerOf(late.filter(c => dist(c.x, c.z, camp.x, camp.z) > 60)) < 0.2))) { assault(m, open ? group : front, target); return; }
     if (level.camps && !atHome(m.world, front[0]) && !m.world.depots.some(d => d.owner === m.player && dist(d.x, d.z, camp.x, camp.z) < 60)) m.say({ type: 'build-depot', x: Math.round(front[0].x), z: Math.round(front[0].z) });
   }
 
@@ -229,18 +231,37 @@ function advance(m: Mind, main: Company[], target: Town): void {
   if (lost.length) goHome(m, lost);
 }
 
-/** Nobody found yet, so one company looks where a rival could have started. */
+/** Places where a rival could have started and that nobody has looked at. */
+const unseenStarts = (m: Mind): Spot[] => m.world.map.starts.filter(s => sightAt(m.world, m.player, s.x, s.z) === 0 && !knownTowns(m.world, m.player).some(t => dist(t.x, t.z, s.x, s.z) < 20));
+
+/** One company looks where a rival could have started, for a war is won at the capitals. Returns who is on it. */
+function explore(m: Mind): Set<number> {
+  const unseen = unseenStarts(m), home = m.capital ?? m.mine[0], on = new Set<number>();
+  if (!unseen.length) return on;
+  // Near enough to see it, and on the second try as near as it takes.
+  const views = unseen.flatMap(s => [towards(s, home, 45), towards(s, home, 12)]);
+  let eyes = m.army.find(c => views.some(v => goingTo(c, v, 6)));
+  if (!eyes) {
+    const ready = m.army.filter(c => resting(c) && fresh(c) && c.kind !== 'siege');
+    eyes = ready.find(c => c.kind === 'riders') ?? ready[0];
+    const goal = eyes && nearest(unseen, eyes);
+    if (!eyes || !goal) return on;
+    move(m, [eyes], towards(goal, home, dist(eyes.x, eyes.z, goal.x, goal.z) < 60 ? 12 : 45), goal);
+  }
+  return on.add(eyes.id);
+}
+
+/** Nobody found yet, though the army is ready: it goes to look all together. */
 function scout(m: Mind, main: Company[]): void {
-  const { world } = m, unseen = world.map.starts.filter(s => sightAt(world, m.player, s.x, s.z) === 0);
-  const eyes = main.find(c => c.kind === 'riders') ?? main[0], goal = nearest(unseen, eyes);
-  if (goal && !main.some(c => unseen.some(s => goingTo(c, s, 10)))) move(m, [eyes], goal, goal);
+  const ready = main.filter(c => resting(c) && fresh(c)), goal = ready.length ? nearest(unseenStarts(m), middleOf(ready)) : undefined;
+  if (goal && powerOf(ready) >= m.level.least * 1.3 && m.world.tick > m.level.warFrom * 60 * TICKS_PER_SECOND) move(m, ready, towards(goal, m.capital ?? m.mine[0], 45), goal);
 }
 
 // ---------------------------------------------------------------- raids
 
 /** Riders who live off the enemy: carts first, then fields and pits. Returns who is on it. */
-function raid(m: Mind): Set<number> {
-  const { world } = m, riders = m.army.filter(c => c.kind === 'riders').sort((a, b) => a.id - b.id), on = new Set<number>();
+function raid(m: Mind, eyes: ReadonlySet<number>): Set<number> {
+  const { world } = m, riders = m.army.filter(c => c.kind === 'riders' && !eyes.has(c.id)).sort((a, b) => a.id - b.id), on = new Set<number>();
   const many = m.level.raiders ? m.level.raiders + m.who.raiders : 0;
   if (!many || !m.marks.length || conquestClock(world)) return on;
   // Home comes first when its own fields are being raided.
