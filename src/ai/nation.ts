@@ -51,18 +51,18 @@ export function runNation(m: Mind): void {
     if (peopleOf(world, t) >= homesIn(t) - 4 && have(t, 'house') < 7 && !t.plots.some(p => p?.kind === 'house' && p.progress < 1)) buy(build(t, 'house'));
   }
   // People arrive town by town, so a well and another town are what makes a nation grow.
-  if (T.well) for (const t of active) if (have(t, 'well') === 0) buy(build(t, 'well'));
+  if (level.grows) for (const t of active) if (have(t, 'well') === 0) buy(build(t, 'well'));
   const settle = (): void => {
-    if (!capital || mine.length >= Math.min(m.level.towns, m.who.towns + (T.more ?? 0)) || capital.people < BALANCE.town.settlers + (T.keep ?? 12)) return;
+    if (!capital || mine.length >= Math.min(m.level.towns, m.who.towns + (level.grows ? 1 : 0)) || capital.people < BALANCE.town.settlers + 8) return;
     const site = findSite(m, capital);
     if (site) buy({ cost: BALANCE.town.found, body: { type: 'found-town', fromId: capital.id, ...site } });
   };
-  if (T.early && capital && world.tick > T.early * 600 && mine.length < (T.en ?? 2)) settle();
+  if (level.grows && world.tick > 1200 && mine.length < 3) settle();
   if (capital && active.includes(capital)) {
     const early = m.who.warFirst && capital.age >= 1;
     if (early) recruit(m, active, buy, 0.6);
     turn(m, capital, buy);
-    recruit(m, active, buy, capital.age === 0 ? 0.35 : capital.age < world.config.maxAge ? T.share : 1);
+    recruit(m, active, buy, capital.age === 0 ? 0.35 : capital.age < world.config.maxAge ? 1 : 1);
   }
   for (const r of world.roads) if (r.owner === player && r.laneProgress < 0 && r.lanes < 3 && roadLoad(world, r) >= 1) buy({ cost: laneCost(r), body: { type: 'add-lane', roadId: r.id } }, false);
   if (capital) {
@@ -132,7 +132,7 @@ export function wantedArmy(m: Mind): number {
   for (const t of m.mine) if (m.world.tick >= t.resistsUntil) people += peopleOf(m.world, t);
   // With full stores or no age left to reach, hands are worth more on a spear than in a field.
   const goods = m.world.players[m.player].goods, rich = (m.capital?.age ?? 0) >= m.world.config.maxAge || GOODS.every(g => goods[g] > 400);
-  return Math.max(1, Math.min(m.level.companies, Math.floor((people * m.level.armed * (T.arm ?? 1) * m.who.armed * (rich ? 1.4 : 1)) / 17)));
+  return Math.max(1, Math.min(m.level.companies, Math.floor((people * m.level.armed * m.who.armed * (rich ? 1.4 : 1)) / 17)));
 }
 
 function muster(m: Mind, t: Town, urgent: boolean): Want | null {
