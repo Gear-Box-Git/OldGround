@@ -4,7 +4,7 @@ import { BALANCE } from './data/balance.ts';
 import { PEOPLES } from './data/peoples.ts';
 import { UNITS } from './data/units.ts';
 import { dcos, dist, dsin, TAU } from './core/dmath.ts';
-import { cellOf, cellX, cellZ, heightAt, inside, lineLength, moundFoot, PLOTS, shapeMound, WALL_SECTIONS } from './geometry.ts';
+import { alongLine, cellOf, cellX, cellZ, heightAt, inside, lineLength, moundFoot, PLOTS, shapeMound, WALL_SECTIONS } from './geometry.ts';
 import { canStand, findPath } from './path.ts';
 import { newId, noGoods, type SimContext } from './systems/system.ts';
 import { Ground, type Age, type Company, type Road, type Town, type UnitKind, type World } from './types.ts';
@@ -33,7 +33,7 @@ function addWorksites(world: World, town: Town): void {
   const add = (good: Town['worksites'][number]['good'], x: number, z: number, maxWorkers: number): void => {
     town.worksites.push({ id: newId(world), good, x, z, workers: 0, maxWorkers });
   };
-  for (const d of map.deposits) if (dist(d.x, d.z, town.x, town.z) < 82 && !taken(d.x, d.z, 6)) add(d.good, d.x, d.z, 7);
+  for (const d of map.deposits) if (dist(d.x, d.z, town.x, town.z) < 82 && !taken(d.x, d.z, 6)) add(d.good, d.x, d.z, d.good === 'metal' ? BALANCE.places.metal : BALANCE.places.clay);
 
   for (let camps = 0; camps < 2; camps++) {
     let camp = -1, campAt = 110;
@@ -41,7 +41,7 @@ function addWorksites(world: World, town: Town): void {
       const d = dist(cellX(map, c), cellZ(map, c), town.x, town.z);
       if (d < campAt && !taken(cellX(map, c), cellZ(map, c), 24)) { camp = c; campAt = d; }
     }
-    if (camp >= 0) add('timber', cellX(map, camp), cellZ(map, camp), 8);
+    if (camp >= 0) add('timber', cellX(map, camp), cellZ(map, camp), BALANCE.places.timber);
   }
 
   let fields = 0;
@@ -53,12 +53,41 @@ function addWorksites(world: World, town: Town): void {
       const g = map.ground[cellOf(map, x + ox, z + oz)];
       if (g !== Ground.Grass || Math.abs(heightAt(map, x + ox, z + oz) - heightAt(map, x, z)) > 2.2) flat = false;
     }
-    if (flat) { add('grain', x, z, 6); fields++; }
+    if (flat) { add('grain', x, z, BALANCE.places.grain); fields++; }
   }
 }
 
+/** Whether two roads run side by side anywhere outside the two towns, where one company could shut both. */
+function together(a: number[], b: number[], from: Town, to: Town): boolean {
+  const p = { x: 0, z: 0 }, q = { x: 0, z: 0 }, near = BALANCE.roads.apart, clear = BALANCE.roads.shared, la = lineLength(a), lb = lineLength(b);
+  for (let i = 0; i < lb; i += 6) {
+    alongLine(b, i, p);
+    if (dist(p.x, p.z, from.x, from.z) < clear || dist(p.x, p.z, to.x, to.z) < clear) continue;
+    for (let j = 0; j < la; j += 6) { alongLine(a, j, q); if (dist(p.x, p.z, q.x, q.z) < near) return true; }
+  }
+  return false;
+}
+
+/** A way that swings out to one side of the straight line, so one raid cannot shut both roads. */
+function secondRoute(world: World, ctx: SimContext, from: Town, to: Town): number[] | null {
+  const dx = to.x - from.x, dz = to.z - from.z, l = dist(from.x, from.z, to.x, to.z), first = world.roads.find(r => r.a === from.id && r.b === to.id);
+  if (!first || l < 1) return null;
+  const mid = { x: 0, z: 0 };
+  alongLine(first.line, first.length / 2, mid);
+  let best: number[] | null = null, shortest = Infinity;
+  for (const swing of BALANCE.roads.swing) for (const side of [1, -1]) {
+    const x = mid.x - (dz / l) * swing * side, z = mid.z + (dx / l) * swing * side;
+    if (!inside(world.map, x, z, 12) || !canStand(world, ctx, x, z)) continue;
+    const out = findPath(world, ctx, from.x, from.z, x, z, from.owner), back = out && findPath(world, ctx, x, z, to.x, to.z, from.owner);
+    if (!out || !back) continue;
+    const line = [...out, ...back], long = lineLength([from.x, from.z, ...line]);
+    if (long < shortest && long < first.length * 2.5 && !together(first.line, [from.x, from.z, ...line], from, to)) { shortest = long; best = line; }
+  }
+  return best;
+}
+
 export function addRoad(world: World, ctx: SimContext, from: Town, to: Town): Road | null {
-  const line = findPath(world, ctx, from.x, from.z, to.x, to.z, from.owner);
+  const line = world.roads.some(r => r.a === from.id && r.b === to.id) ? secondRoute(world, ctx, from, to) : findPath(world, ctx, from.x, from.z, to.x, to.z, from.owner);
   if (!line) return null;
   line.unshift(from.x, from.z);
   const road: Road = {

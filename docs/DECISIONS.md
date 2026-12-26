@@ -25,8 +25,22 @@ What the design leaves open, what we chose and why. Add to the end. To change on
 16. **Capture cuts the roads.** A captured town keeps its layers but loses its road, and so does every town of a nation whose capital moves. Joining them up again costs timber and is the player's choice.
 17. **A captured town resists for three minutes:** no work, no growth, no building and no soldiers.
 18. **Someone who leaves a network match** is played by a computer until they return (`set-controller`, sent by the host).
-19. **Saves live in the browser engine's own database,** in the desktop game too. A write there happens whole or not at all, which files do not promise. The game saves every 15 seconds, and keeps a few older automatic saves in case the newest already holds the fault. It also saves when the window loses focus or closes. Going back to an older save starts a new branch, so nothing played since is lost.
-20. **When the simulation throws, that world is over.** It may be half changed, so it is not saved again, and the player picks a save to go on from. An error while drawing is only reported.
-21. **Error reports stay on the player's machine.** The desktop game writes them to a folder that the settings can open. Nothing is sent.
-22. **A release raises `WORLD_VERSION` when the world's shape has changed since the last one.** Older saves are then listed but cannot be opened. Before 1.0 we do not convert them.
-23. **The picture gets lighter by itself on a slow machine:** fewer pixels, then shadows drawn every other frame, then none. If that does not help, the picture was not what was slow, and it goes back to fine.
+
+## Economy and pace
+
+19. **People go where goods are short.** The priority sets each good's share, and a good the store is full of loses its pull. An empty store sends farmers out first. The design wants plans, not chores, so nobody has to move workers by hand.
+20. **An enemy company within 22 metres of a field or pit stops the work there.** Workers go elsewhere and return by themselves. This is what "riders raid farms" means here.
+21. **A second route swings wide of the first.** `build-road` between two joined towns lays one more road that swings at least 55 metres out and keeps 20 metres away outside the towns, so one company cannot shut both. Where the land leaves no such way, as at a single ford, there is no second road. Lanes cost more on long roads and more each time, so at some point another road or town is the better buy.
+22. **A camp (`build-depot`) needs a company on the spot.** It holds 200 grain, feeds friends within 30 metres, allies too, and sends carts to its own nation's companies. Its own bread comes from the nearest town, so the way there still has to be held. Raiders who burn it keep half.
+23. **A buried market takes a toll** from each cart that reaches or left its town, and from a stranger every 20 seconds, paid in whatever the nation is shortest of. A half-empty cart pays half, so extra lanes earn nothing by themselves. Without the strangers it would be worth nothing before a second town.
+24. **A buried well** keeps a town growing and unshaken when the store is empty, and brings people a little sooner. Never starving alone won too few matches to be worth burying.
+25. **Conquest is holding every rival's first capital for three minutes.** The clock starts when the last of them is taken and stops if one is won back. A nation with no town left is out at once, as before. Without this rule a beaten nation moved its capital and the match went on for another ten minutes.
+26. **Gifts are balanced by lot.** `npm run balance -- 200 --gifts` puts random gifts into each first Turning. Each kind should win between 40% and 60% of the matches it is in, whatever the computer would have chosen.
+
+## Saving and speed
+
+27. **Saves live in the browser engine's own database,** in the desktop game too. A write there happens whole or not at all, which files do not promise. The game saves every 15 seconds, and keeps a few older automatic saves in case the newest already holds the fault. It also saves when the window loses focus or closes. Going back to an older save starts a new branch, so nothing played since is lost.
+28. **When the simulation throws, that world is over.** It may be half changed, so it is not saved again, and the player picks a save to go on from. An error while drawing is only reported.
+29. **Error reports stay on the player's machine.** The desktop game writes them to a folder that the settings can open. Nothing is sent.
+30. **A release raises `WORLD_VERSION` when the world's shape has changed since the last one.** Older saves are then listed but cannot be opened. Before 1.0 we do not convert them.
+31. **The picture gets lighter by itself on a slow machine:** fewer pixels, then shadows drawn every other frame, then none. If that does not help, the picture was not what was slow, and it goes back to fine.

@@ -20,6 +20,11 @@ export function countBuildings(town: Town, kind: BuildingKind): number {
   for (const p of town.plots) if (p && p.kind === kind && p.progress >= 1) n++;
   return n;
 }
+/** How many people a buried granary feeds for nothing. */
+export function freeEaters(town: Town): number {
+  const n = giftLevel(town, 'granary');
+  return n > 0 ? BALANCE.gifts.freeEaters + BALANCE.gifts.freeEatersAgain * (n - 1) : 0;
+}
 export const homesIn = (town: Town): number => AGES[town.age].homes + countBuildings(town, 'house') * BALANCE.houseHomes;
 /** People at home plus those called up from here. */
 export function peopleOf(world: World, town: Town): number {
