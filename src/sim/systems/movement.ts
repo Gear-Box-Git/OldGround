@@ -168,7 +168,7 @@ function nearEnough(world: World, c: Company): number {
   if (o.type === 'move') return 0.8;
   if (o.type === 'guard') return 14;
   if (o.type !== 'attack') return 8;
-  if (findTown(world, o.targetId)) return 5;
+  if (findTown(world, o.targetId)) return 12;
   // Archers stop where they can shoot.
   const u = UNITS[c.kind];
   return u.ranged > 0 ? u.reach * 0.85 : 5;
@@ -218,27 +218,26 @@ function search(world: World, ctx: SimContext, finder: Finder): void {
     wants.push({ c, x: to.x, z: to.z, gx: m.x, gz: m.z, grid: finder.grid(c.owner, c.kind, m.x, m.z), cell: cellOf(world.map, m.x, m.z) });
   }
   const done = new Set<Want>();
-  let left: number = MARCH.searchCells;
+  let cells: number = MARCH.searchCells;
   for (const first of wants) {
-    if (left <= 0) break;
+    if (cells <= 0 || done.size >= MARCH.searchWays) break;
     if (done.has(first)) continue;
     const mates = wants.filter(w => w.cell === first.cell && w.grid === first.grid && !done.has(w)), together = mates.length >= MARCH.shareFrom;
     let most = 0;
     for (const w of together ? mates : [first]) {
       const { c, grid } = w, r = together ? finder.shared(grid, c.x, c.z, w.gx, w.gz, w.x, w.z) : finder.alone(grid, c.x, c.z, w.x, w.z);
       done.add(w);
-      // A shared search is paid for once, by whoever needs the most of it.
-      left -= MARCH.eachWay + Math.max(0, r.work - most); most = Math.max(most, r.work);
+      most = Math.max(most, r.work);
       if (r.path) c.path = lanes(finder, grid, c, r.path);
       else if (c.state === 'broken') c.path = [w.x, w.z];
       else {
         if (!said.has(c.owner)) { said.add(c.owner); ctx.events.push({ type: 'rejected', player: c.owner, command: c.order.type === 'attack' ? 'attack' : 'move', reason: 'There is no way there' }); }
         setOrder(c, { type: 'hold' });
       }
-      // Always serve some of a group, or a search dearer than a tick's share would never pay off.
-      if (left <= 0 && most < MARCH.searchCells / 2) break;
-      if (left <= -MARCH.searchCells) break;
+      if (done.size >= MARCH.searchWays) break;
     }
+    // A shared search costs what its farthest company needed. A group may overdraw, so even the longest way gets found.
+    cells -= most;
   }
   world.pathQueue = wants.filter(w => !done.has(w)).map(w => w.c.id);
 }

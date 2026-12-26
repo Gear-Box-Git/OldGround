@@ -1,5 +1,6 @@
 /** Carts carry goods to the capital. A lane takes one cart at a time through its gate, so roads fill up. */
 import { BALANCE } from '../data/balance.ts';
+import { MARCH } from '../data/march.ts';
 import { alongLine, allied, findCompany, findRoad, findTown, heightAt, seconds, TICKS_PER_SECOND } from '../geometry.ts';
 import { dist } from '../core/dmath.ts';
 import { addRoad } from '../spawn.ts';
@@ -71,9 +72,10 @@ export const roads: System = {
 
     // Every cart moves here, bread carts too. The supply system sends bread and hands it over.
     let gone = false;
+    const quick = new Set(world.towns.filter(t => t.capital && t.age >= 2).map(t => t.owner));
     for (const cart of world.carts) {
       const slope = Math.abs(heightAt(world.map, cart.x, cart.z) - heightAt(world.map, cart.x + 1, cart.z + 1));
-      cart.at += (R.cartSpeed * (cart.roadId === null ? 0.8 : 1)) / (1 + slope * 0.6) / TICKS_PER_SECOND;
+      cart.at += (R.cartSpeed * (cart.roadId === null ? 0.8 : quick.has(cart.owner) ? MARCH.roadSpeed : 1)) / (1 + slope * 0.6) / TICKS_PER_SECOND;
       const arrived = alongLine(cart.line, cart.at, p);
       cart.x = p.x; cart.z = p.z;
       for (const e of world.companies) {

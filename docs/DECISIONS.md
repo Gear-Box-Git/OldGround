@@ -25,3 +25,13 @@ What the design leaves open, what we chose and why. Add to the end. To change on
 16. **Capture cuts the roads.** A captured town keeps its layers but loses its road, and so does every town of a nation whose capital moves. Joining them up again costs timber and is the player's choice.
 17. **A captured town resists for three minutes:** no work, no growth, no building and no soldiers.
 18. **Someone who leaves a network match** is played by a computer until they return (`set-controller`, sent by the host).
+
+## Marching
+
+19. **Companies ordered together march together,** at the pace of the slowest. The middle of the group sets the pace: whoever is ahead slows down, whoever is behind hurries. Riders sent alone ride at full speed.
+20. **A group draws up by itself:** spears in front, archers behind them, siege crews and miners at the back, riders on the wings, six to a row. Each company takes the place nearest to it.
+21. **Lines become columns in narrow places** and on fast roads, and form again after them. Attackers draw up 50 metres from the target and then close in, each at its own speed. Archers stop where they can shoot.
+22. **The ground has a pace.** Forest takes 30% longer to cross, rock 25%, fords and sand 10%. Riders climb the side of a mound at about a quarter of their speed. Paths are chosen by time, with the same numbers.
+23. **From the Road Age, roads are 1.4 times faster** for carts and for the companies of their owner and allies. The owner's capital must have reached that age. Enemies get nothing from your roads.
+24. **Walls are solid.** Everyone goes in and out by the four gates, or over a fallen section.
+25. **Searches for a way have a share of each tick,** counted in cells and not in time, so every machine does the same work. In a mass order the last companies set off a moment after the first.
