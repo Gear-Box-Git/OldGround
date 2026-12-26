@@ -14,7 +14,7 @@ This is an early build from stage 1 of three. You can play a match of three ages
 
 Working: gathering and growth, twelve building plots, burying and gifts, sight and borders, second towns, roads that fill up, companies with bread and nerve, flanking, walls and capture, the cutaway view, sound, and music that gains an instrument with each age.
 
-Not here yet: the later four ages, differences between the four peoples, tunnels, study, landmarks, lookouts, pacts, ships and aircraft, two of the three ways to win, multiplayer and the campaign. [docs/PLAN.md](docs/PLAN.md) has the whole plan.
+Not here yet: the later four ages, differences between the four peoples, tunnels, study, landmarks, lookouts, pacts, ships and aircraft, two of the three ways to win and the campaign. [docs/PLAN.md](docs/PLAN.md) has the whole plan.
 
 ## How to play
 
@@ -33,6 +33,12 @@ The game saves by itself every 15 seconds. *Go on* on the title screen picks up 
 
 Start with a kiln, a granary and a barracks. At 200 clay and 20 people, turn to the Bronze Age.
 
+## Playing with others
+
+Choose *Play together* on the title screen. One player hosts, and up to seven join. On the same network the match shows up in everyone's list. Over the internet the host opens TCP port 47624 on their router and gives the others their address. Everyone needs the same version of the game.
+
+Leave and a computer plays on for you until you come back. If the host leaves, each player can go on alone from where the match stood. Enter talks to everyone.
+
 ## Building it yourself
 
 You need Node 22.12 or later.
@@ -49,6 +55,8 @@ npm run ui         # every panel at eight window sizes, after npm run build
 npm run learn      # clicks through the lessons of the first match, after npm run build
 npm run frames     # what each part of a big battle's picture costs, after npm run build
 npm run shots      # pictures of set scenes, after npm run build
+npm run together   # two desktop copies play each other, after npm run build
+npm run soak       # one long match on eight processes with bad connections
 npm run listen     # set scenes as sound files
 npm run dist:win   # Windows .exe and .zip in release/
 ```

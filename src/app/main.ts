@@ -5,7 +5,7 @@ import '@fontsource/alegreya-sans/700.css';
 import '../ui/theme.css';
 import { Sound } from '../audio/index.ts';
 import { Renderer } from '../render/index.ts';
-import { checkCommand, type Command, type CommandBody, type MatchConfig, type SimEvent } from '../sim/index.ts';
+import { checkCommand, hashWorld, type Command, type CommandBody, type MatchConfig, type SimEvent } from '../sim/index.ts';
 import { TICKS_PER_SECOND } from '../sim/geometry.ts';
 import { DockPanel } from '../ui/dock.ts';
 import { button, el } from '../ui/dom.ts';
@@ -28,6 +28,7 @@ import { describeWith, report, watchErrors } from './crash.ts';
 import { Input } from './input.ts';
 import { canSave, Match, quickMatch } from './match.ts';
 import { AUTOSAVE_TICKS, newRun, openSaves, problem, type About, type Run, type Saves, type Screen, type View } from './saves.ts';
+import { playTogether, type Company, type Stage } from './together.ts';
 import { readSettings, writeSettings } from './settings.ts';
 
 const ui = document.getElementById('ui')!;
@@ -54,6 +55,8 @@ interface SessionOptions {
   screen?: Screen;
   /** Starts the lessons of the first match. */
   guided?: boolean;
+  /** The others, in a network match. */
+  company?: Company | null;
 }
 
 class Session implements Game {
@@ -84,10 +87,11 @@ class Session implements Game {
   over = false;
   private readonly show: boolean;
   readonly run: Run;
+  readonly company: Company | null;
   private warned = false;
 
-  constructor(match: Match, { show = false, me = 0, run = newRun(), view, screen, guided = false }: SessionOptions = {}) {
-    this.show = show; this.me = me; this.match = match; this.run = run;
+  constructor(match: Match, { show = false, me = 0, run = newRun(), view, screen, guided = false, company = null }: SessionOptions = {}) {
+    this.show = show; this.me = me; this.match = match; this.run = run; this.company = company;
     this.story = new Story(match.world.players.length, screen?.story);
     // A canvas keeps its graphics context for life, so each match gets a new one.
     const old = document.getElementById('land')!;
@@ -166,13 +170,14 @@ class Session implements Game {
     if (!this.running) return;
     requestAnimationFrame(this.frame);
     this.renderer.pace((now - this.last) / 1000);
-    const dt = Math.min(0.1, (now - this.last) / 1000);
+    const passed = (now - this.last) / 1000, dt = Math.min(0.1, passed), shared = !!this.match.turns.pause;
     this.last = now;
     // A match goes on for the others when you are out, so only its end stops the clock.
     if (!this.paused && !this.world.outcome) {
-      this.owed += dt * TICKS_PER_SECOND * this.speed;
+      // Others wait for this machine in a network match, so a slow picture must not slow the match.
+      this.owed += (shared ? Math.min(1, passed) : dt) * TICKS_PER_SECOND * this.speed;
       // In a network match, turns pile up here after a hiccup or on coming back. Run them quickly, not at the usual pace.
-      const late = this.match.turns.behind?.() ?? 0, most = late > 3 ? 30 : 8;
+      const late = this.match.turns.behind?.() ?? 0, most = late > 3 ? 30 : shared ? 12 : 8;
       if (late > 3) this.owed = Math.max(this.owed, Math.min(late - 1, most));
       for (let n = 0; this.owed >= 1 && n < most; n++) { if (!this.tick()) { this.owed = 0; break; } this.owed--; }
       if (this.owed > 3) this.owed = 0;
@@ -195,7 +200,13 @@ class Session implements Game {
   }
 
   private ended(events: SimEvent[]): void {
-    if (this.show || this.over || !(events.some(e => e.type === 'match-over') || events.some(e => e.type === 'player-out' && e.player === this.me))) return;
+    const final = events.some(e => e.type === 'match-over');
+    // Someone who is out of a network match may watch on, and is told how it ended.
+    if (this.show || (this.over && !(final && this.company)) || !(final || events.some(e => e.type === 'player-out' && e.player === this.me))) return;
+    this.finish();
+  }
+  finish(): void {
+    for (const e of ui.querySelectorAll('.end, .storyback')) e.remove();
     this.over = true; this.burying = this.placing = this.cutTown = null; this.menu = 'none';
     void shelf.then(({ saves }) => saves.finish(this.run.match)).catch(e => report(e, 'saving'));
     if (this.guide) { settings.taught = true; writeSettings(settings); }
@@ -204,7 +215,7 @@ class Session implements Game {
   }
   /** Shows how it went. The player may close it to look at the land, and open it again. */
   private showStory(back: HTMLElement): void {
-    ui.append(endBox(this.world, this.me, this.story, { again: () => (this.guide ? play(settings.choice) : again()), look: () => ui.append(back), leave: title }));
+    ui.append(endBox(this.world, this.me, this.story, { again: this.company ? null : () => (this.guide ? play(settings.choice) : again()), leaving: this.company?.hosting && !this.world.outcome ? 'End the match for everyone' : 'Title', look: () => ui.append(back), leave: title }));
   }
 
   stop(): void { this.running = false; }
@@ -216,10 +227,27 @@ const freshSeed = (): number => Math.floor(Math.random() * 1e9);
 let again: () => void = () => play(settings.choice);
 
 function start(match: Match, options: SessionOptions): Session {
+  // Going on to anything else means leaving the others.
+  if (session?.company && session.company !== options.company) session.company.leave();
   session?.dispose(); session = null; ui.replaceChildren(); pauseCard = null;
   return session = new Session(match, options);
 }
 function begin(config: MatchConfig, options: SessionOptions = {}): void { start(new Match(config), options); }
+
+/** The way in for network matches. */
+const stage: Stage = {
+  ui, title: () => title(),
+  play(config, { me, turns, world, bots, company }) {
+    // After a break the same match goes on in a new session, so the player finds everything as it was.
+    const old = company && session?.company === company ? session : null, { focus, zoom } = old?.renderer ?? {};
+    const next = start(new Match(config, { turns, world, bots }), { me, company, view: focus && { x: focus.x, z: focus.z, zoom: zoom! }, screen: old ? { groups: [...old.groups], story: old.story.tale } : undefined });
+    if (old) { next.over = old.over; next.select([...old.selected].filter(id => next.world.companies.some(c => c.id === id) || next.world.towns.some(t => t.id === id))); }
+    company?.dress();
+    if (next.world.outcome) next.finish();
+    return next.world;
+  },
+  world: () => (session?.input ? session.world : null),
+};
 
 /** A match against the computer. A bare number is a seed, for tests and pictures. */
 function play(choice: Choice | number = settings.choice): void {
@@ -289,6 +317,7 @@ function title(): void {
   // Whoever has played it is offered a new match first.
   if (settings.taught) first.reverse();
   first[1].classList.add('quiet');
+  first.push(button('Play together', () => playTogether(stage), 'quiet'));
   const row = el('div', 'row', ...first), more = el('div', 'row', button('How to play', () => ui.append(howBox()), 'quiet'), button('Settings', openSettings, 'quiet'), button('Sound', openSound, 'quiet'));
   ui.append(el('div', 'full menu', el('h1', '', 'Old Ground'), el('p', '', 'Build a town, bury it, and build a better one on top.'), row, more));
   // Only when there is something to open.
@@ -307,7 +336,7 @@ addEventListener('keydown', e => {
   if (e.repeat) return;
   const escape = e.code === 'Escape', cards = document.querySelectorAll('.how');
   if (cards.length) { if (escape) closeBox(cards[cards.length - 1]); return; }
-  if (!session?.input || session.over || !(escape || actionFor(e.code) === 'pause')) return;
+  if (!session?.input || (session.over && !session.company) || (!pauseCard && document.querySelector('.full')) || !(escape || actionFor(e.code) === 'pause')) return;
   if (escape && !pauseCard && (session.input.back() || session.cutTown !== null)) { session.cutTown = null; return; }
   togglePause();
 });
@@ -321,17 +350,18 @@ function togglePause(): void {
   const save = button('Save', () => { save.disabled = true; s.save('hand').then(() => { save.textContent = 'Saved'; }, e => { report(e, 'saving'); save.textContent = 'Could not save'; save.disabled = false; }); });
   // A network match lives on every player's machine, so it cannot be kept by one.
   save.disabled = !canSave(s.match);
-  const leave = button('Leave the match', () => { leave.disabled = true; void keepThen(() => { if (session === s) { close(); title(); } }).finally(() => { leave.disabled = false; }); }, 'quiet');
-  pauseCard = el('div', 'full', el('div', 'card', el('h2', '', 'Paused'), el('div', 'row', button('Go on', close), save, button('Open a save', () => void openSavesBox())), el('div', 'row', button('Settings', openSettings, 'quiet'), button('Sound', openSound, 'quiet'), button('How to play', () => ui.append(howBox()), 'quiet'), leave)));
+  const { company } = s, leave = button(company?.hosting && !s.world.outcome ? 'End the match for everyone' : 'Leave the match', () => { leave.disabled = true; void keepThen(() => { if (session === s) { close(); title(); } }).finally(() => { leave.disabled = false; }); }, 'quiet');
+  pauseCard = el('div', 'full', el('div', 'card', el('h2', '', company ? 'The match goes on' : 'Paused'), el('div', 'row', button('Go on', close), ...(company ? company.menu(close) : [save, button('Open a save', () => void openSavesBox())])), el('div', 'row', button('Settings', openSettings, 'quiet'), button('Sound', openSound, 'quiet'), button('How to play', () => ui.append(howBox()), 'quiet'), leave)));
   ui.append(pauseCard);
 }
 // You may be about to close the window or the lid. The desktop window also calls `closing` and waits for it.
 document.addEventListener('visibilitychange', () => { if (document.hidden) session?.autosave(); });
 addEventListener('blur', () => session?.autosave());
 // It stops drawing first, so that a slow picture does not hold up the save.
-const closing = async (): Promise<void> => { session?.stop(); await session?.save('auto'); };
+// The others in a network match hear of it at once.
+const closing = async (): Promise<void> => { session?.stop(); session?.company?.leave(); await session?.save('auto'); };
 
 title();
 
 // Handle for screenshots and smoke tests.
-Object.assign(window, { oldground: { play, learn, title, resume, shelf, closing, get session() { return session; } } });
+Object.assign(window, { oldground: { play, learn, title, resume, shelf, closing, hash: () => hashWorld(session!.world), get session() { return session; } } });
