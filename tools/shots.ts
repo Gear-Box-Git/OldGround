@@ -36,7 +36,8 @@ const take = async (name: string): Promise<void> => {
   page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning' && !/GPU stall|swiftshader/i.test(m.text())) { console.log(name, m.text().slice(0, 600)); if (m.type() === 'error') bad++; } });
   page.on('pageerror', e => { bad++; console.log(name, 'threw', e.message); });
   // tsx wraps named functions with this helper, which the page does not have.
-  await page.addInitScript('globalThis.__name = f => f');
+  // The finest picture, whatever this machine can keep up with.
+  await page.addInitScript(`globalThis.__name = f => f; localStorage.setItem('oldground.settings', '{"quality":"high"}')`);
   await page.goto('http://127.0.0.1:4179/', { timeout: 90_000 });
   await page.waitForFunction(() => (window as any).oldground?.session);
   await page.evaluate(() => document.fonts.ready);
