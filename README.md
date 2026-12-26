@@ -14,7 +14,7 @@ This is an early build from stage 1 of three. You can play a match of three ages
 
 Working: gathering and growth, twelve building plots, burying and gifts, sight and borders, second towns, roads that fill up, companies with bread and nerve, flanking, walls and capture, and the cutaway view.
 
-Not here yet: the later four ages, differences between the four peoples, tunnels, study, landmarks, lookouts, pacts, ships and aircraft, two of the three ways to win, sound, saving, multiplayer and the campaign. [docs/PLAN.md](docs/PLAN.md) has the whole plan.
+Not here yet: the later four ages, differences between the four peoples, tunnels, study, landmarks, lookouts, pacts, ships and aircraft, two of the three ways to win, sound, multiplayer and the campaign. [docs/PLAN.md](docs/PLAN.md) has the whole plan.
 
 ## How to play
 
@@ -27,7 +27,9 @@ Not here yet: the later four ages, differences between the four peoples, tunnels
 | Hold Space | Cut the ground open |
 | F, H | Pick every company, go home |
 | Ctrl + 1 to 9, then 1 to 9 | Name a group, pick it |
-| P or Esc | Pause |
+| P or Esc | Pause, save, open a save, settings |
+
+The game saves by itself every 15 seconds. *Go on* on the title screen picks up your last match, even after a crash.
 
 Start with a kiln, a granary and a barracks. At 200 clay and 20 people, turn to the Bronze Age.
 
@@ -41,6 +43,9 @@ npm run dev        # play in a browser at http://127.0.0.1:5173
 npm run desktop    # play in the desktop window
 npm run check      # types and tests
 npm run match -- 3 # computer against computer, no screen
+npm run soak       # twelve whole computer matches, looking for trouble
+npm run try        # save, crash and recovery in a browser, after npm run build
+npm run frames     # what each part of a big battle's picture costs, after npm run build
 npm run shots      # pictures of set scenes, after npm run build
 npm run dist:win   # Windows .exe and .zip in release/
 ```

@@ -1,11 +1,14 @@
-/** Times the picture in a big battle, part by part: npm run frames -- [companies on each side]. Needs npm run build first. */
+/**
+ * Times the picture in a big battle, part by part: npm run frames -- [companies on each side] [--gpu]. Needs npm run build first.
+ * With --gpu it opens a window and uses the graphics card, without waiting for the screen, and says how many frames a second it managed.
+ */
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const each = Number(process.argv[2] ?? 40);
+const gpu = process.argv.includes('--gpu'), each = Number(process.argv.slice(2).find(a => !a.startsWith('--')) ?? 40);
 const server = await preview({ preview: { port: 4180, host: '127.0.0.1' }, logLevel: 'error' });
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch(gpu ? { headless: false, args: ['--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit'] } : { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
 page.on('pageerror', e => { console.log('threw', e.message); process.exitCode = 1; });
 await page.addInitScript('globalThis.__name = f => f');
@@ -39,5 +42,20 @@ const report = await page.evaluate(each => {
   });
   return { all, spent: Object.fromEntries(Object.entries(spent).map(([k, v]) => [k, +(v / frames).toFixed(3)])), stats: r.stats(), companies: w.companies.length, parts: parts.filter(p => p[1] * p[2] > 5000) };
 }, each);
+if (gpu) {
+  const live = await page.evaluate(async () => {
+    const g = (window as any).oldground.session, gl = g.renderer.gl.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info'), out: Record<string, unknown> = { card: gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) };
+    g.paused = false;
+    for (const quality of ['high', 'medium', 'low']) for (const zoom of [170, 500]) {
+      g.renderer.setQuality(quality); g.renderer.setZoom(zoom);
+      const times: number[] = [];
+      await new Promise<void>(done => { let last = performance.now(); const began = last; const f = (now: number): void => { times.push(now - last); last = now; if (now - began < 5000) requestAnimationFrame(f); else done(); }; requestAnimationFrame(f); });
+      const t = times.slice(20).sort((a, b) => a - b), mean = t.reduce((n, x) => n + x, 0) / t.length;
+      out[`${quality}, zoom ${zoom}`] = `${Math.round(1000 / mean)} a second, slowest in 100: ${t[Math.floor(t.length * 0.99)].toFixed(1)} ms`;
+    }
+    return out;
+  });
+  console.log(live);
+}
 console.log(JSON.stringify(report, null, 1).replace(/\n\s+(?=[\d\]])/g, ' '));
 await browser.close(); await server.close();

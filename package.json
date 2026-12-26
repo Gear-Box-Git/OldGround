@@ -20,6 +20,7 @@
     "match": "tsx tools/match.ts",
     "bench": "tsx tools/bench.ts",
     "shots": "tsx tools/shots.ts",
+    "soak": "tsx tools/soak.ts",
     "try": "tsx tools/try.ts",
     "frames": "tsx tools/frames.ts",
     "desktop": "npm run build && electron .",

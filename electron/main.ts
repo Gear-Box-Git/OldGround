@@ -48,7 +48,7 @@ void app.whenReady().then(async () => {
   const win = new BrowserWindow({
     width: Math.min(1600, area.width), height: Math.min(900, area.height), minWidth: 1024, minHeight: 640,
     title: 'Old Ground', backgroundColor: '#f2b53c', show: false, autoHideMenuBar: true,
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, /* It would fetch word lists from the internet. */ spellcheck: false },
   });
   win.once('ready-to-show', () => { if (!smoke) win.maximize(); win.show(); });
   win.on('page-title-updated', e => e.preventDefault());
@@ -85,11 +85,11 @@ async function smokeTest(win: BrowserWindow, file: string, errors: string[]): Pr
   writeFileSync(file, (await win.webContents.capturePage()).toPNG());
 
   // Close the match without warning, open the window again and go on from the save.
-  const saved = Number(await run(`await window.oldground.session.save('hand'); return window.oldground.session.world.tick`));
+  const saved = Number(await run(`const s = window.oldground.session, t = s.world.tick; await s.save('hand'); return t`));
   await win.webContents.reload(); await new Promise<void>(done => win.webContents.once('did-finish-load', () => done()));
   await ready();
   const back = Number(await run(`const o = window.oldground, { saves } = await o.shelf, last = await saves.last(); if (!last) return -1; await o.resume(last); return o.session.world.tick`));
-  if (back < saved - 1 || back > saved + 1) errors.push(`Saved at tick ${saved}, but went on from ${back}`);
+  if (back < saved || back > saved + 1) errors.push(`Saved at tick ${saved}, but went on from ${back}`);
   await run(`await fetch('/-/report', { method: 'POST', body: 'A test report' })`);
   if (!readdirSync(REPORTS).length) errors.push('No error report was written');
   writeFileSync(file.replace(/\.png$/, '.json'), JSON.stringify({ tick, saved, back, errors }));

@@ -31,7 +31,7 @@ export async function savesBox(saves: Saves, open: (a: About) => void): Promise<
 const WORDS: Record<Quality, [string, string]> = {
   auto: ['Let the game choose', 'Starts fine, and draws less when the machine cannot keep up'],
   high: ['Fine', 'Every detail, for a good graphics card'],
-  medium: ['Balanced', 'Fewer dots and simpler shadows'],
+  medium: ['Balanced', 'A little less sharp, for most laptops'],
   low: ['Fast', 'No shadows and a softer picture, for a small laptop'],
 };
 

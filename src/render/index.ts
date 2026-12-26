@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mapWidth } from '../sim/geometry.ts';
 import type { SimEvent, World } from '../sim/index.ts';
+import { StillCuller } from './cull.ts';
 import { groundAt } from './ground.ts';
 import { ArmyLayer } from './layers/armies.ts';
 import { BorderLayer } from './layers/borders.ts';
@@ -30,6 +31,7 @@ export class Renderer {
   private readonly sun = new THREE.DirectionalLight(0xffe9c4, 3.1);
   private readonly layers: Layer[];
   private readonly world: World;
+  private readonly still: StillCuller;
   private cut = 0;
   private clock = 0;
   private readonly ray = new THREE.Raycaster();
@@ -48,7 +50,9 @@ export class Renderer {
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.25;
-    this.layers = [new TerrainLayer(world), new NatureLayer(world), new RoadLayer(), new WorkLayer(), new TownLayer(), new ArmyLayer(), new BorderLayer(), new MarkLayer(), new EffectLayer(), new CutawayLayer()];
+    const nature = new NatureLayer(world);
+    this.still = new StillCuller(nature.root);
+    this.layers = [new TerrainLayer(world), nature, new RoadLayer(), new WorkLayer(), new TownLayer(), new ArmyLayer(), new BorderLayer(), new MarkLayer(), new EffectLayer(), new CutawayLayer()];
     for (const l of this.layers) this.scene.add(l.root);
     const home = world.towns.find(t => t.owner === me && t.capital) ?? world.towns[0];
     this.jump(home.x, home.z);
@@ -108,6 +112,7 @@ export class Renderer {
 
     const full: View = { ...view, camera: this.camera, focus: this.focus, zoom: this.zoom, time: this.clock };
     for (const l of this.layers) l.update(full);
+    this.still.update(this.camera);
     if (this.frames++ % LEVELS[this.governor.level].every === 0) this.gl.shadowMap.needsUpdate = true;
     this.gl.render(this.scene, this.camera);
   }
