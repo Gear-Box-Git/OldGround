@@ -7,8 +7,9 @@ import type { Command, CommandType } from './commands.ts';
 import { BUILDINGS } from './data/buildings.ts';
 import { IDEAS } from './data/ideas.ts';
 import { LANDMARKS } from './data/landmarks.ts';
+import { PACT_REASONS } from './data/pacts.ts';
 import { UNITS } from './data/units.ts';
-import type { Work } from './types.ts';
+import type { Why, Work } from './types.ts';
 
 type Rule = (v: unknown) => boolean;
 const id: Rule = v => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < 0x80000000;
@@ -17,10 +18,11 @@ const yes: Rule = v => typeof v === 'boolean';
 const one = (...of: string[]): Rule => v => typeof v === 'string' && of.includes(v);
 const list = (most: number): Rule => v => Array.isArray(v) && v.length <= most && v.every(id);
 const ids = list(400), pact = one('trade', 'sight', 'ally');
+const why: Rule = v => v === null || (typeof v === 'object' && Object.keys(v as object).length === 2 && Object.hasOwn(PACT_REASONS, (v as Why).reason) && ((v as Why).third === null || id((v as Why).third)));
 
 /** Work that can be planned. */
 /** Orders that can wait on the list of planned work. */
-export const WORK: readonly string[] = ['build', 'muster', 'add-lane', 'build-road', 'found-town'] satisfies Work['type'][];
+export const WORK: readonly string[] = ['build', 'muster', 'add-lane', 'build-road', 'found-town', 'build-landmark'] satisfies Work['type'][];
 const work: Rule = v => typeof v === 'object' && v !== null && WORK.includes((v as Work).type) && validateCommand({ ...v, player: 0 }) !== null;
 
 const FIELDS: { [T in CommandType]: Record<Exclude<keyof Extract<Command, { type: T }>, 'type' | 'player'>, Rule> } = {
@@ -58,9 +60,9 @@ const FIELDS: { [T in CommandType]: Record<Exclude<keyof Extract<Command, { type
   'counter-dig': { companyIds: ids, tunnelId: id },
   study: { townId: id, layer: id, slot: id },
   'choose-idea': { townId: id, idea: one(...Object.keys(IDEAS)) },
-  'offer-pact': { to: id, kind: pact },
-  'answer-pact': { from: id, kind: pact, accept: yes },
-  'break-pact': { to: id },
+  'offer-pact': { to: id, kind: pact, why },
+  'answer-pact': { from: id, kind: pact, accept: yes, why },
+  'break-pact': { to: id, why },
   'set-controller': { controller: one('human', 'computer') },
   resign: {},
 };
