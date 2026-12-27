@@ -156,8 +156,9 @@ class Session implements Game {
   /** Keeps the match as it is now. Resolves when it is on the disk. The copy is made at once, before another tick can change it. */
   async save(kind: About['kind']): Promise<void> {
     if (!saves) await shelf;
+    // A tick that is under way ends first, and is told and shown, because a save holds nothing of what is still to be told. It may be the last.
+    if (this.match.midway && !this.over && this.tick()) this.owed--;
     if (this.show || this.over || !canSave(this.match)) return;
-    this.match.settle();
     const { focus, zoom } = this.renderer, screen: Screen = { groups: [...this.groups], guide: this.guide && this.guide.state.step < STEPS.length ? this.guide.state : undefined, untaught: this.untaught || undefined, story: this.story.tale };
     await saves!.save(this.match, this.run, this.me, kind, { x: focus.x, z: focus.z, zoom }, screen);
   }
@@ -205,11 +206,12 @@ class Session implements Game {
       if (late > 3) this.owed = Math.max(this.owed, Math.min(late - 1, most));
       for (let n = 0; this.owed >= 1 && n < most; n++) { if (!this.tick()) { this.owed = 0; break; } this.owed--; }
       if (this.owed > 3) this.owed = 0;
-      // Alone, the next tick is worked out over the last part of the wait for it. In a network match another machine may ask for the whole world at any time.
-      if (!shared && !this.paused && this.owed >= EARLY && (!this.world.outcome || this.match.midway)) try { this.match.ahead((dt * TICKS_PER_SECOND * this.speed) / (1 - EARLY)); } catch (e) { this.fail(e); }
     }
     // One bad frame must not end the match, so report it and try the next.
     try { this.draw(dt); } catch (e) { report(e, 'drawing'); }
+    // Alone, the next tick is worked out over the last part of the wait for it, after the picture has shown where the last one left everybody.
+    // In a network match another machine may ask for the whole world at any time.
+    if (!shared && !this.paused && this.owed >= EARLY && (!this.world.outcome || this.match.midway)) try { this.match.ahead((dt * TICKS_PER_SECOND * this.speed) / (1 - EARLY)); } catch (e) { this.fail(e); }
   };
 
   draw(dt: number): void {

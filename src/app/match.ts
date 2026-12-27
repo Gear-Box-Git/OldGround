@@ -17,6 +17,8 @@ export class Match {
   /** Milliseconds a tick takes on this machine: up at once, and slowly down. */
   private cost = 0;
   private spent = 0;
+  /** What a tick threw. A world left in the middle of one is never played on or saved. */
+  private broken: unknown = null;
 
   constructor(config: MatchConfig, options: MatchOptions = {}) {
     this.world = options.world ?? createWorld(config);
@@ -49,9 +51,10 @@ export class Match {
   }
 
   /** Brings the world to the end of the tick under way, so that it can be saved or compared. */
-  settle(): void { while (this.parts) this.part(); }
+  settle(): void { if (this.broken) throw this.broken; while (this.parts) this.part(); }
 
   private begin(): boolean {
+    if (this.broken) throw this.broken;
     const commands = this.turns.take(this.world.tick + 1);
     if (commands) { this.spent = 0; this.parts = this.run(commands); }
     return !!commands;
@@ -59,9 +62,9 @@ export class Match {
 
   private part(): void {
     const from = performance.now(), parts = this.parts!;
-    // If this throws, nothing goes on from a tick that broke off.
     this.parts = null;
-    const p = parts.next();
+    let p: IteratorResult<void, SimEvent[]>;
+    try { p = parts.next(); } catch (e) { this.broken = e ?? new Error('The match broke off'); throw this.broken; }
     this.spent += performance.now() - from;
     if (!p.done) { this.parts = parts; return; }
     this.done = p.value;

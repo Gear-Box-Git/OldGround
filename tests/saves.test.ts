@@ -154,6 +154,17 @@ describe('A tick worked out in pieces', () => {
     expect(hashWorld(parts.world)).toBe(hashWorld(whole.world));
   }, 60_000);
 
+  it('that throws is never played on or saved', () => {
+    const m = new Match(config);
+    for (let i = 0; i < 20; i++) m.tick();
+    (m.world as { companies: unknown }).companies = null;
+    expect(() => m.tick()).toThrow();
+    expect(() => m.settle()).toThrow();
+    expect(() => saveMatch(m)).toThrow();
+    expect(() => m.ahead(1)).toThrow();
+    expect(m.world.tick).toBe(21);
+  });
+
   it('is finished before a save is made of it', () => {
     const a = new Match(config), b = new Match(config);
     for (let i = 0; i < 300; i++) { a.tick(); b.tick(); }
