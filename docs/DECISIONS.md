@@ -42,6 +42,8 @@ What the design leaves open, what we chose and why. Add to the end. To change on
 - **Anyone may pause and anyone may go on.** These are matches between friends. Each guest has five pauses.
 - **Both sides need the same version of the game.** Even a small change to the rules would pull two worlds apart.
 - **No accounts, no server, no password.** Friends find each other on the local network or type an address. Over the internet the host has to open port 47624 themselves. Web pages cannot connect, because the host refuses anything that sends an origin.
+- **The desktop program says goodbye for a page that cannot.** If the host's window is stuck when it closes, the program itself tells the guests that the match is over. Otherwise they would try to come back for a minute before they could play on alone.
+
 ## Economy and pace
 
 19. **People go where goods are short.** The priority sets each good's share, and a good the store is full of loses its pull. An empty store sends farmers out first. The design wants plans, not chores, so nobody has to move workers by hand.
