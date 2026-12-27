@@ -11,6 +11,7 @@ import { allied, capitalOf, CELL, cellOf, findCompany, findRoad, findTown, mapWi
 import type { CommandBody, SimEvent, World } from '../sim/index.ts';
 import { Ground, type Company, type Town } from '../sim/types.ts';
 import { canSee, sightAt } from '../sim/view.ts';
+import { gunsAt } from '../render/guns.ts';
 import type { Bed, Shot } from './sounds.ts';
 
 /** Where the player is looking from. */
@@ -154,7 +155,7 @@ export class Ears {
         if (!seen(t.x, t.z)) return;
         at(e.type === 'breach' ? 'breach' : 'wall', w.x, w.z);
         // Guns are heard where they stand. A ram is only heard at the wall.
-        if (e.type === 'wall-hit') { const gun = world.companies.find(c => c.kind === 'siege' && c.gear > 2 && c.order.type === 'attack' && c.order.targetId === t.id && c.state !== 'broken' && canSee(world, me, c)); if (gun) at(gunfire(gun).shot, gun.x, gun.z); }
+        if (e.type === 'wall-hit') { const gun = gunsAt(world, t.id).find(c => canSee(world, me, c)); if (gun) at(gunfire(gun).shot, gun.x, gun.z); }
       }); break;
       case 'mound-hit': town(e.townId, t => {
         const c = findCompany(world, e.companyId);

@@ -8,8 +8,9 @@ import { cellOf, WALL_RADIUS, WALL_SECTIONS } from '../../sim/geometry.ts';
 import { Ground } from '../../sim/types.ts';
 import type { Company, SimEvent, World } from '../../sim/index.ts';
 import { canSee } from '../../sim/view.ts';
-import { airstrip, parked } from '../airstrip.ts';
+import { airstrip, parked, STRIP } from '../airstrip.ts';
 import { groundAt } from '../ground.ts';
+import { gunsAt } from '../guns.ts';
 import { depth, lookOf, MODELS, pieces, place, type Look, type ModelName } from '../looks.ts';
 import { landMaterial } from '../materials.ts';
 import { STANCE } from '../models/aircraft.ts';
@@ -21,10 +22,13 @@ import type { Layer, View } from '../view.ts';
 
 /**
  * What we remember of each man or machine: where it is, its heading, its stride or how far its wheels have
- * turned, how fast it goes, and how far the weapon is down. For what has a turret the last is where the
- * turret looks, and for aircraft the last two are how high it flies and how far it leans.
+ * turned, how fast it goes, and how far the weapon is down. For what has a turret the last of these is where
+ * the turret looks. For aircraft the last four are how far it leans, how high it flies, how fast it goes and
+ * what it is doing (Stage).
  */
-const MAN = 6;
+const MAN = 7;
+/** What an aircraft is doing. It leaves along its runway and comes back along it. */
+const Stage = { Parked: 0, Leaving: 1, Flying: 2, Coming: 3, Landing: 4, Taxiing: 5 } as const;
 interface Shown {
   x: number; z: number; fx: number; fz: number; tick: number; px: number; pz: number;
   men: Float32Array; count: number;
@@ -34,10 +38,10 @@ interface Shown {
   /** When it last shot, and at what. */
   shot: number; target: number;
 }
-interface Fallen { x: number; y: number; z: number; turn: number; model: ModelName; size: number; cloth: number; age: number; side: number; how: 'man' | 'rider' | 'ship' }
+interface Fallen { x: number; y: number; z: number; turn: number; model: ModelName; size: number; cloth: number; age: number; side: number; how: 'man' | 'rider' | 'gun' | 'ship' }
 
 /** The end of a barrel, and the way it points. */
-export interface Muzzle { x: number; y: number; z: number; turn: number; speed: number }
+export interface Muzzle { x: number; y: number; z: number; turn: number; speed: number; /** How high it flies. */ high: number; /** Which of the company's models it belongs to. */ i: number }
 /** A machine that was just destroyed, for smoke and fire. */
 export interface Loss { x: number; y: number; z: number; size: number; kind: 'vehicle' | 'ship' | 'plane' }
 
@@ -45,6 +49,8 @@ export interface Loss { x: number; y: number; z: number; size: number; kind: 've
 const LIE = 14, MOST_FALLEN = 320;
 /** How high aircraft fly over the ground, and how wide they circle. */
 const ALOFT = 22, CIRCLE = 22;
+/** Height of the tallest building in a town of each age, which aircraft fly over. */
+const HALLS = [10, 14, 15, 30, 21, 35, 45];
 /** Metal parts that never bend. Everything else has legs, wheels or a weapon that moves. */
 const STIFF: ReadonlySet<ModelName> = new Set(['carTurret', 'tankTurret', 'warboat', 'gunship', 'ironclad', 'warship', 'propeller', 'spinner', 'undercarriage', 'jet']);
 
@@ -98,7 +104,7 @@ export class ArmyLayer implements Layer {
   events(events: readonly SimEvent[], view: View): void {
     for (const e of events) {
       if (e.type === 'volley') { const s = this.shown.get(e.companyId); if (s) { s.shot = this.now; s.target = e.targetId; } }
-      else if (e.type === 'wall-hit') { for (const c of gunsAt(view.world, e.townId)) { const s = this.shown.get(c.id); if (s) { s.shot = this.now; s.target = e.townId; } } }
+      else if (e.type === 'wall-hit') { for (const c of gunsAt(view.world, e.townId)) { const s = this.shown.get(c.id); if (s && this.now - s.shot > 0.9) { s.shot = this.now; s.target = e.townId; } } }
       else if (e.type === 'destroyed') { const s = this.shown.get(e.companyId); if (s) { for (let i = 0; i < s.count; i++) this.fall(view, s, i, s.alive); this.shown.delete(e.companyId); } }
     }
   }
@@ -112,7 +118,7 @@ export class ArmyLayer implements Layer {
       const o = i * MAN, x = s.men[o], z = s.men[o + 1];
       if (Number.isNaN(x)) continue;
       const turn = look.turret ? s.men[o + 5] : s.men[o + 2], y = look.gait === 'water' ? world.map.waterLevel : groundAt(world.map, x, z) + (look.gait === 'air' ? s.men[o + 4] : 0);
-      out.push({ x: x + Math.sin(turn) * on * look.size, y: y + up * look.size, z: z + Math.cos(turn) * on * look.size, turn, speed: s.men[o + 4] });
+      out.push({ x: x + Math.sin(turn) * on * look.size, y: y + up * look.size, z: z + Math.cos(turn) * on * look.size, turn, speed: s.men[o + (look.gait === 'air' ? 5 : 4)], high: look.gait === 'air' ? s.men[o + 4] : 0, i });
     }
     return out;
   }
@@ -141,6 +147,7 @@ export class ArmyLayer implements Layer {
   private lie(world: World, f: Fallen): void {
     if (!this.eye.sees(f.x, f.y, f.z, f.how === 'ship' ? 16 : 5)) return;
     if (f.how === 'ship') { const t = f.age / LIE; this.pool(f.model).add(f.x, world.map.waterLevel - t * t * 9, f.z, f.turn, f.size, f.cloth, -t * 0.5, f.side * t * 0.7); return; }
+    if (f.how === 'gun') { const t = Math.min(1, f.age / 0.6), y = groundAt(world.map, f.x, f.z) - Math.max(0, f.age - LIE + 2.5) * 0.7; this.pool(f.model).add(f.x, y + t * 0.25, f.z, f.turn, f.size, f.cloth, t * 0.12, f.side * t * t * 0.62).pose(f.age < 0.6 ? f.age : 0.6, 0.25); return; }
     const t = Math.min(1, f.age / 0.5), sink = Math.max(0, f.age - LIE + 2.5) * 0.4, rider = f.how === 'rider';
     this.pool(f.model).add(f.x, groundAt(world.map, f.x, f.z) + t * (rider ? 0.35 : 0.42) - sink, f.z, f.turn, f.size, f.cloth, rider ? 0 : -t * t * 1.5, rider ? f.side * t * t * 1.45 : f.side * t * 0.3).pose(rider ? 0.5 : 0.35, rider ? 0.5 : 0.3);
   }
@@ -158,7 +165,7 @@ export class ArmyLayer implements Layer {
     switch (look.gait) {
       case 'foot': this.down({ x, y, z, turn, model: look.model, size, cloth, side, how: 'man' }); break;
       case 'horse': this.down({ x, y, z, turn, model: look.model, size, cloth, side, how: 'rider' }); break;
-      case 'gun': for (let k = 0; k < Math.min(men, look.posts!.length); k++) this.crewman(view, s, i, k); break;
+      case 'gun': for (let k = 0; k < Math.min(men, look.posts!.length); k++) this.crewman(view, s, i, k); this.down({ x, y, z, turn, model: look.model, size, cloth, side, how: 'gun' }); break;
       case 'wheels': this.losses.push({ x, y, z, size: 1.5, kind: 'vehicle' }); break;
       case 'water': this.down({ x, y: view.world.map.waterLevel, z, turn, model: look.model, size, cloth, side, how: 'ship' }); this.losses.push({ x, y: view.world.map.waterLevel + 2, z, size: 2.4, kind: 'ship' }); break;
       case 'air': this.losses.push({ x, y: y + s.men[o + 4], z, size: 1.4, kind: 'plane' }); break;
@@ -174,7 +181,7 @@ export class ArmyLayer implements Layer {
   private foe(view: View, c: Company): Company | null {
     let best: Company | null = null, near = 12;
     for (const e of view.world.companies) {
-      if (view.world.players[e.owner].team === view.world.players[c.owner].team || e.state === 'mustering' || e.kind === 'planes') continue;
+      if (view.world.players[e.owner].team === view.world.players[c.owner].team || e.state === 'mustering' || e.kind === 'planes' || !canSee(view.world, view.me, e)) continue;
       const d = Math.hypot(e.x - c.x, e.z - c.z);
       if (d < near) { near = d; best = e; }
     }
@@ -286,9 +293,9 @@ export class ArmyLayer implements Layer {
   }
 
   /** Moves wheel number `i` of `list` towards its place. It turns as it goes, and never slides sideways far. */
-  private roll(view: View, list: Float32Array, i: number, wx: number, wz: number, face: number, top: number, bend: number): void {
+  private roll(view: View, list: Float32Array, i: number, wx: number, wz: number, face: number, top: number, bend: number, held = face): void {
     const { dt } = view, o = i * MAN;
-    if (Number.isNaN(list[o]) || Math.hypot(wx - list[o], wz - list[o + 1]) > 45) { list[o] = wx; list[o + 1] = wz; list[o + 2] = face; list[o + 3] = i; list[o + 4] = 0; list[o + 5] = face; }
+    if (Number.isNaN(list[o]) || Math.hypot(wx - list[o], wz - list[o + 1]) > 45) { list[o] = wx; list[o + 1] = wz; list[o + 2] = face; list[o + 3] = i; list[o + 4] = 0; list[o + 5] = held; }
     const dx = wx - list[o], dz = wz - list[o + 1], d = Math.hypot(dx, dz), step = Math.min(d, top * dt * (0.25 + d * 0.35));
     if (d > 1e-4) { list[o] += (dx / d) * step; list[o + 1] += (dz / d) * step; }
     list[o + 4] += ((dt > 0 ? step / dt : list[o + 4]) - list[o + 4]) * Math.min(1, dt * 6);
@@ -314,18 +321,18 @@ export class ArmyLayer implements Layer {
     if (foe) { const dx = foe.x - x, dz = foe.z - z, d = Math.hypot(dx, dz) || 1; ux = dx / d; uz = dz / d; push = Math.max(-3, d / 2 - depth(look, c.frontage, count) / 2 - (look.long ?? 1.5) - 0.8); }
     const ram = look.model === 'ram', busy = ram && (fighting || this.battering(view, c)), top = c.state === 'mustering' ? 2 : c.state === 'broken' ? look.top * 1.2 : look.top;
     // Barrels turn to what they last shot at, for a few seconds.
-    const aim = since < 6 ? world.companies.find(e => e.id === s.target) ?? world.towns.find(t => t.id === s.target) : foe ?? undefined;
+    const aim = since < 6 ? world.companies.find(e => e.id === s.target && canSee(world, view.me, e)) ?? world.towns.find(t => t.id === s.target) : foe ?? undefined;
     for (let i = 0; i < count; i++) {
       let [right, front] = place(look, c.frontage, count, i);
       if (c.state === 'broken') { right *= 1.5; front *= 1.4; }
       const o = i * MAN, m = s.men;
-      this.roll(view, m, i, x + fx * front + fz * right + ux * push, z + fz * front - fx * right + uz * push, foe ? Math.atan2(foe.x - m[o] || fx, foe.z - m[o + 1] || fz) : gun && aim && since < 6 ? Math.atan2(aim.x - m[o] || fx, aim.z - m[o + 1] || fz) : face, top, water ? 0.7 : gun ? 1.6 : 2);
+      this.roll(view, m, i, x + fx * front + fz * right + ux * push, z + fz * front - fx * right + uz * push, foe ? Math.atan2(foe.x - m[o] || fx, foe.z - m[o + 1] || fz) : gun && aim && since < 6 ? Math.atan2(aim.x - m[o] || fx, aim.z - m[o + 1] || fz) : face, top, water ? 0.7 : gun ? 1.6 : 2, look.turret ? face : 0);
       if (look.turret) m[o + 5] = toward(m[o + 5], aim ? Math.atan2(aim.x - m[o], aim.z - m[o + 1]) : m[o + 2], dt * 2.2);
       if (!onScreen) continue;
       if (water) { this.pool(look.model).add(m[o], world.map.waterLevel + Math.sin(time * 1.1 + i * 2 + c.id) * 0.1, m[o + 1], m[o + 2], look.size, s.cloth, Math.sin(time * 0.9 + i * 1.7 + c.id) * 0.018 - Math.min(0.03, m[o + 4] * 0.004), Math.sin(time * 0.8 + i * 3 + c.id) * 0.03); continue; }
       // A gun leaps back when it fires, then its crew runs it up again.
       const mine = since - (i / Math.max(1, count)) * 0.6, kick = mine > 0 && mine < 1 && (look.fire === 'cannon' || look.fire === 'shell') ? Math.min(1, mine * 14) * (1 - mine) * (gun ? 0.7 : 0.3) : 0;
-      const rack = look.fire === 'salvo' ? (m[o + 5] = m[o + 5] > 3 ? 0 : m[o + 5] + ((since < 7 ? 0.62 : 0) - m[o + 5]) * Math.min(1, dt * 2)) : 0;
+      const rack = look.fire === 'salvo' ? (m[o + 5] += ((since < 7 ? 0.62 : 0) - m[o + 5]) * Math.min(1, dt * 2)) : 0;
       const lift = look.fire === 'cannon' ? -0.12 : 0, on = this.vehicle(view, look.model, m, o, look.size, s.cloth, kick, ram ? (busy ? Math.sin(time * 2.6 + i) * 0.13 : 0) : rack + lift);
       if (look.turret) { const t = look.turret, turn = m[o + 2], sin = Math.sin(turn), cos = Math.cos(turn), h = t.y * look.size, a = m[o + 5] - turn, tip = on.rx * Math.cos(a) - on.rz * Math.sin(a), roll = on.rz * Math.cos(a) + on.rx * Math.sin(a), f = t.z * look.size + Math.sin(on.rx) * h, side = -Math.sin(on.rz) * h;
         this.pool(t.model).add(on.x + sin * f + cos * side, on.y + h * Math.cos(on.rx) * Math.cos(on.rz) - Math.sin(on.rx) * t.z, on.z + cos * f - sin * side, m[o + 5], look.size, s.cloth, tip, roll); }
@@ -347,40 +354,67 @@ export class ArmyLayer implements Layer {
   private wing(view: View, c: Company, s: Shown, x: number, z: number, fx: number, fz: number, ring: (x: number, y: number, z: number, size: number) => void): void {
     const { world, dt, time } = view, { look, count } = s, map = world.map, up = aloft(c), home = world.towns.find(t => t.id === c.homeId), strip = home && airstrip(world, home), moving = Math.hypot(s.x - s.px, s.z - s.pz) > 0.8;
     const slot = strip ? world.companies.filter(o => o.kind === 'planes' && o.homeId === c.homeId && o.id < c.id).reduce((n, o) => n + o.maxMen, 0) : 0, pool = this.pool(look.model);
-    let mx = 0, my = 0, mz = 0;
+    const near = world.towns.filter(t => Math.hypot(t.x - x, t.z - z) < 160), half = STRIP.half, air = up ? ALOFT : 14;
+    let mx = 0, my = 0, mz = 0, drawn = 0;
     for (let i = 0; i < count; i++) {
-      const o = i * MAN, m = s.men, spot = strip ? parked(strip, slot + i) : { x: c.x + ((i % 3) - 1) * 4, z: c.z + (i < 3 ? -2 : 2), turn: Math.atan2(fx, fz) };
-      if (Number.isNaN(m[o])) { const [r, f] = place(look, c.frontage, count, i); m[o] = up ? x + fx * f + fz * r : spot.x; m[o + 1] = up ? z + fz * f - fx * r : spot.z; m[o + 2] = up ? Math.atan2(fx, fz) : spot.turn; m[o + 3] = 0; m[o + 4] = up ? ALOFT : 0; m[o + 5] = 0; }
-      let gx = spot.x, gz = spot.z;
-      if (up && moving) { const [r, f] = place(look, c.frontage, count, i); gx = x + fx * (f + 14) + fz * r; gz = z + fz * (f + 14) - fx * r; }
-      else if (up) { const a = time * (look.top / 1.7 / CIRCLE) + (i / count) * Math.PI * 2; gx = x + Math.sin(a) * CIRCLE; gz = z + Math.cos(a) * CIRCLE; }
-      const dx = gx - m[o], dz = gz - m[o + 1], d = Math.hypot(dx, dz), down = !up && d < 3 && m[o + 4] < 2;
-      if (down) {
+      const o = i * MAN, m = s.men, spot = strip ? parked(strip, slot + i) : null, rest = spot ?? { x: home?.x ?? c.x, z: home?.z ?? c.z, turn: 0 };
+      if (Number.isNaN(m[o])) { const [r, f] = place(look, c.frontage, count, i); m[o] = up ? x + fx * f + fz * r : rest.x; m[o + 1] = up ? z + fz * f - fx * r : rest.z; m[o + 2] = up ? Math.atan2(fx, fz) : rest.turn; m[o + 3] = 0; m[o + 4] = up ? ALOFT : 0; m[o + 5] = up ? 24 : 0; m[o + 6] = up ? Stage.Flying : Stage.Parked; }
+      const along = strip ? (m[o] - strip.x) * strip.dx + (m[o + 1] - strip.z) * strip.dz : 0;
+      let stage = m[o + 6];
+      if (up) { if (stage === Stage.Coming || stage === Stage.Landing) stage = Stage.Flying; else if (stage === Stage.Parked || stage === Stage.Taxiing) stage = strip && spot ? Stage.Leaving : Stage.Flying; else if (stage === Stage.Leaving && (m[o + 4] > 5 || !strip)) stage = Stage.Flying; }
+      else {
+        if (stage === Stage.Leaving) stage = m[o + 4] > 0.5 ? Stage.Coming : Stage.Taxiing;
+        if (stage === Stage.Flying) stage = Stage.Coming;
+        // It has come down to the near end of the runway, has run out along it, or has reached its place.
+        if (stage === Stage.Coming && strip && Math.hypot(m[o] - strip.x + strip.dx * (half + 8), m[o + 1] - strip.z + strip.dz * (half + 8)) < 11) stage = Stage.Landing;
+        if (stage === Stage.Landing && (!strip || (m[o + 4] < 0.2 && m[o + 5] < 9) || along > half + 25)) stage = strip && along <= half + 25 ? Stage.Taxiing : Stage.Coming;
+        if ((stage === Stage.Taxiing || (stage === Stage.Coming && !strip)) && Math.hypot(rest.x - m[o], rest.z - m[o + 1]) < (strip ? 1.6 : 16)) stage = Stage.Parked;
+        if (stage === Stage.Taxiing && !strip) stage = Stage.Parked;
+      }
+      m[o + 6] = stage;
+      const before = m[o + 2];
+      if (stage === Stage.Parked) {
         // On its place: it turns its nose to the strip and stands.
-        m[o] += dx * Math.min(1, dt * 2); m[o + 1] += dz * Math.min(1, dt * 2); m[o + 2] = toward(m[o + 2], spot.turn, dt * 1.5); m[o + 4] = Math.max(0, m[o + 4] - dt * 2); m[o + 3] *= 1 - Math.min(1, dt * 4); m[o + 5] *= 1 - Math.min(1, dt * 0.8);
+        const k = Math.min(1, dt * 2); m[o] += (rest.x - m[o]) * k; m[o + 1] += (rest.z - m[o + 1]) * k; m[o + 2] = toward(before, rest.turn, dt * 1.5); m[o + 3] = 0; m[o + 4] = 0; m[o + 5] *= 1 - Math.min(1, dt * 1.5);
       } else {
-        const low = m[o + 4] < 3, want = up ? Math.min(look.top, Math.max(18, d * 1.3)) : Math.min(look.top * 0.7, Math.max(4, d * 0.8)), before = m[o + 2];
-        m[o + 5] += (want - m[o + 5]) * Math.min(1, dt * 1.6);
-        m[o + 2] = toward(before, Math.atan2(dx, dz), dt * (low ? 3 : up ? 1.9 : 2.6));
+        let gx = rest.x, gz = rest.z, high = 0, want = 7, bend = 2.6, gain = 1.6;
+        if (stage === Stage.Leaving || stage === Stage.Landing) {
+          // Along the middle of the strip, always a little ahead of where it is.
+          const on = along + (stage === Stage.Leaving ? 10 : 16); gx = strip!.x + strip!.dx * on; gz = strip!.z + strip!.dz * on;
+          if (stage === Stage.Leaving) { const off = (m[o] - strip!.x) * strip!.ox + (m[o + 1] - strip!.z) * strip!.oz, lined = m[o + 5] > 12 || (Math.abs(off) < 2 && Math.abs(nearestTurn(before, Math.atan2(strip!.dx, strip!.dz))) < 0.35); want = lined ? 30 : 6; high = m[o + 5] > 15 ? ALOFT : 0; gain = lined ? 0.9 : 2.5; bend = 3; } else { want = m[o + 4] > 1.5 ? 17 : 6; gain = 0.9; }
+        } else if (stage === Stage.Coming) {
+          if (strip) { gx = strip.x - strip.dx * (half + 8); gz = strip.z - strip.dz * (half + 8); const far = Math.hypot(gx - m[o], gz - m[o + 1]), behind = -along - half;
+            // First to a point well behind the runway, so that it comes in straight.
+            if (behind < far * 0.55) { gx -= strip.dx * 45; gz -= strip.dz * 45; high = air; } else high = Math.min(air, 4 + far * 0.22);
+          } else high = air;
+          want = 24; bend = 2.1;
+        } else if (stage === Stage.Flying) {
+          if (moving) { const [r, f] = place(look, c.frontage, count, i); gx = x + fx * (f + 14) + fz * r; gz = z + fz * (f + 14) - fx * r; }
+          else { const a = time * (look.top / 1.7 / CIRCLE) + (i / count) * Math.PI * 2; gx = x + Math.sin(a) * CIRCLE; gz = z + Math.cos(a) * CIRCLE; }
+          want = Math.min(look.top, Math.max(18, Math.hypot(gx - m[o], gz - m[o + 1]) * 1.3)); high = ALOFT + (i % 3) * 1.6; bend = 1.9;
+        }
+        const dx = gx - m[o], dz = gz - m[o + 1];
+        if (stage === Stage.Flying || stage === Stage.Coming) for (const t of near) { const d = Math.hypot(t.x - m[o], t.z - m[o + 1]); if (d < 75) high = Math.max(high, HALLS[t.age] * Math.min(1, (75 - d) / 45)); }
+        m[o + 5] += (want - m[o + 5]) * Math.min(1, dt * gain);
+        m[o + 2] = toward(before, Math.atan2(dx, dz), dt * bend);
         m[o] += Math.sin(m[o + 2]) * m[o + 5] * dt; m[o + 1] += Math.cos(m[o + 2]) * m[o + 5] * dt;
-        const high = up ? ALOFT + (i % 3) * 1.6 : Math.min(ALOFT, Math.max(0, (d - 12) * 0.42));
-        m[o + 4] += Math.max(-9, Math.min(8, (high - m[o + 4]) * 1.4)) * dt * Math.min(1, m[o + 5] / 14);
-        const lean = dt > 0 ? Math.max(-0.95, Math.min(0.95, -nearestTurn(before, m[o + 2]) / dt * 0.55)) : m[o + 3];
+        m[o + 4] = Math.max(0, m[o + 4] + Math.max(-9, Math.min(12, (high - m[o + 4]) * 1.6)) * dt * Math.min(1, m[o + 5] / 14));
+        if (stage === Stage.Landing) m[o + 4] = Math.max(0, m[o + 4] - dt * 3);
+        const lean = dt > 0 ? Math.max(-0.95, Math.min(0.95, (-nearestTurn(before, m[o + 2]) / dt) * 0.55)) : m[o + 3];
         m[o + 3] += (lean * Math.min(1, m[o + 4] / 8) - m[o + 3]) * Math.min(1, dt * 3);
       }
       const px = m[o], pz = m[o + 1], y = Math.max(map.waterLevel, groundAt(map, px, pz)) + STANCE * look.size + m[o + 4];
-      mx += px / count; my += y / count; mz += pz / count;
+      // Those without a place outside are in the sheds, or in the town.
+      if (stage === Stage.Parked && !spot) continue;
+      mx += px; my += y; mz += pz; drawn++;
       if (!this.eye.sees(px, y, pz, 30)) continue;
       const pitch = m[o + 4] < 0.3 && m[o + 5] < 12 && look.model === 'propeller' ? -0.12 : 0;
       pool.add(px, y, pz, m[o + 2], look.size, s.cloth, pitch, m[o + 3]);
       if (m[o + 4] < 5) this.pool('undercarriage').add(px, y, pz, m[o + 2], look.size, 0xffffff, pitch, m[o + 3]);
       if (look.model === 'propeller') { const nose = 3.2 * look.size; this.pool('spinner').add(px + Math.sin(m[o + 2]) * nose, y - Math.sin(pitch) * nose, pz + Math.cos(m[o + 2]) * nose, m[o + 2], look.size, 0xffffff, pitch, m[o + 5] > 1 ? time * 23 + i : i); }
     }
+    if (!drawn) return;
+    mx /= drawn; my /= drawn; mz /= drawn;
     ring(mx, my - STANCE, mz, up ? 2.6 : 3.4);
   }
-}
-
-/** Siege guns that fire on this town now. Those with a ram do not shoot. */
-export function gunsAt(world: World, townId: number): Company[] {
-  return world.companies.filter(c => c.kind === 'siege' && lookOf(c).fire !== 'none' && c.order.type === 'attack' && c.order.targetId === townId && c.state !== 'broken' && c.state !== 'mustering');
 }

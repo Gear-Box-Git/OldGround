@@ -30,6 +30,9 @@ export class RoadLayer implements Layer {
   private readonly mat = ribbonMaterial();
   private track: THREE.Mesh | null = null;
   private key = '';
+  private readonly seen = new Map<number, { paved: boolean; rail: boolean; laid: number; lanes: number }>();
+  /** Where each cart was on the last two ticks, so it rolls smoothly at any speed. */
+  private readonly rolls = new Map<number, { tick: number; from: number; at: number }>();
   private readonly ways = new WeakMap<number[], { line: number[]; stretch: number }>();
 
   constructor() {
@@ -40,21 +43,28 @@ export class RoadLayer implements Layer {
   update(view: View): void {
     const { world, me } = view;
     const roads = world.roads.filter(r => world.players[r.owner].team === world.players[me].team || sightAt(world, me, r.line[0], r.line[1]) > 0);
-    const ages = roads.map(r => Math.max(...[r.a, r.b].map(id => world.towns.find(t => t.id === id)?.age ?? 0)));
+    // A rival's road stays as we last saw it: asphalt or new rails would tell how far they have come.
+    const looks = roads.map(r => {
+      const mid = Math.floor(r.line.length / 4) * 2, had = this.seen.get(r.id), ends = [r.a, r.b].map(id => world.towns.find(t => t.id === id));
+      if (had && world.players[r.owner].team !== world.players[me].team && ![[r.line[0], r.line[1]], [r.line[mid], r.line[mid + 1]], [r.line[r.line.length - 2], r.line[r.line.length - 1]]].some(([x, z]) => sightAt(world, me, x, z) === 2)) return had;
+      const look = { paved: r.way === 'road' && Math.max(...ends.map(t => t?.age ?? 0)) > 4, rail: r.way === 'rail', laid: r.rails ?? 0, lanes: r.lanes };
+      this.seen.set(r.id, look);
+      return look;
+    });
     const load = roads.map(r => (r.owner !== me ? 0 : roadLoad(world, r) >= 0.95 ? 2 : view.selected.has(r.id) || view.selected.has(r.a) ? 1 : 0));
-    const key = `${world.map.version}.${drawnVersion(world.map)}|${rising(world.map)}|` + roads.map((r, i) => `${r.id}:${r.lanes}:${load[i]}:${r.way}:${ages[i] > 4}:${Math.floor((r.rails ?? 0) * 20)}`).join();
+    const key = `${world.map.version}.${drawnVersion(world.map)}|${rising(world.map)}|` + roads.map((r, i) => `${r.id}:${looks[i].lanes}:${load[i]}:${looks[i].rail}:${looks[i].paved}:${Math.floor(looks[i].laid * 20)}`).join();
     if (key !== this.key) {
       this.key = key;
       if (this.track) { this.root.remove(this.track); this.track.geometry.dispose(); }
       const parts = roads.flatMap((r, i) => {
-        const line = [resample(r.line, 2.5)], rail = r.way === 'rail', paved = !rail && ages[i] > 4, half = 1.3 + r.lanes * 1.1, d = rail ? GRAVEL : paved ? ASPHALT : DUST, clear = paved ? 0.95 : rail ? 0.9 : 0.75, soft = paved ? 0.3 : 0.9;
+        const line = [resample(r.line, 2.5)], { rail, paved, lanes } = looks[i], half = 1.3 + lanes * 1.1, d = rail ? GRAVEL : paved ? ASPHALT : DUST, clear = paved ? 0.95 : rail ? 0.9 : 0.75, soft = paved ? 0.3 : 0.9;
         const strips = [ribbon(world.map, line, [[-half - soft, ...d, 0], [-half * (paved ? 0.95 : 0.6), ...d, clear], [half * (paved ? 0.95 : 0.6), ...d, clear], [half + soft, ...d, 0]], 0.18, world.map.waterLevel)];
         if (load[i]) { const c = load[i] === 2 ? FULL : CLEAR; for (const s of [-1, 1]) strips.push(ribbon(world.map, line, [[s * (half + 0.4) - 0.3, ...c, 0.95], [s * (half + 0.4) + 0.3, ...c, 0.95]], 0.3, world.map.waterLevel)); }
         if (paved) strips.push(ribbon(world.map, dashes(line[0], lineLength(line[0])), [[-0.16, ...PAINT, 0.9], [0.16, ...PAINT, 0.9]], 0.24, world.map.waterLevel));
         // Rails grow out from the town that lays them.
-        const laid = rail ? 1 : r.rails ?? 0;
-        if (laid > 0) for (let n = 0; n < (rail ? Math.min(2, r.lanes) : 1); n++) {
-          const off = rail && r.lanes > 1 ? (n - 0.5) * 3.4 : 0, track = line[0].slice(0, Math.max(4, Math.ceil(line[0].length / 2 * laid) * 2));
+        const laid = rail ? 1 : looks[i].laid;
+        if (laid > 0) for (let n = 0; n < (rail ? Math.min(2, lanes) : 1); n++) {
+          const off = rail && lanes > 1 ? (n - 0.5) * 3.4 : 0, track = line[0].slice(0, Math.max(4, Math.ceil(line[0].length / 2 * laid) * 2));
           strips.push(ribbon(world.map, ties(line[0], lineLength(line[0]) * laid, off), [[-0.24, ...SLEEPER, 1], [0.24, ...SLEEPER, 1]], 0.24, world.map.waterLevel));
           for (const s of [-1, 1]) strips.push(ribbon(world.map, [track], [[off + s * GAUGE - 0.12, ...STEEL, 1], [off + s * GAUGE + 0.12, ...STEEL, 1]], 0.34, world.map.waterLevel));
         }
@@ -66,8 +76,12 @@ export class RoadLayer implements Layer {
     }
 
     for (const p of Object.values(this.pools)) { p.begin(); p.lod(view.zoom > 260); }
+    for (const id of this.rolls.keys()) if (!world.carts.some(c => c.id === id)) this.rolls.delete(id);
     for (const c of world.carts) {
-      if (!canSee(world, me, c)) continue;
+      if (!canSee(world, me, c)) { this.rolls.delete(c.id); continue; }
+      let roll = this.rolls.get(c.id);
+      if (!roll) this.rolls.set(c.id, roll = { tick: world.tick, from: c.at, at: c.at });
+      if (roll.tick !== world.tick) { roll.from = Math.abs(c.at - roll.at) < 6 ? roll.at : c.at; roll.at = c.at; roll.tick = world.tick; }
       const road = world.roads.find(r => r.id === c.roadId), lanes = road?.lanes ?? 1, sender = world.towns.find(t => t.owner === c.owner && t.capital)?.age ?? 0;
       if (road?.way === 'rail') for (const [kind, back] of TRAIN) this.drive(view, c, kind, back, (c.id % Math.min(2, lanes) - (Math.min(2, lanes) - 1) / 2) * 3.4);
       else this.drive(view, c, byRoad(sender), 0, (c.id % lanes - (lanes - 1) / 2) * 2.4);
@@ -80,7 +94,7 @@ export class RoadLayer implements Layer {
     // Along the same rounded line as the road is drawn, so wheels stay on their rails.
     let way = this.ways.get(c.line);
     if (!way) { const line = resample(c.line, 2.5); this.ways.set(c.line, way = { line, stretch: lineLength(line) / (lineLength(c.line) || 1) }); }
-    const { map } = view.world, { line } = way, at = (c.at + view.blend * 0.6) * way.stretch + back;
+    const { map } = view.world, { line } = way, roll = this.rolls.get(c.id)!, at = (roll.from + (roll.at - roll.from) * view.blend) * way.stretch + back;
     if (at < 0) return;
     alongLine(line, at, p); alongLine(line, at + 2, ahead);
     if (ahead.x === p.x && ahead.z === p.z) { alongLine(line, Math.max(0, at - 2), ahead); ahead.x = p.x * 2 - ahead.x; ahead.z = p.z * 2 - ahead.z; }

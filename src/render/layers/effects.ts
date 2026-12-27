@@ -11,7 +11,9 @@ import { landMaterial } from '../materials.ts';
 import { STUFF as S } from '../palette.ts';
 import { Pool } from '../pool.ts';
 import type { Layer, View } from '../view.ts';
-import { gunsAt, type ArmyLayer } from './armies.ts';
+import { gunsAt } from '../guns.ts';
+import { Trails } from '../trails.ts';
+import type { ArmyLayer } from './armies.ts';
 import { chimneys } from '../models/ages/chimneys.ts';
 
 interface Puff { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; size: number; colour: number; to: number; soft: number; /** Its shape, 0 to 6.28. */ seed: number }
@@ -53,7 +55,9 @@ export class EffectLayer implements Layer {
   private clods: Clod[] = [];
   private readonly armies: ArmyLayer;
   private clock = 0;
-  private trail = 0;
+  private readonly trails = new Trails();
+  /** The tick each siege company last fired at a wall: once a second, however many are at it. */
+  private readonly shelled = new Map<number, number>();
   private round = 0;
   /** Where each company was a quarter of a second ago. */
   private was = new Map<number, [number, number]>();
@@ -70,7 +74,7 @@ export class EffectLayer implements Layer {
     this.rockets = new Pool(this.root, kit(k => k.drum(0.16, 0.16, 1.5, 6, S.olive, { z: -0.7, rx: Math.PI / 2 }).drum(0.16, 0, 0.4, 6, S.crane, { z: 0.8, rx: Math.PI / 2 }).drum(0.24, 0.05, 0.9, 6, S.glow, { z: -1.6, rx: Math.PI / 2 }).box(0.7, 0.05, 0.4, S.oliveDark, { z: -0.6 })), clear, 32);
     this.lights = new Pool(this.root, kit(k => k.ball(0.62, S.glow, {}, 1, 4).drum(0.5, 0, 1.7, 5, S.flame, { rx: Math.PI / 2 }, false).drum(0.3, 0, 1.2, 4, S.flame, { rz: 0.9 }, false).drum(0.3, 0, 1.2, 4, S.flame, { rz: -0.9 }, false)), clear, 64, false);
     this.lumps = new Pool(this.root, kit(k => k.ball(1, S.furrow, {}, 0.9, 4, 0.16)), clear, 64);
-    this.root.add(this.haze.mesh);
+    this.root.add(this.haze.mesh, this.trails.mesh);
   }
 
   /** A round puff of thick smoke, which turns from `colour` to `to` as it rises. */
@@ -156,7 +160,7 @@ export class EffectLayer implements Layer {
       case 'cart-lost': if (seen(e.x, e.z)) this.burn(e.x, groundAt(map, e.x, e.z), e.z, 1.5, 11, true); break;
       case 'depot-lost': if (seen(e.x, e.z)) for (const [dx, dz] of [[-3, -1.8], [2.6, -2.6], [1.8, 2.2]]) this.burn(e.x + dx, groundAt(map, e.x + dx, e.z + dz), e.z + dz, 1.5, 14 + dx, dx > 0); break;
       case 'broke': if (seen(e.x, e.z)) for (let i = 0; i < 9; i++) this.raise(e.x, groundAt(map, e.x, e.z), e.z, 1.9, 2.2, 11, 0.35); break;
-      case 'wall-hit': { const t = town(e.townId); if (t) { const [x, y, z] = wall(t, e.section); for (let i = 0; i < 3; i++) this.raise(x, y + Math.random() * 3, z, 1.4, 1.5, 4, 0.5, 0xd2c5ae); for (const c of gunsAt(world, t.id)) this.volley(view, c.id, lookOf(c).fire, x, y + 2.5, z, 7, 1); } break; }
+      case 'wall-hit': { const t = town(e.townId); if (t) { const [x, y, z] = wall(t, e.section); for (let i = 0; i < 3; i++) this.raise(x, y + Math.random() * 3, z, 1.4, 1.5, 4, 0.5, 0xd2c5ae); for (const c of gunsAt(world, t.id)) if (canSee(world, me, c) && world.tick - (this.shelled.get(c.id) ?? -99) >= 9) { this.shelled.set(c.id, world.tick); this.volley(view, c.id, lookOf(c).fire, x, y + 2.5, z, 7, 1); } } break; }
       case 'mound-hit': { const t = town(e.townId), c = world.companies.find(c => c.id === e.companyId); if (t && c) { const l = Math.hypot(c.x - t.x, c.z - t.z) || 1, x = t.x + ((c.x - t.x) / l) * (WALL_RADIUS + 5), z = t.z + ((c.z - t.z) / l) * (WALL_RADIUS + 5); this.volley(view, c.id, lookOf(c).fire, x, groundAt(map, x, z), z, 9, 2); } break; }
       case 'breach': { const t = town(e.townId); if (t) { const [x, y, z] = wall(t, e.section); for (let i = 0; i < 34; i++) this.raise(x, y + Math.random() * 4, z, 2.8, 3.6, 10, 0.6, 0xd2c5ae); // Blocks burst outwards and roll down the slope.
         const l = Math.hypot(x - t.x, z - t.z) || 1, ox = (x - t.x) / l, oz = (z - t.z) / l;
@@ -227,9 +231,9 @@ export class EffectLayer implements Layer {
   /** Thin white lines behind the wings of aircraft that are up. */
   private contrails(view: View): void {
     const { world, me } = view;
-    for (const c of world.companies) if (c.kind === 'planes' && (c.state === 'marching' || c.state === 'fighting') && canSee(world, me, c)) for (const m of this.armies.muzzles(world, c.id)) if (m.speed > 12) {
-      const jet = c.gear > 5;
-      for (const s of [-1, 1]) { const w = jet ? 3.6 : 4.6, back = jet ? 5 : 1.5; if (this.dust.length < MOST_DUST) this.dust.push({ x: m.x + Math.cos(m.turn) * w * s - Math.sin(m.turn) * back, y: m.y + 0.6, z: m.z - Math.sin(m.turn) * w * s - Math.cos(m.turn) * back, vx: 0.2, vy: 0, vz: 0, age: 0, life: jet ? 1.7 : 1.1, size: jet ? 0.55 : 0.4, colour: 0xffffff, to: 0xffffff, soft: jet ? 0.55 : 0.36, seed: Math.random() * 6.28 }); }
+    for (const c of world.companies) if (c.kind === 'planes' && (c.state === 'marching' || c.state === 'fighting') && canSee(world, me, c)) for (const m of this.armies.muzzles(world, c.id)) if (m.speed > 12 && m.high > 8) {
+      const jet = c.gear > 5, w = jet ? 3.7 : 4.8, back = jet ? 4.5 : 0.6, cos = Math.cos(m.turn), sin = Math.sin(m.turn);
+      for (const s of [-1, 1]) this.trails.add(`${c.id}.${m.i}.${s}`, m.x + cos * w * s - sin * back, m.y + 0.5, m.z - sin * w * s - cos * back, jet ? 1.8 : 1.1, jet ? 0.3 : 0.2);
     }
   }
 
@@ -239,7 +243,7 @@ export class EffectLayer implements Layer {
       if (l.kind === 'plane') { const y = groundAt(view.world.map, l.x, l.z); this.flash(l.x, l.y, l.z, 2.6, 0, 0.3); for (let i = 0; i < 7; i++) this.puff(l.x, l.y - (i / 7) * (l.y - y), l.z, 1.1, 2.6, SOOT, 0x9a8f86, 0.6, 1.4, i * 0.09); this.shoot(l.x, l.y, l.z, l.x + any(8), y, l.z + any(8), 'bomb', 1, 0); this.burn(l.x, y, l.z, 1.3, 14, true); }
       else { this.burst(l.x, l.y, l.z, l.kind === 'ship' ? 1.9 : 1.4); this.burn(l.x, l.y, l.z, l.size, l.kind === 'ship' ? 6 : 15, l.kind === 'vehicle'); }
     }
-    this.trail += dt; if (this.trail > 0.07) { this.trail %= 0.07; this.contrails(view); }
+    this.contrails(view); this.trails.update(dt);
     this.clock += dt;
     if (this.clock > 0.25) { this.clock %= 0.25; this.always(view); }
     this.smoke.begin(); this.haze.begin(); this.flames.begin(); this.wrecks.begin(); this.arrows.begin(); this.stones.begin(); this.tracers.begin(); this.rockets.begin(); this.lights.begin(); this.lumps.begin();
@@ -283,5 +287,5 @@ export class EffectLayer implements Layer {
     this.smoke.end(); this.haze.end(); this.flames.end(); this.wrecks.end(); this.arrows.end(); this.stones.end(); this.tracers.end(); this.rockets.end(); this.lights.end(); this.lumps.end();
   }
 
-  dispose(): void { this.haze.dispose(); }
+  dispose(): void { this.haze.dispose(); this.trails.dispose(); }
 }
