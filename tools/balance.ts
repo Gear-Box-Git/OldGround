@@ -184,10 +184,10 @@ else {
   const seated = (i: number): PeopleKind[] | null => (pairs ? pairs[i % pairs.length] : folk && Array.from({ length: seats }, (_, s) => folk[(s + i) % folk.length]));
   const jobs: Job[] = Array.from({ length: count }, (_, i) => ({ seed: Number(o.from) + i, minutes, map: maps[i % maps.length], players: seats, teams: o.teams, levels: i % 2 ? [pair[1], pair[0]] : pair, lots: o.gifts, ages: Number(o.ages) as Age, peoples: seated(i) })).filter((_, i) => i % parts === part - 1);
   const done: Report[] = [], began = performance.now();
-  if (o.read) for (const f of readdirSync(o.read)) done.push(...(JSON.parse(readFileSync(join(o.read, f), 'utf8')) as Report[]));
+  if (o.read) for (const f of readdirSync(o.read).filter(f => f.endsWith('.json'))) done.push(...(JSON.parse(readFileSync(join(o.read, f), 'utf8')) as Report[]));
   else await Promise.all(Array.from({ length: Math.min(jobs.length, availableParallelism()) }, () => new Promise<void>((resolve, reject) => {
     const child = fork(fileURLToPath(import.meta.url)), next = (): void => { const job = jobs.shift(); if (job) child.send(job); else { child.disconnect(); resolve(); } };
-    child.on('message', (r: Report) => { done.push(r); next(); });
+    child.on('message', (r: Report) => { done.push(r); console.error(`${done.length} of ${done.length + jobs.length}+: seed ${r.seed}, ${r.length.toFixed(1)} minutes, ${r.how}`); next(); });
     child.on('exit', code => { if (code) reject(new Error(`A match crashed with code ${code}`)); });
     next();
   })));

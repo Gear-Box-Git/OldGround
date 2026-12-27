@@ -8,7 +8,6 @@ on:
       parts: { description: "Machines for each set", default: "3" }
   push: { branches-ignore: [main] }
 permissions: { contents: read }
-concurrency: { group: "balance-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   plan:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[balance')
@@ -52,5 +51,8 @@ jobs:
       - run: |
           npm run -s balance -- --set ${{ matrix.kind }} --read parts --json all.json | tee all.txt
           { echo '### ${{ matrix.kind }}'; echo '```'; cat all.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          # As notices too, 25 lines each, so that the numbers can be read through the API.
+          split -l 25 -d all.txt lines-
+          for f in lines-*; do echo "::notice title=${{ matrix.kind }} $f::$(sed 's/%/%25/g' "$f" | awk '{ printf "%s%%0A", $0 }')"; done
       - uses: actions/upload-artifact@v7
         with: { name: "sum-${{ matrix.kind }}", path: "all.*", retention-days: 30 }
