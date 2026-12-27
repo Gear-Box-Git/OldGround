@@ -3,11 +3,12 @@ import { AGES } from '../sim/data/ages.ts';
 import { BALANCE } from '../sim/data/balance.ts';
 import { BUILDINGS } from '../sim/data/buildings.ts';
 import { unitAt } from '../sim/data/units.ts';
+import { WAYS } from '../sim/data/ways.ts';
 import { dist } from '../sim/core/dmath.ts';
 import { hash2 } from '../sim/core/rng.ts';
 import { cellOf, inside, TOWN_SPACING, WORKSITE_RADIUS } from '../sim/geometry.ts';
 import type { CommandBody } from '../sim/commands.ts';
-import { laneCost, roadLoad } from '../sim/systems/roads.ts';
+import { laneCost, railCost, roadLoad } from '../sim/systems/roads.ts';
 import { musterCost } from '../sim/systems/combat.ts';
 import { buildCost, foundCost, turningNeeds } from '../sim/systems/towns.ts';
 import { countBuildings, homesIn, peopleOf } from '../sim/town.ts';
@@ -62,7 +63,8 @@ export function runNation(m: Mind): void {
   };
   if (world.tick > 1200 && mine.length < level.grows) settle();
   // A full road is work thrown away.
-  const widen = (): void => { for (const r of world.roads) if (r.owner === player && r.laneProgress < 0 && r.lanes < 3 && roadLoad(world, r) >= 1) buy({ cost: laneCost(world, r), body: { type: 'add-lane', roadId: r.id } }, level.grows > 2); };
+  const rails = capital !== undefined && capital.age >= 4;
+  const widen = (): void => { for (const r of world.roads) if (r.owner === player && r.laneProgress < 0 && r.rails === undefined && roadLoad(world, r) >= 1) if (rails && r.way === 'road') buy({ cost: railCost(world, r), body: { type: 'lay-rails', roadId: r.id } }, false); else if (r.lanes < (r.way === 'road' ? 3 : WAYS[r.way].maxLanes)) buy({ cost: laneCost(world, r), body: { type: 'add-lane', roadId: r.id } }, level.grows > 2); };
   if (capital && capital.age > 0) widen();
   if (capital && active.includes(capital)) {
     const early = m.who.warFirst && capital.age >= 1;
@@ -146,7 +148,15 @@ function wantedArmy(m: Mind): number {
   for (const t of m.mine) if (m.world.tick >= t.resistsUntil) people += peopleOf(m.world, t);
   // With full stores or no age left to reach, hands are worth more on a spear than in a field.
   const goods = m.world.players[m.player].goods, rich = (m.capital?.age ?? 0) >= m.world.config.maxAge || GOODS.every(g => goods[g] > 400);
-  return Math.max(1, Math.min(m.level.companies, Math.floor((people * m.level.armed * m.who.armed * (rich ? 1.4 : 1)) / 17)));
+  // Standing troops take nobody from the fields, so they come on top.
+  return Math.max(1, Math.min(m.level.companies, Math.floor((people * m.level.armed * m.who.armed * (rich ? 1.4 : 1)) / 17) + standingFor(m)));
+}
+
+/** Standing companies that a nation keeps: as many as it can pay for a few minutes, and none before the Bell Age. */
+function standingFor(m: Mind): number {
+  if (!m.level.tidy || (m.capital?.age ?? 0) < 3) return 0;
+  const { grain, metal } = m.world.players[m.player].goods, have = m.world.companies.filter(c => c.owner === m.player && c.standing && !c.scouts).length;
+  return Math.min(8, have + Math.floor(Math.min(grain, metal) / 400));
 }
 
 function muster(m: Mind, t: Town, urgent: boolean): Want | null {
@@ -157,10 +167,11 @@ function muster(m: Mind, t: Town, urgent: boolean): Want | null {
   const wall = Math.max(0, ...m.marks.map(t => AGES[t.age].wall)), rams = Math.min(3, Math.max(1, Math.round(wall / 300), Math.floor(mine.length / 6)));
   if (!urgent && mine.length >= 3 && count('siege') < rams) kinds.push('siege');
   kinds.push(...(Object.keys(mix) as FieldKind[]).sort((a, b) => count(a) / mix[a] - count(b) / mix[b]));
+  const stands = t.age >= 3 && mine.filter(c => c.standing).length < standingFor(m);
   for (const kind of kinds) {
     const u = unitAt(kind, t.age);
     if (t.age < u.age || countBuildings(t, u.from) === 0 || t.people < u.men + (urgent ? 4 : kind === 'siege' || t.age === 0 ? 12 : 20) || homesIn(t) < u.men + 4) continue;
-    return { cost: musterCost(world, m.player, kind, t.age), body: { type: 'muster', townId: t.id, kind, standing: false } };
+    return { cost: musterCost(world, m.player, kind, t.age, stands), body: { type: 'muster', townId: t.id, kind, standing: stands } };
   }
   return null;
 }

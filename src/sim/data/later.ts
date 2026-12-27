@@ -36,7 +36,7 @@ export const LATER = {
   /** Flight Age. */
   air: {
     /** Metres from the airfield, seconds aloft, and seconds of that won back in each second on the ground. */
-    range: 420, aloft: 60, refuel: 3,
+    range: 280, aloft: 60, refuel: 3,
     /** Companies that one airfield can hold. */
     wings: 2,
     /** How far they see from up there, and from how high. Metres above the ground. */
