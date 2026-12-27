@@ -3,14 +3,14 @@ import type { Command, SimEvent } from './commands.ts';
 import { makeRng } from './core/rng.ts';
 import { BALANCE } from './data/balance.ts';
 import { HOMES } from './mapgen/homes.ts';
-import { generateMap } from './mapgen/index.ts';
+import { generateLand } from './mapgen/index.ts';
 import { addCompany, addScouts, addTown, fullWalls } from './spawn.ts';
 import { assignWorkers } from './systems/economy.ts';
 import { handlerFor, SYSTEMS } from './systems/index.ts';
 import { makeContext, NOT_YET, type SimContext } from './systems/system.ts';
-import { shapeMound, stepsOf } from './geometry.ts';
+import { heightAt, shapeMound, stepsOf } from './geometry.ts';
 import { validateCommand } from './validate.ts';
-import type { MatchConfig, World } from './types.ts';
+import { RARES, type MatchConfig, type World } from './types.ts';
 
 export const WORLD_VERSION = 4;
 
@@ -22,7 +22,12 @@ export function createWorld(config: MatchConfig): World {
     map: undefined as never, land: new Uint8Array(0), players: [], towns: [], ruins: [], lookouts: [], depots: [],
     landmarks: [], roads: [], carts: [], companies: [], tunnels: [], pathQueue: [], pacts: [], offers: [], clocks: [], outcome: null,
   };
-  world.map = generateMap(config.map, n, config.seed, () => world.nextId++, config.scouts);
+  // A campaign brings its own ruins. Oil is of no use before engines, nor amber with only one rival.
+  const { map, ruins } = generateLand(config.map, n, config.seed, () => world.nextId++, {
+    finds: config.scouts, ruins: config.ruins ? 0 : undefined,
+    rares: RARES.filter(r => (r === 'oil' ? config.maxAge >= 4 : r !== 'amber' || new Set(config.players.map(p => p.team)).size > 2)),
+  });
+  world.map = map; world.ruins = ruins;
   config.players.forEach((p, i) => HOMES[p.people]?.(world.map, world.map.starts[i], config.seed, () => world.nextId++));
   const cells = world.map.size * world.map.size;
   world.land = new Uint8Array(cells);
@@ -31,7 +36,7 @@ export function createWorld(config: MatchConfig): World {
     sight: new Uint8Array(cells), known: [],
   }));
   for (const r of config.ruins ?? []) {
-    const baseHeight = 9;
+    const baseHeight = Math.max(world.map.waterLevel + 2, heightAt(world.map, r.x, r.z));
     shapeMound(world.map, r.x, r.z, baseHeight, r.layers.length);
     world.ruins.push({ id: world.nextId++, name: r.name, was: null, x: r.x, z: r.z, baseHeight, layers: structuredClone(r.layers) });
   }

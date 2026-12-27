@@ -30,12 +30,17 @@ export const STUFF = {
   stone: 0xc9bfa9, stoneDark: 0xafa58f, slate: 0x4a5c6b, gold: 0xc79a2f, door: 0x39241a, glow: 0xffe2a8, flame: 0xffb347, ember: 0x2f2723, sack: 0xd9c39a, clay: 0xb8683f,
   skin: 0xb9794f, linen: 0xefe8d8, straw: 0xd9b45c, iron: 0x4a4744, horse: 0x54301c, canvas: 0xf2ecdf,
   leaf: 0x6d9139, leafDark: 0x3f6b2c, leafLight: 0x93ab4a, cypress: 0x2c5637, trunk: 0x5b3b22, boulder: 0x9b8d7d,
+  // From the Bell Age on: plaster and beams, brick, concrete, glass and steel.
+  plaster: 0xeee3cc, beam: 0x4b3122, slateDark: 0x384755, brick: 0xa04531, brickDark: 0x833527, brickPale: 0xb25841, copper: 0x5aa893, copperDark: 0x3d7f76, skylight: 0x86bcc2,
+  concrete: 0xd6cdbb, concreteShade: 0xb6ad9b, concreteDark: 0x8d867a, curtain: 0x4d9fc2, pane: 0x33404a, asphalt: 0x625c5b, steel: 0xa3a8a5, steelDark: 0x656c6e, gunmetal: 0x3d4144, rubber: 0x2b2724,
+  olive: 0x667038, oliveDark: 0x464e2a, crane: 0xcf4128, amber: 0xe3a53c, violet: 0x6d4390, screen: 0x9fe6e0,
   wheat: 0xdab155, wheatDark: 0xc0923f, crop: 0x7fa03c, cropDark: 0x5f8530, furrow: 0x6b4327, furrowDark: 0x4f2f1b, smoke: 0xe9e6e0,
 };
 
 /** Paints that stand for a stuff with a grain to it. The numbers are the kinds in materials.ts. */
 const GRAIN: readonly (readonly number[])[] = [
   [], [STUFF.thatch, STUFF.thatchDark, STUFF.thatchPale, STUFF.straw], [STUFF.mud, STUFF.mudDark, STUFF.mudPale], [STUFF.stone, STUFF.stoneDark],
-  [STUFF.tile, STUFF.tileDark, STUFF.tilePale, STUFF.slate], [STUFF.wood, STUFF.reedWall, STUFF.scaffold], [STUFF.leaf, STUFF.leafDark, STUFF.leafLight, STUFF.cypress, STUFF.wheat, STUFF.crop], [STUFF.glow, STUFF.flame],
+  [STUFF.tile, STUFF.tileDark, STUFF.tilePale, STUFF.slate, STUFF.slateDark], [STUFF.wood, STUFF.reedWall, STUFF.scaffold], [STUFF.leaf, STUFF.leafDark, STUFF.leafLight, STUFF.cypress, STUFF.wheat, STUFF.crop], [STUFF.glow, STUFF.flame],
+  [STUFF.brick, STUFF.brickDark, STUFF.brickPale], [STUFF.curtain], [STUFF.concrete, STUFF.concreteShade, STUFF.concreteDark, STUFF.plaster],
 ];
 export const SURFACES: ReadonlyMap<number, number> = new Map(GRAIN.flatMap((paints, kind) => paints.map(p => [p, kind] as const)));

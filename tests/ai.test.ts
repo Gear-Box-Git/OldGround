@@ -42,7 +42,7 @@ describe('computer opponents', () => {
         return orders;
       };
     }
-    run(match, 17);
+    run(match, 18);
     expect(thoughts).toBeGreaterThan(200);
   }, 60_000);
 

@@ -2,7 +2,7 @@
 import { AGES } from '../sim/data/ages.ts';
 import { BALANCE } from '../sim/data/balance.ts';
 import { BUILDINGS, GIFTS } from '../sim/data/buildings.ts';
-import { unitAt } from '../sim/data/units.ts';
+import { flies, unitAt } from '../sim/data/units.ts';
 import { musterCost } from '../sim/systems/combat.ts';
 import { sparePlot } from '../sim/systems/plans.ts';
 import { roadCapacity, roadLoad } from '../sim/systems/roads.ts';
@@ -235,9 +235,9 @@ export class DockPanel implements Panel {
     setClass(this.bar, 'hidden', false);
     this.live.push(() => {
       const from = world.towns.find(t => t.id === road.a), to = world.towns.find(t => t.id === road.b), load = roadLoad(world, road), shut = Math.ceil((road.cutUntil - world.tick) / 10), waits = from ? GOODS.reduce((n, g) => n + from.waiting[g], 0) : 0;
-      this.say(`The ${from?.name ?? ''} road`, shut > 0 ? `Raiders were here. It opens again in ${shut} seconds` : road.laneProgress >= 0 ? `A new lane is ${Math.round(road.laneProgress * 100)}% done` : `It carries ${number(roadCapacity(world, road))} goods a minute to ${to?.name ?? 'the capital'}. ${load >= 0.95 ? `It is full, and ${number(waits)} goods wait` : load > 0.4 ? 'It is filling up' : 'It is clear'}`);
-      this.progress(road.laneProgress >= 0 ? road.laneProgress : load);
-      setClass(this.bar, 'bad', road.laneProgress < 0 && load >= 0.95);
+      this.say(`The ${from?.name ?? ''} road`, shut > 0 ? `Raiders were here. It opens again in ${shut} seconds` : road.rails !== undefined ? `Rails are ${Math.round(road.rails * 100)}% laid` : road.laneProgress >= 0 ? `A new lane is ${Math.round(road.laneProgress * 100)}% done` : `It carries ${number(roadCapacity(world, road))} goods a minute to ${to?.name ?? 'the capital'}. ${load >= 0.95 ? `It is full, and ${number(waits)} goods wait` : load > 0.4 ? 'It is filling up' : 'It is clear'}`);
+      this.progress(road.rails ?? (road.laneProgress >= 0 ? road.laneProgress : load));
+      setClass(this.bar, 'bad', road.rails === undefined && road.laneProgress < 0 && load >= 0.95);
     });
     this.act(game, 'lane');
     this.lay(game, 'Second road', `Finds another way between the same towns, so that raiders cannot stop both. Costs ${price(BALANCE.roads.newRoadCost)}`, { type: 'build-road', fromId: road.a, toId: road.b });
@@ -254,10 +254,10 @@ export class DockPanel implements Panel {
     this.live.push(() => {
       const c = now(); if (!c.length) return;
       if (c.every(x => x.scouts)) { this.say(c[0].name, game.world.map.finds?.length ? 'Right-click a smoke to send them there. Hold Shift to line up more than one. They live off the land, but take no town' : 'Every smoke has gone out. Send them home, and they join the workers'); return; }
-      const nerve = Math.min(...c.map(x => x.nerve)), s = Math.floor(Math.min(...c.map(x => x.bread))), least = c.length > 1 ? ' at least' : '';
+      const nerve = Math.min(...c.map(x => x.nerve)), s = Math.floor(Math.min(...(c.every(flies) ? c : c.filter(x => !flies(x))).map(x => x.bread))), least = c.length > 1 ? ' at least' : '';
       const then = Math.max(...c.map(x => x.queue.length));
       const same = c.every(x => shapeOf(x) === shapeOf(c[0]));
-      this.say(c.length === 1 ? c[0].name : `${c.length} companies selected`, `${same ? SHAPES[shapeOf(c[0])].name : 'Mixed formation'}. Nerve is ${nerve > 70 ? 'high' : nerve > 35 ? 'shaken' : 'breaking'}. Bread for ${s >= 60 ? `${Math.floor(s / 60)} min ` : ''}${s % 60} s${least}${then ? `. ${capital(count(then))} more order${then === 1 ? '' : 's'} after this one` : ''}`);
+      this.say(c.length === 1 ? c[0].name : `${c.length} companies selected`, `${same ? SHAPES[shapeOf(c[0])].name : 'Mixed formation'}. Nerve is ${nerve > 70 ? 'high' : nerve > 35 ? 'shaken' : 'breaking'}. ${c.every(flies) ? 'Fuel' : 'Bread'} for ${s >= 60 ? `${Math.floor(s / 60)} min ` : ''}${s % 60} s${least}${then ? `. ${capital(count(then))} more order${then === 1 ? '' : 's'} after this one` : ''}`);
     });
     // A company with old gear counts apart from one with new.
     for (const name of new Set([...companies].sort((a, b) => UNIT_KINDS.indexOf(a.kind) - UNIT_KINDS.indexOf(b.kind) || a.gear - b.gear).map(c => kindName(c)))) {
