@@ -54,6 +54,12 @@ export class Input {
       canvas.style.cursor = game.placing ? 'crosshair' : game.hovered !== null ? 'pointer' : '';
     }, o);
     canvas.addEventListener('pointerup', e => { if (e.button === 0) this.pick(e); if (e.button === 2) this.order(e); }, o);
+    // Tags and news lie over the land. A right click goes through both, and any click through a tag that only explains something.
+    const through = (e: PointerEvent): boolean => { const t = e.target as Element; return !!t.closest('.tag.tells') || (e.button === 2 && !!t.closest('.news .card')); };
+    ui.addEventListener('contextmenu', e => e.preventDefault(), o);
+    ui.addEventListener('pointerdown', e => { if (!through(e)) return; if (e.button === 0) this.down = { x: e.clientX, y: e.clientY }; if (e.button === 2) { this.aim = this.ground(e); if (this.back()) this.aim = null; } }, o);
+    ui.addEventListener('pointermove', e => { if (through(e)) this.mouse = { x: e.clientX, y: e.clientY }; }, o);
+    ui.addEventListener('pointerup', e => { if (!through(e)) return; if (e.button === 0 && this.down) this.pick(e); if (e.button === 2 && this.aim) this.order(e); }, o);
     canvas.addEventListener('pointercancel', () => { this.down = this.aim = null; this.band.classList.add('hidden'); }, o);
     canvas.addEventListener('pointerleave', () => { this.mouse = { x: -1, y: -1 }; game.hovered = null; }, o);
     addEventListener('keydown', e => this.key(e), o);
@@ -190,10 +196,12 @@ export class Input {
     if (p && (p === 'town' || 'body' in p)) {
       const g = over ? this.ground(at) : null, body = g && this.site(at);
       const seen = body && isWork(body) ? prospect(game, body) : null;
-      game.siteProblem = !body ? 'Point at your land' : seen ? seen.never : game.why(body);
+      game.siteProblem = !body ? (p !== 'town' && p.none) || 'Point at your land' : seen ? seen.never : game.why(body);
       game.siteWaits = seen?.wait ?? null;
       if (p !== 'town') for (const s of p.spots ?? []) out.push({ kind: 'plot', x: s.x, z: s.z, fx: 0, fz: 0, age: 0, size: 2.2 });
-      if (g) out.push({ kind: game.siteProblem ? 'bad' : 'good', x: g.x, z: g.z, fx: 0, fz: 0, age: 0, size: p === 'town' ? TOWN_RADIUS + 4 : p.size });
+      // An old mound is taken whole, so the ring lies round it.
+      const ruin = body?.type === 'settle-ruin' ? game.world.ruins.find(r => r.id === body.ruinId) : undefined, spot = ruin ?? g;
+      if (spot) out.push({ kind: game.siteProblem ? 'bad' : 'good', x: spot.x, z: spot.z, fx: 0, fz: 0, age: 0, size: p === 'town' ? TOWN_RADIUS + 4 : p.size });
     } else if (p) {
       const town = game.world.towns.find(t => t.id === p.townId), near = town && over ? this.plotAt(town, this.ground(at), 9) : null;
       const planned = town ? plannedPlots(game.world, town) : [];
