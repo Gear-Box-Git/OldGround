@@ -40,10 +40,16 @@ const SCENES: Record<string, Scene> = {
     ['granary', 'barracks', 'kiln'].forEach((kind, plot) => g.send({ type: 'build', townId: t.id, plot, kind })); ['house', 'market', 'house'].forEach((kind, i) => g.send({ type: 'build', townId: t.id, plot: 12 + i, kind })); g.skip(350);
     g.send({ type: 'turn', townId: t.id, bury: [0, 1, 2] }); g.skip(700); Object.assign(w.players[0].goods, { grain: 900, timber: 900, clay: 900, metal: 300 }); g.send({ type: 'build', townId: t.id, plot: 0, kind: 'dock' }); g.send({ type: 'build', townId: t.id, plot: 1, kind: 'dock' }); g.skip(320); g.renderer.setZoom(170); },
   veyle: g => { g.skip(420); g.renderer.setZoom(190); },
-  'veyle-bronze': g => { SCENES['veyle-turn'](g); },
   'veyle-turn': g => { const w = g.world, t = w.towns[0]; Object.assign(w.players[0].goods, { grain: 900, timber: 900, clay: 900, metal: 300 }); t.people = 70;
     const free = t.plots.map((p: any, i: number) => (p ? -1 : i)).filter((i: number) => i >= 0); ['granary', 'barracks', 'market', 'house'].forEach((kind, i) => g.send({ type: 'build', townId: t.id, plot: free[i], kind })); g.skip(350);
     g.send({ type: 'turn', townId: t.id, bury: free.slice(0, 3) }); g.skip(500); Object.assign(w.players[0].goods, { grain: 900, timber: 900, clay: 900, metal: 300 }); g.send({ type: 'build', townId: t.id, plot: free[0], kind: 'dock' }); g.skip(560); g.renderer.setZoom(170); },
+  // What others buried is for sale, and then an enemy lies before the port.
+  'veyle-gifts': g => { SCENES['veyle-turn'](g); g.select([g.world.towns[0].id]); g.menu = 'gifts'; },
+  'veyle-shut': g => { SCENES['veyle-turn'](g); const w = g.world, t = w.towns[0], foe = w.towns[1]; foe.age = 1;
+    for (let i = 0; i < 600 && !w.carts.some((c: any) => c.roadId === null && c.owner === 0 && c.at < 60); i++) g.skip(1);
+    const line = w.carts.find((c: any) => c.roadId === null && c.owner === 0 && c.at < 60).line, x = line[line.length - 2], z = line[line.length - 1], dx = (x - t.x) / Math.hypot(x - t.x, z - t.z), dz = (z - t.z) / Math.hypot(x - t.x, z - t.z);
+    for (const side of [-1, 1]) w.companies.push({ id: w.nextId++, owner: 1, kind: 'ships', gear: 1, name: 'x', homeId: foe.id, standing: false, men: 16, maxMen: 16, wound: 0, nerve: 100, bread: 200, breath: 100, rank: 0, kills: 0, x: x + dx * 32 - dz * side * 8, z: z + dz * 32 + dx * side * 8, fx: -dx, fz: -dz, frontage: 2, order: { type: 'hold' }, queue: [], path: [], state: 'ready', engaged: 0, since: 0, scouts: false });
+    g.skip(120); g.select([]); g.renderer.jump(x, z); g.renderer.setZoom(190); },
 };
 
 const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(SCENES);

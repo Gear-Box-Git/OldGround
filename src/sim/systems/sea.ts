@@ -10,6 +10,7 @@ import { allied, atPeace, capitalOf, cellX, cellZ, findTown, lineLength, plotPos
 import { findWater } from '../path.ts';
 import { addRoad } from '../spawn.ts';
 import { GOODS, type BuriedBuilding, type Cart, type Company, type Goods, type PlayerId, type Ruin, type Town, type World } from '../types.ts';
+import { knowsRuin } from '../view.ts';
 import { isShip, piersOf, quaysOf, watersOf, waysOf, type Quay } from '../water.ts';
 import { every, lacks, newId, noGoods, pay, priced, type SimContext, type System } from './system.ts';
 import { owned } from './towns.ts';
@@ -166,6 +167,7 @@ export const sea: System = {
         if (!canBuyGifts(world, c.player)) return 'Your people do not buy what others buried';
         const ruin = world.ruins.find(r => r.id === c.ruinId), gift = ruin?.layers[c.layer]?.buried[c.slot];
         if (!ruin) return 'That ruin is gone';
+        if (!knowsRuin(world, c.player, ruin)) return 'You do not know of that ruin';
         if (!gift || gift.broken) return 'There is no gift there any more';
         return saleProblem(world, c.player, ruin) ?? lacks(world.players[c.player].goods, giftCost(world, c.player));
       },

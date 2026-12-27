@@ -185,7 +185,7 @@ export class Input {
     if (p && (p === 'town' || 'body' in p)) {
       const g = over ? this.ground(at) : null, body = g && this.site(at);
       const seen = body && isWork(body) ? prospect(game, body) : null;
-      game.siteProblem = !body ? 'Point at your land' : seen ? seen.never : game.why(body);
+      game.siteProblem = !body ? (typeof p === 'object' && p.miss) || 'Point at your land' : seen ? seen.never : game.why(body);
       game.siteWaits = seen?.wait ?? null;
       if (g) out.push({ kind: game.siteProblem ? 'bad' : 'good', x: g.x, z: g.z, fx: 0, fz: 0, age: 0, size: p === 'town' ? TOWN_RADIUS + 4 : p.size });
     } else if (p) {

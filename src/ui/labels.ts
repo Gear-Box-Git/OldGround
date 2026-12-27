@@ -18,6 +18,7 @@ import type { Game, Panel } from './panel.ts';
 import { middle, pinTo } from './pins.ts';
 import { kindName } from './actions.ts';
 import { workName } from './plans.ts';
+import { seaTags } from './sea.ts';
 
 const SIDES = ['South', 'South-east', 'East', 'North-east', 'North', 'North-west', 'West', 'South-west'];
 /** Companies this near each other in the same trouble share one tag. Metres at a zoom of 150. */
@@ -48,12 +49,13 @@ export class LabelPanel implements Panel {
         });
       }
       for (const r of world.roads) if (r.owner === me) {
-        const { x, z } = middle(r.line), y = groundAt(world.map, x, z) + 3;
+        const { x, z } = middle(r.line), y = Math.max(world.map.waterLevel, groundAt(world.map, x, z)) + 3;
         if (r.cutUntil > world.tick) pin(`r${r.id}`, `Road shut for ${Math.ceil((r.cutUntil - world.tick) / 10)} s`, x, y, z, 'red');
         else if (r.laneProgress >= 0) pin(`r${r.id}`, `New lane, ${Math.round(r.laneProgress * 100)}%`, x, y, z, 'dark');
         else if (roadLoad(world, r) >= 0.95) pin(`r${r.id}`, 'Road full', x, y, z, 'red');
-        else if (game.selected.has(r.id)) pin(`r${r.id}`, 'Road clear', x, y, z);
+        else if (game.selected.has(r.id)) pin(`r${r.id}`, r.way === 'sea' ? 'Sea road' : 'Road clear', x, y, z);
       }
+      seaTags(game, pin);
       for (const d of world.depots) if (canSee(world, me, d)) pin(`d${d.id}`, d.progress < 1 ? `Camp, ${Math.round(d.progress * 100)}%` : d.owner === me ? `Your camp, ${Math.floor(d.grain)} grain` : 'Enemy camp', d.x, groundAt(world.map, d.x, d.z) + 6, d.z, ally(d.owner) ? '' : 'red');
 
       for (const f of world.map.finds ?? []) {

@@ -1,14 +1,15 @@
 /** Fields, pits, timber camps and landings, the people who work them, and the boats on the water. */
 import * as THREE from 'three';
 import { alongLine, lineLength, plotPosition, sharesSight } from '../../sim/geometry.ts';
-import type { Town, World, Worksite } from '../../sim/index.ts';
+import { makeContext, type Town, type World, type Worksite } from '../../sim/index.ts';
 import { canSee, knowsTown, sightAt } from '../../sim/view.ts';
 import { groundAt } from '../ground.ts';
 import { Kit } from '../kit.ts';
 import { landMaterial } from '../materials.ts';
 import { boat, LOADS, worker, type LoadKind } from '../models/figures.ts';
 import { camp } from '../models/camp.ts';
-import { gates } from '../../sim/path.ts';
+import { findPath, gates } from '../../sim/path.ts';
+import { isFord, piersOf, sails } from '../../sim/water.ts';
 import { waysIn } from '../models/town.ts';
 import { STUFF as S, TEAMS } from '../palette.ts';
 import { Eye, Pool } from '../pool.ts';
@@ -33,6 +34,7 @@ export class WorkLayer implements Layer {
   private readonly camp = new Map<number, { key: string; mesh: THREE.Mesh; x: number; z: number }>();
   private readonly drawn = new Map<number, THREE.Mesh>();
   private readonly ways = new Map<string, { line: number[]; length: number }>();
+  private readonly ctx = makeContext();
   private readonly water = new Map<number, (Waterway & { length: number }) | null>();
 
   constructor() {
@@ -99,6 +101,11 @@ export class WorkLayer implements Layer {
     const steps = Math.max(2, Math.ceil(Math.abs(turn) / 0.25));
     for (let i = 0; i <= steps; i++) point(from + (turn * i) / steps, far - 5 + (31 - far + 5) * Math.min(1, (i / steps) * 1.6));
     point(from + turn, 13);
+    // Where water lies between, they go round by the way that carts take.
+    let wet = false;
+    for (let d = 0, l = lineLength(line); d < l && !wet; d += 3) { alongLine(line, d, at); wet = sails(world.map, at.x, at.z) && !isFord(world.map, at.x, at.z); }
+    const round = wet ? findPath(world, this.ctx, s.x, s.z, t.x, t.z, t.owner) : null;
+    if (round) { line.length = 0; line.push(s.x, s.z, ...round); while (line.length > 4 && Math.hypot(line[line.length - 2] - t.x, line[line.length - 1] - t.z) < 13) line.length -= 2; }
     const made = { line, length: lineLength(line) };
     if (this.ways.size > 600) this.ways.clear();
     this.ways.set(id, made);
@@ -152,6 +159,12 @@ export class WorkLayer implements Layer {
   private fleet(view: View, t: Town, cloth: number): void {
     const { world, me, time } = view, map = world.map;
     let w = this.water.get(t.id);
+    // A town with a dock has real ships and a pier for them.
+    if (piersOf(map, t).length) {
+      const m = this.drawn.get(-t.id);
+      if (m) { this.root.remove(m); m.geometry.dispose(); this.drawn.delete(-t.id); }
+      this.water.delete(t.id); return;
+    }
     if (w === undefined) {
       const found = waterway(map, t.x, t.z, 105);
       this.water.set(t.id, w = found && { ...found, length: lineLength(found.line) });

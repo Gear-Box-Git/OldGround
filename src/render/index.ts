@@ -144,7 +144,7 @@ export class Renderer {
       const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
       if (x >= 0 && z >= 0 && x <= w && z <= w && y <= Math.max(this.world.map.waterLevel, groundAt(this.world.map, x, z))) {
         let a = last, b = t;
-        for (let i = 0; i < 8; i++) { const m = (a + b) / 2; if (o.y + d.y * m <= groundAt(this.world.map, o.x + d.x * m, o.z + d.z * m)) b = m; else a = m; }
+        for (let i = 0; i < 8; i++) { const m = (a + b) / 2; if (o.y + d.y * m <= Math.max(this.world.map.waterLevel, groundAt(this.world.map, o.x + d.x * m, o.z + d.z * m))) b = m; else a = m; }
         return { x: o.x + d.x * b, z: o.z + d.z * b };
       }
       last = t;
