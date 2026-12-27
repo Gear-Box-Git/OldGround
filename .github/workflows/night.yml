@@ -13,8 +13,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[night]')
     strategy:
       fail-fast: false
-      # The rest of the machines are for the checks of others.
-      max-parallel: 5
+      # All our workflows share 20 machines. The rest are for the checks of pull requests.
+      max-parallel: 4
       matrix:
         part: [0, 1, 2, 3, 4, 5, 6, 7]
         os: [ubuntu-latest]
