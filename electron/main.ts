@@ -17,6 +17,8 @@ if (smoke) {
   app.commandLine.appendSwitch('enable-unsafe-swiftshader');
   // Ask for the software one at once. Otherwise Chromium tries the missing card first, and takes the picture away from the page when it changes over.
   app.commandLine.appendSwitch('use-angle', 'swiftshader');
+  // Nor do they have a sound device. This plays to a silent one instead.
+  app.commandLine.appendSwitch('disable-audio-output');
 }
 Menu.setApplicationMenu(null);
 
@@ -83,7 +85,7 @@ void app.whenReady().then(async () => {
     else if (!smoke) { dialog.showErrorBox('Old Ground has stopped', `Your match is saved. Reports are in ${REPORTS}`); app.quit(); }
   });
   app.on('child-process-gone', (_e, d) => { if (d.reason !== 'clean-exit' && d.reason !== 'killed') writeReport(`Old Ground ${app.getVersion()}\nThe ${d.type} process died: ${d.reason}, code ${d.exitCode}\n`); });
-  if (smoke) setTimeout(() => { console.error('Smoke test timed out', errors); app.exit(1); }, 120_000);
+  if (smoke) setTimeout(() => { console.error('Smoke test timed out', errors); app.exit(1); }, 180_000);
   await win.loadURL('app://game/index.html');
   if (smoke) await smokeTest(win, smoke, errors);
 });
@@ -111,8 +113,10 @@ async function smokeTest(win: BrowserWindow, file: string, errors: string[]): Pr
   const ready = async (): Promise<void> => { for (let i = 0; i < 100 && !await run('return !!window.oldground?.session'); i++) await wait(100); };
   await ready();
   await run('window.oldground.play(7); window.oldground.session.skip(100);');
+  // Drawing in software, a slow machine can need over ten seconds for the first picture. The match still has to run on by itself.
   await wait(12_000);
-  const tick = Number(await run('return window.oldground.session.world.tick'));
+  let tick = 0;
+  for (let i = 0; i < 40 && (tick = Number(await run('return window.oldground.session.world.tick'))) <= 105; i++) await wait(1000);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, (await win.webContents.capturePage()).toPNG());
 
