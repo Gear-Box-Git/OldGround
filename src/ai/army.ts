@@ -7,7 +7,7 @@ import { unitOf } from '../sim/data/units.ts';
 import { dist } from '../sim/core/dmath.ts';
 import { hash2 } from '../sim/core/rng.ts';
 import { alongLine, allied, atPeace, cellOf, cellX, cellZ, findCompany, inside, lineLength, moundFoot, TICKS_PER_SECOND, stepsOf } from '../sim/geometry.ts';
-import { canStand, Finder, findPath } from '../sim/path.ts';
+import { canStand, Finder, hasPath } from '../sim/path.ts';
 import { atHome } from '../sim/systems/supply.ts';
 import { conquestClock, seatOf } from '../sim/systems/victory.ts';
 import { gatesOpen } from '../sim/town.ts';
@@ -46,27 +46,26 @@ export function runArmy(m: Mind): void {
 }
 
 /** Whether a company at rest can get there. One that is cut off waits, instead of being told the same in every thought. */
-export function canGo(m: Mind, c: Company, to: Spot, group: number): boolean {
+export function canGo(m: Mind, c: Company, to: Spot): boolean {
   if (!resting(c)) return true;
   const { world, ctx, player } = m, cell = (at: Spot): number => cellOf(world.map, at.x, at.z), key = `go ${c.kind === 'riders'} ${cell(c)} ${cell(to)}`, known = m.spots.get(key);
   if (known) return known.x > 0;
   const finder = new Finder(world, ctx), x = cellX(world.map, cell(to)), z = cellZ(world.map, cell(to));
   const grid = finder.grid(player, c.kind, x, z), cx = cellX(world.map, cell(c)), cz = cellZ(world.map, cell(c));
-  // A group shares one search that spreads out from the goal. It costs more than one company's own search, and less than several.
-  const ok = (group > 3 ? finder.shared(grid, cx, cz, x, z, x, z) : finder.alone(grid, cx, cz, x, z)).path !== null;
+  const ok = finder.joined(grid, cx, cz, x, z);
   m.spots.set(key, { x: ok ? 1 : -1, z: 0 });
   return ok;
 }
 export function move(m: Mind, list: readonly Company[], to: Spot, face: Spot): void {
-  list = list.filter(c => canGo(m, c, to, list.length));
+  list = list.filter(c => canGo(m, c, to));
   if (list.length) m.say({ type: 'move', companyIds: ids(list), x: to.x, z: to.z, fx: face.x - to.x, fz: face.z - to.z, queue: false });
 }
 function assault(m: Mind, list: readonly Company[], target: Town): void {
-  const group = list.filter(c => !attacks(c, target.id) && canGo(m, c, target, list.length));
+  const group = list.filter(c => !attacks(c, target.id) && canGo(m, c, target));
   if (group.length) m.say({ type: 'attack', companyIds: ids(group), targetId: target.id, queue: false });
 }
 function guard(m: Mind, list: readonly Company[], t: Town): void {
-  const group = list.filter(c => !(c.order.type === 'guard' && c.order.targetId === t.id) && canGo(m, c, t, list.length));
+  const group = list.filter(c => !(c.order.type === 'guard' && c.order.targetId === t.id) && canGo(m, c, t));
   if (group.length) m.say({ type: 'guard', companyIds: ids(group), targetId: t.id, queue: false });
 }
 /** Metres round a town of one's own within which an enemy army makes it no place to gather. */
@@ -242,9 +241,9 @@ function standBy(m: Mind, town: Town, side: Spot, far: number, through: boolean)
 function reachable(m: Mind, at: Spot): boolean {
   const from = m.capital ?? m.mine[0], key = `${at.x} ${at.z} ${from.id}`, known = m.spots.get(key);
   if (known) return known.x === at.x;
-  const way = findPath(m.world, m.ctx, from.x, from.z, at.x, at.z, m.player);
+  const way = hasPath(m.world, m.ctx, from.x, from.z, at.x, at.z, m.player);
   m.spots.set(key, way ? { x: at.x, z: at.z } : { x: -1, z: -1 });
-  return way !== null;
+  return way;
 }
 
 /** Turns back whoever is outnumbered or out of bread, and answers enemies met on the way. */

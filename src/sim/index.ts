@@ -126,6 +126,16 @@ export function checkCommand(world: World, raw: Command, ctx: SimContext): strin
 
 /** Moves the world on by one tick. Returns what happened, for the screen and the speakers. */
 export function step(world: World, commands: readonly Command[], ctx: SimContext): SimEvent[] {
+  const parts = stepParts(world, commands, ctx);
+  for (;;) { const p = parts.next(); if (p.done) return p.value; }
+}
+
+/**
+ * The same tick, one rule at a time, so that the screen can draw in between. Until
+ * it is done the world is between two ticks: it may be looked at and asked about,
+ * but not saved, hashed or changed.
+ */
+export function* stepParts(world: World, commands: readonly Command[], ctx: SimContext): Generator<void, SimEvent[], void> {
   ctx.events = [];
   world.tick++;
   for (const raw of commands) {
@@ -135,7 +145,7 @@ export function step(world: World, commands: readonly Command[], ctx: SimContext
     if (reason) ctx.events.push({ type: 'rejected', player: cmd.player, command: cmd.type, reason });
     else handlerFor(cmd.type)!.run(world, cmd as never, ctx);
   }
-  if (!world.outcome) for (const s of SYSTEMS) s.run?.(world, ctx);
+  if (!world.outcome) for (const s of SYSTEMS) if (s.run) { const rest = s.run(world, ctx); if (rest) yield* rest; yield; }
   return ctx.events;
 }
 

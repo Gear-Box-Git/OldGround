@@ -10,7 +10,7 @@ import { quay, TRADERS } from '../models/harbour.ts';
 import { buoy, pier, trader } from '../models/sea.ts';
 import { TEAMS } from '../palette.ts';
 import { Pool } from '../pool.ts';
-import type { Layer, View } from '../view.ts';
+import { Glide, type Layer, type View } from '../view.ts';
 
 const p = { x: 0, z: 0 }, ahead = { x: 0, z: 0 }, behind = { x: 0, z: 0 };
 /** Metres a pier goes out beyond the place where ships stop. */
@@ -33,6 +33,8 @@ export class SeaLayer implements Layer {
   private readonly cloths = TEAMS.map(t => landMaterial({ team: t.cloth, grain: 0.14 }));
   private readonly piers = new Map<number, { key: string; meshes: THREE.Mesh[] }>();
 
+  private readonly glide = new Glide();
+
   constructor() { const hulls = landMaterial(), fleet = (g: THREE.BufferGeometry): Pool => new Pool(this.root, g, hulls, 12); this.ships = { trader: fleet(trader()), steamer: fleet(TRADERS.steamer()), freighter: fleet(TRADERS.freighter()) }; this.buoys = new Pool(this.root, buoy(), landMaterial(), 32); }
 
   update(view: View): void {
@@ -42,10 +44,12 @@ export class SeaLayer implements Layer {
 
     for (const p of Object.values(this.ships)) { p.begin(); p.lod(view.zoom > 260); }
     this.buoys.begin();
+    this.glide.keep(id => world.carts.some(c => c.id === id));
     for (const c of world.carts) {
       if (!canSee(world, me, c) || !afloat(world, c)) continue;
       const lane = isFord(world.map, c.x, c.z) ? 0 : 2.6;
-      alongLine(c.line, c.at + view.blend * 0.7, p); alongLine(c.line, c.at + 5, ahead); alongLine(c.line, Math.max(0, c.at - 4), behind);
+      const at = this.glide.at(view, c.id, c.at);
+      alongLine(c.line, at, p); alongLine(c.line, at + 5, ahead); alongLine(c.line, Math.max(0, at - 4), behind);
       const turn = Math.atan2(ahead.x - behind.x, ahead.z - behind.z) || 0;
       const age = world.towns.find(t => t.id === c.toId)?.age ?? 0;
       this.ships[age < 4 ? 'trader' : age < 6 ? 'steamer' : 'freighter'].add(p.x + Math.cos(turn) * lane, level + Math.sin(time * 1.2 + c.id) * 0.1, p.z - Math.sin(turn) * lane, turn, 1, TEAMS[c.owner].cloth, Math.sin(time * 1.1 + c.id) * 0.02, Math.sin(time * 0.8 + c.id * 2) * 0.035);

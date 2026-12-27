@@ -4,7 +4,7 @@ import { BALANCE } from '../data/balance.ts';
 import { dist } from '../core/dmath.ts';
 import { boost } from '../effects.ts';
 import { allied, cellOf, findTown, moundFoot, stepsOf, TICKS_PER_SECOND, TOWN_SPACING } from '../geometry.ts';
-import { findPath } from '../path.ts';
+import { hasPath } from '../path.ts';
 import { addTown, joinRoad } from '../spawn.ts';
 import type { Goods, PlayerId, Ruin, World } from '../types.ts';
 import { every, lacks, pay, priced, type SimContext, type System } from './system.ts';
@@ -28,7 +28,7 @@ export function ruinProblem(world: World, ctx: SimContext, player: PlayerId, r: 
   if (r.until !== undefined && world.tick < r.until) return `Its people still hide in the walls. They leave in ${Math.ceil((r.until - world.tick) / TICKS_PER_SECOND)} seconds`;
   if (short) return short;
   const capital = world.towns.find(t => t.owner === player && t.capital);
-  return capital && findPath(world, ctx, r.x, r.z, capital.x, capital.z, player) ? null : 'No cart could reach the capital from there';
+  return capital && hasPath(world, ctx, r.x, r.z, capital.x, capital.z, player) ? null : 'No cart could reach the capital from there';
 }
 
 export const ruins: System = {

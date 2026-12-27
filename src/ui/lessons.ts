@@ -33,7 +33,7 @@ import { ALL_GIFTS, landShare, viewOpens, viewShare } from '../sim/systems/victo
 import { stepCost } from '../sim/systems/trek.ts';
 import { giftCount, pasture } from '../sim/town.ts';
 import { knowsTunnel } from '../sim/tunnel.ts';
-import { knownTowns, knowsDeposit, knowsRuin, visibleCompanies } from '../sim/view.ts';
+import { knowsTown, knownTowns, knowsDeposit, knowsRuin, visibleCompanies } from '../sim/view.ts';
 import { dockProblem, isShip, onRaft, piersOf, quaysOf, waysOf } from '../sim/water.ts';
 import { RARES, type Age, type Company, type Goods, type Road, type Town, type World } from '../sim/types.ts';
 import { groundAt, layersSeen } from '../render/ground.ts';
@@ -192,6 +192,10 @@ export const LESSONS: readonly Lesson[] = [
   // Many of everything.
   { id: 'groups', title: 'Give an army a number', text: 'Pick a few companies, hold Ctrl and press a number from 1 to 9. From then on that number picks them all, and pressing it twice takes you there. Each group has a small sign above the map, which turns red when it is in trouble.', when: l => troops(l).filter(c => !flies(c) && !isShip(c)).length >= 4 && l.groups === 0, done: l => (l.groups ?? 0) > 0, spot: s => (troops(s).some(c => s.selected.has(c.id)) ? null : go(s, troops(s)[0])) },
   { id: 'towns', title: 'Keep an eye on your towns', text: () => `With nothing picked, the bar shows how many towns you have. Click it for a list of them all, and what each is busy with. It turns red when one of them needs you. The key is ${keyOf('towns')}.`, when: l => mine(l).length >= 3, done: l => l.did.has('towns'), point: () => '.dock [data-act=towns]' },
+
+  // A match of a Chronicle.
+  { id: 'chapter', title: 'One match of seven', text: 'This land is kept. What stands when the match ends still stands in the next one: towns, roads, what lies buried, and the soldiers who live. Losing does not end the story, but what has fallen stays fallen.', when: ({ world }) => world.config.chronicle !== undefined },
+  { id: 'aside', title: 'They stay out of it', text: 'Some nations on this land have no part in this war. They do not attack, and nobody can attack them. Rivals at the top right shows who you are up against.', when: ({ world, me }) => world.towns.some(t => world.players[t.owner].role === 'aside' && knowsTown(world, me, t)) },
 
   // The others.
   { id: 'pacts', title: 'Talk to your rivals', text: () => `With more than one rival, you need not fight them all. Open Rivals at the top right. Trade brings a cart of what you lack every ${PACTS.every} seconds. Shared sight shows you what they see. An alliance opens gates. All three are peace. You promise to keep it for ${minutes(PACTS.promise)}. Break it sooner and they never trade with you again. The key is ${keyOf('rivals')}.`,

@@ -9,7 +9,7 @@ import { handsShort } from '../src/sim/town.ts';
 import { Bench } from './helpers.ts';
 import { ahead } from '../src/ui/walk.ts';
 
-const match: Ended = { first: false, won: true, ages: 2, peoples: false, map: 'two-rivers', sides: 2, hardest: 'easy' };
+const match: Ended = { first: false, won: true, ages: 2, peoples: false, map: 'two-rivers', chronicle: false, sides: 2, hardest: 'easy' };
 
 test('the way through the game goes from the first match to the hardest rival, one step at a time', () => {
   const done: string[] = [], play = (m: Partial<Ended>): string | undefined => { done.push(...passed(done, { ...match, ...m })); return nextStop(done)?.id; };
@@ -19,7 +19,9 @@ test('the way through the game goes from the first match to the hardest rival, o
   expect(play({ won: false })).toBe('own');
   expect(play({})).toBe('whole');
   expect(play({ ages: 6 })).toBe('fair');
-  expect(play({ hardest: 'fair' })).toBe('many');
+  expect(play({ hardest: 'fair' })).toBe('chronicle');
+  // A chapter counts even when it was lost, because the story goes on.
+  expect(play({ chronicle: true, won: false })).toBe('many');
   expect(play({ hardest: 'fair', sides: 4 })).toBe('hard');
   expect(play({ hardest: 'hard' })).toBeUndefined();
   expect(new Set(done).size).toBe(done.length);
@@ -29,7 +31,7 @@ test('every step can be started as it stands, and winning it is what passes it',
   for (const s of STOPS) if (s.choice) {
     expect(setupProblem(s.choice)).toBeNull();
     const c = configFor(s.choice, 5), order = ['easy', 'fair', 'hard'] as const;
-    const ended: Ended = { first: false, won: true, ages: c.maxAge, peoples: c.peoples === true, map: c.map, sides: new Set(c.players.map(p => p.team)).size, hardest: order[Math.max(...c.players.slice(1).map(p => order.indexOf(p.difficulty)))] };
+    const ended: Ended = { first: false, won: true, ages: c.maxAge, peoples: c.peoples === true, map: c.map, chronicle: false, sides: new Set(c.players.map(p => p.team)).size, hardest: order[Math.max(...c.players.slice(1).map(p => order.indexOf(p.difficulty)))] };
     expect(s.is(ended), s.id).toBe(true);
   }
 });

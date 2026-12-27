@@ -132,7 +132,7 @@ function burn(m: Mind): void {
     const at = { x: Math.round(l.x), z: Math.round(l.z) }, on = m.army.find(c => (c.order.type === 'move' || c.order.type === 'hold') && dist(c.order.type === 'move' ? c.order.x : c.x, c.order.type === 'move' ? c.order.z : c.z, l.x, l.z) < 10);
     if (on) { keep(m, [on]); sent++; continue; }
     if (wins && sent >= TORCHES) continue;
-    const goer = nearest(near(m.army, l, wins ? 1e6 : 170).filter(c => c.kind !== 'siege' && c.state !== 'fighting' && (c.order.type === 'hold' || (wins && c.order.type === 'guard')) && c.bread > BALANCE.bread.carried * 0.5 && canGo(m, c, at, 1)), l);
+    const goer = nearest(near(m.army, l, wins ? 1e6 : 170).filter(c => c.kind !== 'siege' && c.state !== 'fighting' && (c.order.type === 'hold' || (wins && c.order.type === 'guard')) && c.bread > BALANCE.bread.carried * 0.5 && canGo(m, c, at)), l);
     if (goer && m.say({ type: 'move', companyIds: [goer.id], ...at, fx: at.x - goer.x || 1, fz: at.z - goer.z, queue: false })) { keep(m, [goer]); sent++; }
   }
 }
