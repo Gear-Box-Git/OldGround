@@ -12,6 +12,7 @@ import { SEA } from '../data/sea.ts';
 import { addRoad } from '../spawn.ts';
 import { afloat, isShip } from '../water.ts';
 import { hullOf, isShut, portOpen } from './sea.ts';
+import { homeGift } from './trek.ts';
 import { countBuildings, giftLevel } from '../town.ts';
 import { GOODS, type Goods, type Road, type Town, type World } from '../types.ts';
 import { addGoods, every, lacks, newId, noGoods, pay, priced, totalGoods, type System } from './system.ts';
@@ -156,6 +157,8 @@ export const roads: System = {
         cart.health -= (bySea ? SEA.sinks : 60) / TICKS_PER_SECOND;
         if (cart.health <= 0) {
           gone = true;
+          // A robbed gift goes to whoever has the cart now.
+          if (cart.cargo === 'home') { if (cart.gift) homeGift(world, ctx, e.owner, cart.gift); break; }
           // The raiders take half and the rest burns. The road stays shut for a short while.
           const loot = boost(world, e.owner, 'loot');
           for (const g of GOODS) world.players[e.owner].goods[g] += (cart.load[g] / 2) * loot;
@@ -174,6 +177,9 @@ export const roads: System = {
           toll(world, findTown(world, findRoad(world, cart.roadId ?? -1)?.a ?? -1), full);
           ctx.events.push({ type: 'goods-arrived', townId: town.id, amount: totalGoods(cart.load) });
         }
+        cart.health = 0; gone = true;
+      } else if (cart.health > 0 && arrived && cart.cargo === 'home') {
+        if (cart.gift) homeGift(world, ctx, cart.owner, cart.gift);
         cart.health = 0; gone = true;
       } else if (arrived && cart.cargo === 'bread' && !findCompany(world, cart.toId) && !world.depots.some(d => d.id === cart.toId)) { cart.health = 0; gone = true; }
     }

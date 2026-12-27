@@ -12,7 +12,7 @@ export const canSee = (world: World, player: PlayerId, thing: { owner: PlayerId;
 export const seesTown = (world: World, player: PlayerId, t: Town): boolean =>
   sightAt(world, player, t.x, t.z) === 2 || EDGE.some(([x, z]) => { const r = moundFoot(stepsOf(t)) - 4; return inside(world.map, t.x + x * r, t.z + z * r) && sightAt(world, player, t.x + x * r, t.z + z * r) === 2; });
 const EDGE: readonly (readonly [number, number])[] = [[1, 0], [0.7, 0.7], [0, 1], [-0.7, 0.7], [-1, 0], [-0.7, -0.7], [0, -1], [0.7, -0.7]];
-/** Towns do not move, so one seen before stays known. */
+/** One seen before stays known. Only wagons can leave a place, and whoever does not see them go no longer knows the town (systems/trek.ts). */
 export const knowsTown = (world: World, player: PlayerId, t: Town): boolean => friendly(world, player, t.owner) || world.players[player].known.includes(t.id);
 
 export const visibleCompanies = (world: World, player: PlayerId): Company[] => world.companies.filter(c => canSee(world, player, c));

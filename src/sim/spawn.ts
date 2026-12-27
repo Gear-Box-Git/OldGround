@@ -22,8 +22,11 @@ export function addTown(world: World, owner: number, x: number, z: number, capit
     layers: on?.layers ?? [], plots: Array(PLOTS).fill(null), worksites: [], people, priority: 'building',
     waiting: noGoods(), walls: [], repairs: 0, free: false, turning: null, resistsUntil: 0, storm: null, hungry: false, studies: [], captor: null,
   };
+  // An old mound is what it is, whoever lives on it: no steps below it, and no wagons on it.
+  const ways = waysOf(world, town), rafts = ways?.rafts ?? 0;
+  if (ways?.steps && !on) town.steps = ways.steps;
+  if (ways?.wagons && !on) { town.wagons = true; town.camped = world.tick; }
   shapeMound(world.map, x, z, town.baseHeight, stepsOf(town));
-  const rafts = waysOf(world, town)?.rafts ?? 0;
   if (rafts > 0) { town.rafts = raftSpots(world.map, town, rafts); for (const _ of town.rafts) town.plots.push(null); }
   world.towns.push(town);
   addWorksites(world, town);
@@ -31,7 +34,7 @@ export function addTown(world: World, owner: number, x: number, z: number, capit
 }
 
 /** Lays out four fields, two timber camps, and pits at the clay and metal in reach. */
-function addWorksites(world: World, town: Town): void {
+export function addWorksites(world: World, town: Town): void {
   const map = world.map;
   const taken = (x: number, z: number, gap: number): boolean =>
     byLandmark(world, x, z, 8) || world.towns.some(t => dist(t.x, t.z, x, z) < 42 || t.worksites.some(s => dist(s.x, s.z, x, z) < gap));

@@ -69,6 +69,9 @@ const FIELDS: { [T in CommandType]: Record<Exclude<keyof Extract<Command, { type
   resign: {},
 };
 
+/** Every command there is. */
+export const COMMANDS = Object.keys(FIELDS) as CommandType[];
+
 export function validateCommand(raw: unknown): Command | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const c = raw as Record<string, unknown>;

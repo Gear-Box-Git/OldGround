@@ -9,6 +9,7 @@ import { walks } from '../data/units.ts';
 import { dcos, dist, dsin, TAU } from '../core/dmath.ts';
 import { atPeace, capitalOf, cellOf, findTown, heightAt, inside, moundFoot, seconds, TICKS_PER_SECOND } from '../geometry.ts';
 import { canStand } from '../path.ts';
+import { PEOPLES } from '../data/peoples.ts';
 import { byLandmark } from '../town.ts';
 import { GOODS, Ground, type Company, type Goods, type Landmark, type PlayerId, type Town, type World } from '../types.ts';
 import { lacks, newId, NOT_YET, pay, type SimContext, type System } from './system.ts';
@@ -16,7 +17,7 @@ import { owned } from './towns.ts';
 
 const R = SITE.radius;
 /** Metres of open ground between the middle of a town and the edge of a landmark. Leaves room for every layer the town can still grow. */
-export const landmarkGap = (world: World): number => moundFoot(world.config.maxAge) + SITE.clear;
+export const landmarkGap = (world: World): number => moundFoot(world.config.maxAge + (world.config.peoples ? PEOPLES.keth.steps! : 0)) + SITE.clear;
 
 /** Metres from a point to a line of way points. */
 function toLine(line: readonly number[], x: number, z: number): number {
@@ -99,6 +100,8 @@ export const landmarks: System = {
       if (men > 0) l.health -= (men * SITE.burn) / TICKS_PER_SECOND;
       // It stands and falls with its town.
       if (!town || l.health <= 0) { gone.add(l); lose(ctx, l, null); continue; }
+      // Nobody builds for a town whose wagons have left, until they are back.
+      if (town.trek || (town.wagons && dist(town.x, town.z, l.x, l.z) > SITE.reach)) continue;
       if (men > 0 || burners(world, l).length || town.captor !== null || world.tick < town.resistsUntil) continue;
       l.health = Math.min(health, l.health + (health * SITE.mends) / TICKS_PER_SECOND);
       if (l.progress < 1 && (l.progress += 1 / seconds(time)) > 1 - 1e-9) finished.push(l);

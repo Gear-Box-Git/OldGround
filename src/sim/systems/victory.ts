@@ -26,10 +26,10 @@ export const victory: System = {
   },
 };
 
-/** The town a player began with. It stays the seat of the nation whoever holds it. */
+/** The town a player began with. It stays the seat of the nation whoever holds it, and wherever its wagons take it. */
 export const seatOf = (world: World, player: number): Town | undefined => {
   const s = world.map.starts[player];
-  return world.towns.find(t => dist(t.x, t.z, s.x, s.z) < 1);
+  return world.towns.find(t => t.seat === player || (t.seat === undefined && dist(t.x, t.z, s.x, s.z) < 1));
 };
 
 /**

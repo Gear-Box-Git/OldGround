@@ -1,5 +1,7 @@
 /** Questions about towns that several systems, the interface and computer opponents ask. */
 import { BALANCE } from './data/balance.ts';
+import { CLIMB, TREK } from './data/trek.ts';
+import { heightAt, moundHeight, seconds, stepsOf } from './geometry.ts';
 import { AGES } from './data/ages.ts';
 import { STUDY } from './data/ideas.ts';
 import { SITE } from './data/landmarks.ts';
@@ -44,6 +46,23 @@ export function nearestTown(world: World, owner: number, x: number, z: number): 
     if (d < bd) { bd = d; best = t; }
   }
   return best;
+}
+/** What the grass round a town of wagons still gives: most when it has just made camp, then less and less. 1 for every other town. */
+export function pasture(world: World, town: Town): number {
+  if (!town.wagons) return 1;
+  const { fresh, eaten, seconds: long } = TREK.grass;
+  return fresh + (eaten - fresh) * Math.min(1, (world.tick - (town.camped ?? 0)) / seconds(long));
+}
+/** What is left of the grain of a field once it has been carried up to the town: less for each metre that Keth have to climb. 1 for every other town. */
+export const carriedUp = (world: World, town: Town, field: { x: number; z: number }): number =>
+  town.steps ? 1 / (1 + CLIMB * Math.max(0, town.baseHeight + moundHeight(stepsOf(town)) - heightAt(world.map, field.x, field.z))) : 1;
+/** What one farmer brings in from a field of this town, against the same farmer of any other people. */
+export const fieldShare = (world: World, town: Town, field: { x: number; z: number }): number => pasture(world, town) * carriedUp(world, town, field);
+/** The same over all the fields of a town. */
+export function grainShare(world: World, town: Town): number {
+  let sum = 0, n = 0;
+  if (town.steps || town.wagons) for (const s of town.worksites) if (s.good === 'grain') { sum += fieldShare(world, town, s); n++; }
+  return n ? sum / n : 1;
 }
 /** How far a Turning has come, from 0 to 1. */
 export const turned = (town: Town): number => (town.turning ? 1 - Math.min(1, town.turning.ticksLeft / town.turning.ticks) : 0);

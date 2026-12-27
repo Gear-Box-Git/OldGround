@@ -104,7 +104,7 @@ export interface Player {
   plans: Plan[];
   /** One value per cell: 0 never seen, 1 seen before, 2 in sight now. */
   sight: Uint8Array;
-  /** Towns this player has seen. One seen stays known, even a Tamsi town that has moved on since. */
+  /** Towns this player has seen. One seen stays known, until its wagons leave with nobody of theirs in sight of it. */
   known: EntityId[];
 }
 
@@ -178,10 +178,16 @@ export interface Town {
   plots: (Building | null)[];
   /** Oru: where their plots out on the water float. */
   rafts?: { x: number; z: number }[];
+  /** Keth: steps cut into the slope below the oldest layer. They raise the town as layers do, and hold nothing. */
+  steps?: number;
   /** Tamsi: no mound. Its layers travel in wagons, so they raise nothing and nobody can dig for them. */
   wagons?: boolean;
-  /** A town of wagons on the move: the way it takes, and how far along it is. No work, building or calling up until it has arrived. */
-  trek?: { line: number[]; at: number };
+  /** A town of wagons on the move: the way it takes, and how far along it is, below 0 while it still packs. No work, building or calling up until it has arrived. */
+  trek?: { line: number[]; at: number; /** Ticks an enemy has had his hands on the wagons. */ robbed: number; /** Roads to lay again on arrival. */ roads: { a: EntityId; b: EntityId; way: RoadWay; lanes: number }[] };
+  /** A town of wagons: the tick at which it last made camp. The grass was fresh then. */
+  camped?: number;
+  /** A town of wagons that a nation began with. It stays the seat of that nation wherever it stands. */
+  seat?: PlayerId;
   worksites: Worksite[];
   /** Farmers and workers at home. People called up are counted in Company.men. */
   people: number;
@@ -263,10 +269,10 @@ export interface Road {
 export interface Cart {
   id: EntityId;
   owner: PlayerId;
-  /** 'trade' is on its way to the capital of someone its owner has a pact with. */
+  /** 'trade' is on its way to the capital of someone its owner has a pact with, 'home' a gift robbed from wagons on its way to the robber's. */
   cargo: 'goods' | 'bread' | 'gift' | 'home' | 'trade';
   load: Goods;
-  /** The buried building in a 'gift' cart. */
+  /** The buried building in a 'gift' or 'home' cart. */
   gift?: BuriedBuilding;
   /** Road travelled, or null for a bread cart on open ground. */
   roadId: EntityId | null;

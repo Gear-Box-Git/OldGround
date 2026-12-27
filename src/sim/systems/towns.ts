@@ -47,20 +47,25 @@ export function turningNeeds(world: World, town: Town): { to: Age; reason: strin
 
 /** Why no town can stand here, or null. Goods and people are another matter. */
 export function siteProblem(world: World, ctx: SimContext, player: number, x: number, z: number, short: string | null = null): string | null {
-  if (!Number.isFinite(x) || !Number.isFinite(z) || !inside(world.map, x, z, 44)) return 'Too close to the edge of the land';
-  if (world.land[cellOf(world.map, x, z)] !== player + 1) return 'You can only settle land your towns can see';
-  if (world.map.ground[cellOf(world.map, x, z)] === Ground.Water) return 'Too wet to settle';
-  if (world.towns.some(t => dist(t.x, t.z, x, z) < TOWN_SPACING)) return 'Too close to another town';
-  // Only what they know of. Anything else would give its place away.
-  const under = world.map.deposits.find(d => d.good in RARES_DATA && dist(d.x, d.z, x, z) < BALANCE.rares.clear && knowsDeposit(world, player, d));
-  if (under) return `The town would cover the ${RARES_DATA[under.good as Rare].name.toLowerCase()} there. Stand a little further off, and your people can work it`;
-  if (byLandmark(world, x, z, landmarkGap(world))) return 'Too close to a landmark';
-  if (world.ruins.some(r => dist(r.x, r.z, x, z) < TOWN_SPACING)) return 'Too close to an old mound. Settle that instead';
+  if (Number.isFinite(x) && Number.isFinite(z) && inside(world.map, x, z, 44) && world.land[cellOf(world.map, x, z)] !== player + 1) return 'You can only settle land your towns can see';
+  const bad = groundProblem(world, player, x, z);
+  if (bad) return bad;
   // What is short comes before the search for a way, which takes longest.
   if (short) return short;
   // A town whose goods can never arrive would be money thrown away: river islands have no ford.
   const capital = world.towns.find(t => t.owner === player && t.capital);
   return capital && findPath(world, ctx, x, z, capital.x, capital.z, player) ? null : 'No cart could reach the capital from there';
+}
+/** What is wrong with a place, whoever's land it is, or null. `self` is a town that means to move there. */
+export function groundProblem(world: World, player: number, x: number, z: number, self?: Town): string | null {
+  if (!Number.isFinite(x) || !Number.isFinite(z) || !inside(world.map, x, z, 44)) return 'Too close to the edge of the land';
+  if (world.map.ground[cellOf(world.map, x, z)] === Ground.Water) return 'Too wet to settle';
+  if (world.towns.some(t => t !== self && dist(t.x, t.z, x, z) < TOWN_SPACING)) return 'Too close to another town';
+  // Only what they know of. Anything else would give its place away.
+  const under = world.map.deposits.find(d => d.good in RARES_DATA && dist(d.x, d.z, x, z) < BALANCE.rares.clear && knowsDeposit(world, player, d));
+  if (under) return `The town would cover the ${RARES_DATA[under.good as Rare].name.toLowerCase()} there. Stand a little further off, and your people can work it`;
+  if (byLandmark(world, x, z, landmarkGap(world))) return 'Too close to a landmark';
+  return world.ruins.some(r => dist(r.x, r.z, x, z) < TOWN_SPACING) ? `Too close to an old mound${self ? '' : '. Settle that instead'}` : null;
 }
 
 export const towns: System = {
@@ -134,7 +139,7 @@ export const towns: System = {
 
   run(world, ctx) {
     for (const t of world.towns) {
-      for (let i = 0; i < t.plots.length; i++) {
+      if (!t.trek) for (let i = 0; i < t.plots.length; i++) {
         const b = t.plots[i];
         if (!b || b.progress >= 1) continue;
         b.progress = Math.min(1, b.progress + 1 / seconds(BUILDINGS[b.kind].time * boost(world, t.owner, 'build-time')));
