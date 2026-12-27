@@ -61,11 +61,11 @@ export function landShare(world: World, team: number): number {
   return n / world.land.length;
 }
 /**
- * The age that opens the Long view: the Signal Age, or the last one of a match that ends before it. A match of three
- * ages between two sides is short, so there it is open from the start. With more sides the share is smaller, and somebody
- * would have it before the first army had marched. Otherwise one good quarter of an hour would settle a match of seven.
+ * The age that opens the Long view: the Signal Age, or the last one of a match that ends before it.
+ * Open from the start, it went to whoever settled the most land before the first army had marched: a newcomer on Seven Ruins
+ * had won after nine minutes without a fight.
  */
-export const viewOpens = (world: World): Age => (world.config.maxAge <= 2 && sidesOf(world) <= 2 ? 0 : world.config.maxAge < BALANCE.victory.longViewAge ? world.config.maxAge : BALANCE.victory.longViewAge);
+export const viewOpens = (world: World): Age => (world.config.maxAge < BALANCE.victory.longViewAge ? world.config.maxAge : BALANCE.victory.longViewAge);
 /** Sides that began the match. */
 function sidesOf(world: World): number { return new Set(world.players.map(p => p.team)).size; }
 const bySides = (world: World, shares: readonly number[]): number => shares[Math.min(sidesOf(world), shares.length - 1)];

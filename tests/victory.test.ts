@@ -45,10 +45,11 @@ test('the short match has no Deep roots to offer', () => {
   expect(waysOf(b.world, 0).conquest).toEqual({ have: 0, need: 1 });
 });
 
-/** Towns enough to see most of the map. */
+/** Towns enough to see most of the map, in the last age. */
 function watched(): Bench {
   const b = new Bench(4), w = b.world, n = w.map.size * 4;
   for (const [x, z] of [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75], [0.5, 0.5]]) if (waysOf(w, 0).view.have < viewShare(w)) { const t = addTown(w, 0, n * x, n * z, false, 20); t.layers = layers().slice(0, 4); b.run(20); }
+  w.towns.find(t => t.owner === 0 && t.capital)!.age = 2;
   b.run(30);
   return b;
 }
@@ -59,6 +60,11 @@ test('Long view wins once it has been held, and losing a town stops it', () => {
   expect(how(b)).toEqual(['long-view']);
   b.run(V.longViewSeconds * 10 - 60); expect(w.outcome).toBeNull();
   b.run(60); expect(w.outcome).toMatchObject({ how: 'long-view', team: 0 });
+
+  // Until the last age all that land wins nothing.
+  const young = watched();
+  young.world.towns.find(t => t.owner === 0 && t.capital)!.age = 1; young.run(10);
+  expect(young.world.clocks).toEqual([]);
 
   const c = watched();
   for (const t of c.world.towns.slice(3)) t.owner = 1;

@@ -1,4 +1,4 @@
-/** What sets easy, fair and hard apart: how often they think and what they know how to do. Nobody gets extra goods or sight. */
+/** What sets the levels apart: how often they think and what they know how to do. Nobody gets extra goods or sight. */
 import type { Difficulty } from '../sim/types.ts';
 export type { Difficulty };
 
@@ -29,6 +29,8 @@ export interface Level {
   /** The most towns and companies it keeps, whatever it could afford. */
   towns: number;
   companies: number;
+  /** Minutes after `warFrom` in which it learns to keep one more company, and one more house in each town. 0 for never. */
+  adds: number;
   /** Houses in one town, and the minute before which it does not leave the Bronze Age. */
   houses: number;
   lingers: number;
@@ -59,7 +61,9 @@ export interface Level {
 }
 
 export const LEVELS: Record<Difficulty, Level> = {
-  easy: { sally: 45, every: 8, armed: 0.3, odds: 0.8, flee: 0.2, least: 1.8, saves: false, raiders: 0, camps: false, counters: false, flanks: false, grows: 1, towns: 2, companies: 3, houses: 1, lingers: 22, warFrom: 18, staysHome: 0, roams: 170, boats: 1, bargains: 1, mounds: 0, lookouts: 0, returns: false, scholars: 1, thrift: 0.8, torches: false, tidy: false, digs: false },
-  fair: { sally: 95, every: 3, armed: 0.8, odds: 1, flee: 0.5, least: 5.5, saves: true, raiders: 1, camps: false, counters: false, flanks: false, grows: 2, towns: 4, companies: 40, houses: 8, lingers: 0, warFrom: 0, staysHome: 0, roams: 330, boats: 1, bargains: 3, mounds: 1, lookouts: 0.5, returns: true, scholars: 2, thrift: 0.5, torches: true, tidy: true, digs: true },
-  hard: { sally: 95, every: 2, armed: 0.8, odds: 1.1, flee: 0.6, least: 5.5, saves: true, raiders: 2, camps: true, counters: true, flanks: true, grows: 3, towns: 4, companies: 40, houses: 8, lingers: 0, warFrom: 0, staysHome: 0, roams: 600, boats: 2, bargains: 6, mounds: 2, lookouts: 1, returns: true, scholars: 4, thrift: 0.35, torches: true, tidy: true, digs: true },
+  easy: { sally: 45, every: 7, armed: 0.3, odds: 0.8, flee: 0.3, least: 1.8, saves: true, raiders: 0, camps: false, counters: false, flanks: false, grows: 1, towns: 2, companies: 3, adds: 2.5, houses: 1, lingers: 18, warFrom: 19, staysHome: 0, roams: 170, boats: 1, bargains: 1, mounds: 0, lookouts: 0, returns: false, scholars: 1, thrift: 0.8, torches: false, tidy: true, digs: false },
+  calm: { sally: 60, every: 6, armed: 0.5, odds: 0.85, flee: 0.3, least: 3, saves: true, raiders: 0, camps: false, counters: false, flanks: false, grows: 1, towns: 3, companies: 6, adds: 3, houses: 4, lingers: 12, warFrom: 13, staysHome: 0, roams: 200, boats: 1, bargains: 2, mounds: 0, lookouts: 0, returns: true, scholars: 1, thrift: 0.8, torches: false, tidy: true, digs: false },
+  steady: { sally: 70, every: 5, armed: 0.55, odds: 0.9, flee: 0.35, least: 3, saves: true, raiders: 0, camps: false, counters: false, flanks: false, grows: 2, towns: 3, companies: 7, adds: 3, houses: 4, lingers: 12, warFrom: 12, staysHome: 0, roams: 240, boats: 1, bargains: 2, mounds: 0, lookouts: 0.5, returns: true, scholars: 2, thrift: 0.5, torches: true, tidy: true, digs: true },
+  fair: { sally: 95, every: 3, armed: 0.8, odds: 1, flee: 0.5, least: 5.5, saves: true, raiders: 1, camps: false, counters: false, flanks: false, grows: 2, towns: 4, companies: 40, adds: 0, houses: 8, lingers: 0, warFrom: 0, staysHome: 0, roams: 330, boats: 1, bargains: 3, mounds: 1, lookouts: 0.5, returns: true, scholars: 2, thrift: 0.5, torches: true, tidy: true, digs: true },
+  hard: { sally: 95, every: 2, armed: 0.8, odds: 1.1, flee: 0.6, least: 5.5, saves: true, raiders: 2, camps: true, counters: true, flanks: true, grows: 3, towns: 4, companies: 40, adds: 0, houses: 8, lingers: 0, warFrom: 0, staysHome: 0, roams: 600, boats: 2, bargains: 6, mounds: 2, lookouts: 1, returns: true, scholars: 4, thrift: 0.35, torches: true, tidy: true, digs: true },
 };

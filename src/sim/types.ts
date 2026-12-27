@@ -38,7 +38,7 @@ export type UnitKind = (typeof UNIT_KINDS)[number];
 export type PeopleKind = 'oru' | 'keth' | 'tamsi' | 'veyle';
 export type Priority = 'food' | 'building' | 'war';
 /** How well a computer plays. What each can do is in ai/levels.ts. */
-export const DIFFICULTIES = ['easy', 'fair', 'hard'] as const;
+export const DIFFICULTIES = ['easy', 'calm', 'steady', 'fair', 'hard'] as const;
 export type Difficulty = (typeof DIFFICULTIES)[number];
 export type MapKind = 'two-rivers' | 'broken-ridge' | 'seven-ruins';
 

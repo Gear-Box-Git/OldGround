@@ -38,7 +38,7 @@ export interface Company {
 /** Two copies can play together only when they run the same rules. */
 const BUILD = `${VERSION}/${WORLD_VERSION}`;
 const LENGTHS: { age: Age; name: string }[] = [{ age: 2, name: 'Short, three ages' }, { age: 6, name: 'Whole, all seven ages' }];
-const LEVELS = { easy: 'Easy', fair: 'Fair', hard: 'Hard' } as const;
+const LEVELS = { easy: 'Easy', calm: 'Calm', steady: 'Steady', fair: 'Fair', hard: 'Hard' } as const;
 const SEAT_KEY = 'oldground.seat', NAME_KEY = 'oldground.name', RETURN_MS = 3 * 3600_000;
 
 const recall = (key: string): string => { try { return localStorage.getItem(key) ?? ''; } catch { return ''; } };

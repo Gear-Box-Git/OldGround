@@ -39,7 +39,7 @@ export function runArmy(m: Mind): void {
   const busy = defend(m, m.army.filter(c => !raiders.has(c.id)));
   const main = m.army.filter(c => !raiders.has(c.id) && !busy.has(c.id));
   if (!main.length || holdSeat(m, main) || holdLead(m, main)) return;
-  const race = m.level.returns ? raceAgainst(m) : null, target = chooseTarget(m, middleOf(main), race);
+  const race = raceAgainst(m), target = chooseTarget(m, middleOf(main), race);
   if (!target) { scout(m, main); return; }
   watchField(m, main, target);
   advance(m, main, target, race?.keys.includes(target) ? race : null);
