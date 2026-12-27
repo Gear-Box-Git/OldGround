@@ -10,7 +10,7 @@ Windows may warn you that the publisher is unknown, because the game is not sign
 
 ## What is in this version
 
-This is an early build from stage 1 of three. You can play a match of three ages (Reed, Bronze and Road) against one computer opponent.
+This is an early build from stage 1 of three. You can play a match of three ages (Reed, Bronze and Road) against one to three computer opponents, or with friends over a network.
 
 Working: gathering and growth, twelve building plots, burying and gifts, sight and borders, second towns, roads that fill up, companies with bread and nerve, flanking, walls and capture, the cutaway view, sound, and music that gains an instrument with each age.
 
