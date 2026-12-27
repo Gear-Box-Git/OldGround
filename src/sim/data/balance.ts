@@ -12,6 +12,8 @@ export const BALANCE = {
     keeps: 6,
     /** Seconds that a nation still has it after the work has stopped. */
     lasts: 20,
+    /** A town this near would cover it. Metres. */
+    clear: 43,
     /** Everyone has one between these distances from their start: out of the capital's reach, in reach of a second town. Metres. */
     near: [104, 142],
   },
@@ -84,6 +86,8 @@ export const BALANCE = {
     reach: 40, clear: 75,
     /** Damage each enemy man beside it does in a second. */
     burn: 0.5,
+    /** What its own people put right in a second once they are left alone. */
+    mend: 5,
   },
   ruin: {
     /** Old walls and bricks lie about, so it costs less than a new town. */

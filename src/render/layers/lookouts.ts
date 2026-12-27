@@ -1,6 +1,7 @@
 /** Lookouts: going up, standing, and on fire. One out of sight stays as we last saw it. */
 import * as THREE from 'three';
 import { BALANCE } from '../../sim/data/balance.ts';
+import { sharesSight } from '../../sim/geometry.ts';
 import { canSee, sightAt } from '../../sim/view.ts';
 import { groundAt } from '../ground.ts';
 import { Haze } from '../haze.ts';
@@ -11,7 +12,7 @@ import { STUFF as S, TEAMS } from '../palette.ts';
 import { Eye, Pool } from '../pool.ts';
 import type { Layer, View } from '../view.ts';
 
-const PUFFS = 14;
+const PUFFS = 27;
 
 export class LookoutLayer implements Layer {
   readonly root = new THREE.Group();
@@ -19,7 +20,7 @@ export class LookoutLayer implements Layer {
   private readonly smoke = new Haze(PUFFS * 24);
   private readonly people: Pool;
   private readonly eye = new Eye();
-  private readonly drawn = new Map<number, { mesh: THREE.Mesh; key: string; x: number; z: number }>();
+  private readonly drawn = new Map<number, { mesh: THREE.Mesh; key: string; owner: number; x: number; z: number }>();
 
   constructor() {
     const posed = { posed: true };
@@ -29,7 +30,7 @@ export class LookoutLayer implements Layer {
 
   update({ world, me, time, camera }: View): void {
     this.smoke.begin(); this.people.begin(); this.eye.look(camera);
-    for (const [id, had] of this.drawn) if (!world.lookouts.some(l => l.id === id) && sightAt(world, me, had.x, had.z) === 2) { this.root.remove(had.mesh); had.mesh.geometry.dispose(); this.drawn.delete(id); }
+    for (const [id, had] of this.drawn) if (!world.lookouts.some(l => l.id === id) && (sharesSight(world, had.owner, me) || sightAt(world, me, had.x, had.z) === 2)) { this.root.remove(had.mesh); had.mesh.geometry.dispose(); this.drawn.delete(id); }
     for (const l of world.lookouts) {
       if (!canSee(world, me, l)) continue;
       const base = groundAt(world.map, l.x, l.z), key = String(Math.floor(l.progress * 4)), had = this.drawn.get(l.id);
@@ -37,7 +38,7 @@ export class LookoutLayer implements Layer {
         if (had) { this.root.remove(had.mesh); had.mesh.geometry.dispose(); }
         const mesh = new THREE.Mesh(lookoutModel(l.progress, (x, z) => groundAt(world.map, l.x + x, l.z + z) - base), this.cloths[l.owner % this.cloths.length]);
         mesh.position.set(l.x, base, l.z); mesh.castShadow = mesh.receiveShadow = true;
-        this.root.add(mesh); this.drawn.set(l.id, { mesh, key, x: l.x, z: l.z });
+        this.root.add(mesh); this.drawn.set(l.id, { mesh, key, owner: l.owner, x: l.x, z: l.z });
       }
       if (!this.eye.sees(l.x, base + 9, l.z, 22)) continue;
       if (l.progress < 1) for (let i = 0; i < 3; i++) {
@@ -48,8 +49,8 @@ export class LookoutLayer implements Layer {
       if (burnt > 0) for (let i = 0; i < PUFFS; i++) {
         // Flames low down, smoke above them.
         const t = (time * 0.5 + i / PUFFS) % 1, fire = i % 3 === 0, sway = Math.sin(i * 9.1 + time) * 0.9;
-        if (fire) this.smoke.add(l.x + sway, base + 3 + (i % 4) * 2 + t * 2.4, l.z + Math.cos(i * 5.3) * 1.2, 0.8 + burnt * 1.1, i % 2 ? S.flame : S.crane, 0.85 * (1 - t), i);
-        else this.smoke.add(l.x + sway + t * 5, base + 9 + t * 14, l.z - t * 2, 1.2 + t * 3.6, S.ember, (0.25 + burnt * 0.4) * (1 - t), i);
+        if (fire) this.smoke.add(l.x + sway * 1.9, base + 5 + (i % 5) * 1.9 + t * 3, l.z + Math.cos(i * 5.3) * 1.8, (1.2 + burnt * 1.6) * (1 - t * 0.4), i % 2 ? S.flame : S.crane, 0.95 * (1 - t * t), i);
+        else this.smoke.add(l.x + sway + t * 5, base + 12 + t * 17, l.z - t * 2, 1.7 + t * 4.6, S.ember, (0.45 + burnt * 0.4) * (1 - t), i);
       }
     }
     this.smoke.end(); this.people.end();

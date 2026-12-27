@@ -13,7 +13,7 @@ import { buildCost, foundCost, turningNeeds } from '../sim/systems/towns.ts';
 import { countBuildings, hasMounts, homesIn, peopleOf } from '../sim/town.ts';
 import { GIFT_KINDS, Ground, GOODS, type BuildingKind, type GiftKind, type Goods, type Town, type UnitKind } from '../sim/types.ts';
 import { sightAt } from '../sim/view.ts';
-import { settleCost } from '../sim/systems/ruins.ts';
+import { ruinProblem, settleCost } from '../sim/systems/ruins.ts';
 import { armyMix, burialPlan, type FieldKind } from './characters.ts';
 import { occupied, wantedRuin } from './land.ts';
 import { near, nearest, power, powerOf, type Mind, type Spot } from './mind.ts';
@@ -22,6 +22,8 @@ const isGift = (k: BuildingKind): k is GiftKind => (GIFT_KINDS as readonly strin
 /** Standing or going up. */
 const have = (t: Town, kind: BuildingKind): number => t.plots.filter(p => p?.kind === kind).length;
 
+/** Stands in for goods and people that are short, which is all that a purchase may wait for. */
+const OPEN = 'open';
 /** Something to spend goods on. */
 interface Want { cost: Partial<Goods>; body: CommandBody }
 
@@ -59,7 +61,7 @@ export function runNation(m: Mind): void {
     if (!capital || capital.people < BALANCE.town.settlers + 8) return;
     // An old mound with someone waiting on it comes before any other place: it costs less, and there are gifts in it.
     const ruin = wantedRuin(m);
-    if (ruin && occupied(m, ruin)) { buy({ cost: settleCost(world, player), body: { type: 'settle-ruin', fromId: capital.id, ruinId: ruin.id } }); return; }
+    if (ruin && occupied(m, ruin) && ruinProblem(world, m.ctx, player, ruin, OPEN) === OPEN) { buy({ cost: settleCost(world, player), body: { type: 'settle-ruin', fromId: capital.id, ruinId: ruin.id } }); return; }
     if (mine.length >= townsWanted(m)) return;
     const site = findSite(m, capital);
     // No good place in this handful of tries: keep the price ready for the next.

@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { hash2 } from '../../sim/core/rng.ts';
 import { CELL, moundFoot, stepsOf } from '../../sim/geometry.ts';
 import type { SimEvent, World } from '../../sim/index.ts';
+import { RARES_DATA } from '../../sim/data/rares.ts';
+import { canSee, knowsDeposit } from '../../sim/view.ts';
 import { Ground } from '../../sim/types.ts';
 import { groundAt } from '../ground.ts';
 import { landMaterial } from '../materials.ts';
@@ -17,7 +19,8 @@ export class NatureLayer implements Layer {
   private readonly others: Record<'cypress' | 'palm' | 'reeds', Pool>;
   private readonly world: World;
   private roads = 0;
-  private towers = 0;
+  /** Rare goods and lookouts that the player knows of. No tree stands on them. */
+  private open: { id: number; x: number; z: number; r: number }[] = [];
 
   constructor(world: World) {
     this.world = world;
@@ -32,7 +35,7 @@ export class NatureLayer implements Layer {
     const { map, towns } = this.world, n = map.size, pools = [...this.trees, ...this.rocks, ...Object.values(this.others)];
     for (const p of pools) p.begin();
     const free = (x: number, z: number): boolean => towns.every(t => Math.hypot(t.x - x, t.z - z) > moundFoot(stepsOf(t)) + 5 && t.worksites.every(s => Math.hypot(s.x - x, s.z - z) > 9.5))
-      && map.deposits.every(d => d.good === 'clay' || d.good === 'metal' || Math.hypot(d.x - x, d.z - z) > 10) && this.world.lookouts.every(l => Math.hypot(l.x - x, l.z - z) > 5)
+      && this.open.every(o => Math.hypot(o.x - x, o.z - z) > o.r)
       && this.world.roads.every(r => { for (let i = 0; i + 3 < r.line.length; i += 2) if (toSegment(x, z, r.line, i) < 3.4) return false; return true; });
     for (let cz = 0; cz < n; cz++) for (let cx = 0; cx < n; cx++) {
       const g = map.ground[cz * n + cx], roll = hash2(cx, cz, 11);
@@ -51,8 +54,11 @@ export class NatureLayer implements Layer {
 
   events(events: readonly SimEvent[]): void { if (events.some(e => e.type === 'terrain-changed' || e.type === 'town-founded')) this.plant(); }
   update(view: View): void {
-    // A new road clears the trees in its way, and so does a lookout.
-    if (this.roads !== this.world.roads.length || this.towers !== this.world.lookouts.length) { this.roads = this.world.roads.length; this.towers = this.world.lookouts.length; this.plant(); }
+    // A new road clears the trees in its way, and so does a lookout. What nobody has seen leaves the woods as they are, or the gap would tell of it.
+    const { map, lookouts, roads } = this.world, had = this.open.length;
+    for (const l of lookouts) if (!this.open.some(o => o.id === l.id) && canSee(this.world, view.me, l)) this.open.push({ id: l.id, x: l.x, z: l.z, r: 5 });
+    for (const d of map.deposits) if (d.good in RARES_DATA && !this.open.some(o => o.id === d.id) && knowsDeposit(this.world, view.me, d)) this.open.push({ id: d.id, x: d.x, z: d.z, r: 10 });
+    if (this.roads !== roads.length || this.open.length !== had) { this.roads = roads.length; this.plant(); }
     for (const p of [...this.trees, ...this.rocks, ...Object.values(this.others)]) p.show(view.camera);
   }
 }

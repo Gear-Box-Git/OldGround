@@ -20,7 +20,7 @@ export function runScouts(m: Mind): void {
   const lost = (c: Company, f: Find): boolean => others.some(o => { const d = dist(o.x, o.z, f.x, f.z); return d < 60 && (allied(world, o.owner, player) || o.men > c.men * 1.3) && (d < 20 || d < dist(c.x, c.z, f.x, f.z)); });
   for (const c of mine) {
     // Someone waits on an old mound, or is on the way to one.
-    if (c.state === 'fighting' || (ruin && holds(c, ruin))) continue;
+    if (c.state === 'fighting' || m.sent.has(c.id) || (ruin && holds(c, ruin))) continue;
     const heading = finds.find(f => (c.order.type === 'move' && dist(c.order.x, c.order.z, f.x, f.z) < 4) || (c.order.type === 'hold' && f.claim?.by === player && dist(c.x, c.z, f.x, f.z) < 12));
     if (heading && !lost(c, heading)) continue;
     // What it is counts only once it has been seen. Smoke alone is worth a guess.

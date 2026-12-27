@@ -38,7 +38,7 @@ export function createBot(player: PlayerId, difficulty: Difficulty): Bot {
       const out: CommandBody[] = [], now = lieOfTheLand(world);
       if (now !== lie) { spots.clear(); lie = now; }
       const mind: Mind = {
-        world, ctx, spots, player, level, who: characterOf(world, player), ...look(world, player),
+        world, ctx, spots, sent: new Set(), player, level, who: characterOf(world, player), ...look(world, player),
         can: body => checkCommand(world, { ...body, player } as Command, ctx) === null,
         say(body) { if (!this.can(body)) return false; out.push(body); return true; },
       };

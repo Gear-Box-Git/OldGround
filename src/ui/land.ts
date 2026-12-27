@@ -5,7 +5,7 @@ import { RARES_DATA } from '../sim/data/rares.ts';
 import { dist } from '../sim/core/dmath.ts';
 import { lookoutsAllowed } from '../sim/systems/lookouts.ts';
 import { settleCost } from '../sim/systems/ruins.ts';
-import { RARES, type Rare, type Ruin } from '../sim/types.ts';
+import { RARES, type Rare, type Ruin, type Town } from '../sim/types.ts';
 import { canSee, knowsDeposit, knowsRuin, readsRuin } from '../sim/view.ts';
 import { groundAt } from '../render/ground.ts';
 import { myCapital, price } from './actions.ts';
@@ -14,12 +14,19 @@ import type { Offers } from './offers.ts';
 import type { Game, Panel, Placement, Spot } from './panel.ts';
 import { pinTo } from './pins.ts';
 
+/** Settlers come from the town with the most people at home, so that a capital which has sent its people to war holds nothing up. */
+const sender = (game: Game): Town | undefined => {
+  const home = myCapital(game), need = BALANCE.town.settlers + 6;
+  if (!home || home.people >= need) return home;
+  return game.world.towns.filter(t => t.owner === game.me && !t.free && t.people >= need && t.captor === null && game.world.tick >= t.resistsUntil).sort((a, b) => b.people - a.people)[0] ?? home;
+};
 const isRare = (good: string): good is Rare => (RARES as readonly string[]).includes(good);
 const whole = (r: Ruin): string[] => r.layers.flatMap(l => l.buried.filter(b => !b.broken).map(b => GIFTS[b.kind].name.toLowerCase()));
+const deep = (r: Ruin): string => `${r.layers.length === 1 ? 'one age' : `${count(r.layers.length)} ages`} deep`;
 /** What a player may say of a ruin: its depth shows from afar, what is in it only from near by. */
 export function ruinHolds(game: Game, r: Ruin): string {
   const gifts = whole(r);
-  if (!readsRuin(game.world, game.me, r)) return `It is ${r.layers.length === 1 ? 'one age' : `${count(r.layers.length)} ages`} deep. Send someone to see what is buried there`;
+  if (!readsRuin(game.world, game.me, r)) return `It is ${deep(r)}. ${game.world.companies.some(c => c.owner === game.me && dist(c.x, c.z, r.x, r.z) < BALANCE.ruin.reach) ? 'Climb to the top' : 'Send someone'} to see what is buried there`;
   return gifts.length ? `Under it: ${listed(gifts)}` : 'Nothing whole is left under it';
 }
 const nearestRuin = (game: Game, at: Spot, most = Infinity): Ruin | null => {
@@ -30,7 +37,7 @@ const nearestRuin = (game: Game, at: Spot, most = Infinity): Ruin | null => {
 
 const RUIN: Placement = {
   name: 'ruin', size: 34, ask: 'Choose an old mound', ready: 'Your people can move in. Click to settle it', none: 'Point at an old mound',
-  body: (at, game) => { const r = nearestRuin(game, at, 45), from = myCapital(game); return r && from ? { type: 'settle-ruin', fromId: from.id, ruinId: r.id } : null; },
+  body: (at, game) => { const r = nearestRuin(game, at, 45), from = sender(game); return r && from ? { type: 'settle-ruin', fromId: from.id, ruinId: r.id } : null; },
 };
 const TOWER: Placement = {
   name: 'lookout', size: 6, ask: 'Choose where the lookout will stand. High ground sees furthest', ready: 'This is a good place. Click to build it',
@@ -38,16 +45,17 @@ const TOWER: Placement = {
 };
 
 export const landOffers: Offers = (game, on) => {
-  const { world, me } = game, home = myCapital(game), cost = `Costs ${price(settleCost(world, me))}, and ${BALANCE.town.settlers} people move there`;
+  const { world, me } = game, home = sender(game), cost = `Costs ${price(settleCost(world, me))}, and ${BALANCE.town.settlers} people move there`;
   const mine = world.lookouts.filter(l => l.owner === me).length, most = lookoutsAllowed(world, me);
-  const tower = { id: 'build-lookout', label: 'Lookout', about: `A tower that sees far, and what it sees is your land until somebody burns it. You have ${mine} of ${most}. Costs ${price(BALANCE.lookout.cost)}`, does: TOWER };
+  const tower = { id: 'build-lookout', label: 'Lookout', about: `A tower that sees far, and what it sees is your land until somebody burns it. You have ${mine} of ${most}. Costs ${price(BALANCE.lookout.cost)}`, does: TOWER,
+    no: mine >= most ? `You can keep ${most} lookouts: ${BALANCE.lookout.perTown} for each town` : null };
   if (on.type === 'army') {
     const lead = on.companies[0], r = lead ? nearestRuin(game, lead, BALANCE.ruin.reach) : null;
     return [...(r && home ? [{ id: 'settle-here', label: `Settle ${r.name}`, about: `${ruinHolds(game, r)}. ${cost}`, does: { type: 'settle-ruin' as const, fromId: home.id, ruinId: r.id } }] : []),
       ...(on.companies.some(c => !c.scouts) ? [tower] : [])];
   }
   if (on.type !== 'nation') return [];
-  return [...(world.ruins.some(r => knowsRuin(world, me, r)) ? [{ id: 'settle-ruin', label: 'Settle a ruin', about: `A town on an old mound stands high from the start, and every gift below is yours. Send scouts or a company there first. ${cost}`, does: RUIN }] : []), tower];
+  return [...(world.ruins.some(r => knowsRuin(world, me, r)) ? [{ id: 'settle-ruin', label: 'Settle ruin', about: `A town on an old mound stands high from the start, and every gift below is yours. Send scouts or a company there first, unless it lies in your land. ${cost}`, does: RUIN }] : []), tower];
 };
 
 /** Tags on the land, and the rare goods you have, under the store. */
@@ -56,6 +64,7 @@ export class LandPanel implements Panel {
   private readonly pins = el('div', 'tags');
   private readonly rares = el('div', 'rares');
   private readonly tags = new Map<string, HTMLElement>();
+  private readonly about = new WeakMap<HTMLElement, string>();
   private shown = '';
 
   constructor() { this.root.append(this.pins, this.rares); }
@@ -69,9 +78,12 @@ export class LandPanel implements Panel {
 
   frame(game: Game): void {
     const { world, me } = game, used = new Set<string>(), ally = (o: number): boolean => world.players[o].team === world.players[me].team;
-    const pin = (key: string, text: string, x: number, up: number, z: number, cls = ''): void => { pinTo(this.pins, this.tags, used, game, key, text, x, groundAt(world.map, x, z) + up, z, cls); };
+    const pin = (key: string, text: string, x: number, up: number, z: number, cls = '', about = ''): void => {
+      const t = pinTo(this.pins, this.tags, used, game, key, text, x, groundAt(world.map, x, z) + up, z, about ? `${cls} tells` : cls);
+      if (t && about) { this.about.set(t, about); if (t.dataset.tip === undefined) tip(t, () => this.about.get(t) ?? ''); }
+    };
     if (game.cutTown === null) {
-      for (const r of world.ruins) if (knowsRuin(world, me, r)) { const n = whole(r).length; pin(`r${r.id}`, readsRuin(world, me, r) ? `${r.name}, ${n === 0 ? 'nothing left' : `${count(n)} gift${n > 1 ? 's' : ''}`}` : `${r.name}, a ruin`, r.x, 8, r.z, 'dark'); }
+      for (const r of world.ruins) if (knowsRuin(world, me, r)) { const n = whole(r).length; pin(`r${r.id}`, readsRuin(world, me, r) ? `${r.name}, ${n === 0 ? 'nothing left' : `${count(n)} gift${n > 1 ? 's' : ''}`}` : `${r.name}, ${deep(r)}`, r.x, 8, r.z, 'dark', `An old mound that nobody lives on. ${ruinHolds(game, r)}. Right-click it to send someone there. Then your people can settle it, and every gift below is yours`); }
       for (const l of world.lookouts) if (canSee(world, me, l)) {
         const burns = l.health < BALANCE.lookout.health && world.companies.some(c => !c.scouts && c.owner !== l.owner && c.state !== 'broken' && dist(c.x, c.z, l.x, l.z) < 12);
         if (burns) pin(`l${l.id}`, 'Lookout on fire', l.x, 16, l.z, ally(l.owner) ? 'red' : 'dark');
@@ -81,7 +93,8 @@ export class LandPanel implements Panel {
       for (const d of world.map.deposits) if (isRare(d.good) && knowsDeposit(world, me, d)) {
         // Who works it shows only while you can see it.
         const by = world.towns.find(t => (ally(t.owner) || canSee(world, me, d2(d, t.owner))) && t.worksites.some(s => s.workers > 0 && s.x === d.x && s.z === d.z));
-        pin(`d${d.id}`, by ? `${RARES_DATA[d.good].name}, ${by.owner === me ? 'yours' : world.players[by.owner].name}` : RARES_DATA[d.good].name, d.x, 6, d.z, by && !ally(by.owner) ? 'red' : '');
+        pin(`d${d.id}`, by ? `${RARES_DATA[d.good].name}, ${by.owner === me ? 'yours' : world.players[by.owner].name}` : RARES_DATA[d.good].name, d.x, 6, d.z, by && !ally(by.owner) ? 'red' : '',
+          `${RARES_DATA[d.good].does}. ${by?.owner === me ? 'Your people work it' : `A town of yours ${BALANCE.rares.clear} to 80 metres away works it, once it has ${BALANCE.rares.least} people at home and a road to the capital`}`);
       }
     }
     for (const [k, t] of this.tags) if (!used.has(k)) { t.remove(); this.tags.delete(k); }

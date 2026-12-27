@@ -85,17 +85,19 @@ export class DockPanel implements Panel {
   private offer(game: Game, on: Picked, { id, label, about, does, card }: Offer): void {
     // What it says and costs can change while the button stands there.
     const now = (): Offer | undefined => offersFor(game, on).find(o => o.id === id), order = typeof does === 'function' || isPlacement(does) ? null : does;
-    const prevents = (): string | null => (!order ? null : isWork(order) ? prospect(game, order).never : game.why(order));
+    const prevents = (): string | null => now()?.no ?? (!order ? null : isWork(order) ? prospect(game, order).never : game.why(order));
     const small = el('span'), b = card ? el('button', 'choice', el('b', '', label), small) : el('button', 'act', label);
     b.dataset.act = id;
     b.addEventListener('click', e => {
-      if (typeof does === 'function') does();
+      const no = now()?.no;
+      if (no) game.tell(no, { bad: true });
+      else if (typeof does === 'function') does();
       else if (isPlacement(does)) game.placing = does;
       else if (isWork(does)) arrange(game, does, e.shiftKey);
       else { const why = game.why(does); if (why) game.tell(why, { bad: true }); else game.send(does); }
       b.blur();
     });
-    const say = (): string => { const why = prevents(), text = now()?.about ?? about; return why ? `${text}. ${why}` : text; };
+    const say = (): string => { const why = prevents() ?? (order && isWork(order) ? prospect(game, order).wait : null), text = now()?.about ?? about; return why ? `${text}. ${why}` : text; };
     tip(b, say);
     (card ? this.choices : this.dock).append(b);
     this.live.push(() => { setClass(b, 'off', prevents() !== null); if (card) setText(small, prevents() ?? now()?.about ?? about); });
@@ -253,7 +255,7 @@ export class DockPanel implements Panel {
     const ids = new Set(companies.map(c => c.id)), now = () => game.world.companies.filter(c => ids.has(c.id));
     this.live.push(() => {
       const c = now(); if (!c.length) return;
-      if (c.every(x => x.scouts)) { this.say(c[0].name, game.world.map.finds?.length ? 'Right-click a smoke to send them there. Hold Shift to line up more than one. They live off the land, but take no town' : 'Every smoke has gone out. Send them home, and they join the workers'); return; }
+      if (c.every(x => x.scouts)) { this.say(c[0].name, game.world.ruins.length ? 'Right-click a smoke or an old mound to send them there. Once they stand on a mound, you can settle it. They live off the land, but cannot capture towns' : game.world.map.finds?.length ? 'Right-click a smoke to send them there. Hold Shift to line up more than one. They live off the land, but cannot capture towns' : 'Every smoke has gone out. Send them home, and they join the workers'); return; }
       const nerve = Math.min(...c.map(x => x.nerve)), s = Math.floor(Math.min(...c.map(x => x.bread))), least = c.length > 1 ? ' at least' : '';
       const then = Math.max(...c.map(x => x.queue.length));
       const same = c.every(x => shapeOf(x) === shapeOf(c[0]));

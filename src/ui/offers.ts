@@ -27,6 +27,8 @@ export interface Offer {
   about: string;
   /** What a click does: gives an order, waits for a place on the land, or anything else. An order that has no rules yet hides the button. */
   does: CommandBody | Placement | (() => void);
+  /** Why it cannot be done at all now, whatever place is chosen. */
+  no?: string | null;
   /** Stands above the bar as a card, with `about` in full view. */
   card?: boolean;
 }

@@ -1,11 +1,13 @@
 /** What just happened. Alarms can take you to the place, with a click or a key, and show on the small map. */
 import { cellOf } from '../sim/geometry.ts';
 import { dist } from '../sim/core/dmath.ts';
+import { BALANCE } from '../sim/data/balance.ts';
 import { AGES } from '../sim/data/ages.ts';
 import { GIFTS } from '../sim/data/buildings.ts';
 import { RARES_DATA } from '../sim/data/rares.ts';
 import { unitOf } from '../sim/data/units.ts';
 import type { SimEvent } from '../sim/index.ts';
+import type { Rare } from '../sim/types.ts';
 import { isRaided } from '../sim/systems/economy.ts';
 import { visibleCompanies } from '../sim/view.ts';
 import { DecidePanel } from './decide.ts';
@@ -30,6 +32,10 @@ export class NewsPanel implements Panel {
   /** When stones and raids were last spoken of, so that a long siege does not fill the screen. */
   private stoned = -1e9;
   private raided = -1e9;
+  private burned = -999;
+  /** Old mounds that you have planned to settle, and when there last was such a plan. */
+  private wanted = new Set<string>();
+  private kept = -999;
 
   constructor() { this.root.append(this.decide.root); }
 
@@ -60,10 +66,17 @@ export class NewsPanel implements Panel {
     this.game = game; this.decide.update(game);
     for (const i of [...this.items]) if (i.until < now) this.drop(i);
     while (this.pings.length && now - this.pings[0].since > 6) this.pings.shift();
+    // A plan is off the list before its bad news arrives, so what was wanted is kept here.
+    this.wanted = new Set([...world.players[me].plans.flatMap(p => (p.work.type === 'settle-ruin' ? [world.ruins.find(r => r.id === (p.work as { ruinId: number }).ruinId)?.name ?? ''] : [])), ...(world.tick - this.kept < 20 ? this.wanted : [])]);
+    if (world.players[me].plans.some(p => p.work.type === 'settle-ruin')) this.kept = world.tick;
+    if (world.tick - this.burned >= 300) {
+      const l = world.lookouts.find(l => l.owner === me && l.health < BALANCE.lookout.health * 0.95 && world.companies.some(c => !c.scouts && c.state !== 'broken' && world.players[c.owner].team !== team && dist(c.x, c.z, l.x, l.z) < 13));
+      if (l) { this.burned = world.tick; this.say(game, 'Enemies have set a lookout on fire', { bad: true, at: { x: l.x, z: l.z } }); }
+    }
     // People stop work wherever an enemy stands close, seen or not.
     if (world.tick - this.raided >= 300) {
       const t = world.towns.find(t => t.owner === me && !t.free && t.worksites.some(s => isRaided(world, t, s))), s = t?.worksites.find(s => isRaided(world, t, s));
-      if (t && s) { this.raided = this.warned = world.tick; this.say(game, `Raiders are among the ${s.good === 'grain' ? 'fields' : s.good === 'timber' ? 'woods' : 'pits'} of ${t.name}. Nobody works there now`, { bad: true, at: { x: s.x, z: s.z } }); }
+      if (t && s) { this.raided = this.warned = world.tick; this.say(game, `Raiders are among the ${s.good === 'grain' ? 'fields' : s.good === 'timber' ? 'woods' : s.good in RARES_DATA ? RARES_DATA[s.good as Rare].name.toLowerCase() : 'pits'} of ${t.name}. Nobody works there now`, { bad: true, at: { x: s.x, z: s.z } }); }
     }
     // Says so when enemies walk onto your land, at most every twenty seconds.
     if (world.tick - this.warned < 200) return;
@@ -100,7 +113,7 @@ export class NewsPanel implements Panel {
         break;
       }
       // Everyone hears who was first, because the others have to look elsewhere now.
-      case 'ruin-settled': { const t = town(e.townId); if (t) this.say(game, t.owner === me ? `Your people live on ${t.name} now. ${t.layers.some(l => l.buried.some(b => !b.broken)) ? `Its gifts are yours: ${listed(t.layers.flatMap(l => l.buried.filter(b => !b.broken).map(b => GIFTS[b.kind].name.toLowerCase())))}` : 'Nothing whole was left under it'}` : `${world.players[t.owner].name} has settled the ruin of ${t.name}`, { at: { x: t.x, z: t.z } }); break; }
+      case 'ruin-settled': { const t = town(e.townId); if (t) this.say(game, t.owner === me ? `Your people live on ${t.name} now. ${t.layers.some(l => l.buried.some(b => !b.broken)) ? `Its gifts are yours: ${listed(t.layers.flatMap(l => l.buried.filter(b => !b.broken).map(b => GIFTS[b.kind].name.toLowerCase())))}` : 'Nothing whole was left under it'}` : this.wanted.has(t.name) ? `${world.players[t.owner].name} has settled ${t.name} before you. Your plan for it is off` : `${world.players[t.owner].name} has settled the ruin of ${t.name}`, { bad: t.owner !== me && this.wanted.has(t.name), at: { x: t.x, z: t.z } }); break; }
       case 'lookout-built': if (e.owner === me) { const l = world.lookouts.find(l => l.id === e.lookoutId); this.say(game, 'The lookout stands. What it sees is your land', { at: l && { x: l.x, z: l.z } }); } break;
       case 'lookout-lost': if (e.owner === me) this.say(game, 'A lookout was burned. The land around it goes dark', { bad, at: { x: e.x, z: e.z } }); else if (e.by === me) this.say(game, 'You burned a lookout. They are blind there now', { at: { x: e.x, z: e.z } }); break;
       case 'rare-gained': if (e.player === me) this.say(game, `${RARES_DATA[e.rare].name} reaches you. ${RARES_DATA[e.rare].does}`); break;

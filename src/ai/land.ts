@@ -2,7 +2,7 @@
 import { BALANCE } from '../sim/data/balance.ts';
 import { dist } from '../sim/core/dmath.ts';
 import { hash2 } from '../sim/core/rng.ts';
-import { allied, cellOf, heightAt, inside, TOWN_SPACING } from '../sim/geometry.ts';
+import { allied, atPeace, cellOf, heightAt, inside, TOWN_SPACING } from '../sim/geometry.ts';
 import { settleCost } from '../sim/systems/ruins.ts';
 import { GOODS, type Company, type Ruin } from '../sim/types.ts';
 import { canSee, knowsRuin, visibleCompanies } from '../sim/view.ts';
@@ -24,9 +24,9 @@ export function wantedRuin(m: Mind): Ruin | undefined {
     if (!knowsRuin(world, player, r)) continue;
     const owner = world.land[cellOf(world.map, r.x, r.z)] - 1, far = nearest(mine, r)!;
     if ((owner >= 0 && owner !== player) || m.marks.some(t => dist(t.x, t.z, r.x, r.z) < TOWN_SPACING) || dist(far.x, far.z, r.x, r.z) > level.roams) continue;
-    // Whoever is there with more than we could send keeps it.
-    const there = near(others, r, 60);
-    if (powerOf(there) > Math.max(0.6, powerOf(m.army) * 0.6)) continue;
+    // Scouts cannot drive anyone off. Without soldiers to send, another mound is better than waiting.
+    const there = near(others, r, 60).filter(c => !allied(world, c.owner, player));
+    if (there.length && powerOf(there) > powerOf(m.army) * 0.6) continue;
     const foe = nearest(m.marks, r), risk = foe ? Math.max(0, 260 - dist(foe.x, foe.z, r.x, r.z)) * 0.5 : 0;
     // One that is as good as ours is not dropped for another that is a little nearer.
     const begun = world.companies.some(c => c.owner === player && c.state !== 'broken' && holds(c, r)) ? 60 : 0;
@@ -64,7 +64,7 @@ function claim(m: Mind): void {
   const goer = nearest(all.filter(c => c.scouts && c.state !== 'fighting'), ruin) ?? nearest(spare, ruin);
   if (goer && m.say({ type: 'move', companyIds: [goer.id], x: ruin.x, z: ruin.z, fx: ruin.x - goer.x || 1, fz: ruin.z - goer.z, queue: false })) keep(m, [goer]);
 }
-const keep = (m: Mind, list: readonly Company[]): void => { m.army = m.army.filter(c => !list.includes(c)); };
+const keep = (m: Mind, list: readonly Company[]): void => { for (const c of list) m.sent.add(c.id); m.army = m.army.filter(c => !list.includes(c)); };
 /** Settlers could go in about the time it takes to walk there. */
 function ready(m: Mind): boolean {
   const { world, player, capital } = m, cost = settleCost(world, player), goods = world.players[player].goods;
@@ -92,7 +92,7 @@ function watch(m: Mind): void {
 function burn(m: Mind): void {
   const { world, player } = m;
   for (const l of world.lookouts) {
-    if (allied(world, l.owner, player) || !canSee(world, player, l) || powerOf(near(m.foes, l, 70)) > 0.5) continue;
+    if (atPeace(world, l.owner, player) || !canSee(world, player, l) || powerOf(near(m.foes, l, 70)) > 0.5) continue;
     const at = { x: Math.round(l.x), z: Math.round(l.z) }, on = m.army.find(c => (c.order.type === 'move' || c.order.type === 'hold') && dist(c.order.type === 'move' ? c.order.x : c.x, c.order.type === 'move' ? c.order.z : c.z, l.x, l.z) < 10);
     if (on) { keep(m, [on]); continue; }
     const goer = nearest(near(m.army, l, 170).filter(c => c.kind !== 'siege' && c.state !== 'fighting' && c.order.type === 'hold' && c.bread > BALANCE.bread.carried * 0.5), l);

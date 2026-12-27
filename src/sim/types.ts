@@ -222,7 +222,7 @@ export interface Town {
 }
 
 /** An empty mound. Settling it recovers the layers. A layer can hold fewer than three buildings, or none. */
-export interface Ruin { id: EntityId; name: string; /** Whose town it last was, or null when nobody remembers. */ was: PlayerId | null; x: number; z: number; baseHeight: number; layers: Layer[] }
+export interface Ruin { id: EntityId; name: string; /** Whose town it last was, or null when nobody remembers. */ was: PlayerId | null; x: number; z: number; baseHeight: number; layers: Layer[]; /** Nobody can settle it before this tick, while those who were driven out are still about. */ until?: number; /** Who has seen what is buried there. */ read?: PlayerId[] }
 
 export interface Lookout { id: EntityId; owner: PlayerId; x: number; z: number; progress: number; health: number }
 export interface Depot { id: EntityId; owner: PlayerId; x: number; z: number; progress: number; health: number; grain: number }
