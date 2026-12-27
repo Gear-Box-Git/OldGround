@@ -4,7 +4,7 @@ import { BALANCE } from '../data/balance.ts';
 import { dist } from '../core/dmath.ts';
 import { boost, boosts } from '../effects.ts';
 import { allied, seconds, TICKS_PER_SECOND } from '../geometry.ts';
-import { countBuildings, freeEaters, giftLevel } from '../town.ts';
+import { countBuildings, freeEaters, giftLevel, scholarsOf } from '../town.ts';
 import { GOODS, type Good, type Goods, type Priority, type Town, type World, type Worksite } from '../types.ts';
 import { every, type System } from './system.ts';
 
@@ -27,7 +27,7 @@ export function assignWorkers(town: Town, store?: Goods, shut?: (s: Worksite) =>
     const held = store ? store[g] + town.waiting[g] : 0;
     pull[g] = SHARES[town.priority][g] / (1 + held / BALANCE.comfort);
   }
-  let left = Math.floor(town.people);
+  let left = Math.max(0, Math.floor(town.people) - scholarsOf(town));
   // Bread first when the store is low: enough farmers for every mouth.
   if (store && store.grain < Math.max(60, mouths)) {
     const each = BALANCE.workRate.grain * AGES[town.age].work;

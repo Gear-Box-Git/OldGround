@@ -110,6 +110,8 @@ export class Kit {
    */
   faces(polys: number[][][], colour: number | number[], at: At = {}, round?: number[][][]): this {
     const own = this.matrix(at).clone(), m = own.clone().premultiply(this.frame), shade = 1 + (this.random() - 0.5) * 2 * this.vary;
+    // A shape that would begin above the ceiling is not there yet. Squashed flat, many of them would flicker in one plane.
+    if (this.ceiling < Infinity && polys.every(poly => poly.every(p => this.v.set(p[0], p[1], p[2]).applyMatrix4(m).y >= this.ceiling))) return this;
     polys.forEach((poly, n) => {
       const paint = Array.isArray(colour) ? colour[n % colour.length] : colour;
       if (paint === TEAM) c.setRGB(1, 1, 1); else c.setHex(paint);

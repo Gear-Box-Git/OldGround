@@ -7,8 +7,9 @@ import { boost } from '../effects.ts';
 import { cellOf, findTown, inside, moundFoot, seconds, shapeMound, stepsOf, TICKS_PER_SECOND, TOWN_SPACING } from '../geometry.ts';
 import { findPath } from '../path.ts';
 import { addRoad, addTown, fullWalls } from '../spawn.ts';
-import { countBuildings, giftLevel, homesIn, peopleOf } from '../town.ts';
+import { byLandmark, countBuildings, giftLevel, homesIn, peopleOf } from '../town.ts';
 import { GIFT_KINDS, Ground, type Age, type BuildingKind, type GiftKind, type Goods, type Town, type World } from '../types.ts';
+import { landmarkGap } from './landmarks.ts';
 import { ALL, lacks, NOT_YET, pay, priced, type SimContext, type System } from './system.ts';
 
 /** Why a player cannot give a town orders, or null. */
@@ -47,6 +48,7 @@ export function siteProblem(world: World, ctx: SimContext, player: number, x: nu
   if (world.land[cellOf(world.map, x, z)] !== player + 1) return 'You can only settle land your towns can see';
   if (world.map.ground[cellOf(world.map, x, z)] === Ground.Water) return 'Too wet to settle';
   if (world.towns.some(t => dist(t.x, t.z, x, z) < TOWN_SPACING)) return 'Too close to another town';
+  if (byLandmark(world, x, z, landmarkGap(world))) return 'Too close to a landmark';
   if (world.ruins.some(r => dist(r.x, r.z, x, z) < TOWN_SPACING)) return 'Too close to an old mound. Settle that instead';
   // What is short comes before the search for a way, which takes longest.
   if (short) return short;
