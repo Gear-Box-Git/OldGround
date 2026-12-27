@@ -126,6 +126,12 @@ export type SimEvent =
   | { type: 'rare-gained'; player: PlayerId; rare: Rare }
   | { type: 'rare-lost'; player: PlayerId; rare: Rare }
   | { type: 'gift-bought'; ruinId: EntityId; by: PlayerId; cartId: EntityId }
+  /** A bought gift has reached the capital and lies in this layer. */
+  | { type: 'gift-landed'; townId: EntityId; layer: number; slot: number }
+  /** Enemy warships have shut a port, or it is open again. */
+  | { type: 'blockade'; townId: EntityId; by: PlayerId; shut: boolean }
+  /** Warships have sunk a building on a raft. */
+  | { type: 'raft-lost'; townId: EntityId; plot: number; kind: BuildingKind; by: PlayerId; x: number; z: number }
   | { type: 'town-moving'; townId: EntityId }
   | { type: 'town-settled'; townId: EntityId }
   | { type: 'bell'; townId: EntityId; ringing: boolean }

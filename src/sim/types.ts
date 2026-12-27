@@ -197,6 +197,8 @@ export interface Town {
   ringed?: number;
   /** The ring has held: nothing gets in until it has been broken for a while. Ask isCutOff, which knows about buried wells. */
   cutOff?: boolean;
+  /** Enemy warships lie before its docks, or have just left: `by` is whose. The port is shut from BLOCKADE_TICKS on (systems/sea.ts). */
+  blockade?: { by: PlayerId; ticks: number };
   /** Scholars at work below, one entry for each buried building they read. */
   studies: Study[];
   /** The bell has rung: everyone is behind the walls and nobody works. */
@@ -381,6 +383,8 @@ export interface MatchConfig {
   maxAge: Age;
   /** Everyone starts with scouts, and there are finds on the land. */
   scouts?: boolean;
+  /** Each people plays in its own way (data/peoples.ts): rafts, harbours and so on. Left out, all four play alike, as in the first match and the lessons. */
+  peoples?: boolean;
   players: { name: string; people: PeopleKind; team: number; controller: 'human' | 'computer'; difficulty: 'easy' | 'fair' | 'hard'; setup?: Setup }[];
   /** Old mounds on the map: the campaign's ruins. */
   ruins?: { name: string; x: number; z: number; layers: Layer[] }[];

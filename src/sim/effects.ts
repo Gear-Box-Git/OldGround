@@ -13,7 +13,7 @@ import type { PlayerId, World } from './types.ts';
  */
 export function boost(world: World, player: PlayerId, stat: Stat): number {
   const p = world.players[player];
-  let by = PEOPLES[p.people].effects[stat] ?? 1;
+  let by = (world.config.peoples ? PEOPLES[p.people].effects[stat] : undefined) ?? 1;
   for (const i of p.ideas) by *= IDEAS[i].effects[stat] ?? 1;
   for (const r of p.rares) by *= RARES_DATA[r].effects[stat] ?? 1;
   for (const l of world.landmarks) if (l.progress >= 1) {
