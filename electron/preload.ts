@@ -4,6 +4,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 contextBridge.exposeInMainWorld('oldgroundWires', {
   host: (beacon: unknown) => ipcRenderer.invoke('wires:host', beacon),
   join: (address: string) => ipcRenderer.invoke('wires:join', address),
+  open: () => ipcRenderer.invoke('wires:open'),
   find: () => ipcRenderer.invoke('wires:find'),
   describe: (beacon: unknown) => ipcRenderer.send('wires:describe', beacon),
   stop: () => ipcRenderer.send('wires:stop'),

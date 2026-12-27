@@ -3,7 +3,7 @@
  * the host and runs only what the host sends back. When the connection breaks it
  * tries again, and the host sends the whole world so it can catch up.
  */
-import { loadWorld, saveWorld, WORLD_VERSION, type Command, type CommandBody, type MatchConfig, type PlayerId, type World } from '../sim/index.ts';
+import { loadWorld, saveWorld, WORLD_VERSION, type Command, type CommandBody, type MatchConfig, type PeopleKind, type PlayerId, type World } from '../sim/index.ts';
 import { fingerprint } from './prints.ts';
 import { LocalTurns, type Recording, type TurnSource } from './turns.ts';
 import { cleanLine, fromHost, type GuestMessage, type HostMessage, type Link, type Room } from './wire.ts';
@@ -99,7 +99,7 @@ export class Guest {
     void this.connect();
   }
 
-  choose(seat: { people?: Room['seats'][0]['people']; team?: number; ready?: boolean }): void { this.tell({ t: 'seat', ...seat }); }
+  choose(seat: { move?: number; people?: PeopleKind; team?: number; ready?: boolean }): void { this.tell({ t: 'seat', ...seat }); }
   say(text: string): void { const line = cleanLine(text, 200); if (line) this.tell({ t: 'say', text: line }); }
   tell(m: GuestMessage): void { this.link?.send(JSON.stringify(m)); }
   why(): string | null { return this.link ? this.hostWaits : 'The connection broke. Trying again'; }
@@ -149,7 +149,7 @@ export class Guest {
       case 'welcome': this.token = m.token; this.hooks.token?.(m.token); return;
       case 'room':
         // A host that puts us in a lobby has begun something new, and knows nothing of the match we were in.
-        if (this.phase === 'match' && !this.started) { this.end('The host has left that match', true); return; }
+        if (this.phase === 'match' && !this.started) { this.end(m.room.saved === null ? 'The host has left that match' : 'The host has opened this match again. Choose “Play together” to join it', true); return; }
         this.room = m.room; this.seat = m.you;
         if (this.phase === 'joining') this.phase = 'lobby';
         this.hooks.changed?.();
