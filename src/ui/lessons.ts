@@ -16,7 +16,7 @@ import { LATER } from '../sim/data/later.ts';
 import { PACTS } from '../sim/data/pacts.ts';
 import { SEA } from '../sim/data/sea.ts';
 import { flies, walks } from '../sim/data/units.ts';
-import { atPeace, capitalOf, moundFoot, pactOf, stepsOf } from '../sim/geometry.ts';
+import { atPeace, capitalOf, cellOf, moundFoot, pactOf, plotPosition, stepsOf } from '../sim/geometry.ts';
 import type { SimEvent } from '../sim/index.ts';
 import { hasMet } from '../sim/systems/pacts.ts';
 import { aloft } from '../sim/systems/air.ts';
@@ -34,7 +34,7 @@ import { knowsTunnel } from '../sim/tunnel.ts';
 import { knownTowns, knowsDeposit, knowsRuin, visibleCompanies } from '../sim/view.ts';
 import { dockProblem, isShip, onRaft, piersOf, quaysOf, waysOf } from '../sim/water.ts';
 import { RARES, type Age, type Company, type Goods, type Road, type Town, type World } from '../sim/types.ts';
-import { groundAt } from '../render/ground.ts';
+import { groundAt, layersSeen } from '../render/ground.ts';
 import { button, el, setClass, setText } from './dom.ts';
 import { clear } from './guide.ts';
 import { keyOf } from './keys.ts';
@@ -82,6 +82,7 @@ export const near = ({ world, me }: Pick<Look, 'world' | 'me'>, t: Town, reach: 
 const foes = ({ world, me }: Look): Town[] => knownTowns(world, me).filter(t => !atPeace(world, t.owner, me));
 const roads = ({ world, me }: Look): Road[] => world.roads.filter(r => r.owner === me);
 
+const RAFT = 'A raft';
 /** The town to click, unless it is picked already. */
 const go = (s: Screen, t: Spot & { id?: number } | undefined): Spot | null => (t && !(t.id !== undefined && s.selected.has(t.id)) ? t : null);
 /** The way to a building: the list, then its card. */
@@ -99,7 +100,22 @@ const sailing = (l: Look): Town | undefined => { const h = home(l), [b] = h ? qu
 const stale = (l: Look): Company | undefined => { const best = Math.max(0, ...mine(l).map(t => t.age)); return best < 3 ? undefined : troops(l).find(c => c.state === 'ready' && outdated(c, best) && mine(l).some(t => t.age === best && dist(t.x, t.z, c.x, c.z) < 130)); };
 const railway = (l: Look): Road | undefined => (ageOf(l) < 4 ? undefined : roads(l).filter(r => r.way === 'road' && r.rails === undefined && roadLoad(l.world, r) > 0.7 && pays(l, railCost(l.world, r))).sort((a, b) => roadLoad(l.world, b) - roadLoad(l.world, a))[0]);
 const guns = (l: Look): Company | undefined => troops(l).find(canCrack);
-const buried = (l: Look): Town | undefined => foes(l).find(t => nothingToDig(t) === null);
+const buried = (l: Look): Town | undefined => foes(l).find(t => nothingToDig(t) === null && t.layers.slice(0, layersSeen(l.world.map, t)).some(y => y.buried.some(b => !b.broken)));
+/** The nearest of these to home. */
+const nearest = <T extends Spot>(l: Look, list: T[]): T | undefined => { const h = home(l); return h && [...list].sort((a, b) => dist(a.x, a.z, h.x, h.z) - dist(b.x, b.z, h.x, h.z))[0]; };
+/** Where the next click with the right button should go, with somebody picked. */
+const right = (at: Spot | undefined): (Spot & { what: string }) | null => (at ? { x: at.x, z: at.z, what: 'Right-click here' } : null);
+const chosen = (s: Screen, of: (c: Company) => boolean): boolean => troops(s).some(c => s.selected.has(c.id) && of(c));
+/** Scouts can look at a mound as well as soldiers. */
+const walkers = ({ world, me }: Look): Company[] => world.companies.filter(c => c.owner === me && walks(c) && c.state !== 'broken' && c.state !== 'mustering');
+const reached = (l: Look): boolean => { const r = mound(l); return !!r && (l.world.land[cellOf(l.world.map, r.x, r.z)] === l.me + 1 || walkers(l).some(c => dist(c.x, c.z, r.x, r.z) < BALANCE.ruin.reach)); };
+const intruders = ({ world, me }: Look): Company[] => visibleCompanies(world, me).filter(c => isShip(c) && c.state !== 'broken' && !atPeace(world, c.owner, me));
+const ports = (l: Look): Town[] => foes(l).filter(t => piersOf(l.world.map, t).length > 0);
+const aims = (s: Screen, name: string): boolean => typeof s.placing === 'object' && s.placing !== null && 'name' in s.placing && s.placing.name === name;
+/** Soldiers who can drive miners off. */
+const guards = (l: Look): Company[] => troops(l).filter(c => walks(c) && c.kind !== 'siege' && c.kind !== 'miners');
+const digger = (l: Look): boolean => troops(l).some(c => c.kind === 'miners') || mine(l).some(t => works(t, 'workshop'));
+const under = ({ world, me }: Look) => world.tunnels.find(n => !n.counter && world.towns.some(t => t.id === n.townId && t.owner === me) && knowsTunnel(world, me, n));
 
 /** What an age brings, told when the capital reaches it. */
 const age = (n: Age, text: string | (() => string)): Lesson => ({ id: `age-${n}`, title: `The ${AGES[n].name}`, text, when: l => ageOf(l) === n });
@@ -108,8 +124,11 @@ const age = (n: Age, text: string | (() => string)): Lesson => ({ id: `age-${n}`
 export const LESSONS: readonly Lesson[] = [
   // Something is happening to you.
   { id: 'tunnel', urgent: true, title: 'Miners under your town', text: () => `Someone digs for a gift you buried, and breaks it if they get there. Choose Dig to meet them. The ground opens, and miners of yours dig towards theirs and fight them below. If you have none, they are called up at a workshop. Without one, send soldiers to drive off the men at the mouth outside your walls. ${keyOf('alarm')} takes you there.`,
-    when: ({ world, me }) => world.tunnels.some(n => !n.counter && world.towns.some(t => t.id === n.townId && t.owner === me) && knowsTunnel(world, me, n)), done: l => troops(l).some(c => c.order.type === 'counter-dig'), point: s => (s.cutTown === null ? '[data-act^=meet]' : '[data-act=meet]') },
-  { id: 'port-shut', urgent: true, title: 'Your port is shut', text: 'Enemy warships lie before it. No trade ship, merchant or gift gets in or out while they are there. Build war boats at a dock, more than the enemy has, and send them at the enemy ships. When those are gone, trade starts again by itself.', when: l => mine(l).some(t => piersOf(l.world.map, t).length > 0 && isShut(t)), spot: s => { const t = mine(s).find(t => isShut(t)); return t ? go(s, t) : null; } },
+    when: ({ world, me }) => world.tunnels.some(n => !n.counter && world.towns.some(t => t.id === n.townId && t.owner === me) && knowsTunnel(world, me, n)), done: l => troops(l).some(c => c.order.type === 'counter-dig'), point: s => (!digger(s) ? guards(s).length ? null : calling('spears')(s) : s.cutTown === null ? '[data-act^=meet]' : '[data-act=meet]'),
+    // Nobody to send below, so someone has to go to the mouth.
+    spot: s => { const n = under(s); return !n || digger(s) ? null : chosen(s, c => guards(s).includes(c)) ? right({ x: n.mouthX, z: n.mouthZ }) : go(s, guards(s)[0] ?? home(s)); }, waits: l => !digger(l) && !guards(l).length && coming(l, 'spears') },
+  { id: 'port-shut', urgent: true, title: 'Your port is shut', text: 'Enemy warships lie before it. No trade ship, merchant or gift gets in or out while they are there. Build war boats at a dock, more than the enemy has, and send them at the enemy ships. When those are gone, trade starts again by itself.', when: l => mine(l).some(t => piersOf(l.world.map, t).length > 0 && isShut(t)), waits: l => !troops(l).some(isShip) && coming(l, 'ships'),
+    spot: s => (troops(s).some(isShip) ? chosen(s, isShip) ? right(nearest(s, intruders(s))) : go(s, troops(s).find(isShip)) : go(s, mine(s).find(isShut))), point: s => (troops(s).some(isShip) ? null : calling('ships')(s)) },
   { id: 'shelled', urgent: true, title: 'Guns shell your mound', text: 'Heavy guns break what lies buried under a town, the newest gift first. What is only cracked heals when they stop, but a gift that broke is gone for good. So make them stop. Guns are weak when anyone comes close. Riders and aircraft reach them soonest.', when: l => mine(l).some(t => (t.crack ?? 0) > 0) },
   { id: 'clock', urgent: true, title: 'A rival is about to win', text: 'A countdown at the top of the screen says who, how, and what would stop it. Click it to go there. A lost capital can be taken back. All eighteen gifts whole is broken by breaking one of them, with miners or guns. Too much land is cut down by taking a town or burning lookouts. Others want to stop it too, so ask them for a pact.', when: ({ world, me }) => world.clocks.some(c => c.team !== world.players[me].team) },
   { id: 'bell', urgent: true, title: 'Ring the bell', text: () => `A town that has reached the ${AGES[3].name} has a bell. Ring it when enemies come close. Everyone runs behind the walls, throws stones from them and holds the square twice as well, but nobody works. It stops by itself when the enemy has gone. The key is ${keyOf('bell')}.`,
@@ -123,7 +142,7 @@ export const LESSONS: readonly Lesson[] = [
 
   // Who you are, soon after the start.
   { id: 'allies', title: 'You are not alone', text: 'Players on your side win and lose with you. You see what they see, walk through their gates and eat in their land. Rivals on the card at the top right shows how they are doing. When one of you is attacked, the other should come.', when: ({ world, me }) => world.players.some(p => p.id !== me && p.team === world.players[me].team), point: () => '[data-act=rivals]', done: l => l.did.has('rivals') },
-  { id: 'rafts', title: 'Build on the water', text: 'The Oru have four plots more than anyone else, on rafts beside the town. Any building can stand there, and be buried in a Turning like the rest. No soldier on foot can reach a raft, but warships burn it.', when: l => { const h = home(l); return !!h?.rafts?.length && !h.plots.some((p, i) => p && onRaft(i)); }, done: l => mine(l).some(t => t.plots.some((p, i) => p && onRaft(i))), spot: s => go(s, home(s)), point: s => (s.menu === 'build' || s.placing ? null : '[data-act=build]') },
+  { id: 'rafts', title: 'Build on the water', text: 'The Oru have four plots more than anyone else, on rafts beside the town. Any building can stand there, and be buried in a Turning like the rest. No soldier on foot can reach a raft, but warships burn it.', when: l => { const h = home(l); return !!h?.rafts?.length && !h.plots.some((p, i) => p && onRaft(i)); }, done: l => mine(l).some(t => t.plots.some((p, i) => p && onRaft(i))), spot: s => { const h = home(s), i = h?.plots.findIndex((p, i) => !p && onRaft(i)) ?? -1; return !h ? null : s.placing ? i < 0 ? null : { ...plotPosition(h, i), what: RAFT } : go(s, h); }, point: building('house'), waits: l => coming(l, 'house') },
   { id: 'port', title: 'Your port feeds you', text: () => `The Veyle are poor workers and good traders. Every ${SEA.merchant.every} seconds a merchant from over the sea calls at each of your docks and leaves goods there. In the capital they are yours at once. More docks bring more, up to ${SEA.quays} in a town. If enemy warships lie before the port, nobody comes, so keep war boats of your own.`, when: l => mine(l).some(t => waysOf(l.world, t)?.merchants && piersOf(l.world.map, t).length > 0) },
 
   // Below the ground.
@@ -139,7 +158,8 @@ export const LESSONS: readonly Lesson[] = [
     when: l => !l.world.landmarks.some(m => m.owner === l.me) && free(l).some(k => pays(l, LANDMARKS[k].cost, 1.2)), done: l => l.did.has('landmark-started') || planned(l, 'build-landmark'), spot: s => (s.placing ? null : go(s, mine(s).find(t => s.selected.has(t.id)) ? undefined : home(s))), point: s => (s.placing ? null : s.menu === 'landmark' ? '[data-act^=landmark-]' : '[data-act=landmark]') },
   { id: 'race', title: 'A race for a landmark', text: 'A rival has begun one, and everyone can watch it rise. Build the same one faster and theirs is pulled down. Or send a few companies to stand beside it. Work stops while they are there, and it burns. If you lose a race, you get half of what you paid back.', when: ({ world, me }) => world.landmarks.some(m => m.progress < 1 && m.progress > 0.02 && !atPeace(world, m.owner, me)), spot: s => { const m = s.world.landmarks.find(m => m.progress < 1 && !atPeace(s.world, m.owner, s.me)); return m ? { x: m.x, z: m.z, what: `${s.world.players[m.owner].name} builds it` } : null; } },
   { id: 'ruin', title: 'Settle an old mound', text: 'Someone lived on the old mounds long ago, and what they buried still lies there. A town on one stands high from the first day and has every gift below it. Send scouts or a company to the top. You see what is buried, and the button Settle sends your people there.',
-    when: l => ageOf(l) >= 1 && !!mound(l) && pays(l, settleCost(l.world, l.me)) && (home(l)?.people ?? 0) >= BALANCE.town.settlers + 6 && mine(l).length < BALANCE.town.max, done: l => l.did.has('ruin-settled') || planned(l, 'settle-ruin'), spot: s => { const r = mound(s); return r && !s.placing ? { x: r.x, z: r.z, what: 'This one' } : null; }, point: () => '[data-act=settle-here], [data-act=settle-ruin]' },
+    when: l => ageOf(l) >= 1 && !!mound(l) && pays(l, settleCost(l.world, l.me)) && (home(l)?.people ?? 0) >= BALANCE.town.settlers + 6 && mine(l).length < BALANCE.town.max, done: l => l.did.has('ruin-settled'), waits: l => { const r = mound(l); return !!r && (reached(l) ? planned(l, 'settle-ruin') : walkers(l).some(({ order: o }) => o.type === 'move' && dist(o.x, o.z, r.x, r.z) < BALANCE.ruin.reach)); },
+    spot: s => { const r = mound(s); return !r ? null : reached(s) ? { x: r.x, z: r.z, what: 'This one' } : walkers(s).some(c => s.selected.has(c.id)) ? right(r) : go(s, walkers(s).find(c => c.scouts) ?? walkers(s)[0]); }, point: s => (reached(s) && !s.placing ? '[data-act=settle-here], [data-act=settle-ruin]' : null) },
   { id: 'rare', title: 'Something rare in the ground', text: () => `Salt, amber, wild horses, dye and oil each give your whole nation something. Found a town near one, but not on top of it. Once ${BALANCE.rares.least} people live there, some go to work it. It is yours while they work and the road home is open. Point at its name to see what it does.`,
     when: l => ageOf(l) >= 1 && !l.world.players[l.me].rares.length && !!rare(l) && mine(l).length < BALANCE.town.max, done: l => l.world.players[l.me].rares.length > 0, spot: s => { const d = rare(s); return d && !s.placing ? { x: d.x, z: d.z, what: 'Near here' } : null; } },
   { id: 'lookout', title: 'Hold land with a lookout', text: () => `What your towns see best is your land. A lookout is a tower that sees far, so it wins you more, until somebody burns it. High ground is best. You can keep ${BALANCE.lookout.perTown} for each town. Click open ground so that nothing is picked, then choose Lookout.`,
@@ -147,7 +167,7 @@ export const LESSONS: readonly Lesson[] = [
   { id: 'sea-road', title: 'Send goods by water', text: () => `Two towns on the same water need no cart between them. Build a dock in each, pick the one that is not your capital, and choose Open a sea road. Ships carry more than carts, and nobody on foot can stop them. Only warships can.`,
     when: l => { const t = sailing(l), h = home(l); return !!t && !!h && t.age >= 1 && h.age >= 1 && [t, h].every(o => has(o, 'dock') || dockProblem(l.world.map, o) === null) && pays(l, BUILDINGS.dock.cost); }, done: l => roads(l).some(r => r.way === 'sea'), waits: l => coming(l, 'dock'),
     spot: s => { const t = sailing(s), h = home(s); return t && h ? go(s, !has(t, 'dock') ? t : !has(h, 'dock') ? h : t) : null; }, point: s => { const t = sailing(s), h = home(s); return t && h && has(t, 'dock') && has(h, 'dock') ? '[data-act=open-sea-road]' : building('dock')(s); } },
-  { id: 'blockade', title: 'Shut a port', text: () => `War boats eat no bread and can stay out for as long as you like. Pick them, choose Shut a port, then the enemy town. After ${SEA.blockade.after} seconds no ship goes in or out, and the town lives without its trade until somebody drives you away.`, when: l => troops(l).some(isShip) && foes(l).some(t => piersOf(l.world.map, t).length > 0), done: l => l.did.has('blockade'), spot: s => go(s, troops(s).find(isShip)), point: s => (s.placing ? null : '[data-act=blockade]') },
+  { id: 'blockade', title: 'Shut a port', text: () => `War boats eat no bread and can stay out for as long as you like. Pick them, choose Shut a port, then the enemy town. After ${SEA.blockade.after} seconds no ship goes in or out, and the town lives without its trade until somebody drives you away.`, when: l => troops(l).some(isShip) && foes(l).some(t => piersOf(l.world.map, t).length > 0), done: l => l.did.has('blockade') || troops(l).some(({ order: o, ...c }) => isShip(c) && o.type === 'move' && ports(l).some(t => quaysOf(l.world.map, t).some(q => dist(q.x, q.z, o.x, o.z) < SEA.blockade.reach))), spot: s => { const t = nearest(s, ports(s)); return aims(s, 'blockade') ? t ? { x: t.x, z: t.z, what: 'This port' } : null : chosen(s, isShip) ? null : go(s, troops(s).find(isShip)); }, point: s => (s.placing ? null : '[data-act=blockade]') },
   { id: 'buy-gift', title: 'Buy what others buried', text: 'Only the Veyle can do this. Pick your capital and choose Buy a gift. Diggers take a building out of an old ruin and ship it home, and it lies under your town as if you had buried it yourself. The next one costs more. A gift on its way can be robbed.', when: l => canBuyGifts(l.world, l.me) && !!home(l)?.layers.length && l.world.ruins.some(r => knowsRuin(l.world, l.me, r) && r.layers.some(y => y.buried.some(b => !b.broken))) && pays(l, giftCost(l.world, l.me)), done: l => l.did.has('gift-bought'), spot: s => go(s, home(s)), point: s => (s.menu === 'gifts' ? '[data-act^=gift-]' : '[data-act=gifts]') },
 
   // The others.
@@ -160,9 +180,9 @@ export const LESSONS: readonly Lesson[] = [
   { id: 'factory', title: 'Build a factory', text: 'Everyone at work in the same town makes a quarter more. Put the first where most of your people live. A second in the same town adds nothing.', when: l => mine(l).some(t => t.age >= 4 && t.plots.includes(null)) && !mine(l).some(t => has(t, 'factory')) && pays(l, BUILDINGS.factory.cost), done: l => mine(l).some(t => has(t, 'factory')), waits: l => coming(l, 'factory'), spot: s => go(s, mine(s).filter(t => t.age >= 4).sort((a, b) => b.people - a.people)[0]), point: building('factory') },
   { id: 'rails', title: 'Lay rails', text: `A full road holds a town back. In the ${AGES[4].name} it can become a railway. One train takes as much as four carts, and your armies travel faster on rails too. But a train that raiders catch is four carts lost, so guard the line.`, when: l => !!railway(l), done: l => roads(l).some(r => r.way === 'rail' || r.rails !== undefined) || planned(l, 'lay-rails'), spot: s => { const r = railway(s); return r && !s.selected.has(r.id) && !s.selected.has(r.a) ? middle(r.line) : null; }, point: () => '[data-act=lay-rails]' },
   { id: 'standing', title: 'Soldiers for good', text: () => `When you call people up, the button Standing troops changes farmers for soldiers who stay soldiers. They cost half as much again, and start a rank higher. They need no home, so new people soon fill their places in the fields. But each company wants ${LATER.standing.pay.grain} grain and ${LATER.standing.pay.metal} metal a minute, and goes home when you cannot pay.`, when: l => mine(l).some(t => t.age >= 3 && has(t, 'barracks')) && l.world.players[l.me].goods.metal >= 400, done: l => l.world.companies.some(c => c.owner === l.me && c.standing && !c.scouts), spot: s => go(s, mine(s).find(t => t.age >= 3 && has(t, 'barracks'))), point: s => (s.menu !== 'muster' ? '[data-act=muster]' : s.standing ? '[data-muster=spears]' : '[data-act=standing]') },
-  { id: 'crack', title: 'Crack a mound', text: 'Heavy guns can shell the ground under a town instead of its walls. Pick them, choose Crack a mound, then the town. The gifts below break one by one, the newest first. This stops a rival who is near Deep roots. If you mean to take the town, leave its gifts whole.', when: l => !!guns(l) && foes(l).some(t => giftCount(t) > 0), done: l => troops(l).some(c => c.order.type === 'attack' && c.order.mound), spot: s => go(s, guns(s)), point: s => (s.placing ? null : '[data-act=crack]') },
+  { id: 'crack', title: 'Crack a mound', text: 'Heavy guns can shell the ground under a town instead of its walls. Pick them, choose Crack a mound, then the town. The gifts below break one by one, the newest first. This stops a rival who is near Deep roots. If you mean to take the town, leave its gifts whole.', when: l => !!guns(l) && foes(l).some(t => giftCount(t) > 0), done: l => troops(l).some(c => c.order.type === 'attack' && c.order.mound), spot: s => { const t = nearest(s, foes(s).filter(t => giftCount(t) > 0)); return aims(s, 'crack') ? t ? { x: t.x, z: t.z, what: 'This town' } : null : chosen(s, canCrack) ? null : go(s, guns(s)); }, point: s => (s.placing ? null : '[data-act=crack]') },
   { id: 'airfield', title: 'Build an airfield', text: () => `It is home to ${LATER.air.wings === 2 ? 'two' : LATER.air.wings} companies of aircraft, and they reach ${LATER.air.range} metres from it. Build it, then call them up in the same town. If the last airfield falls, your aircraft are lost with it.`, when: l => mine(l).some(t => t.age >= 5) && !l.world.companies.some(c => c.owner === l.me && flies(c)) && pays(l, BUILDINGS.airfield.cost), done: l => l.world.companies.some(c => c.owner === l.me && flies(c)), spot: s => go(s, mine(s).find(t => works(t, 'airfield')) ?? mine(s).find(t => t.age >= 5)), waits: l => coming(l, 'airfield') || coming(l, 'planes'), point: s => (mine(s).some(t => works(t, 'airfield')) ? calling('planes')(s) : building('airfield')(s)) },
-  { id: 'fly', title: 'Send them up', text: 'Pick your aircraft and right-click any place, or an enemy. They circle there, come back for fuel, and set out again by themselves until you give another order. Send them ahead of an army to see what waits, or at guns and ships.', when: l => troops(l).some(flies), done: l => troops(l).some(c => flies(c) && c.order.type !== 'hold'), spot: s => go(s, troops(s).find(flies)) },
+  { id: 'fly', title: 'Send them up', text: 'Pick your aircraft and right-click any place, or an enemy. They circle there, come back for fuel, and set out again by themselves until you give another order. Send them ahead of an army to see what waits, or at guns and ships.', when: l => troops(l).some(flies), done: l => troops(l).some(c => flies(c) && c.order.type !== 'hold'), spot: s => { const h = home(s), at = nearest(s, foes(s)) ?? h; return chosen(s, flies) ? h && at ? right({ x: h.x + (at === h ? 70 : (at.x - h.x) * 0.4), z: h.z + (at === h ? 0 : (at.z - h.z) * 0.4) }) : null : go(s, troops(s).find(flies)); } },
   { id: 'overhead', title: 'Aircraft overhead', text: 'Most soldiers cannot hit what flies. Machine guns, rocket teams, warships and aircraft of your own can. Take the last airfield they have, and all their aircraft are lost.', when: ({ world, me }) => visibleCompanies(world, me).some(c => aloft(c) && !atPeace(world, c.owner, me)) },
   { id: 'roots', title: 'Your roots are deep', text: () => `Nearly every gift lies whole under your capital. Turn once more, bury three, and keep all eighteen whole for ${minutes(BALANCE.victory.deepRootsSeconds)}, and you win. Everyone will be told, and they will come with miners and guns. Keep miners at home, and enough soldiers to meet the guns in the open.`, when: l => { const h = home(l); return l.world.config.maxAge === 6 && !!h && h.age === 5 && giftCount(h) >= ALL_GIFTS - 3; } },
   { id: 'view', title: 'Most of the land is yours', text: () => `You are near the Long view. Own ${Math.round(BALANCE.victory.longViewShare * 100)}% of the land for ${minutes(BALANCE.victory.longViewSeconds)} and you win. Lookouts at your border and new towns bring the rest. Guard them, for one burnt lookout can stop the count.`, when: l => ageOf(l) >= viewOpens(l.world) && l.world.config.maxAge > 2 && landShare(l.world, l.world.players[l.me].team) >= BALANCE.victory.longViewShare * 0.8 },
@@ -198,6 +218,7 @@ export class Teacher {
   private readonly passed = new Set<string>();
   now: Lesson | null = null;
   private since = 0;
+  private began = 0;
   private next: number = PACE.first;
   private asked = -1e9;
   constructor(learned: Iterable<string> = []) { this.learned = new Set(learned); }
@@ -208,6 +229,8 @@ export class Teacher {
     if (tick - this.asked < PACE.asks && tick >= this.asked) return false;
     this.asked = tick;
     const s = this.now;
+    // Waiting for what it asked for does not count against anybody.
+    if (s?.waits?.(look) && tick - this.began < PACE.stays * 3) this.since = tick;
     if (s) {
       const over = s.urgent && !s.when(look);
       if (s.done?.(look) || (over && !s.done)) this.close(tick, true);
@@ -224,7 +247,7 @@ export class Teacher {
       if (!s.when(look)) continue;
       // Whoever does it already needs no lesson.
       if (s.done?.(look)) { this.learned.add(s.id); continue; }
-      this.now = s; this.since = tick;
+      this.now = s; this.since = this.began = tick;
       break;
     }
     return this.learned.size > before;
@@ -259,10 +282,11 @@ export class LessonPanel implements Panel {
   private readonly saved: Set<string>;
   private pointed: Element | null = null;
   private shown: Lesson | null = null;
+  private at: (Spot & { what?: string }) | null = null;
 
   constructor(kept: LessonsKept, game: Game) {
     this.kept = kept; this.teacher = new Teacher(kept.learned()); this.saved = new Set(this.teacher.learned);
-    this.show.addEventListener('click', () => { const at = this.where(game); if (at) { if (!at.what) game.menu = 'none'; game.cutTown = null; game.renderer.look(at.x, at.z); } this.show.blur(); });
+    this.show.addEventListener('click', () => { const { at } = this; if (at) { if (!at.what) game.menu = 'none'; game.cutTown = null; game.renderer.look(at.x, at.z); /* A little low, because the news stands at the top. */ game.renderer.pan(0, game.renderer.zoom * 0.12); } this.show.blur(); });
     this.card.append(el('div', 'row', this.show, button('Got it', () => { this.teacher.close(game.world.tick, true); this.save(); this.update(game); }, 'quiet'),
       button('No more lessons', () => { kept.off(); game.tell('You can turn the lessons on again in the settings. All of them stand in the book, under How to play'); this.update(game); }, 'quiet')));
     this.root.append(this.card);
@@ -296,18 +320,18 @@ export class LessonPanel implements Panel {
     }
     // While a list is open, the lesson keeps out of its way.
     setClass(this.card, 'small', game.menu !== 'none' && !s?.urgent);
-    const screen = this.screen(game), waits = !!s?.waits?.(screen), spot = this.where(game);
+    const screen = this.screen(game), waits = !!s?.waits?.(screen), spot = this.at = this.where(game);
     setClass(this.wait, 'hidden', !waits);
     // What to click is off the screen, or behind a list.
-    setClass(this.show, 'hidden', !spot || (clear(game, spot) && (game.menu === 'none' || spot.what !== undefined)));
+    setClass(this.show, 'hidden', !spot || (clear(game, spot) && game.cutTown === null && (game.menu === 'none' || spot.what !== undefined)));
     // The place on the land comes first when the button depends on it.
     const sel = s && !waits && (!spot || spot.what) && s.point?.(screen), e = sel ? [...document.querySelectorAll(sel)].find(e => e.getClientRects().length > 0 && !e.classList.contains('off')) ?? null : null;
     if (e !== this.pointed) { this.pointed?.classList.remove('point'); e?.classList.add('point'); this.pointed = e; }
   }
 
   frame(game: Game): void {
-    const used = new Set<string>(), { world } = game, spot = game.cutTown === null && (game.menu === 'none' || this.where(game)?.what) ? this.where(game) : null;
-    if (spot) pinTo(this.root, this.pins, used, game, 'here', spot.what ?? 'Click here', spot.x, groundAt(world.map, spot.x, spot.z) + (spot.what ? 24 : world.towns.includes(spot as Town) ? 18 : 9), spot.z, 'here');
+    const used = new Set<string>(), { world } = game, spot = game.cutTown === null && (game.menu === 'none' || this.at?.what) ? this.at : null;
+    if (spot) pinTo(this.root, this.pins, used, game, 'here', spot.what ?? 'Click here', spot.x, Math.max(world.map.waterLevel, groundAt(world.map, spot.x, spot.z)) + (spot.what?.startsWith('Right') || spot.what === RAFT ? 4 : spot.what ? 24 : world.towns.includes(spot as Town) ? 18 : 4), spot.z, 'here');
     for (const [k, e] of this.pins) if (!used.has(k)) { e.remove(); this.pins.delete(k); }
   }
 }

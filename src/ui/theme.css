@@ -95,7 +95,7 @@ kbd { font: 700 15px/1 var(--text); padding: 3px 6px; border-radius: 3px; backgr
 
 /* Lessons */
 .guide { position: absolute; right: 28px; top: 132px; width: 336px; font-size: 18px; border-top: 6px solid var(--amber); } .guidehead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; } .guide h3 { font-size: 25px; } .guide .at { font-size: 15px; white-space: nowrap; color: var(--brick); font-weight: 700; }
-.lesson.small p { display: none; } .guide .row .show { background: var(--amber); color: var(--ink); }
+.lesson.small p:not(.wait) { display: none; } .guide .row .show { background: var(--amber); color: var(--ink); }
 .guide.urgent { border-top-color: var(--red); }
 .guide .wait { font-weight: 700; color: var(--brick); } .guide .row { display: flex; gap: 8px; margin-top: 11px; } .guide .row button { padding: 5px 12px 6px; font-size: 15px; }
 .guide.fresh { animation: arrive 0.5s ease-out; } @keyframes arrive { from { transform: translateX(60px); opacity: 0; } }
