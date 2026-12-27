@@ -79,7 +79,7 @@ export const pacts: System = {
     },
   },
 
-  run(world, ctx) {
+  *run(world, ctx) {
     for (const o of [...world.offers]) if (world.tick >= o.until) {
       if (o.refused) world.offers.splice(world.offers.indexOf(o), 1); else refuse(world, ctx, o, null);
     }
@@ -88,7 +88,7 @@ export const pacts: System = {
       if (early) { p.brokenBy = by; delete p.ending; } else world.pacts.splice(world.pacts.indexOf(p), 1);
       ctx.events.push({ type: 'pact', a: p.a, b: p.b, kind: p.kind, made: false, by, early, why });
     }
-    for (const p of world.pacts) if (p.brokenBy === null && !p.ending && every(world, seconds(PACTS.every), p.since) && !tradeLost(world, p.a, p.b)) { send(world, ctx, p.a, p.b); send(world, ctx, p.b, p.a); }
+    for (const p of world.pacts) if (p.brokenBy === null && !p.ending && every(world, seconds(PACTS.every), p.since) && !tradeLost(world, p.a, p.b)) { send(world, ctx, p.a, p.b); yield; send(world, ctx, p.b, p.a); yield; }
     arrive(world, ctx);
   },
 

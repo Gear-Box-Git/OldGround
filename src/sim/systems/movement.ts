@@ -122,10 +122,10 @@ export const movement: System = {
     'send-home': { check: (world, c) => some(world, c.companyIds, c.player) ?? full(world, c), run(world, c) { for (const g of mine(world, c.companyIds, c.player)) give(world, g, { type: 'home' }, c.queue); } },
   },
 
-  run(world, ctx) {
+  *run(world, ctx) {
     const finder = new Finder(world, ctx), waiting = new Set(world.pathQueue);
     for (const c of world.companies) if (free(c)) plan(world, ctx, finder, c, waiting);
-    search(world, ctx, finder);
+    yield* search(world, ctx, finder);
     advance(world, ctx, finder);
   },
 };
@@ -288,7 +288,7 @@ function next(c: Company): void {
 }
 
 /** Finds ways for those at the head of the line until this tick's share of work is done. */
-function search(world: World, ctx: SimContext, finder: Finder): void {
+function* search(world: World, ctx: SimContext, finder: Finder): Generator<void, void, void> {
   if (!world.pathQueue.length) return;
   interface Want { c: Company; x: number; z: number; gx: number; gz: number; grid: Grid; cell: number }
   const wants: Want[] = [], said = new Set<number>(), byId = new Map(world.companies.map(c => [c.id, c]));
@@ -319,6 +319,7 @@ function search(world: World, ctx: SimContext, finder: Finder): void {
     }
     // A shared search costs what its farthest company needed. A group may overdraw, so even the longest way gets found.
     cells -= most;
+    yield;
   }
   world.pathQueue = wants.filter(w => !done.has(w)).map(w => w.c.id);
 }

@@ -66,6 +66,9 @@ interface SessionOptions {
   company?: Company | null;
 }
 
+/** How far through the wait for a tick the work on it begins, 0 to 1. Orders given after that wait for the next one. */
+const EARLY = 0.4;
+
 class Session implements Game {
   readonly me: number;
   readonly selected = new Set<number>();
@@ -154,6 +157,7 @@ class Session implements Game {
   async save(kind: About['kind']): Promise<void> {
     if (!saves) await shelf;
     if (this.show || this.over || !canSave(this.match)) return;
+    this.match.settle();
     const { focus, zoom } = this.renderer, screen: Screen = { groups: [...this.groups], guide: this.guide && this.guide.state.step < STEPS.length ? this.guide.state : undefined, untaught: this.untaught || undefined, story: this.story.tale };
     await saves!.save(this.match, this.run, this.me, kind, { x: focus.x, z: focus.z, zoom }, screen);
   }
@@ -183,7 +187,7 @@ class Session implements Game {
   }
 
   private view(dt: number, blend: number) {
-    return { world: this.world, me: this.me, dt, blend, selected: this.selected, hovered: this.hovered, cutTown: this.cutTown, burying: this.burying, marks: dt > 0 ? this.input?.marks(dt) ?? [] : [], camera: this.renderer.camera, focus: this.renderer.focus, zoom: this.renderer.zoom, time: 0 };
+    return { world: this.world, tick: this.match.shown, me: this.me, dt, blend, selected: this.selected, hovered: this.hovered, cutTown: this.cutTown, burying: this.burying, marks: dt > 0 ? this.input?.marks(dt) ?? [] : [], camera: this.renderer.camera, focus: this.renderer.focus, zoom: this.renderer.zoom, time: 0 };
   }
 
   private readonly frame = (now: number): void => {
@@ -193,7 +197,7 @@ class Session implements Game {
     const passed = (now - this.last) / 1000, dt = Math.min(0.1, passed), shared = !!this.match.turns.pause;
     this.last = now;
     // A match goes on for the others when you are out, so only its end stops the clock.
-    if (!this.paused && !this.world.outcome) {
+    if (!this.paused && (!this.world.outcome || this.match.midway)) {
       // Others wait for this machine in a network match, so a slow picture must not slow the match.
       this.owed += (shared ? Math.min(1, passed) : dt) * TICKS_PER_SECOND * this.speed;
       // In a network match, turns pile up here after a hiccup or on coming back. Run them quickly, not at the usual pace.
@@ -201,6 +205,8 @@ class Session implements Game {
       if (late > 3) this.owed = Math.max(this.owed, Math.min(late - 1, most));
       for (let n = 0; this.owed >= 1 && n < most; n++) { if (!this.tick()) { this.owed = 0; break; } this.owed--; }
       if (this.owed > 3) this.owed = 0;
+      // Alone, the next tick is worked out over the last part of the wait for it. In a network match another machine may ask for the whole world at any time.
+      if (!shared && !this.paused && this.owed >= EARLY && (!this.world.outcome || this.match.midway)) try { this.match.ahead((dt * TICKS_PER_SECOND * this.speed) / (1 - EARLY)); } catch (e) { this.fail(e); }
     }
     // One bad frame must not end the match, so report it and try the next.
     try { this.draw(dt); } catch (e) { report(e, 'drawing'); }
@@ -384,4 +390,4 @@ const closing = async (): Promise<void> => { session?.stop(); session?.company?.
 title();
 
 // Handle for screenshots and smoke tests.
-Object.assign(window, { oldground: { play, learn, title, resume, shelf, closing, hash: () => hashWorld(session!.world), get session() { return session; } } });
+Object.assign(window, { oldground: { play, learn, title, resume, shelf, closing, hash: () => { session!.match.settle(); return hashWorld(session!.world); }, get session() { return session; } } });

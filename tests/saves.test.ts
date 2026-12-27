@@ -1,5 +1,6 @@
-import { expect, test } from 'vitest';
+import { describe, expect, it, test } from 'vitest';
 import { AUTOSAVE_TICKS, MemoryShelf, problem, Saves, spare, type About, type Run } from '../src/app/saves.ts';
+import { loadMatch, Match, quickMatch, saveMatch } from '../src/app/match.ts';
 import { reportText } from '../src/app/crash.ts';
 import { Governor, LEVELS } from '../src/render/quality.ts';
 import { hashWorld } from '../src/sim/index.ts';
@@ -133,4 +134,36 @@ test('the picture gets lighter only on a machine that stays slow', () => {
   g.set('auto'); expect(run(0.33, 20)).toBeGreaterThan(0);
   g.set('auto'); for (let i = 0; i < 900; i++) g.frame(i % 90 ? 1 / 60 : 2, 1); expect(g.level).toBe(0);
   g.set('high'); expect(run(1 / 10, 1000)).toBe(0);
+});
+
+describe('A tick worked out in pieces', () => {
+  const config = { ...quickMatch(12, { maxAge: 6, scouts: true }), peoples: true };
+  config.players = [0, 1, 2, 3].map(i => ({ ...config.players[i % 2], name: `Seat ${i}`, team: i, controller: 'computer' as const }));
+
+  it('ends as it does in one go, wherever it was broken off', () => {
+    const whole = new Match(config), parts = new Match(config);
+    let midway = 0;
+    for (let i = 0; i < 1200; i++) {
+      const seen = whole.tick()!;
+      for (let k = 0; k < i % 7; k++) parts.ahead(0);
+      if (parts.midway) { midway++; expect(parts.shown).toBe(i); }
+      expect(parts.tick()).toEqual(seen);
+      expect(parts.shown).toBe(i + 1);
+    }
+    expect(midway).toBeGreaterThan(900);
+    expect(hashWorld(parts.world)).toBe(hashWorld(whole.world));
+  }, 60_000);
+
+  it('is finished before a save is made of it', () => {
+    const a = new Match(config), b = new Match(config);
+    for (let i = 0; i < 300; i++) { a.tick(); b.tick(); }
+    while (!a.midway) a.ahead(0);
+    b.tick();
+    const again = loadMatch(saveMatch(a));
+    expect(again.world.tick).toBe(301);
+    expect(hashWorld(again.world)).toBe(hashWorld(b.world));
+    // What happened in it is still told, once.
+    expect(a.tick()).not.toBeNull();
+    expect(a.world.tick).toBe(301);
+  });
 });

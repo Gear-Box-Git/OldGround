@@ -6,7 +6,7 @@ import { unitAt } from './data/units.ts';
 import { boost } from './effects.ts';
 import { clamp, dcos, dist, dsin, TAU } from './core/dmath.ts';
 import { alongLine, cellOf, cellX, cellZ, heightAt, inside, lineLength, moundFoot, PLOTS, shapeMound, stepsOf, WALL_SECTIONS } from './geometry.ts';
-import { canStand, findPath, findWater } from './path.ts';
+import { canStand, findPath, findWater, hasPath } from './path.ts';
 import { nearestWater, quaysOf, raftSpots, waysOf } from './water.ts';
 import { byLandmark } from './town.ts';
 import { newId, noGoods, type SimContext } from './systems/system.ts';
@@ -154,7 +154,7 @@ export function addCompany(world: World, ctx: SimContext, town: Town, kind: Unit
   let a = ((slot % 8) - 3.5) * 0.3, r = moundFoot(stepsOf(town)) + 4;
   if (!berth) for (let i = 0; i < 40; i++) {
     const ta = a + i * 0.7, tr = r + Math.floor(i / 9) * 7 - (i > 17 ? 16 : 0), x = town.x + dsin(ta) * tr, z = town.z + dcos(ta) * tr;
-    if (inside(world.map, x, z, 4) && canStand(world, ctx, x, z) && findPath(world, ctx, x, z, town.x, town.z, town.owner)) { a = ta; r = tr; break; }
+    if (inside(world.map, x, z, 4) && canStand(world, ctx, x, z) && hasPath(world, ctx, x, z, town.x, town.z, town.owner)) { a = ta; r = tr; break; }
   }
   const company: Company = {
     id: newId(world), owner: town.owner, kind, gear: town.age, name: `${NUMBERS[n % NUMBERS.length]} ${town.name} ${u.name}`, homeId: town.id, standing,

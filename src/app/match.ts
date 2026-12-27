@@ -1,7 +1,7 @@
 /** Runs one match: turns in, simulation steps, events out. No screen, so tools and tests use it too. */
 import { createBot, type Bot } from '../ai/index.ts';
 import { LocalTurns, type Recording, type TurnSource } from '../net/turns.ts';
-import { createWorld, hashWorld, loadWorld, makeContext, saveWorld, step, WORLD_VERSION, type Command, type MatchConfig, type SimContext, type SimEvent, type World } from '../sim/index.ts';
+import { createWorld, hashWorld, loadWorld, makeContext, saveWorld, stepParts, WORLD_VERSION, type Command, type MatchConfig, type SimContext, type SimEvent, type World } from '../sim/index.ts';
 
 export interface MatchOptions { turns?: TurnSource; world?: World; /** Off for replays and for guests in a network match. */ bots?: boolean }
 
@@ -11,6 +11,12 @@ export class Match {
   readonly ctx: SimContext = makeContext();
   private readonly bots = new Map<number, Bot>();
   private readonly thinks: boolean;
+  /** The tick under way, and what came of it once it is done and nobody has asked yet. */
+  private parts: Generator<void, SimEvent[], void> | null = null;
+  private done: SimEvent[] | null = null;
+  /** Milliseconds a tick takes on this machine: up at once, and slowly down. */
+  private cost = 0;
+  private spent = 0;
 
   constructor(config: MatchConfig, options: MatchOptions = {}) {
     this.world = options.world ?? createWorld(config);
@@ -18,16 +24,58 @@ export class Match {
     this.thinks = options.bots !== false;
   }
 
-  /** One tick, or null when the turn source is still waiting for someone. */
+  /** The last tick that is over. While one is under way the world's own count is one ahead. */
+  get shown(): number { return this.world.tick - (this.parts || this.done ? 1 : 0); }
+  /** Whether a tick has begun that `tick` has not given out yet. */
+  get midway(): boolean { return this.parts !== null || this.done !== null; }
+
+  /** One tick, or null when the turn source is still waiting for someone. Finishes the one under way, if any. */
   tick(): SimEvent[] | null {
+    if (!this.midway && !this.begin()) return null;
+    this.settle();
+    const events = this.done!;
+    this.done = null;
+    return events;
+  }
+
+  /**
+   * Does `share` of a usual tick ahead of time, and more once that is overdue: a
+   * long tick then costs a little of several pictures and not all of one. The
+   * result is the same as from `tick` alone, which still has to be called.
+   */
+  ahead(share: number): void {
+    if (this.done || (!this.parts && !this.begin())) return;
+    for (const until = this.spent + Math.max(1.5, this.cost * share); this.parts && this.spent < until;) this.part();
+  }
+
+  /** Brings the world to the end of the tick under way, so that it can be saved or compared. */
+  settle(): void { while (this.parts) this.part(); }
+
+  private begin(): boolean {
     const commands = this.turns.take(this.world.tick + 1);
-    if (!commands) return null;
-    const events = step(this.world, commands, this.ctx);
+    if (commands) { this.spent = 0; this.parts = this.run(commands); }
+    return !!commands;
+  }
+
+  private part(): void {
+    const from = performance.now(), parts = this.parts!;
+    // If this throws, nothing goes on from a tick that broke off.
+    this.parts = null;
+    const p = parts.next();
+    this.spent += performance.now() - from;
+    if (!p.done) { this.parts = parts; return; }
+    this.done = p.value;
+    this.cost = Math.max(this.spent, this.cost * 0.95);
+  }
+
+  private *run(commands: Command[]): Generator<void, SimEvent[], void> {
+    const events = yield* stepParts(this.world, commands, this.ctx);
     // Asked every tick, because a player who leaves is handed to a bot in the middle of a match.
     if (this.thinks) for (const p of this.world.players) if (p.controller === 'computer') {
       let bot = this.bots.get(p.id);
       if (!bot) this.bots.set(p.id, bot = createBot(p.id, p.difficulty));
-      for (const body of bot.think(this.world, this.ctx)) this.turns.submit(p.id, body);
+      for (const body of yield* bot.thoughts(this.world, this.ctx)) this.turns.submit(p.id, body);
+      yield;
     }
     if (this.turns.report && this.world.tick % 50 === 0) this.turns.report(this.world.tick, hashWorld(this.world));
     return events;
@@ -41,6 +89,7 @@ export const canSave = (match: Match): boolean => match.turns instanceof LocalTu
 export function saveMatch(match: Match): string {
   const turns = match.turns;
   if (!(turns instanceof LocalTurns)) throw new Error('Only a match on this machine can be saved');
+  match.settle();
   return JSON.stringify({ version: 1, world: saveWorld(match.world), pending: turns.pending, recording: turns.recording });
 }
 export function loadMatch(text: string): Match {

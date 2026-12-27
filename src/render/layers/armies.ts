@@ -19,7 +19,7 @@ import { banner } from '../models/figures.ts';
 import { TEAMS } from '../palette.ts';
 import { Eye, Pool } from '../pool.ts';
 import { ribbonMaterial } from '../ribbon.ts';
-import type { Layer, View } from '../view.ts';
+import { tickOf, type Layer, type View } from '../view.ts';
 
 /**
  * What we remember of each man or machine: where it is, its heading, its stride or how far its wheels have
@@ -203,8 +203,8 @@ export class ArmyLayer implements Layer {
     const look = lookOf(c), count = pieces(look, c.men), was = this.shown.get(c.id);
     // New gear makes new men of them, on the same spot.
     let s = was && was.look === look ? was : undefined;
-    if (!s) this.shown.set(c.id, s = { x: c.x, z: c.z, fx: c.fx, fz: c.fz, tick: view.world.tick, px: c.x, pz: c.z, men: empty(Math.max(count, pieces(look, c.maxMen))), count, trucks: look.ride ? empty(Math.ceil(c.maxMen / look.ride.per)) : null, look, cloth: TEAMS[c.owner].cloth, alive: c.men, shot: -99, target: -1 });
-    if (s.tick !== view.world.tick) { s.px = s.x; s.pz = s.z; s.x = c.x; s.z = c.z; s.tick = view.world.tick; }
+    if (!s) this.shown.set(c.id, s = { x: c.x, z: c.z, fx: c.fx, fz: c.fz, tick: tickOf(view), px: c.x, pz: c.z, men: empty(Math.max(count, pieces(look, c.maxMen))), count, trucks: look.ride ? empty(Math.ceil(c.maxMen / look.ride.per)) : null, look, cloth: TEAMS[c.owner].cloth, alive: c.men, shot: -99, target: -1 });
+    if (s.tick !== tickOf(view)) { s.px = s.x; s.pz = s.z; s.x = c.x; s.z = c.z; s.tick = tickOf(view); }
     // Men of a gun's crew fall beside it while the gun itself stands.
     if (look.gait === 'gun' && c.men < s.alive) for (let k = c.men; k < s.alive; k++) { const i = Math.floor(k / look.per), at = k % look.per; if (i < s.count && at < look.posts!.length && i < count && !Number.isNaN(s.men[i * MAN])) this.crewman(view, s, i, at); }
     // Men fall in the front ranks, and the last man of all runs up into the gap.

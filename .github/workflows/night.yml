@@ -1,0 +1,38 @@
+# Hundreds of matches of every kind, each saved and opened again several times, on Linux and on Windows. It fails when one of them goes wrong.
+# Run it by hand from the Actions page, or put [night] in the message of a commit on a branch of its own.
+name: Night
+on:
+  workflow_dispatch:
+    inputs:
+      each: { description: "Matches on each machine", default: "50" }
+      from: { description: "First seed", default: "1" }
+  push: { branches-ignore: [main] }
+permissions: { contents: read }
+jobs:
+  play:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[night]')
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7]
+        os: [ubuntu-latest]
+        include:
+          - { part: 8, os: windows-latest }
+          - { part: 9, os: windows-latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - shell: bash
+        env: { EACH: "${{ inputs.each || '50' }}", FROM: "${{ inputs.from || '1' }}", PART: "${{ matrix.part }}" }
+        run: |
+          set -o pipefail
+          npm run -s night -- "$EACH" --from $((FROM + PART * EACH)) --hours 2 | tee night.txt
+      - if: always()
+        shell: bash
+        run: |
+          { echo '```'; tail -n 1 night.txt; grep -A3 TROUBLE night.txt || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=${{ matrix.os }} ${{ matrix.part }}::$(tail -n 1 night.txt)"

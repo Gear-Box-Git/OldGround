@@ -9,7 +9,7 @@ import { sightAt } from '../../sim/view.ts';
 import { dropMound, groundAt, landAt, moundShape, moundShare, moundsOf, raise, restAt, setMound, type Mound } from '../ground.ts';
 import { landMaterial, landUniforms } from '../materials.ts';
 import { LAND } from '../palette.ts';
-import type { Layer, View } from '../view.ts';
+import { tickOf, type Layer, type View } from '../view.ts';
 
 /** Metres between vertices. */
 const STEP = 2;
@@ -244,7 +244,7 @@ export class TerrainLayer implements Layer {
     for (const m of [...moundsOf(map)]) if (sightAt(world, me, m.x, m.z) === 2 && !world.towns.some(t => t.id === m.id) && !world.ruins.some(r => r.id === m.id)) this.forget(m);
     for (const r of world.ruins) if (!this.patches.has(r.id) && sightAt(world, me, r.x, r.z) === 2 && !this.settled(r)) this.learn(r, false);
     const moving = moundsOf(map).filter(m => m.risen < 1);
-    raise(map, view.world.tick + view.blend - 1);
+    raise(map, tickOf(view) + view.blend - 1);
     for (const m of moving) this.lift(m);
     // Fade between seen and unseen so sight sweeps over the land instead of popping.
     const now = view.world.players[view.me].sight, data = this.sight.image.data as Uint8Array, k = Math.min(1, view.dt * 4);
