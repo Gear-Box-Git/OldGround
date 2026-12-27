@@ -8,7 +8,7 @@ import type { Age, BuildingKind, Clock, EntityId, Good, PlayerId, Priority, Rare
 import type { SimContext } from './systems/system.ts';
 
 export type CommandBody =
-  /** Building, calling up, lanes, roads and new towns: started at once, or not at all. */
+  /** Building, calling up, lanes, rails, roads and new towns: started at once, or not at all. */
   | Work
   /** The same, started as soon as it can be. It costs nothing until then. With `now` it starts at once if possible, ahead of the list, and only goes on the list if not. */
   | { type: 'plan'; work: Work; now: boolean }
@@ -32,8 +32,6 @@ export type CommandBody =
   | { type: 'build-landmark'; townId: EntityId; kind: LandmarkKind; x: number; z: number }
   /** Joins the docks of two towns. Goods flow to the second, which is the capital. */
   | { type: 'open-sea-road'; fromId: EntityId; toId: EntityId }
-  /** Turns a road into a railway. */
-  | { type: 'lay-rails'; roadId: EntityId }
   /** Veyle: buys a buried building out of a ruin and ships it to the capital. */
   | { type: 'buy-gift'; ruinId: EntityId; layer: number; slot: number }
   // armies
@@ -48,6 +46,10 @@ export type CommandBody =
   | { type: 'halt'; companyIds: EntityId[] }
   | { type: 'set-frontage'; companyIds: EntityId[]; frontage: number }
   | { type: 'dig'; companyIds: EntityId[]; townId: EntityId; layer: number; slot: number }
+  /** Gives companies at home the gear of their town's age, and fills their ranks from its people. */
+  | { type: 'refit'; companyIds: EntityId[] }
+  /** Heavy guns shell the mound of an enemy town, and the newest gifts in it are lost one by one. */
+  | { type: 'crack'; companyIds: EntityId[]; townId: EntityId; queue: boolean }
   | { type: 'counter-dig'; companyIds: EntityId[]; tunnelId: EntityId }
   // study
   | { type: 'study'; townId: EntityId; layer: number; slot: number }
@@ -130,6 +132,11 @@ export type SimEvent =
   | { type: 'bell'; townId: EntityId; ringing: boolean }
   /** A company has taken up the weapons of a later age. */
   | { type: 'refitted'; companyId: EntityId; gear: Age }
+  | { type: 'rails-laid'; roadId: EntityId }
+  /** Heavy guns have hit the mound. `share` of the damage that breaks its newest gift is done. */
+  | { type: 'mound-hit'; townId: EntityId; companyId: EntityId; share: number }
+  /** There is nothing left to pay a standing company with. It will go home before long. */
+  | { type: 'unpaid'; companyId: EntityId; owner: PlayerId }
   | { type: 'victory-clock'; how: Clock['how']; team: number; running: boolean }
   | { type: 'pact'; a: PlayerId; b: PlayerId; kind: 'trade' | 'sight' | 'ally'; made: boolean }
   | { type: 'player-out'; player: PlayerId }
