@@ -10,6 +10,7 @@ import { capital, clock, count, el, listed, number, setClass, setText, tip } fro
 import { keyOf } from './keys.ts';
 import { toggleRivals } from './pacts.ts';
 import type { Game, Panel } from './panel.ts';
+import { threats } from './tunnels.ts';
 
 const FOR: Record<Good, string> = { grain: 'Everyone eats it, and bread carts carry it to the army', timber: 'For buildings, roads and soldiers', clay: 'For buildings, lanes and every new age', metal: 'For riders, siege crews and the later ages' };
 /** Ticks between two readings of the store, and how many are kept. */
@@ -64,12 +65,12 @@ export class TopPanel implements Panel {
     setText(this.age, game.burying || home?.turning ? 'The Turning' : AGES[home?.age ?? 0].name);
     const speed = this.pace.speed();
     setText(this.clock, this.pace.stopped() ? 'Waiting' : `${clock(world.tick)}${speed !== 1 ? `, ${speed < 1 ? 'slow' : 'fast'}` : ''}`);
-    const t = shownTown(game), cells = this.soil.children;
+    const t = shownTown(game), cells = this.soil.children, dug = threats(game).filter(tn => tn.townId === t?.id);
     this.soil.setAttribute('aria-label', `${count(t?.layers.length ?? 0)} buried layers`);
     for (let i = 0; i < cells.length; i++) {
       const layer = t?.layers[i], c = cells[i] as HTMLElement, colour = layer ? '#' + LAYER_COLOURS[layer.age].toString(16).padStart(6, '0') : '';
       if (c.dataset.colour !== colour) { c.dataset.colour = colour; c.style.background = colour; }
-      setText(c, layer?.buried.some(b => b.broken) ? '!' : '');
+      setText(c, layer?.buried.some(b => b.broken) || dug.some(tn => tn.layer === i) ? '!' : '');
     }
   }
 }

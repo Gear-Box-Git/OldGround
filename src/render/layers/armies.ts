@@ -48,6 +48,8 @@ export interface Loss { x: number; y: number; z: number; size: number; kind: 've
 
 /** Seconds a man lies where he fell, and how many can lie there at once. */
 const LIE = 14, MOST_FALLEN = 320;
+/** Of a company that digs, this many are seen above ground. */
+const AT_THE_MOUTH = 6;
 /** How high aircraft fly over the ground, and how wide they circle. */
 const ALOFT = 22, CIRCLE = 22;
 /** Height of the tallest building in a town of each age, which aircraft fly over. */
@@ -275,7 +277,7 @@ export class ArmyLayer implements Layer {
       const pace = Math.min(1, go / 2.2), stride = Math.sin(m[o + 3]) * (riders ? 0.62 : 0.72) * pace;
       const hop = Math.abs(Math.cos(m[o + 3])) * (riders ? 0.16 : 0.08) * pace, lean = broken ? 0.22 : riders ? Math.sin(m[o + 3] * 2) * 0.05 * pace : jab * 0.16 + pace * 0.05 - kick * 0.4;
       // Men off screen keep their places, but are not drawn.
-      if (onScreen) pool.add(m[o], groundAt(map, m[o], m[o + 1]) + hop, m[o + 1], m[o + 2], look.size, s.cloth, lean).pose(stride, swing);
+      if (onScreen && (c.state !== 'digging' || i < AT_THE_MOUTH)) pool.add(m[o], groundAt(map, m[o], m[o + 1]) + hop, m[o + 1], m[o + 2], look.size, s.cloth, lean).pose(stride, swing);
     }
   }
 

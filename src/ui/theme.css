@@ -78,7 +78,12 @@ kbd { font: 700 15px/1 var(--text); padding: 3px 6px; border-radius: 3px; backgr
 .turnrow { display: flex; gap: 12px; justify-content: center; align-items: stretch; } .turnrow .cards { display: flex; flex-wrap: wrap-reverse; gap: 12px; justify-content: center; }
 .turnrow .choice { width: 194px; padding: 12px 16px; font-size: 17px; } .turnrow .choice b { font: 700 22px/1.1 var(--title); margin-bottom: 3px; } .turnrow .act { min-width: 120px; } .turnrow .back { background: var(--tan); color: var(--ink); min-width: 0; white-space: nowrap; }
 
-.burying .map, .burying .groups { display: none; }
+.burying .map, .burying .groups, .cutting .map, .cutting .groups, .cutting .foot { display: none; }
+
+/* Below ground */
+.below .head { width: 500px; text-align: left; } .below .act { max-width: 240px; } .below .cards { display: flex; flex-wrap: wrap-reverse; gap: 10px; justify-content: center; } .below .cards .choice { width: 194px; }
+.choices .choice[data-act^="meet"] { border-color: var(--red); }
+.tag.room.pick { padding: 3px 12px; font-size: 17px; background: var(--teal); color: #fff; }
 
 /* Rivals */
 .rivals { position: absolute; z-index: 1; right: 28px; top: 132px; width: 372px; max-height: calc(100% - 270px); overflow-y: auto; font-size: 16px; border-top: 6px solid var(--teal); padding: 11px 18px 14px !important; } #ui:has(.guide:not(.hidden)) .rivals { right: 378px; } .rivals .second { margin-top: 14px; } .rivals .shut { padding: 0 9px 3px; background: none; color: var(--brick); box-shadow: none; font-size: 24px; }

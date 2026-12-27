@@ -6,7 +6,7 @@ import { AGES } from '../sim/data/ages.ts';
 import { GIFTS } from '../sim/data/buildings.ts';
 import { RARES_DATA } from '../sim/data/rares.ts';
 import { unitOf } from '../sim/data/units.ts';
-import type { SimEvent } from '../sim/index.ts';
+import type { SimEvent, World } from '../sim/index.ts';
 import type { Rare } from '../sim/types.ts';
 import { isRaided } from '../sim/systems/economy.ts';
 import { visibleCompanies } from '../sim/view.ts';
@@ -16,6 +16,7 @@ import { keyOf } from './keys.ts';
 import { middle } from './pins.ts';
 import { LandmarkNews } from './landmarks.ts';
 import type { Game, Panel, Spot, Tell } from './panel.ts';
+import { giftName } from './tunnels.ts';
 import { lostGoods, seaNews } from './sea.ts';
 import { StudyNews } from './study.ts';
 
@@ -98,6 +99,7 @@ export class NewsPanel implements Panel {
   events(events: readonly SimEvent[], game: Game): void {
     const { world, me } = game, town = (id: number) => world.towns.find(t => t.id === id), ours = (id: number): boolean => town(id)?.owner === me;
     const name = (id: number): string => town(id)?.name ?? 'A town', at = (id: number): Spot | undefined => town(id), team = (id: number): number => world.players[id].team, bad = true;
+    const below = (id: number) => (): void => { game.cutTown = id; };
     this.landmarks.events(events, game, (text, more) => { this.say(game, text, more); });
     for (const e of events) switch (e.type) {
       case 'rejected': if (e.player === me) this.say(game, e.reason, { bad }); break;
@@ -141,8 +143,14 @@ export class NewsPanel implements Panel {
       case 'mound-hit': if (ours(e.townId) && world.tick - this.shelled > 300) { this.shelled = world.tick; this.say(game, `Heavy guns are cracking the mound of ${name(e.townId)}. Drive them off before a gift is lost`, { bad, at: at(e.townId), then: () => { game.cutTown = e.townId; } }); } break;
       case 'lane-finished': { const r = world.roads.find(r => r.id === e.roadId); if (r?.owner === me) this.say(game, 'A new lane is open'); break; }
       case 'ranked': { const c = world.companies.find(c => c.id === e.companyId); if (c?.owner === me && e.rank >= 2) this.say(game, `${c.name} are ${e.rank === 2 ? 'veterans' : 'famous'} now`, { at: { x: c.x, z: c.z } }); break; }
-      case 'gift-lost': if (ours(e.townId)) this.say(game, `${world.tick - this.shelled < 600 ? 'Heavy guns' : 'Miners'} broke into ${name(e.townId)}. A gift is lost`, { bad, at: at(e.townId) }); else if (e.by === me) this.say(game, `A gift under ${name(e.townId)} is broken`, { at: at(e.townId) }); break;
-      case 'tunnel-spotted': if (ours(e.townId)) this.say(game, `Miners are digging towards ${name(e.townId)}`, { bad, at: at(e.townId), then: () => { game.cutTown = e.townId; } }); break;
+      case 'gift-lost': if (ours(e.townId)) this.say(game, `The ${gift(world, e)} under ${name(e.townId)} is lost`, { bad, at: at(e.townId), then: below(e.townId) }); else if (e.by === me) this.say(game, `The ${gift(world, e)} under ${name(e.townId)} is broken`, { at: at(e.townId), then: below(e.townId) }); break;
+      case 'tunnel-spotted': if (ours(e.townId)) { const tn = world.tunnels.find(t => t.id === e.tunnelId); this.say(game, `Miners are digging to the ${tn ? giftName(world, tn) : 'gifts'} of ${name(e.townId)}`, { bad, at: at(e.townId), then: below(e.townId) }); } break;
+      case 'tunnel-met': if (ours(e.townId)) { this.say(game, `Your miners have met them under ${name(e.townId)}`, { at: at(e.townId), then: below(e.townId) }); } else if (world.tunnels.find(t => t.id === e.tunnelId)?.owner === me) this.say(game, `Miners of ${name(e.townId)} have broken into your tunnel`, { bad, at: at(e.townId), then: below(e.townId) }); break;
+      case 'counter-lost': if (e.owner === me || ours(e.townId)) this.say(game, `Your miners were beaten back under ${name(e.townId)}`, { bad, at: at(e.townId), then: below(e.townId) }); break;
+      case 'tunnel-lost':
+        if (e.owner === me && e.by !== null) this.say(game, `Your tunnel under ${name(e.townId)} has fallen in`, { bad, at: at(e.townId) });
+        else if (ours(e.townId) && e.spotted) this.say(game, e.by === null ? `The miners under ${name(e.townId)} are gone` : `The enemy tunnel under ${name(e.townId)} has fallen in`, { at: at(e.townId) });
+        break;
       default: seaNews(this, game, e);
     }
   }
@@ -154,3 +162,6 @@ export class NewsPanel implements Panel {
     this.say(game, `The ${from?.name ?? ''} road is full. Add a lane, or found a town elsewhere`, { at: middle(r.line), then: () => game.select([id]) });
   }
 }
+
+/** What was broken open: "barracks". */
+const gift = (w: World, e: { townId: number; layer: number; slot: number }): string => { const b = w.towns.find(t => t.id === e.townId)?.layers[e.layer]?.buried[e.slot]; return b ? GIFTS[b.kind].name.toLowerCase() : 'gift'; };

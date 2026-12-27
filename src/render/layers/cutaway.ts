@@ -4,7 +4,7 @@ import { smoothstep } from '../../sim/core/dmath.ts';
 import { mapWidth, moundFoot, stepsOf } from '../../sim/geometry.ts';
 import type { Town, World } from '../../sim/index.ts';
 import type { BuriedBuilding } from '../../sim/types.ts';
-import { DRAWN_LAYER, drawnVersion, groundAt, risen, rising } from '../ground.ts';
+import { DRAWN_LAYER, drawnVersion, groundAt, layersSeen, risen, rising } from '../ground.ts';
 import { Kit, TEAM } from '../kit.ts';
 import { landMaterial, landUniforms } from '../materials.ts';
 import { LAND, LAYER_COLOURS, STUFF as S, TEAMS } from '../palette.ts';
@@ -95,13 +95,13 @@ export class CutawayLayer implements Layer {
     const z = Math.min(mapWidth(world.map) - 0.05, t.z + CUT_AHEAD + (1 - this.open) * SWEEP), up = risen(world.map, t.id);
     landUniforms.uCut.value = z;
 
-    const rooms = `${t.id}|${t.owner}|${JSON.stringify(t.layers)}`;
+    const layers = t.layers.slice(0, layersSeen(world.map, t)), rooms = `${t.id}|${t.owner}|${JSON.stringify(layers)}`;
     if (rooms !== this.roomKey) {
       this.roomKey = rooms;
       if (this.rooms) { this.root.remove(this.rooms); this.rooms.geometry.dispose(); }
       const k = new Kit(t.id * 31 + 7);
       k.vary = 0.06;
-      t.layers.forEach((layer, i) => layer.buried.forEach((b, slot) => { const p = roomPosition(t, i, slot); k.group({ x: p.x - t.x, y: p.y, z: 0 }, () => room(k, layer.age, b, slot), roomScale(t, i)); }));
+      layers.forEach((layer, i) => layer.buried.forEach((b, slot) => { const p = roomPosition(t, i, slot); k.group({ x: p.x - t.x, y: p.y, z: 0 }, () => room(k, layer.age, b, slot), roomScale(t, i)); }));
       this.rooms = new THREE.Mesh(k.geometry(), this.inside[t.owner]);
       this.root.add(this.rooms);
     }
@@ -130,13 +130,13 @@ export class CutawayLayer implements Layer {
 
   /** The face of the cut, from the grass down to the bottom of the model. */
   private cut(world: World, t: Town, z: number, holes: boolean): THREE.BufferGeometry {
-    const map = world.map, width = mapWidth(map), f = new Face(z), foot = moundFoot(stepsOf(t)), n = t.layers.length, base = t.baseHeight;
-    const rooms = holes ? t.layers.flatMap((l, i) => l.buried.map((_, s) => { const p = roomPosition(t, i, s), w = ROOM.wide / 2 * roomScale(t, i); return { layer: i, x0: p.x - w, x1: p.x + w, y0: p.y, y1: p.y + roomHeight(t, i) }; })) : [];
+    const map = world.map, width = mapWidth(map), f = new Face(z), foot = moundFoot(stepsOf(t)), layers = t.layers.slice(0, layersSeen(map, t)), n = layers.length, base = t.baseHeight;
+    const rooms = holes ? layers.flatMap((l, i) => l.buried.map((_, s) => { const p = roomPosition(t, i, s), w = ROOM.wide / 2 * roomScale(t, i); return { layer: i, x0: p.x - w, x1: p.x + w, y0: p.y, y1: p.y + roomHeight(t, i) }; })) : [];
     const xs = new Set<number>([0, width]);
     for (let x = 2; x < width; x += 2) xs.add(x);
     for (let x = Math.ceil(t.x - foot - 5); x <= t.x + foot + 5; x += 0.5) if (x > 0 && x < width) xs.add(x);
     for (const r of rooms) { xs.add(r.x0); xs.add(r.x1); }
-    const line = [...xs].sort((a, b) => a - b), colours = [...t.layers.map(l => rgb(LAYER_COLOURS[l.age])), rgb(LAYER_COLOURS[t.age])];
+    const line = [...xs].sort((a, b) => a - b), colours = [...layers.map(l => rgb(LAYER_COLOURS[l.age])), rgb(LAYER_COLOURS[t.age])];
     const wave = (x: number, i: number): number => (i <= 0 ? 0 : Math.sin(x / 6.3 + i * 2.1) * 0.24 + Math.sin(x / 2.3 + i) * 0.07);
     const column = (x: number) => {
       const top = groundAt(map, x, z) + 0.06, d = Math.hypot(x - t.x, z - t.z), mound = d < foot + 5, soil: [number, RGB][] = [];

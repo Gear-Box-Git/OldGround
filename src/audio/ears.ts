@@ -181,7 +181,7 @@ export class Ears {
       case 'town-captured': town(e.townId, t => { if (this.mine(e.from)) tell('lost', t.x, t.z); else if (this.mine(e.by)) tell('taken', t.x, t.z); }); break;
       case 'ranked': { const c = findCompany(world, e.companyId); if (c && this.mine(c.owner)) tell('honour', c.x, c.z); break; }
       case 'tunnel-spotted': town(e.townId, t => { if (this.mine(t.owner)) tell('dig', t.x, t.z); }); break;
-      case 'gift-lost': town(e.townId, t => { if (this.mine(t.owner)) tell('crack', t.x, t.z); }); break;
+      case 'gift-lost': town(e.townId, t => { if (this.mine(t.owner) || this.mine(e.by)) tell('crack', t.x, t.z); }); break;
       case 'study-finished': if (e.player === me) tell('idea'); break;
       // Everyone hears of a landmark, because only one nation can have it.
       case 'landmark-finished': tell('landmark'); break;

@@ -54,7 +54,7 @@ describe('landmarks', () => {
   });
   it('asks for its age, for one at a time, and for what the game can do', () => {
     const b = bench();
-    b.run(1, raise(b, 'red-gate')); b.run(1, raise(b, 'first-fire')); b.run(1, raise(b, 'smoke-house')); b.run(1, raise(b, 'deep-shaft'));
+    b.run(1, raise(b, 'red-gate')); b.run(1, raise(b, 'first-fire')); b.run(1, raise(b, 'smoke-house')); b.run(1, raise(b, 'world-clock'));
     expect(said(b)).toEqual(['Needs the Bronze Age', 'One at a time. You are raising the First Fire', 'Not in this version yet']);
     for (let age = 0; age < 7; age++) expect(openLandmarks().filter(k => LANDMARKS[k].age === age).length).toBeGreaterThan(0);
   });

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mapWidth, stepsOf } from '../sim/geometry.ts';
 import type { SimEvent, World } from '../sim/index.ts';
-import { sightAt } from '../sim/view.ts';
+import { seesTown, sightAt } from '../sim/view.ts';
 import { StillCuller } from './cull.ts';
 import { drawnHeight, groundAt } from './ground.ts';
 import { ArmyLayer } from './layers/armies.ts';
@@ -21,6 +21,7 @@ import { RuinLayer } from './layers/ruins.ts';
 import { ScholarLayer } from './layers/scholars.ts';
 import { TerrainLayer } from './layers/terrain.ts';
 import { TownLayer } from './layers/towns.ts';
+import { TunnelLayer } from './layers/tunnels.ts';
 import { WorkLayer } from './layers/work.ts';
 import { SKY } from './palette.ts';
 import { Governor, LEVELS, type Quality } from './quality.ts';
@@ -63,7 +64,7 @@ export class Renderer {
     const nature = new NatureLayer(world);
     this.still = new StillCuller(nature.root);
     const armies = new ArmyLayer();
-    this.layers = [new TerrainLayer(world), nature, new RoadLayer(), new SeaLayer(), new WorkLayer(), new RuinLayer(), new LookoutLayer(), new RareLayer(), new FindLayer(), new TownLayer(), new LandmarkLayer(), armies, new BorderLayer(), new MarkLayer(), new EffectLayer(armies), new CutawayLayer(), new ScholarLayer()];
+    this.layers = [new TerrainLayer(world), nature, new RoadLayer(), new SeaLayer(), new WorkLayer(), new RuinLayer(), new LookoutLayer(), new RareLayer(), new FindLayer(), new TownLayer(), new LandmarkLayer(), armies, new BorderLayer(), new MarkLayer(), new EffectLayer(armies), new CutawayLayer(), new ScholarLayer(), new TunnelLayer()];
     for (const l of this.layers) this.scene.add(l.root);
     const home = world.towns.find(t => t.owner === me && t.capital) ?? world.towns[0];
     this.jump(home.x, home.z);
@@ -103,7 +104,9 @@ export class Renderer {
     const { world, me } = view, show: SimEvent[] = [], hidden: SimEvent[] = [];
     for (const e of [...this.unseen, ...events]) {
       const at = e.type === 'terrain-changed' ? e : e.type === 'town-founded' ? world.towns.find(t => t.id === e.townId) : undefined;
-      (at && sightAt(world, me, at.x, at.z) < 2 ? hidden : show).push(e);
+      // One side of a mound in sight is enough to see how high it is.
+      const town = at && world.towns.find(t => Math.hypot(t.x - at.x, t.z - at.z) < 1);
+      (at && sightAt(world, me, at.x, at.z) < 2 && !(town && seesTown(world, me, town)) ? hidden : show).push(e);
     }
     this.unseen = hidden;
     if (show.length) for (const l of this.layers) l.events?.(show, view);

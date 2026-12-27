@@ -14,7 +14,8 @@ import { boosts } from '../effects.ts';
 import { allied, atPeace, cellOf, findCompany, findTown, heightAt, inside, lineLength, TICKS_PER_SECOND, TOWN_RADIUS, WALL_RADIUS } from '../geometry.ts';
 import { canStand, Finder, findWater, nearestStand, roomAt, type Grid } from '../path.ts';
 import { nearestTown } from '../town.ts';
-import { Ground, type Company, type EntityId, type March, type Order, type World } from '../types.ts';
+import { canBreakGround, findTunnel } from '../tunnel.ts';
+import { Ground, type Company, type EntityId, type March, type Order, type Town, type World } from '../types.ts';
 import { outOfRange } from './air.ts';
 import { bodyAt, isFord, isShip, nearestWater, portFor, quaysOf, sails, watersOf } from '../water.ts';
 import { gunReach } from './siege.ts';
@@ -42,6 +43,8 @@ function goal(world: World, ctx: SimContext, c: Company): { x: number; z: number
   const body = bodyAt(world.map, c.x, c.z), town = world.towns.find(t => t === to), quay = town && quaysOf(world.map, town).find(q => q.body === body);
   return quay ?? nearestWater(world.map, to.x, to.z, body);
 }
+/** The town that an order to dig is about. */
+const digsAt = (world: World, o: Extract<Order, { type: 'dig' | 'counter-dig' }>): Town | undefined => findTown(world, o.type === 'dig' ? o.townId : findTunnel(world, o.tunnelId)?.townId ?? -1);
 function aim(world: World, c: Company): { x: number; z: number } | null {
   const o = c.order;
   if (c.state === 'broken' || o.type === 'home') {
@@ -52,6 +55,7 @@ function aim(world: World, c: Company): { x: number; z: number } | null {
   // A town that has come over to us since is no longer a target.
   if (o.type === 'attack') { const t = findCompany(world, o.targetId) ?? findTown(world, o.targetId); return t && !atPeace(world, t.owner, c.owner) ? t : null; }
   if (o.type === 'guard') return findCompany(world, o.targetId) ?? findTown(world, o.targetId) ?? world.carts.find(k => k.id === o.targetId) ?? null;
+  if (o.type === 'dig' || o.type === 'counter-dig') return digsAt(world, o) ?? null;
   return null;
 }
 
@@ -146,6 +150,7 @@ const free = (c: Company): boolean => !flies(c) && c.state !== 'mustering' && c.
 /** An order that never ends by itself, so nothing behind it would ever be carried out. */
 const endless = (world: World, o: Order): boolean => o.type === 'hold' || o.type === 'home' || (o.type === 'guard' && !world.carts.some(k => k.id === o.targetId));
 
+/** Gives one company an order, in place of those it has or behind them. */
 export function give(world: World, c: Company, order: Order, queue: boolean): void {
   // The next order takes the place of one that would never end.
   if (queue && c.queue.length && endless(world, c.queue[c.queue.length - 1])) c.queue.pop();
@@ -227,6 +232,7 @@ function nearEnough(world: World, finder: Finder, c: Company): number {
     const n = world.companies.filter(g => g.owner === c.owner && g.order.type === 'guard' && g.order.targetId === o.targetId).length;
     return 14 + (n > 4 ? Math.sqrt(n) * 4.5 : 0);
   }
+  if (o.type === 'dig' || o.type === 'counter-dig') { const t = digsAt(world, o); return t && canBreakGround(world, c, t) ? Infinity : 0; }
   if (o.type !== 'attack') return 8;
   const town = findTown(world, o.targetId);
   // Archers wait for a wall to fall, out of reach of stones.

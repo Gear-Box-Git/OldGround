@@ -43,6 +43,15 @@ const SCENES: Record<string, Scene> = {
   rivals: g => { const w = g.world; w.offers = [{ from: 0, to: 1, kind: 'ally', until: w.tick + 900, refused: true, why: { reason: 'early', third: null } }]; w.pacts = [{ a: 0, b: 1, kind: 'trade', since: w.tick, brokenBy: null }]; w.players[0].known.push(w.towns[1].id); g.select([]); (document.querySelector('[data-act=rivals]') as HTMLElement).click(); },
   breaking: () => { (document.querySelector('.rivals [data-pact=end]') as HTMLElement).click(); },
   nation: g => { g.world.pacts = []; g.world.offers = []; (document.querySelector('.rivals .shut') as HTMLElement).click(); g.world.clocks = []; g.select([]); },
+  // Below ground: the alarm while you look elsewhere, then in the cut, and the choice of what to dig for.
+  alarm: g => { const w = g.world, [t, e] = w.towns, rooms = (...kinds: string[]) => ({ age: 0, buried: kinds.map(kind => ({ kind, broken: false, studied: false })) }); Object.assign(e, { owner: 1, free: false, captor: null, resistsUntil: 0 }); w.players[0].known = [t.id, e.id]; w.companies = []; t.turning = null;
+    t.layers = [rooms('granary', 'barracks', 'kiln'), rooms('market', 'well', 'shrine')]; e.layers = structuredClone(t.layers);
+    const miners = { id: w.nextId++, owner: 1, kind: 'miners', gear: 2, name: 'Miners', homeId: e.id, standing: false, men: 10, maxMen: 10, wound: 0, nerve: 100, bread: 170, x: t.x + 50, z: t.z + 14, fx: -1, fz: 0, frontage: 5, order: { type: 'dig', townId: t.id, layer: 1, slot: 1 }, queue: [], path: [], state: 'digging', timer: 0, charging: false, rank: 0, record: { fights: 0, felled: 0, since: 0 } };
+    w.companies.push(miners, { ...structuredClone(miners), id: w.nextId++, owner: 0, homeId: t.id, x: e.x + 60, z: e.z, order: { type: 'hold' }, state: 'ready' });
+    w.tunnels = [{ id: w.nextId++, owner: 1, companyId: miners.id, townId: t.id, layer: 1, slot: 1, mouthX: miners.x, mouthZ: miners.z, progress: 0.6, counter: false, spotted: true }]; g.select([]); g.renderer.jump(t.x + 30, t.z); },
+  below: g => { g.cutTown = g.world.towns[0].id; },
+  dig: g => { const w = g.world; g.select([w.companies[1].id]); g.cutTown = w.towns[1].id; },
+  above: g => { g.world.tunnels = []; g.cutTown = null; g.select([]); },
   // The Flight Age, which no lesson reaches: the bell, standing troops, rails, refits and aircraft.
   'late-town': g => { [...document.querySelectorAll('button')].find(b => b.textContent === 'Stop the lessons')!.click(); const w = g.world, t = w.towns[0]; w.players[0].plans = []; w.towns[1].free = false; w.companies = []; w.carts = []; w.config.maxAge = 6; rich(g); t.age = 5; t.walls = Array(8).fill(2800); t.people = 90; ['granary', 'barracks', 'workshop', 'stable', 'factory', 'airfield'].forEach((kind, plot) => { t.plots[plot] = { kind, progress: 1, health: 300 }; }); g.menu = 'none'; g.select([t.id]); },
   standing: g => { g.menu = 'muster'; g.standing = true; },

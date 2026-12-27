@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { Town } from '../../sim/index.ts';
 import { smoothstep } from '../../sim/core/dmath.ts';
 import { sharesSight } from '../../sim/geometry.ts';
-import { knowsTown, sightAt } from '../../sim/view.ts';
+import { knowsTown, seesTown } from '../../sim/view.ts';
 import { moundsOf, restAt, risen } from '../ground.ts';
 import { landMaterial } from '../materials.ts';
 import { styleOf, townKey, townModel } from '../models/town.ts';
@@ -32,7 +32,7 @@ export class TownLayer implements Layer {
       let s = this.shown.get(t.id);
       if (!knowsTown(world, me, t)) continue;
       // A rival's town out of sight stays as we last saw it.
-      const news = !s || sharesSight(world, t.owner, me) || sightAt(world, me, t.x, t.z) === 2, // Homes come and go only when the number of people has really changed, not with every company called up and sent home.
+      const news = !s || sharesSight(world, t.owner, me) || seesTown(world, me, t), // Homes come and go only when the number of people has really changed, not with every company called up and sent home.
         people = s && Math.abs(s.people - t.people) < 9 ? s.people : t.people, key = news ? `${townKey(world, t, people)}|${moundsOf(world.map).find(m => m.id === t.id)?.layers}` : s!.key;
       // When the ground starts to rise, the town that stood there becomes the old one, even if its successor has to wait for its turn to be made.
       const last = s && (s.meshes[0] ?? s.meshes[1]);

@@ -3,6 +3,7 @@ import { dist } from '../sim/core/dmath.ts';
 import { SITE } from '../sim/data/landmarks.ts';
 import { atPeace, plotPosition, TOWN_RADIUS } from '../sim/geometry.ts';
 import { plannedPlots } from '../sim/systems/plans.ts';
+import { nothingToDig } from '../sim/systems/tunnels.ts';
 import { canSee, knowsTown } from '../sim/view.ts';
 import { groundAt } from '../render/ground.ts';
 import type { Mark } from '../render/view.ts';
@@ -14,6 +15,7 @@ import { pickGroup } from '../ui/groups.ts';
 import { actionFor, type Action } from '../ui/keys.ts';
 import type { Game, Spot } from '../ui/panel.ts';
 import { scale } from '../ui/scale.ts';
+import { choosing, chooseUnder } from '../ui/tunnels.ts';
 
 type At = { clientX: number; clientY: number };
 /** Two clicks this close together are one double click, in milliseconds. */
@@ -137,7 +139,10 @@ export class Input {
       game.select(e.shiftKey ? [...picked(game).map(c => c.id), ...ids] : ids);
       return;
     }
-    const id = this.thingAt(e), company = world.companies.find(c => c.id === id && c.owner === me), twice = e.timeStamp - this.clicked.at < DOUBLE && this.clicked.id === id;
+    const id = this.thingAt(e);
+    // A click beside a room must not let go of the miners who are to dig for it.
+    if (id !== null && choosing(game)?.id === id) return;
+    const company = world.companies.find(c => c.id === id && c.owner === me), twice = e.timeStamp - this.clicked.at < DOUBLE && this.clicked.id === id;
     this.clicked = { at: e.timeStamp, id: id ?? -1 };
     if (company && twice) game.select(this.inside(0, 0, innerWidth, innerHeight).filter(c => c.kind === company.kind && c.scouts === company.scouts).map(c => c.id));
     else if (company && e.shiftKey) { const now = picked(game).map(c => c.id); game.select(now.includes(company.id) ? now.filter(x => x !== company.id) : [...now, company.id]); }
@@ -162,6 +167,8 @@ export class Input {
     if (!from || !to || !companyIds.length) return;
     const dragged = dist(from.x, from.z, to.x, to.z) > 6, id = dragged ? null : this.thingAt(e);
     const foe = [...world.companies, ...world.towns].find(t => t.id === id && !atPeace(world, t.owner, me));
+    // Miners sent at a town dig, if there is anything to dig for.
+    if (foe && 'walls' in foe && group.every(c => c.kind === 'miners') && !nothingToDig(foe)) { chooseUnder(game, foe); return; }
     if (foe) { this.mark('attack', foe.x, foe.z); this.give({ type: 'attack', companyIds, targetId: foe.id, queue: e.shiftKey }); return; }
     const friend = dragged ? undefined : world.carts.find(c => c.owner === me && dist(c.x, c.z, to.x, to.z) < 6) ?? world.companies.find(c => c.id === id && !companyIds.includes(c.id));
     if (friend) { this.mark('go', friend.x, friend.z); this.give({ type: 'guard', companyIds, targetId: friend.id, queue: e.shiftKey }); return; }

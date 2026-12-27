@@ -53,6 +53,8 @@ export class Story {
         f.to = w.tick; f.lost[e.owner]++;
         break;
       }
+      case 'gift-lost': { const t = town(e.townId), b = t?.layers[e.layer]?.buried[e.slot]; if (t && b) this.add(w, `${name(e.by)} broke the ${GIFTS[b.kind].name.toLowerCase()} under ${t.name}`, e.by, 6); break; }
+      case 'tunnel-lost': { const t = town(e.townId); if (t && e.by !== null) this.add(w, `${name(e.by)} met the miners of ${name(e.owner)} under ${t.name}`, e.by, 5); break; }
       case 'pact': {
         if (e.made) this.add(w, `${name(e.a)} and ${name(e.b)} agreed on ${pactName(e.kind)}`, e.by, e.kind === 'ally' ? 7 : 4);
         else if (e.by !== null) this.add(w, e.early ? `${name(e.by)} broke their word to ${name(e.a === e.by ? e.b : e.a)}` : `${name(e.by)} ended the peace with ${name(e.a === e.by ? e.b : e.a)}`, e.by, e.early ? 8 : 4);

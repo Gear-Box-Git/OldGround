@@ -25,6 +25,7 @@ import { soundCard } from '../ui/sound.ts';
 import { endBox, Story } from '../ui/story.ts';
 import { TipPanel } from '../ui/tips.ts';
 import { TopPanel } from '../ui/top.ts';
+import { goBelow, TunnelPanel } from '../ui/tunnels.ts';
 import { TurningPanel } from '../ui/turning.ts';
 import { brokenBox, howBox, savesBox, settingsBox } from './boxes.ts';
 import { describeWith, report, watchErrors } from './crash.ts';
@@ -107,9 +108,9 @@ class Session implements Game {
       for (const [digit, ids] of screen?.groups ?? []) this.groups.set(digit, ids);
       const pace = { speed: () => this.speed, next: () => this.setSpeed(SPEEDS[(SPEEDS.indexOf(this.speed as 1) + 1) % SPEEDS.length]), stopped: () => match.turns.waiting?.() ?? null };
       if (guided || screen?.guide) this.guide = new GuidePanel(() => { settings.taught = true; writeSettings(settings); }, screen?.guide, at => this.news.ring(at));
-      this.panels = [new LabelPanel(), new LandPanel(), new TurningPanel(this), new TopPanel(this, pace), new PlanPanel(), new MinimapPanel(this, this.news), new DockPanel(), new GroupPanel(), this.news, new RivalsPanel(), ...(this.guide ? [this.guide] : []), new TipPanel()];
+      this.panels = [new LabelPanel(), new LandPanel(), new TurningPanel(this), new TunnelPanel(this), new TopPanel(this, pace), new PlanPanel(), new MinimapPanel(this, this.news), new DockPanel(), new GroupPanel(), this.news, new RivalsPanel(), ...(this.guide ? [this.guide] : []), new TipPanel()];
       for (const p of this.panels) ui.append(p.root);
-      this.input = new Input(this, this.canvas, ui, { edge: () => settings.edge, goToAlarm: () => this.news.goToLast(this), faster: by => this.setSpeed(SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, SPEEDS.indexOf(this.speed as 1) + by))]) });
+      this.input = new Input(this, this.canvas, ui, { edge: () => settings.edge, goToAlarm: () => goBelow(this) || this.news.goToLast(this), faster: by => this.setSpeed(SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, SPEEDS.indexOf(this.speed as 1) + by))]) });
     }
     this.renderer.setQuality(settings.quality);
     if (view) { this.renderer.jump(view.x, view.z); this.renderer.setZoom(view.zoom); }

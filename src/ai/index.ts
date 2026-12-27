@@ -19,10 +19,11 @@ import { runArmy } from './army.ts';
 import { runLater } from './later.ts';
 import { runRivals } from './rivals.ts';
 import { runScouts } from './scouts.ts';
+import { runTunnels } from './tunnels.ts';
 import { runSea } from './sea.ts';
 
 /** What a computer sees to each time it thinks, in this order. An area adds a file of its own and a line here. The first to give a company an order keeps it: see `Mind`. */
-const PARTS: readonly ((m: Mind) => void)[] = [runLearning, runSea, runNation, runLater, runRivals, runLand, runArmy, runScouts];
+const PARTS: readonly ((m: Mind) => void)[] = [runTunnels, runLearning, runSea, runNation, runLater, runRivals, runLand, runArmy, runScouts];
 
 export interface Bot {
   readonly player: PlayerId;

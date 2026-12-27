@@ -40,6 +40,9 @@ export const rising = (map: MapState): string => of(map).mounds.filter(m => m.ri
 /** How far a town has risen since its last Turning: 1 when it stands still. */
 export const risen = (map: MapState, id: number): number => of(map).mounds.find(m => m.id === id)?.risen ?? 1;
 
+/** Buried layers of a town as the player last saw it. Those added since are not known yet. */
+export const layersSeen = (map: MapState, t: { id: number; layers: readonly unknown[] }): number => Math.min(t.layers.length, of(map).mounds.find(m => m.id === t.id)?.layers ?? t.layers.length);
+
 export const drawnHeight = (layers: number): number => layers * DRAWN_LAYER + DRAWN_BASE;
 
 /** Height above the old ground, `d` metres from the middle of a town: a flat top, then a step down for each age. */

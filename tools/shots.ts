@@ -25,6 +25,14 @@ const SCENES: Record<string, Scene> = {
     for (let r = 0; r < 5; r++) for (const [i, k] of ['spears', 'spears', 'archers'].entries()) { add(a, k, cx - 22 - i * 13, cz - 30 + r * 14, 1); add(b, k, cx + 22 + i * 13, cz - 30 + r * 14, -1); }
     for (let r = 0; r < 3; r++) { add(a, 'riders', cx - 40 + r * 16, cz + 48, 1); add(b, 'riders', cx + 40 - r * 16 + 20, cz + 50, -1); }
     g.skip(45); g.renderer.jump(cx, cz); g.renderer.setZoom(140); g.select(w.companies.filter((c: any) => c.owner === 0).map((c: any) => c.id)); },
+  // Miners under your town: the alarm in the cut, the mouth outside, and the choice of what to dig for under theirs.
+  mine: g => { SCENES.cut(g); g.skip(120); g.world.players[1].controller = 'human'; const w = g.world, t = w.towns[0]; t.walls.fill(400); w.players[1].goods.grain = 5000; w.players[1].known = w.towns.map((o: any) => o.id); w.map.finds = [];
+    const add = (o: any, kind: string, x: number, z: number, order: any) => { const c = { id: w.nextId++, owner: o.owner, kind, gear: 2, name: 'x', homeId: o.id, standing: false, men: kind === 'miners' ? 10 : 20, maxMen: kind === 'miners' ? 10 : 20, wound: 0, nerve: 100, bread: 9000, x, z, fx: -1, fz: 0, frontage: 7, order, queue: [], path: [], state: 'ready', timer: 0, charging: false, rank: 0, record: { fights: 0, felled: 0, since: 0 } }; w.companies.push(c); return c; };
+    add(w.towns[1], 'miners', t.x + 54, t.z + 14, { type: 'dig', townId: t.id, layer: 1, slot: 1 }); add(w.towns[1], 'spears', t.x + 84, t.z + 6, { type: 'hold' }); add(w.towns[1], 'spears', t.x + 86, t.z + 26, { type: 'hold' });
+    for (let i = 0; i < 1500 && !(w.tunnels[0]?.progress > 0.62); i++) g.skip(1); },
+  meet: g => { SCENES.mine(g); const w = g.world, t = w.towns[0], m = w.companies.find((c: any) => c.kind === 'miners'); w.companies.push({ ...structuredClone(m), id: w.nextId++, owner: 0, homeId: t.id, x: t.x + 20, z: t.z + 36, order: { type: 'counter-dig', tunnelId: w.tunnels[0].id }, state: 'ready' }); for (let i = 0; i < 400 && !(w.tunnels[1] && w.tunnels[0].progress + w.tunnels[1].progress > 0.93); i++) g.skip(1); },
+  mouth: g => { SCENES.mine(g); const t = g.world.towns[0]; g.cutTown = null; g.select([]); g.renderer.jump(t.x + 36, t.z + 12); g.renderer.setZoom(110); },
+  dig: g => { SCENES.mine(g); const w = g.world, [t, o] = w.towns; w.tunnels = []; t.owner = 1; o.owner = 0; w.companies = w.companies.filter((c: any) => c.kind === 'miners'); const m = w.companies[0]; Object.assign(m, { owner: 0, homeId: o.id, state: 'ready', order: { type: 'hold' } }); w.players[0].known = [t.id, o.id]; g.skip(2); g.select([m.id]); g.cutTown = t.id; },
   // One capital through the later ages, on layers it really buried.
   age: g => { const w = g.world, t = w.towns[0], to = g.wanted ?? 3; w.config.maxAge = 6; w.players[1].controller = 'human';
     const rich = () => Object.assign(w.players[0].goods, { grain: 9000, timber: 9000, clay: 9000, metal: 9000 }), set = (kinds: string[]) => kinds.forEach((kind, i) => { t.plots[i] = { kind, progress: 1, health: 300 }; });
@@ -100,7 +108,10 @@ const ON: Record<string, string> = { ruins: 'seven-ruins', settled: 'seven-ruins
 
 /** Scenes on other land than the usual. */
 const SEEDS: Record<string, number> = { coast: 9 };
-const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(SCENES);
+const asked = process.argv.slice(2);
+/** `--part=2/3` takes every third picture, so that several machines can share the work. */
+const [part, parts] = asked.find(a => a.startsWith('--part='))?.slice(7).split('/').map(Number) ?? [1, 1];
+const some = asked.filter(a => !a.startsWith('--')), names = (some.length ? some : Object.keys(SCENES)).filter((_, i) => i % parts === part - 1);
 mkdirSync('shots', { recursive: true });
 const server = await preview({ preview: { port: 4179, host: '127.0.0.1' }, logLevel: 'error' });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });

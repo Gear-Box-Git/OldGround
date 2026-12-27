@@ -42,7 +42,7 @@ export type CommandBody =
   | { type: 'charge'; companyIds: EntityId[] }
   | { type: 'halt'; companyIds: EntityId[] }
   | { type: 'set-frontage'; companyIds: EntityId[]; frontage: number }
-  | { type: 'dig'; companyIds: EntityId[]; townId: EntityId; layer: number; slot: number }
+  | { type: 'dig'; companyIds: EntityId[]; townId: EntityId; layer: number; slot: number; queue: boolean }
   /** Gives companies at home the gear of their town's age, and fills their ranks from its people. */
   | { type: 'refit'; companyIds: EntityId[] }
   /** Heavy guns shell the mound of an enemy town, and the newest gifts in it are lost one by one. */
@@ -110,7 +110,9 @@ export type SimEvent =
   /** The one alarm for a tunnel. It leads to the cutaway. */
   | { type: 'tunnel-spotted'; tunnelId: EntityId; townId: EntityId }
   /** It was met from below, or its miners are gone. */
-  | { type: 'tunnel-lost'; tunnelId: EntityId; owner: PlayerId; by: PlayerId | null; townId: EntityId }
+  | { type: 'tunnel-lost'; tunnelId: EntityId; owner: PlayerId; by: PlayerId | null; townId: EntityId; /** Whether the town knew of it. */ spotted: boolean }
+  /** Miners in a counter-tunnel were beaten back, and the attackers dig on. */
+  | { type: 'counter-lost'; tunnelId: EntityId; owner: PlayerId; townId: EntityId }
   /** Two tunnels have broken into each other, and the miners fight below. Told once for each `byId`, the counter-tunnel. */
   | { type: 'tunnel-met'; tunnelId: EntityId; byId: EntityId; townId: EntityId }
   /** Miners broke in, or guns cracked the mound. `by` is whose they were. */

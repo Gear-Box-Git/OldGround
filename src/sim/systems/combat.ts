@@ -179,7 +179,8 @@ export function wound(c: Company, damage: number): number {
   return fallen;
 }
 
-function credit(world: World, ctx: SimContext, c: Company, fallen: number): void {
+/** Men felled count towards the next rank. */
+export function credit(world: World, ctx: SimContext, c: Company, fallen: number): void {
   c.record.felled += fallen;
   const learns = boost(world, c.owner, 'learning');
   while (c.rank < 3 && c.record.felled * learns >= B.felled[c.rank + 1]) { c.rank++; ctx.events.push({ type: 'ranked', companyId: c.id, rank: c.rank }); }

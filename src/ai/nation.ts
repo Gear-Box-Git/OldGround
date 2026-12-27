@@ -160,7 +160,8 @@ function recruit(m: Mind, towns: Town[], buy: (w: Want | null, keep?: boolean) =
     if (buy(muster(m, t, false))) return;
   }
 }
-const armySize = (m: Mind): number => m.world.companies.filter(c => c.owner === m.player && !c.scouts && c.state !== 'broken').length;
+/** Miners are not soldiers: see tunnels.ts. */
+const armySize = (m: Mind): number => m.world.companies.filter(c => c.owner === m.player && !c.scouts && c.kind !== 'miners' && c.state !== 'broken').length;
 /** How many companies the nation can feed and still work its fields. */
 function wantedArmy(m: Mind): number {
   let people = 0;
@@ -187,7 +188,7 @@ function standingFor(m: Mind): number {
 
 /** `only` leaves the choice to someone who knows what is missing. */
 function muster(m: Mind, t: Town, urgent: boolean, only?: UnitKind[]): Want | null {
-  const { world } = m, mine = world.companies.filter(c => c.owner === m.player && !c.scouts && c.state !== 'broken');
+  const { world } = m, mine = world.companies.filter(c => c.owner === m.player && !c.scouts && c.kind !== 'miners' && c.state !== 'broken');
   if (mine.length >= m.level.companies) return null;
   const mix = armyMix(m.who, m.foes, m.level.counters), kinds: UnitKind[] = [], count = (k: UnitKind): number => mine.filter(c => c.kind === k).length;
   if (only) kinds.push(...only);

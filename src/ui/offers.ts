@@ -15,6 +15,7 @@ import { talk } from './pacts.ts';
 import { crack, refit, standing } from './refit.ts';
 import { bell, rails } from './works.ts';
 import type { Game, Placement } from './panel.ts';
+import { belowOffers } from './tunnels.ts';
 import { seaOffers } from './sea.ts';
 import { study } from './study.ts';
 
@@ -40,6 +41,8 @@ export interface Offer {
   does: CommandBody | Placement | (() => void);
   /** Stands above the bar as a card, with `about` in full view. */
   card?: boolean;
+  /** Stands there whatever else goes on: while something is being placed, and in a town that takes no orders. */
+  alarm?: boolean;
   /** Said by the tip after `about`, when the card has no room for it. */
   more?: string;
   /** What it costs, on a line of its own. For cards. */
@@ -66,7 +69,7 @@ const camp: Offers = (_, on) => (on.type === 'army' && on.companies.some(walks)
   ? [{ id: 'build-depot', label: 'Pitch a camp', about: `A camp near the front keeps bread for every company close to it. Costs ${price(BALANCE.depot.cost)}`, does: CAMP }] : []);
 
 /** In the order they stand on the screen. */
-const OFFERS: readonly Offers[] = [study, landmarks, walls, talk, camp, bell, rails, refit, crack, air, standing, landOffers, seaOffers];
+const OFFERS: readonly Offers[] = [belowOffers, study, landmarks, walls, talk, camp, bell, rails, refit, crack, air, standing, landOffers, seaOffers];
 
 export const offersFor = (game: Game, on: Picked): Offer[] => OFFERS.flatMap(o => o(game, on));
 export const isPlacement = (does: Offer['does']): does is Placement => typeof does === 'object' && 'body' in does;

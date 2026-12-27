@@ -20,7 +20,7 @@ import { addCompany } from '../src/sim/spawn.ts';
 import { Bench } from './helpers.ts';
 
 /** Promised by an idea, a landmark or a rare good, and waiting for the area that builds the thing it changes. Take a line away when the stat is read. */
-const WAITING: readonly Stat[] = ['dig', 'listen'];
+const WAITING: readonly Stat[] = [];
 
 const code = (dir: string): string => readdirSync(dir, { withFileTypes: true }).map(f => (f.isDirectory() ? code(`${dir}/${f.name}`) : readFileSync(`${dir}/${f.name}`, 'utf8'))).join('\n');
 
@@ -109,7 +109,6 @@ test('what has no rules yet cannot be ordered, and says so', () => {
   const b = new Bench(3, { maxAge: 6 }).rich().build('workshop');
   b.town.age = 6; b.town.people = 100;
   const no = (c: Parameters<Bench['run']>[1]): void => { expect(b.run(1, c)).toContainEqual(expect.objectContaining({ type: 'rejected' })); };
-  no({ type: 'muster', player: 0, townId: b.town.id, kind: 'miners', standing: false });
   no({ type: 'move-town', player: 0, townId: b.town.id, x: 100, z: 100 });
 });
 
