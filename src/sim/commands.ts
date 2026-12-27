@@ -4,11 +4,11 @@
  */
 import type { IdeaKind } from './data/ideas.ts';
 import type { LandmarkKind } from './data/landmarks.ts';
-import type { Age, BuildingKind, Clock, EntityId, Good, PlayerId, Priority, Rare, Work, World } from './types.ts';
+import type { Age, BuildingKind, Clock, EntityId, Good, PlayerId, Priority, Rare, Why, Work, World } from './types.ts';
 import type { SimContext } from './systems/system.ts';
 
 export type CommandBody =
-  /** Building, calling up, lanes, roads, new towns, settled ruins and lookouts: started at once, or not at all. */
+  /** Building, calling up, lanes, rails, roads, new towns, settled ruins, lookouts and landmarks: started at once, or not at all. */
   | Work
   /** The same, started as soon as it can be. It costs nothing until then. With `now` it starts at once if possible, ahead of the list, and only goes on the list if not. */
   | { type: 'plan'; work: Work; now: boolean }
@@ -27,11 +27,8 @@ export type CommandBody =
   | { type: 'repair-walls'; townId: EntityId }
   // land and roads
   | { type: 'build-depot'; x: number; z: number }
-  | { type: 'build-landmark'; townId: EntityId; kind: LandmarkKind; x: number; z: number }
   /** Joins the docks of two towns. Goods flow to the second, which is the capital. */
   | { type: 'open-sea-road'; fromId: EntityId; toId: EntityId }
-  /** Turns a road into a railway. */
-  | { type: 'lay-rails'; roadId: EntityId }
   /** Veyle: buys a buried building out of a ruin and ships it to the capital. */
   | { type: 'buy-gift'; ruinId: EntityId; layer: number; slot: number }
   // armies
@@ -46,14 +43,20 @@ export type CommandBody =
   | { type: 'halt'; companyIds: EntityId[] }
   | { type: 'set-frontage'; companyIds: EntityId[]; frontage: number }
   | { type: 'dig'; companyIds: EntityId[]; townId: EntityId; layer: number; slot: number }
+  /** Gives companies at home the gear of their town's age, and fills their ranks from its people. */
+  | { type: 'refit'; companyIds: EntityId[] }
+  /** Heavy guns shell the mound of an enemy town, and the newest gifts in it are lost one by one. */
+  | { type: 'crack'; companyIds: EntityId[]; townId: EntityId; queue: boolean }
   | { type: 'counter-dig'; companyIds: EntityId[]; tunnelId: EntityId }
   // study
   | { type: 'study'; townId: EntityId; layer: number; slot: number }
   | { type: 'choose-idea'; townId: EntityId; idea: IdeaKind }
   // rivals
-  | { type: 'offer-pact'; to: PlayerId; kind: 'trade' | 'sight' | 'ally' }
-  | { type: 'answer-pact'; from: PlayerId; kind: 'trade' | 'sight' | 'ally'; accept: boolean }
-  | { type: 'break-pact'; to: PlayerId }
+  /** `why` is for computers, so that a player can follow them. People send null. */
+  | { type: 'offer-pact'; to: PlayerId; kind: 'trade' | 'sight' | 'ally'; why: Why | null }
+  | { type: 'answer-pact'; from: PlayerId; kind: 'trade' | 'sight' | 'ally'; accept: boolean; why: Why | null }
+  /** Gives notice. The pact ends a little later. */
+  | { type: 'break-pact'; to: PlayerId; why: Why | null }
   /** The host gives a player who left to a computer, or back when they return. */
   | { type: 'set-controller'; controller: 'human' | 'computer' }
   | { type: 'resign' };
@@ -108,7 +111,10 @@ export type SimEvent =
   | { type: 'tunnel-spotted'; tunnelId: EntityId; townId: EntityId }
   /** It was met from below, or its miners are gone. */
   | { type: 'tunnel-lost'; tunnelId: EntityId; owner: PlayerId; by: PlayerId | null; townId: EntityId }
-  | { type: 'gift-lost'; townId: EntityId; layer: number; slot: number }
+  /** Two tunnels have broken into each other, and the miners fight below. Told once for each `byId`, the counter-tunnel. */
+  | { type: 'tunnel-met'; tunnelId: EntityId; byId: EntityId; townId: EntityId }
+  /** Miners broke in, or guns cracked the mound. `by` is whose they were. */
+  | { type: 'gift-lost'; townId: EntityId; layer: number; slot: number; by: PlayerId }
   | { type: 'town-captured'; townId: EntityId; from: PlayerId; by: PlayerId }
   | { type: 'study-started'; townId: EntityId; layer: number; slot: number }
   | { type: 'study-finished'; townId: EntityId; player: PlayerId }
@@ -123,15 +129,31 @@ export type SimEvent =
   | { type: 'rare-gained'; player: PlayerId; rare: Rare }
   | { type: 'rare-lost'; player: PlayerId; rare: Rare }
   | { type: 'gift-bought'; ruinId: EntityId; by: PlayerId; cartId: EntityId }
+  /** A bought gift has reached the capital and lies in this layer. */
+  | { type: 'gift-landed'; townId: EntityId; layer: number; slot: number }
+  /** Enemy warships have shut a port, or it is open again. */
+  | { type: 'blockade'; townId: EntityId; by: PlayerId; shut: boolean }
+  /** Warships have sunk a building on a raft. */
+  | { type: 'raft-lost'; townId: EntityId; plot: number; kind: BuildingKind; by: PlayerId; x: number; z: number }
   | { type: 'town-moving'; townId: EntityId }
   | { type: 'town-settled'; townId: EntityId }
   | { type: 'bell'; townId: EntityId; ringing: boolean }
   /** A company has taken up the weapons of a later age. */
   | { type: 'refitted'; companyId: EntityId; gear: Age }
+  | { type: 'rails-laid'; roadId: EntityId }
+  /** Heavy guns have hit the mound. `share` of the damage that breaks its newest gift is done. */
+  | { type: 'mound-hit'; townId: EntityId; companyId: EntityId; share: number }
+  /** There is nothing left to pay a standing company with. It will go home before long. */
+  | { type: 'unpaid'; companyId: EntityId; owner: PlayerId }
   | { type: 'victory-clock'; how: Clock['how']; team: number; running: boolean }
-  | { type: 'pact'; a: PlayerId; b: PlayerId; kind: 'trade' | 'sight' | 'ally'; made: boolean }
+  /** Signed, or over. `by` signed it last or ended it, and is null when one side is out of the match. */
+  | { type: 'pact'; a: PlayerId; b: PlayerId; kind: 'trade' | 'sight' | 'ally'; made: boolean; by: PlayerId | null; early: boolean }
+  /** Someone has given notice, and it ends at the tick `at`. */
+  | { type: 'pact-ending'; by: PlayerId; to: PlayerId; kind: 'trade' | 'sight' | 'ally'; at: number; early: boolean; why: Why | null }
   | { type: 'player-out'; player: PlayerId }
-  | { type: 'pact-offered'; from: PlayerId; to: PlayerId; kind: 'trade' | 'sight' | 'ally' }
+  | { type: 'pact-offered'; from: PlayerId; to: PlayerId; kind: 'trade' | 'sight' | 'ally'; why: Why | null }
+  /** `to` turned down what `from` offered. */
+  | { type: 'pact-refused'; from: PlayerId; to: PlayerId; kind: 'trade' | 'sight' | 'ally'; why: Why | null }
   /** A ringed town has just been cut off: nothing gets in, and its people begin to starve. */
   | { type: 'cut-off'; townId: EntityId }
   /** Someone has claimed a find. */

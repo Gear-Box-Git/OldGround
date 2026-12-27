@@ -8,6 +8,7 @@
  */
 import { BALANCE } from '../data/balance.ts';
 import { BUILDINGS } from '../data/buildings.ts';
+import { LANDMARKS } from '../data/landmarks.ts';
 import { UNITS } from '../data/units.ts';
 import { WAYS } from '../data/ways.ts';
 import { dist } from '../core/dmath.ts';
@@ -33,15 +34,17 @@ export function workCost(world: World, w: Work, player: PlayerId): Partial<Goods
     case 'build': return buildCost(world, player, w.kind);
     case 'muster': return musterCost(world, player, w.kind, findTown(world, w.townId)?.age ?? 0);
     case 'add-lane': { const road = findRoad(world, w.roadId); return road ? laneCost(world, road) : {}; }
+    case 'lay-rails': return {};
     case 'build-road': return BALANCE.roads.newRoadCost;
     case 'found-town': return foundCost(world, player);
     case 'settle-ruin': return settleCost(world, player);
     case 'build-lookout': return BALANCE.lookout.cost;
+    case 'build-landmark': return LANDMARKS[w.kind].cost;
   }
 }
 
 const handler = (type: CommandType): Handler<CommandType> | undefined => { for (const s of ALL) { const h = s.handlers?.[type]; if (h) return h as unknown as Handler<CommandType>; } return undefined; };
-const checkNow = (world: World, w: Work, player: PlayerId, ctx: SimContext): string | null => handler(w.type)!.check(world, { ...w, player }, ctx);
+const checkNow = (world: World, w: Work, player: PlayerId, ctx: SimContext): string | null => { const h = handler(w.type); return h ? h.check(world, { ...w, player }, ctx) : NOT_YET; };
 
 /** Plots that a plan already counts on. */
 export const plannedPlots = (world: World, town: Town): number[] => world.players[town.owner].plans.flatMap(p => (p.work.type === 'build' && p.work.townId === town.id ? [p.work.plot] : []));
@@ -81,6 +84,7 @@ function hopeless(world: World, w: Work, player: PlayerId, ctx: SimContext): str
       const lanes = road.lanes + (road.laneProgress >= 0 ? 1 : 0) + plans.filter(p => p.work.type === 'add-lane' && p.work.roadId === road.id).length;
       return lanes >= WAYS[road.way].maxLanes ? 'This road is as wide as it can be' : null;
     }
+    case 'lay-rails': return checkNow(world, w, player, ctx);
     case 'build-road': {
       if (plans.some(p => sameRoad(p.work, w))) return 'That road is planned already';
       const why = checkNow(world, w, player, ctx);
@@ -103,22 +107,29 @@ function hopeless(world: World, w: Work, player: PlayerId, ctx: SimContext): str
       if (sites.some(s => dist(s.x, s.z, w.x, w.z) < BALANCE.lookout.apart)) return 'Too close to a lookout you have planned';
       return lookoutProblem(world, ctx, player, w.x, w.z) ?? (world.lookouts.filter(l => l.owner === player).length + sites.length >= most ? `You can keep ${most} lookouts: ${BALANCE.lookout.perTown} for each town` : null);
     }
+    case 'build-landmark': {
+      if (plans.some(p => p.work.type === 'build-landmark' && p.work.kind === w.kind)) return 'That landmark is planned already';
+      const why = checkNow(world, w, player, ctx);
+      return why === lacks(world.players[player].goods, workCost(world, w, player)) ? null : why;
+    }
   }
 }
 
 /** Towns a nation has, and those it has planned. */
 const townsToCome = (world: World, player: PlayerId): number => world.towns.filter(t => t.owner === player && !t.free).length + world.players[player].plans.filter(p => p.work.type === 'found-town' || p.work.type === 'settle-ruin').length;
 
-/** The town or road is gone, or somebody else's now, or the road is as good as it gets, so nothing can come of the plan. */
+/** The town or road is gone, or somebody else's now, or the road is as good as it gets, or someone has finished the landmark, so nothing can come of the plan. */
 function lost(world: World, w: Work, player: PlayerId): boolean {
   const mine = (id: number): Town | undefined => { const t = findTown(world, id); return t && t.owner === player && !t.free ? t : undefined; };
   switch (w.type) {
     case 'build': case 'muster': return !mine(w.townId);
     case 'add-lane': { const road = findRoad(world, w.roadId); return road?.owner !== player || road.lanes + (road.laneProgress >= 0 ? 1 : 0) >= WAYS[road.way].maxLanes; }
+    case 'lay-rails': { const road = findRoad(world, w.roadId); return road?.owner !== player || road.way !== 'road' || road.rails !== undefined; }
     case 'build-road': return !mine(w.fromId) || !mine(w.toId)?.capital || world.roads.filter(r => r.a === w.fromId && r.b === w.toId).length >= BALANCE.roads.maxRoutes;
     case 'found-town': return !mine(w.fromId);
     case 'settle-ruin': return !mine(w.fromId) || !findRuin(world, w.ruinId);
     case 'build-lookout': return false;
+    case 'build-landmark': return !mine(w.townId) || world.landmarks.some(l => l.kind === w.kind && l.progress >= 1);
   }
 }
 
@@ -127,6 +138,7 @@ function stuck(world: World, ctx: SimContext, w: Work, player: PlayerId): boolea
   if (w.type === 'found-town') return siteProblem(world, ctx, player, w.x, w.z, OPEN) !== OPEN;
   if (w.type === 'settle-ruin') { const r = findRuin(world, w.ruinId); return !r || ruinProblem(world, ctx, player, r, OPEN) !== OPEN; }
   if (w.type === 'build-lookout') return lookoutProblem(world, ctx, player, w.x, w.z) !== null;
+  if (w.type === 'build-landmark') { const why = checkNow(world, w, player, ctx); return why !== null && why !== lacks(world.players[player].goods, workCost(world, w, player)); }
   const t = w.type === 'build' || w.type === 'muster' ? findTown(world, w.townId) : undefined;
   return !!t && (w.type === 'build' ? t.plots[w.plot] !== null : w.type === 'muster' && (fullStrength(world, player) || !comes(world, t, UNITS[w.kind].from)));
 }

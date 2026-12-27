@@ -1,5 +1,6 @@
 /** Every system, in the order it runs within a tick. The order is part of the contract. */
 import type { CommandType, Handler } from '../commands.ts';
+import { air } from './air.ts';
 import { combat } from './combat.ts';
 import { economy } from './economy.ts';
 import { finds } from './finds.ts';
@@ -8,6 +9,7 @@ import { movement } from './movement.ts';
 import { pacts } from './pacts.ts';
 import { plans } from './plans.ts';
 import { lookouts } from './lookouts.ts';
+import { refit } from './refit.ts';
 import { roads } from './roads.ts';
 import { ruins } from './ruins.ts';
 import { siege } from './siege.ts';
@@ -19,7 +21,7 @@ import { towns } from './towns.ts';
 import { tunnels } from './tunnels.ts';
 import { victory } from './victory.ts';
 
-export const SYSTEMS: readonly System[] = [plans, towns, economy, roads, supply, movement, combat, siege, tunnels, sight, study, finds, ruins, lookouts, landmarks, pacts, victory];
+export const SYSTEMS: readonly System[] = [plans, towns, economy, roads, supply, refit, movement, air, combat, siege, tunnels, sight, study, finds, ruins, lookouts, landmarks, pacts, victory];
 
 ALL.push(...SYSTEMS);
 
