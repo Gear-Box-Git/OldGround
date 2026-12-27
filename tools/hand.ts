@@ -36,6 +36,8 @@ const pass = (seconds: number): Promise<void> => page.evaluate(s => {
   for (let left = Math.round(s * 10); left > 0; left -= 5) {
     const g = o.session, n = Math.min(5, left);
     (window as any).passTime(n * 100);
+    // Nothing is drawn while time goes by, so the view has to be brought along for the next click.
+    if (g && left <= 5) { g.renderer.gl.setPixelRatio(0.1); for (let i = 0; i < 6; i++) g.draw(0.1); }
     if (!g) { o.chronicles.desk?.draw(0.1); continue; }
     // A card that stops the match stops it here too.
     if (g.input && !g.paused && !g.world.outcome) { g.skip(Math.round(n * g.speed)); for (const p of g.panels) p.update?.(g); g.input.update(0); }
