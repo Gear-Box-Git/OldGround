@@ -12,7 +12,7 @@ mkdirSync('shots', { recursive: true });
 const errors: string[] = [];
 async function copy(): Promise<{ app: ElectronApplication; page: Page }> {
   // Each copy keeps its own settings, as on its own machine.
-  const app = await _electron.launch({ args: ['.', '--no-sandbox', '--enable-unsafe-swiftshader', `--user-data-dir=${mkdtempSync(join(tmpdir(), 'oldground-'))}`] });
+  const app = await _electron.launch({ args: ['.', '--no-sandbox', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', `--user-data-dir=${mkdtempSync(join(tmpdir(), 'oldground-'))}`] });
   const page = await app.firstWindow();
   page.on('pageerror', e => errors.push(e.message));
   page.setDefaultTimeout(60_000);
