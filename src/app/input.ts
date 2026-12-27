@@ -1,12 +1,14 @@
 /** Mouse and keyboard on the land. */
 import { dist } from '../sim/core/dmath.ts';
 import { plotPosition, TOWN_RADIUS } from '../sim/geometry.ts';
+import { plannedPlots } from '../sim/systems/plans.ts';
 import { canSee, knowsTown } from '../sim/view.ts';
 import { groundAt } from '../render/ground.ts';
 import type { Mark } from '../render/view.ts';
 import type { CommandBody, Company, Town } from '../sim/index.ts';
-import { act, myCapital, picked, shownTown, stopTurning } from '../ui/actions.ts';
+import { act, arrange, myCapital, picked, prospect, shownTown, stopTurning } from '../ui/actions.ts';
 import { boxOpen, el } from '../ui/dom.ts';
+import { stops } from '../ui/orders.ts';
 import { pickGroup } from '../ui/groups.ts';
 import { actionFor, type Action } from '../ui/keys.ts';
 import type { Game, Spot } from '../ui/panel.ts';
@@ -90,8 +92,9 @@ export class Input {
 
   /** The free plot under a point, or the nearest one within reach. */
   private plotAt(town: Town, g: Spot | null, reach: number): number | null {
+    const planned = plannedPlots(this.game.world, town);
     let best: number | null = null, bd = reach;
-    if (g) town.plots.forEach((p, i) => { if (p) return; const at = plotPosition(town, i), d = dist(at.x, at.z, g.x, g.z); if (d < bd) { bd = d; best = i; } });
+    if (g) town.plots.forEach((p, i) => { if (p || planned.includes(i)) return; const at = plotPosition(town, i), d = dist(at.x, at.z, g.x, g.z); if (d < bd) { bd = d; best = i; } });
     return best;
   }
 
@@ -104,13 +107,12 @@ export class Input {
     const town = game.world.towns.find(t => t.id === p.townId), plot = town ? this.plotAt(town, g, 9) : null;
     return plot === null ? null : { type: 'build', townId: p.townId, plot, kind: p.build };
   }
-  /** Places it. `more` keeps the hand full for another. */
+  /** Places it, or plans it when it has to wait. `more` puts it at the end of the plans and keeps the hand full for another building. */
   private place(body: CommandBody | null, more: boolean): void {
     const { game } = this;
     if (!body) return;
-    const why = game.why(body);
-    if (why) { game.tell(why, { bad: true }); return; }
-    game.send(body);
+    if (body.type === 'build' || body.type === 'found-town') { if (!arrange(game, body, more)) return; }
+    else { const why = game.why(body); if (why) { game.tell(why, { bad: true }); return; } game.send(body); }
     if (!more || body.type !== 'build') { game.placing = null; if (body.type === 'build') game.menu = 'none'; }
   }
 
@@ -151,7 +153,7 @@ export class Input {
     const foe = [...world.companies, ...world.towns].find(t => t.id === id && world.players[t.owner].team !== team);
     if (foe) { this.mark('attack', foe.x, foe.z); this.give({ type: 'attack', companyIds, targetId: foe.id, queue: e.shiftKey }); return; }
     const friend = dragged ? undefined : world.carts.find(c => c.owner === me && dist(c.x, c.z, to.x, to.z) < 6) ?? world.companies.find(c => c.id === id && !companyIds.includes(c.id));
-    if (friend) { this.mark('go', friend.x, friend.z); this.give({ type: 'guard', companyIds, targetId: friend.id }); return; }
+    if (friend) { this.mark('go', friend.x, friend.z); this.give({ type: 'guard', companyIds, targetId: friend.id, queue: e.shiftKey }); return; }
     const cx = group.reduce((n, c) => n + c.x, 0) / group.length, cz = group.reduce((n, c) => n + c.z, 0) / group.length;
     const fx = dragged ? to.x - from.x : from.x - cx, fz = dragged ? to.z - from.z : from.z - cz, l = Math.hypot(fx, fz) || 1;
     this.mark('go', from.x, from.z, fx / l, fz / l);
@@ -169,20 +171,18 @@ export class Input {
     const p = game.placing;
     if (p === 'town' || p === 'depot') {
       const g = over ? this.ground(at) : null, body = g && this.site(at);
-      game.siteProblem = !body ? 'Point at your land' : game.why(body);
+      const seen = body?.type === 'found-town' ? prospect(game, body) : null;
+      game.siteProblem = !body ? 'Point at your land' : seen ? seen.never : game.why(body);
+      game.siteWaits = seen?.wait ?? null;
       if (g) out.push({ kind: game.siteProblem ? 'bad' : 'good', x: g.x, z: g.z, fx: 0, fz: 0, age: 0, size: p === 'town' ? TOWN_RADIUS + 4 : 8 });
     } else if (p) {
       const town = game.world.towns.find(t => t.id === p.townId), near = town && over ? this.plotAt(town, this.ground(at), 9) : null;
-      if (!town || town.owner !== game.me || !town.plots.includes(null)) game.placing = null;
-      else town.plots.forEach((b, i) => { if (!b) { const s = plotPosition(town, i); out.push({ kind: i === near ? 'good' : 'plot', x: s.x, z: s.z, fx: 0, fz: 0, age: 0, size: i === near ? 5 : 4 }); } });
+      const planned = town ? plannedPlots(game.world, town) : [];
+      if (!town || town.owner !== game.me || !town.plots.some((b, i) => !b && !planned.includes(i))) game.placing = null;
+      else town.plots.forEach((b, i) => { if (!b && !planned.includes(i)) { const s = plotPosition(town, i); out.push({ kind: i === near ? 'good' : 'plot', x: s.x, z: s.z, fx: 0, fz: 0, age: 0, size: i === near ? 5 : 4 }); } });
     }
-    // Where the picked companies are going. Those that march together share one sign.
-    const shown: Spot[] = [];
-    for (const c of picked(game)) for (const o of [c.order, ...c.queue]) {
-      const to = o.type === 'move' ? o.march ?? o : o.type === 'attack' ? game.world.companies.find(t => t.id === o.targetId && canSee(game.world, game.me, t)) ?? game.world.towns.find(t => t.id === o.targetId && knowsTown(game.world, game.me, t)) : null;
-      if (!to || shown.length >= 12 || shown.some(s => dist(s.x, s.z, to.x, to.z) < 30)) continue;
-      shown.push(to); out.push({ kind: 'order', x: to.x, z: to.z, fx: o.type === 'move' ? o.fx : 0, fz: o.type === 'move' ? o.fz : 0, age: 0, size: 5 });
-    }
+    // Where the picked companies are going, and in which order.
+    for (const s of stops(game)) out.push({ kind: 'order', x: s.x, z: s.z, fx: s.fx, fz: s.fz, age: 0, size: 5, from: s.from ?? undefined });
     return out;
   }
 
@@ -210,10 +210,10 @@ export class Input {
       return;
     }
     const action = actionFor(e.code);
-    if (action) this.run(action, me);
+    if (action) this.run(action, me, e.shiftKey);
   }
 
-  private run(action: Action, me: number): void {
+  private run(action: Action, me: number, later: boolean): void {
     const { game } = this, { world } = game;
     // While you choose what to bury, only the view and the way out work.
     if (game.burying && !['turn', 'alarm', 'faster', 'slower'].includes(action)) return;
@@ -226,7 +226,7 @@ export class Input {
       case 'alarm': if (game.burying) stopTurning(game); if (!this.options.goToAlarm()) game.tell('No alarms so far'); break;
       case 'faster': this.options.faster(1); break;
       case 'slower': this.options.faster(-1); break;
-      default: act(game, action);
+      default: act(game, action, later);
     }
   }
 

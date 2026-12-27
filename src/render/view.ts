@@ -3,7 +3,7 @@ import type * as THREE from 'three';
 import type { SimEvent, World } from '../sim/index.ts';
 
 /** `go` and `attack` flash when an order is given, `order` stays while it is carried out, `plot` is a free plot to build on. */
-export interface Mark { kind: 'go' | 'attack' | 'good' | 'bad' | 'order' | 'plot'; x: number; z: number; /** Facing, or 0, 0 for none. */ fx: number; fz: number; age: number; size: number }
+export interface Mark { kind: 'go' | 'attack' | 'good' | 'bad' | 'order' | 'plot'; x: number; z: number; /** Facing, or 0, 0 for none. */ fx: number; fz: number; age: number; size: number; /** Draws a line from here: the order before this one. */ from?: { x: number; z: number } }
 
 export interface View {
   world: World;

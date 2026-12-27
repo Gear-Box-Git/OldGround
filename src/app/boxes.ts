@@ -88,7 +88,8 @@ export function howBox(): HTMLElement {
   const rows: [string, string][] = [
     ['Left click or drag', 'Pick a town, a road or companies. Double-click picks every company of that kind'],
     ['Right click', 'March, attack an enemy, or guard a friend. Drag to choose which way to face'],
-    ['Shift', 'Add to what is picked, or give an order for afterwards'],
+    ['Shift', 'Add to what is picked. With an order: do it after the others. With a building or company: put it at the end of the planned work'],
+    [keyOf('drop'), 'Drop the last order that waits'],
     [`${keyOf('up')}${keyOf('left')}${keyOf('down')}${keyOf('right')}, arrows, edges`, `Move. The wheel goes closer. ${pair('spinLeft', 'spinRight')} turn`],
     [`Hold ${keyOf('cut')}`, 'Cut the ground open'],
     [keyOf('alarm'), 'Go to the last alarm'],

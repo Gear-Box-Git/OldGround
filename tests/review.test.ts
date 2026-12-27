@@ -61,7 +61,7 @@ test('a march goes round a walled enemy town, and guarding is no way through a w
   b.run(1, { type: 'move', player: 0, companyIds: [c.id], x: t.x + dir * 8, z: t.z + 62, fx: 0, fz: 1, queue: false });
   b.run(900);
   expect(dist(c.x, c.z, t.x + dir * 8, t.z + 62)).toBeLessThan(6);
-  expect(b.run(1, { type: 'guard', player: 0, companyIds: [c.id], targetId: t.id })).toContainEqual(expect.objectContaining({ type: 'rejected' }));
+  expect(b.run(1, { type: 'guard', player: 0, companyIds: [c.id], targetId: t.id, queue: false })).toContainEqual(expect.objectContaining({ type: 'rejected' }));
 });
 
 test('formations stay on the map, and queued orders survive', () => {

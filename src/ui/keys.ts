@@ -5,7 +5,7 @@ export const ACTIONS = {
   cut: ['Cut the ground open (hold)', 'Space'], alarm: ['Go to the last alarm', 'KeyZ'],
   home: ['Your capital', 'KeyH'], next: ['Next town', 'Tab'], army: ['Pick every company', 'KeyF'], idle: ['Pick companies with nothing to do', 'KeyI'],
   build: ['Build', 'KeyB'], muster: ['Call up', 'KeyR'], turn: ['Turn to the next age', 'KeyT'], found: ['Found a town', 'KeyN'], lane: ['Add a lane', 'KeyL'],
-  charge: ['Charge', 'KeyC'], halt: ['Halt', 'KeyX'], shape: ['Change formation', 'KeyV'], guard: ['Guard the carts', 'KeyG'], dismiss: ['Send home', 'KeyJ'],
+  charge: ['Charge', 'KeyC'], halt: ['Halt', 'KeyX'], shape: ['Change formation', 'KeyV'], guard: ['Guard the carts', 'KeyG'], dismiss: ['Send home', 'KeyJ'], drop: ['Drop the last order', 'Backspace'],
   pause: ['Pause', 'KeyP'], faster: ['Faster', 'Equal'], slower: ['Slower', 'Minus'],
 } as const satisfies Record<string, readonly [string, string]>;
 export type Action = keyof typeof ACTIONS;
