@@ -20,6 +20,17 @@ jobs:
       - name: Lose a match and find it again
         run: npm run try
       - run: npm run frames
+  # Drawing without a graphics card takes about half a minute a picture, so it has a machine to itself.
+  pictures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium-headless-shell
       - run: npm run shots
       - uses: actions/upload-artifact@v7
         if: always()
