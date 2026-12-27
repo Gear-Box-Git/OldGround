@@ -116,6 +116,7 @@ function connect(win: BrowserWindow): Wires {
   const beacon = (b: Partial<Beacon> | null): Beacon => ({ name: String(b?.name).slice(0, 40), build: String(b?.build).slice(0, 80), players: Number(b?.players) | 0, seats: Number(b?.seats) | 0 });
   ipcMain.handle('wires:host', (e, b) => (ours(e) ? wires.host(beacon(b)) : null));
   ipcMain.handle('wires:join', (e, address) => (ours(e) ? wires.join(String(address)) : null));
+  ipcMain.handle('wires:open', e => (ours(e) ? wires.open() : null));
   ipcMain.handle('wires:find', e => (ours(e) ? wires.find() : []));
   ipcMain.on('wires:describe', (e, b) => { if (ours(e)) wires.describe(beacon(b)); });
   ipcMain.on('wires:stop', e => { if (ours(e)) void wires.stop(); });

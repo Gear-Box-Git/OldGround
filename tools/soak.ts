@@ -18,7 +18,7 @@ const PORT = 48800, goal = minutes * 600;
 
 let hear: Parameters<Bridge['listen']>[0] = () => {};
 const wires = new Wires(e => hear(e), PORT);
-const desktop = new Desktop({ host: b => wires.host(b), join: a => wires.join(a), find: () => wires.find(), describe: b => wires.describe(b), stop: () => void wires.stop(), send: (i, t) => wires.send(i, t), close: i => wires.close(i), listen: h => { hear = h; } });
+const desktop = new Desktop({ host: b => wires.host(b), open: () => wires.open(), join: a => wires.join(a), find: () => wires.find(), describe: b => wires.describe(b), stop: () => void wires.stop(), send: (i, t) => wires.send(i, t), close: i => wires.close(i), listen: h => { hear = h; } });
 const pause = (ms = 0): Promise<void> => new Promise(r => { if (ms) setTimeout(r, ms); else setImmediate(r); });
 const clock = (tick: number): string => `${Math.floor(tick / 600)}:${String(Math.floor(tick / 10) % 60).padStart(2, '0')}`;
 

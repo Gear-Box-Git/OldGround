@@ -40,7 +40,9 @@ Start with a kiln, a granary and a barracks. At 200 clay and 20 people, turn to 
 
 ## Playing with others
 
-Choose *Play together* on the title screen. One player hosts, and up to seven join. On the same network the match shows up in everyone's list. Over the internet the host opens TCP port 47624 on their router and gives the others their address. Everyone needs the same version of the game.
+Choose *Play together* on the title screen. One player hosts, and up to seven join. On the same network the match shows up in everyone's list. Over the internet the host presses *Friends over the internet* in the lobby. The game asks the router to let friends in and shows the address to give them, or says step by step what to do if the router refuses. Everyone needs the same version of the game.
+
+The host's computer keeps the match. *Open a save* brings everyone back to the lobby another evening, each to their own nation.
 
 Leave and a computer plays on for you until you come back. If the host leaves, each player can go on alone from where the match stood. Enter talks to everyone.
 
@@ -61,8 +63,10 @@ npm run learn      # clicks through the lessons of the first match, after npm ru
 npm run frames     # what each part of a big battle's picture costs, after npm run build
 npm run shots      # pictures of set scenes, after npm run build
 npm run together   # two desktop copies play each other, after npm run build
+npm run apart      # one match between machines without a screen. tools/apart.sh puts each player on a network of its own
 npm run soak       # one long match on eight processes with bad connections
-npm run listen     # set scenes as sound files
+npm run listen     # set scenes and music as sound files
+npm run listen:check   # measure every sound
 npm run dist:win   # Windows .exe and .zip in release/
 ```
 

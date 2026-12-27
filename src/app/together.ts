@@ -3,22 +3,29 @@ import '../ui/together.css';
 import { VERSION } from './version.ts';
 import { MAPS } from '../sim/mapgen/index.ts';
 import { OPEN_MAPS } from '../ui/setup.ts';
-import { desktop, type Desktop, type Found } from '../net/desktop.ts';
+import { desktop, type Desktop, type Found, type Way } from '../net/desktop.ts';
 import { carryOn, Guest } from '../net/guest.ts';
-import { Host } from '../net/host.ts';
+import { Host, otherVersion, type Kept } from '../net/host.ts';
+import { configFor, sides, taken } from '../net/room.ts';
 import type { TurnSource } from '../net/turns.ts';
 import { cleanLine, PORT, type Room, type Seat } from '../net/wire.ts';
 import { TEAMS } from '../render/palette.ts';
 import { PEOPLES } from '../sim/data/peoples.ts';
-import { WORLD_VERSION, type MatchConfig, type World } from '../sim/index.ts';
+import { mapWidth, TICKS_PER_SECOND } from '../sim/geometry.ts';
+import { landFor, WORLD_VERSION, type MatchConfig, type World } from '../sim/index.ts';
 import type { Age, PeopleKind } from '../sim/types.ts';
 import { button, el, setText } from '../ui/dom.ts';
+import { paintLand } from '../ui/minimap.ts';
+import type { Run, Screen, View } from './saves.ts';
+
+/** Where a saved match left off, on the host's screen. */
+export interface Sitting { run: Run; view: View; screen?: Screen }
 
 /** What this needs from the rest of the program. */
 export interface Stage {
   readonly ui: HTMLElement;
   /** Starts a match on screen in place of any other, and returns its world. */
-  play(config: MatchConfig, options: { me: number; turns: TurnSource; world?: World; bots: boolean; company: Company | null }): World;
+  play(config: MatchConfig, options: { me: number; turns: TurnSource; world?: World; bots: boolean; company: Company | null; kept?: Sitting }): World;
   /** The world on screen, while a match is on. */
   world(): World | null;
   title(): void;
@@ -31,6 +38,8 @@ export interface Company {
   dress(): void;
   /** What the pause menu offers besides the usual. `close` shuts the menu. */
   menu(close: () => void): HTMLElement[];
+  /** Who plays each nation, '' for computers. The host's saves keep it, so that everyone finds their seat again. */
+  names(): string[];
   /** Goes, and tells the others. */
   leave(): void;
 }
@@ -57,7 +66,7 @@ function field(label: string, value = '', most = 40): HTMLInputElement {
   i.addEventListener('keydown', e => e.stopPropagation());
   return i;
 }
-function choice<T extends string | number>(label: string, options: readonly (readonly [T, string])[], value: T, change: ((v: T) => void) | null): HTMLSelectElement {
+function choice<T extends string | number | boolean>(label: string, options: readonly (readonly [T, string])[], value: T, change: ((v: T) => void) | null): HTMLSelectElement {
   const s = el('select'); s.setAttribute('aria-label', label); s.disabled = !change;
   options.forEach(([v, name], i) => { const o = el('option', '', name); o.value = String(i); o.selected = v === value; s.append(o); });
   if (change) s.addEventListener('change', () => change(options[s.selectedIndex][0]));
@@ -75,6 +84,7 @@ function dialog(stage: Stage, label: string, card: HTMLElement): HTMLElement {
   if (!box.contains(document.activeElement)) card.focus({ preventScroll: true });
   return box;
 }
+const cloth = (player: number): string => `#${TEAMS[player].cloth.toString(16).padStart(6, '0')}`;
 const chatLine = (from: string | null, text: string): HTMLElement => (from === null ? el('p', 'news-line', text) : el('p', '', el('b', '', `${from}: `), text));
 
 let current: Party | null = null;
@@ -123,10 +133,38 @@ export function playTogether(stage: Stage, problem = '', typed = ''): void {
     list.replaceChildren(...(found.length ? found.map(f => {
       const right = f.build === BUILD, full = f.players >= f.seats;
       const b = button('Join', () => join(f.address)); b.disabled = !right || full;
-      return el('div', 'found', el('div', '', el('b', '', `${cleanLine(f.name, 20)}’s match `), el('span', '', right ? `${f.players} of ${f.seats} seats taken` : 'another version of the game')), b);
+      return el('div', 'found', el('div', '', el('b', '', `${cleanLine(f.name, 20)}’s match `), el('span', '', right ? `${f.players} of ${f.seats} seats taken` : otherVersion(BUILD, f.build))), b);
     }) : [el('p', 'quiet', 'No matches yet. This list fills itself when someone nearby hosts one.')]));
   };
   void (async () => { while (looking && box.isConnected) { const found = await wires.find(); if (looking) show(found); await new Promise(r => setTimeout(r, 1500)); } })();
+}
+
+/** Opens the lobby of a saved network match. Everyone's seat waits for them. */
+export function goOnTogether(stage: Stage, saved: Kept & Sitting): void {
+  const wires = desktop();
+  if (!wires) { playTogether(stage); return; }
+  current?.drop();
+  const party = Party.host(stage, wires, recall(NAME_KEY) || saved.names[0] || 'Host', saved);
+  party.ready.then(() => { current = party; party.lobby(); }, (e: Error) => playTogether(stage, e.message));
+}
+
+const PICTURE = 256;
+/** What to do about the internet, for someone who has never heard of a port. */
+function wayIn(way: Way): (Node | string)[] {
+  const strong = (t: string): HTMLElement => el('span', 'address', t);
+  switch (way.state) {
+    case 'open': return [el('p', '', 'Friends anywhere can join. Give them this address: ', strong(way.address)),
+      el('p', 'quiet', way.proven ? 'We tried it, and it works. Give it only to people you want to play with.' : 'Your router has opened the way, but we cannot try it from inside your home. If a friend gets no answer, let Windows allow Old Ground on your network, on private and public ones.')];
+    case 'shared': return [el('p', '', el('b', '', 'Nobody can reach this home from the internet. '), 'Your provider shares one address between several homes, and no setting of yours changes that.'),
+      el('p', '', 'Let another friend host instead. If none of you can, a free program such as Tailscale or ZeroTier puts your computers on one private network, and the address it gives you works here.')];
+    case 'offline': return [el('p', '', 'This computer does not seem to be on the internet. Check the connection, then try again.')];
+    case 'shut': return [el('p', '', 'Your router did not open the way by itself. You can do it by hand, once, in about five minutes:'),
+      el('ol', '', el('li', '', 'Open your router’s page: type ', strong(way.router ?? '192.168.1.1'), ' into a web browser. The password is often on a sticker under the router.'),
+        el('li', '', 'Look for ', el('b', '', 'UPnP'), ' and turn it on, then press “Try again” here. That is all, if it works.'),
+        el('li', '', 'If not, look for ', el('b', '', 'Port forwarding'), ', also called “Virtual server” or “NAT”. Add an entry: protocol ', strong('TCP'), ', port ', strong(String(way.port)), ' outside and inside, to the computer ', strong(way.own ?? 'you play on'), '. Save it.'),
+        el('li', '', ...(way.address ? ['Give your friends this address: ', strong(way.address), '. It can change from day to day.'] : ['Search the web for “what is my IP”, and give your friends the number it shows.']))),
+      el('p', 'quiet', 'Or let another friend host. Only the host needs any of this.')];
+  }
 }
 
 /** This player's part in one network match, from the lobby to the end. */
@@ -146,6 +184,9 @@ class Party implements Company {
   private movedAt = 0;
   private box: HTMLElement | null = null;
   private seats: HTMLElement | null = null;
+  private readonly picture = el('canvas');
+  private pictured = '';
+  private painting = 0;
   private readonly foot = el('div');
   private readonly log = el('div', 'log');
   private readonly talk = el('div', 'talk');
@@ -167,12 +208,12 @@ class Party implements Company {
     addEventListener('keydown', e => { if (entered(e) && !e.altKey && this.turns && this.talk.isConnected && !document.querySelector('.full') && !(e.target instanceof HTMLElement && e.target.matches('button:focus-visible, input, select'))) { e.preventDefault(); this.type(); } }, { signal: this.off.signal });
   }
 
-  static host(stage: Stage, wires: Desktop, name: string): Party {
+  static host(stage: Stage, wires: Desktop, name: string, saved?: Kept & Sitting): Party {
     const p = new Party(stage, wires, true);
     const host = p.host = new Host(name, BUILD, {
       changed: () => p.changed(), said: (from, text) => p.said(from, text),
-      start: (config, me) => { wires.describe(p.beacon()); p.begin(me, host, () => { const w = stage.play(config, { me, turns: host, bots: true, company: p }); host.run(w); return w; }); },
-    });
+      start: (config, me, world) => { wires.describe(p.beacon()); p.begin(me, host, () => { const w = stage.play(config, { me, turns: host, world, bots: true, company: p, kept: saved }); host.run(w); return w; }); },
+    }, undefined, saved);
     p.ready = wires.host(p.beacon(), link => host.connect(link)).then(({ port, addresses }) => { p.addresses = addresses.map(a => (port === PORT ? a : `${a}:${port}`)); }, (e: Error) => { p.drop(); throw e; });
     return p;
   }
@@ -201,12 +242,26 @@ class Party implements Company {
   /** Shows the lobby, unless the match is on already because we came back to it. */
   lobby(): void {
     if (this.turns || this.closed) return;
+    this.picture.width = this.picture.height = PICTURE;
     const card = el('div', 'card together lobby'), say = field('Say something to the others', '', 200);
     say.addEventListener('keydown', e => { if (entered(e) && say.value) { this.say(say.value); say.value = ''; } });
-    card.append(el('h2', '', this.host ? 'Your match' : `${this.room().seats[0].name}’s match`));
-    if (this.host) card.append(el('p', '', 'Friends on your network see this match in their list. ', ...(this.addresses.length ? ['Or give them this address: ', el('span', 'address', this.addresses[0]), this.addresses.length > 1 ? ` (or ${this.addresses.slice(1).join(', ')})` : ''] : [])));
+    card.append(el('h2', '', this.host ? this.room().saved === null ? 'Your match' : 'Your saved match' : `${this.room().seats[0].name}’s match`));
+    if (this.host) card.append(el('p', '', 'Friends on your network see this match in their list. ', ...(this.addresses.length ? ['Or give them this address: ', el('span', 'address', this.addresses[0]), this.addresses.length > 1 ? ` (or ${this.addresses.slice(1).join(', ')})` : ''] : []), ' ', this.internet()));
     card.append(this.seats = el('div', 'seats'), this.log, el('div', 'line', say), this.foot);
     this.drawn = ''; this.box = dialog(this.stage, 'Lobby', card); this.changed();
+  }
+
+  /** The button that asks the router, and what came of it. */
+  private internet(): HTMLElement {
+    const says = el('div', 'wayin'), go = button('Friends over the internet', () => {
+      go.disabled = true; says.replaceChildren(el('p', 'quiet', 'Asking your router to let friends in. This takes a few seconds…'));
+      if (!says.isConnected) this.seats?.before(says);
+      void this.wires.open().then(way => { says.replaceChildren(...wayIn(way), button('Hide', () => says.remove(), 'plain small')); setText(go, way.state === 'open' ? 'Check again' : 'Try again'); go.disabled = false; },
+        () => { says.replaceChildren(el('p', '', 'That did not work. Try again in a moment.')); go.disabled = false; });
+    }, 'plain small');
+    says.setAttribute('role', 'status');
+    go.title = 'For friends who are not on your home network';
+    return go;
   }
 
   private room(): Room { return this.host?.room ?? this.guest!.room!; }
@@ -222,7 +277,8 @@ class Party implements Company {
     // By name and not by place, because seats that fill up add controls above this one.
     const parts = [this.seats, this.foot], name = (e: Element | null): string => e?.getAttribute('aria-label') ?? (e instanceof HTMLButtonElement ? e.dataset.key ?? e.textContent ?? '' : '');
     const focused = parts.some(p => p.contains(document.activeElement)) ? name(document.activeElement) : '';
-    this.seats.replaceChildren(this.setup(room), this.table(room));
+    this.seats.replaceChildren(this.setup(room), el('div', '', this.table(room), ...this.sets(room)));
+    this.paint(room);
     this.foot.replaceChildren(this.buttons(room));
     this.showPings(room);
     if (focused) parts.flatMap(p => [...p.querySelectorAll<HTMLElement>('select, button')]).find(e => name(e) === focused)?.focus({ preventScroll: true });
@@ -233,33 +289,65 @@ class Party implements Company {
   }
 
   private setup(room: Room): HTMLElement {
-    const { host } = this;
-    return el('div', 'line', el('b', '', 'Map'), choice('Map', OPEN_MAPS.map(m => [m, MAPS[m].name] as const), room.map, host && (map => host.setMatch({ map }))),
-      el('b', '', 'Length'), choice('Length', LENGTHS.map(l => [l.age, l.name] as const), room.maxAge, host && (maxAge => host.setMatch({ maxAge }))));
+    const { host } = this, free = host && room.saved === null ? host : null;
+    const land = el(free ? 'button' : 'div', 'landview', this.picture, free && el('span', '', 'Another land'));
+    if (free) { land.title = 'Shows another land of this kind. Everyone sees it'; land.setAttribute('aria-label', 'Another land'); land.addEventListener('click', () => free.setMatch({ seed: crypto.getRandomValues(new Uint32Array(1))[0] % 1e9 })); }
+    const minutes = Math.floor((room.saved ?? 0) / TICKS_PER_SECOND / 60);
+    return el('div', 'match', land, el('p', 'quiet', 'You start at the square.'), room.saved !== null && el('p', '', minutes ? `The match goes on ${minutes} minute${minutes > 1 ? 's' : ''} in.` : 'The match goes on from its first minute.'),
+      choice('Map', OPEN_MAPS.map(m => [m, MAPS[m].name] as const), room.map, free && (map => free.setMatch({ map }))),
+      choice('Length', LENGTHS.map(l => [l.age, l.name] as const), room.maxAge, free && (maxAge => free.setMatch({ maxAge }))),
+      choice('Peoples', [[false, 'Each in its own way'], [true, 'All play alike']] as const, room.alike, free && (alike => free.setMatch({ alike }))));
+  }
+
+  /** The land everyone will play on. A large one takes a moment to make, so the rest of the lobby comes first. */
+  private paint(room: Room): void {
+    const config = configFor(room), inside = room.seats.map(s => (room.saved === null ? taken(s) : s.kind !== 'closed')), me = inside.slice(0, this.mine()).filter(Boolean).length;
+    const key = JSON.stringify([config.map, config.seed, config.maxAge, config.peoples, config.players.map(p => [p.people, p.team]), me]);
+    if (key === this.pictured) return;
+    this.pictured = key; clearTimeout(this.painting);
+    this.painting = window.setTimeout(() => {
+      let id = 1;
+      const { map } = landFor(config, () => id++), g = this.picture.getContext('2d')!, k = PICTURE / mapWidth(map), at = map.starts[me];
+      g.drawImage(paintLand(map), 0, 0, PICTURE, PICTURE);
+      for (const [r, paint] of [[9, '#f7edd6'], [6, cloth(me)]] as const) { g.fillStyle = paint; g.fillRect(at.x * k - r, at.z * k - r, r * 2, r * 2); }
+    }, 60);
   }
 
   private table(room: Room): HTMLElement {
-    const { host, guest } = this, mine = this.mine();
+    const { host, guest } = this, mine = this.mine(), saved = room.saved !== null;
     const table = el('table', '', el('tr', '', ...['', 'Seat', 'People', 'Team', ''].map(h => el('th', '', h))));
     let player = 0;
     room.seats.forEach((s, i) => {
-      const taken = s.kind === 'human' || s.kind === 'computer', dot = el('span', 'dot');
-      if (taken) dot.style.background = `#${TEAMS[player++].cloth.toString(16).padStart(6, '0')}`;
-      const own = i === mine, edit = own || (!!host && s.kind === 'computer');
-      const change = (patch: { people?: PeopleKind; team?: number }): void => { if (host) host.setSeat(i, patch); else guest!.choose(patch); };
-      const kinds = [['open', 'Open'], ['computer', 'Computer'], ['closed', 'Closed']] as const;
+      if (saved && s.kind === 'closed') return;
+      const inside = taken(s) || saved, dot = el('span', 'dot');
+      if (inside) dot.style.background = cloth(player++);
+      const own = i === mine, edit = !saved && (own || (!!host && s.kind === 'computer'));
+      const change = (patch: { people?: PeopleKind | 'any'; team?: number }): void => { if (host) host.setSeat(i, patch); else guest!.choose({ team: patch.team, people: patch.people === 'any' ? undefined : patch.people }); };
+      const kinds: (readonly [Seat['kind'], string])[] = saved ? [['open', s.kept ? `Waiting for ${s.kept}` : 'Open to a friend'], ['computer', s.kept ? `Computer, until ${s.kept} comes` : 'Computer']] : [['open', 'Open'], ['computer', 'Computer'], ['closed', 'Closed']];
       const who = s.kind === 'human' ? el('b', '', s.name, own ? ' (you)' : '') : host ? choice(`Seat ${i + 1}`, kinds, s.kind, kind => host.setSeat(i, { kind })) : el('span', 'quiet', kinds.find(k => k[0] === s.kind)![1]);
+      const peoples: (readonly [PeopleKind | 'any', string])[] = Object.entries(PEOPLES).map(([k, p]) => [k as PeopleKind, `${p.name}, of ${p.of}`] as const);
+      if (s.kind === 'computer') peoples.unshift(['any', 'Any people']);
       table.append(el('tr', '', el('td', '', dot), el('td', '', who),
-        el('td', '', taken && choice(`People of seat ${i + 1}`, Object.entries(PEOPLES).map(([k, p]) => [k as PeopleKind, `${p.name}, of ${p.of}`] as const), s.people, edit ? people => change({ people }) : null)),
-        el('td', '', taken && choice(`Team of seat ${i + 1}`, room.seats.map((_, t) => [t, `Team ${t + 1}`] as const), s.team, edit || host ? team => change({ team }) : null)),
-        el('td', 'state', ...this.state(s, i))));
+        el('td', '', inside && !room.alike && choice(`People of seat ${i + 1}`, peoples, s.people, edit ? people => change({ people }) : null)),
+        el('td', '', inside && choice(`Team of seat ${i + 1}`, room.seats.map((_, t) => [t, `Team ${t + 1}`] as const), s.team, edit || (host && !saved) ? team => change({ team }) : null)),
+        el('td', 'state', ...(guest && saved && s.kind === 'open' ? [button('Sit here', () => guest.choose({ move: i }), 'plain')] : this.state(s, i)))));
     });
     return table;
   }
 
+  /** For the host: settles many seats at once. */
+  private sets(room: Room): HTMLElement[] {
+    const { host } = this;
+    if (!host || room.saved !== null) return [];
+    const each = (seats: (s: Seat, i: number) => Parameters<Host['setSeat']>[1] | null): void => room.seats.map(seats).forEach((patch, i) => { if (patch) host.setSeat(i, patch); });
+    const teams = (two: boolean) => (): void => { const t = sides(room, two); each((_, i) => ({ team: t[i] })); }, computers = room.seats.some(s => s.kind === 'computer');
+    return [el('div', 'sets', button('Each alone', teams(false), 'plain small'), button('Two sides', teams(true), 'plain small'),
+      ...(computers ? (Object.keys(LEVELS) as (keyof typeof LEVELS)[]).map(d => button(`All ${LEVELS[d].toLowerCase()}`, () => each(s => (s.kind === 'computer' ? { difficulty: d } : null)), 'plain small')) : []))];
+  }
+
   private state(s: Seat, i: number): (Node | string)[] {
     const { host } = this;
-    if (s.kind === 'computer') return [choice(`Skill of seat ${i + 1}`, Object.entries(LEVELS) as [keyof typeof LEVELS, string][], s.difficulty, host && (difficulty => host.setSeat(i, { difficulty })))];
+    if (s.kind === 'computer') return [choice(`Skill of seat ${i + 1}`, Object.entries(LEVELS) as [keyof typeof LEVELS, string][], s.difficulty, host && this.room().saved === null ? (difficulty => host.setSeat(i, { difficulty })) : null)];
     if (s.kind !== 'human') return [];
     if (i === 0) return [el('span', 'quiet', 'Host')];
     const ping = el('span', 'quiet ping'); ping.dataset.ping = String(i);
@@ -271,13 +359,13 @@ class Party implements Company {
   private buttons(room: Room): HTMLElement {
     const { host, guest } = this, leave = button('Leave', () => { this.leave(); playTogether(this.stage); }, 'plain');
     if (host) {
-      const problem = host.problem(), go = button('Start', () => { host.start(crypto.getRandomValues(new Uint32Array(1))[0] % 1e9); });
+      const problem = host.problem(), go = button('Start', () => { host.start(); });
       go.disabled = problem !== null;
       return el('div', 'foot-row', el('p', '', problem ?? 'Everyone is ready.'), leave, go);
     }
     const ready = room.seats[guest!.seat].ready, toggle = button(ready ? 'Not ready' : 'Ready', () => guest!.choose({ ready: !ready }));
     toggle.dataset.key = 'ready';
-    return el('div', 'foot-row', el('p', '', ready ? 'The match begins when the host starts it.' : 'Choose your people and team, then say you are ready.'), leave, toggle);
+    return el('div', 'foot-row', el('p', '', ready ? 'The match begins when the host starts it.' : room.saved === null ? 'Choose your people and team, then say you are ready.' : 'If this is not your seat, take the right one. Then say you are ready.'), leave, toggle);
   }
 
   private beacon() {
@@ -302,8 +390,14 @@ class Party implements Company {
 
   menu(close: () => void): HTMLElement[] {
     const paused = this.turns?.waiting?.()?.startsWith('Paused') ?? false;
-    return [button(paused ? 'Resume for everyone' : 'Pause for everyone', () => { this.turns?.pause?.(!paused); close(); })];
+    return [button(paused ? 'Resume for everyone' : 'Pause for everyone', () => { this.turns?.pause?.(!paused); close(); }), ...this.without(close)];
   }
+  /** The match slows down or stops for whoever is slowest. The host may put an end to that. */
+  private without(close: () => void): HTMLElement[] {
+    const { host } = this, seat = host?.slowest() ?? -1;
+    return host && seat > 0 ? [button(`Go on without ${host.room.seats[seat].name}`, () => { host.kick(seat); close(); }, 'quiet')] : [];
+  }
+  names(): string[] { return this.host?.names() ?? []; }
 
   private pulse(): void {
     this.host?.pulse(); this.guest?.pulse();
@@ -355,7 +449,7 @@ class Party implements Company {
   drop(): void {
     if (this.closed) return;
     this.closed = true;
-    clearInterval(this.timer); this.off.abort();
+    clearInterval(this.timer); clearTimeout(this.painting); this.off.abort();
     this.host?.close(); this.guest?.close();
     if (this.host) this.wires.stop();
     this.box?.remove(); this.talk.remove(); this.holdup.remove();

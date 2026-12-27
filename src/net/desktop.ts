@@ -5,8 +5,16 @@ export interface Beacon { name: string; build: string; players: number; seats: n
 export interface Found extends Beacon { address: string }
 type WireEvent = { id: number; type: 'open' } | { id: number; type: 'text'; text: string } | { id: number; type: 'close' };
 
+/** What came of asking the router to let friends in. Told in full in electron/door.ts. */
+export type Way =
+  | { state: 'open'; address: string; proven: boolean }
+  | { state: 'shared' }
+  | { state: 'shut'; address: string | null; router: string | null; own: string | null; port: number }
+  | { state: 'offline' };
+
 /** What electron/preload.ts puts on the window. */
 export interface Bridge {
+  open(): Promise<Way>;
   host(beacon: Beacon): Promise<{ port: number; addresses: string[] } | { error: string }>;
   join(address: string): Promise<{ id: number } | { error: string }>;
   find(): Promise<Found[]>;
@@ -43,6 +51,7 @@ export class Desktop {
     if ('error' in r) { this.welcome = null; throw new Error(r.error); }
     return r;
   }
+  open(): Promise<Way> { return this.bridge.open(); }
   describe(beacon: Beacon): void { this.bridge.describe(beacon); }
   stop(): void { this.welcome = null; this.bridge.stop(); }
   find(): Promise<Found[]> { return this.bridge.find(); }

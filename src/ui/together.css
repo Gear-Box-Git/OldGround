@@ -20,3 +20,10 @@
 .full .card.lobby { display: flex; flex-direction: column; overflow: hidden; } .lobby > * { flex: none; } .lobby > .seats { flex: 0 1 auto; min-height: 110px; overflow-y: auto; }
 .together:focus { outline: none; }
 .tight .full > .card.together { padding: 16px 24px; max-height: calc(100% - 20px); } .tight .lobby .log { height: 58px; } .tight .together td { height: 42px; padding: 3px 10px 3px 0; } .tight .together td select { padding: 4px 8px; } .tight .lobby .foot-row { margin-top: 10px; }
+/* The land and the rules on the left, who plays on the right. */
+.lobby > .seats { display: grid; grid-template-columns: 216px minmax(0, 1fr); gap: 0 26px; margin-top: 10px; } .lobby .seats table { margin-top: 0; }
+.lobby .match { display: flex; flex-direction: column; gap: 6px; } .lobby .match p { margin: 0; font-size: 16px; } .lobby .match select { font-size: 16px; padding: 6px 8px; width: 100%; } .lobby .match select:disabled { padding-left: 0; }
+.lobby .landview { width: 216px; height: 216px; padding: 5px; }
+.lobby .sets { display: flex; flex-wrap: wrap; gap: 8px; margin: 9px 0 4px; } .together button.small { padding: 5px 13px 6px; font-size: 16px; }
+.lobby .wayin { background: #efe2c2; border-radius: 5px; padding: 8px 14px; margin-top: 8px; max-height: 34vh; overflow-y: auto; font-size: 17px; } .lobby .wayin p { margin: 3px 0; } .lobby .wayin ol { margin: 4px 0; padding-left: 24px; } .lobby .wayin li { margin: 3px 0; }
+.tight .lobby > .seats { grid-template-columns: 172px minmax(0, 1fr); gap: 0 18px; } .tight .lobby .landview { width: 172px; height: 172px; } .tight .lobby .match select { padding: 3px 8px; }

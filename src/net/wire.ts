@@ -24,7 +24,8 @@ export interface Link {
 export interface Seat {
   kind: 'open' | 'closed' | 'human' | 'computer';
   name: string;
-  people: PeopleKind;
+  /** Computers can have theirs drawn by lot. */
+  people: PeopleKind | 'any';
   team: number;
   difficulty: Difficulty;
   ready: boolean;
@@ -32,13 +33,26 @@ export interface Seat {
   away: boolean;
   /** Milliseconds there and back, or 0 while unknown. */
   ping: number;
+  /** In a saved match: who played here before, or '' for a computer. The seat waits for them. */
+  kept: string;
 }
 /** Seat 0 is the host's. */
-export interface Room { map: MapKind; maxAge: Age; seats: Seat[] }
+export interface Room {
+  map: MapKind;
+  maxAge: Age;
+  /** With the seats, this decides the land, so everyone can look at it before the match. */
+  seed: number;
+  /** All peoples play by the same rules, and differ only in their looks. */
+  alike: boolean;
+  seats: Seat[];
+  /** The tick from which a saved match goes on, or null for a new one. Nothing but who sits where can change then. */
+  saved: number | null;
+}
 
 export type GuestMessage =
   | { t: 'hello'; build: string; name: string; token: string }
-  | { t: 'seat'; people?: PeopleKind; team?: number; ready?: boolean }
+  /** `move`: takes another seat that is open. */
+  | { t: 'seat'; move?: number; people?: PeopleKind; team?: number; ready?: boolean }
   | { t: 'cmd'; body: CommandBody }
   /** Has run every tick up to `n`. `e` counts the starts a guest was sent, so news from before a fresh start is not mistaken for new. */
   | { t: 'at'; e: number; n: number }
@@ -85,6 +99,7 @@ export function fromGuest(raw: string): GuestMessage | null {
     case 'hello': return text(m.build, 80) && text(m.name, 200) && text(m.token, 80) ? { t: 'hello', build: m.build, name: m.name, token: m.token } : null;
     case 'seat': {
       const out: GuestMessage = { t: 'seat' };
+      if (whole(m.move, MAX_SEATS)) out.move = m.move;
       if (among(m.people, KINDS)) out.people = m.people;
       if (whole(m.team, MAX_SEATS)) out.team = m.team;
       if (flag(m.ready)) out.ready = m.ready;
@@ -93,7 +108,7 @@ export function fromGuest(raw: string): GuestMessage | null {
     case 'cmd': return bag(m.body) ? { t: 'cmd', body: m.body as CommandBody } : null;
     case 'at': return whole(m.e) && whole(m.n) ? { t: 'at', e: m.e, n: m.n } : null;
     case 'hash': return whole(m.e) && whole(m.n) && whole(m.h, 0x100000000) ? { t: 'hash', e: m.e, n: m.n, h: m.h } : null;
-    case 'prints': return whole(m.n) && bag(m.prints) ? { t: 'prints', n: m.n, prints: m.prints as Record<string, number> } : null;
+    case 'prints': return whole(m.n) && bag(m.prints) && goodPrints(m.prints) ? { t: 'prints', n: m.n, prints: m.prints as Record<string, number> } : null;
     case 'pong': return whole(m.i) ? { t: 'pong', i: m.i } : null;
     case 'say': return text(m.text, 2000) ? { t: 'say', text: m.text } : null;
     case 'pause': return flag(m.on) ? { t: 'pause', on: m.on } : null;
@@ -101,9 +116,10 @@ export function fromGuest(raw: string): GuestMessage | null {
   }
 }
 
-const goodSeat = (s: unknown): boolean => bag(s) && among(s.kind, ['open', 'closed', 'human', 'computer']) && text(s.name, 80) && among(s.people, KINDS)
+const goodPrints = (p: Bag): boolean => { const all = Object.entries(p); return all.length <= 5000 && all.every(([k, v]) => k.length <= 60 && whole(v, 0x100000000)); };
+const goodSeat = (s: unknown): boolean => bag(s) && among(s.kind, ['open', 'closed', 'human', 'computer']) && text(s.name, 80) && text(s.kept, 80) && (s.people === 'any' || among(s.people, KINDS))
   && whole(s.team, MAX_SEATS) && among(s.difficulty, DIFFICULTIES) && flag(s.ready) && flag(s.away) && typeof s.ping === 'number';
-const goodRoom = (r: unknown): boolean => bag(r) && among(r.map, MAPS) && whole(r.maxAge, AGES.length) && Array.isArray(r.seats) && r.seats.length === MAX_SEATS && r.seats.every(goodSeat);
+const goodRoom = (r: unknown): boolean => bag(r) && among(r.map, MAPS) && whole(r.maxAge, AGES.length) && whole(r.seed) && flag(r.alike) && (r.saved === null || whole(r.saved)) && Array.isArray(r.seats) && r.seats.length === MAX_SEATS && r.seats.every(goodSeat);
 const goodConfig = (c: unknown): boolean => bag(c) && whole(c.seed, 2 ** 53) && among(c.map, MAPS) && whole(c.maxAge, AGES.length) && Array.isArray(c.players) && c.players.length > 0 && c.players.length <= MAX_SEATS
   && c.players.every(p => bag(p) && text(p.name, 80) && among(p.people, KINDS) && whole(p.team, MAX_SEATS) && among(p.controller, ['human', 'computer']) && among(p.difficulty, DIFFICULTIES));
 

@@ -36,7 +36,7 @@ import { describeWith, keepMatch, report, watchErrors } from './crash.ts';
 import { Input } from './input.ts';
 import { canSave, Match, quickMatch, saveMatch } from './match.ts';
 import { AUTOSAVE_TICKS, newRun, openSaves, problem, type About, type Run, type Saves, type Screen, type View } from './saves.ts';
-import { playTogether, type Company, type Stage } from './together.ts';
+import { goOnTogether, playTogether, type Company, type Stage } from './together.ts';
 import { showcase } from './showcase.ts';
 import { readSettings, writeSettings } from './settings.ts';
 
@@ -160,8 +160,9 @@ class Session implements Game {
     if (!saves) await shelf;
     // A tick that is under way ends first, and is told and shown, because a save holds nothing of what is still to be told. It may be the last.
     if (this.match.midway && !this.over && this.tick()) this.owed--;
-    if (this.show || this.over || !canSave(this.match)) return;
-    const { focus, zoom } = this.renderer, screen: Screen = { groups: [...this.groups], guide: this.guide && this.guide.state.step < STEPS.length ? this.guide.state : undefined, untaught: this.untaught || undefined, story: this.story.tale };
+    // A host who is out still runs the match for the others.
+    if (this.show || (this.over && !(this.company?.hosting && !this.world.outcome)) || !canSave(this.match)) return;
+    const { focus, zoom } = this.renderer, screen: Screen = { groups: [...this.groups], guide: this.guide && this.guide.state.step < STEPS.length ? this.guide.state : undefined, untaught: this.untaught || undefined, story: this.story.tale, together: this.company?.hosting ? this.company.names() : undefined };
     await saves!.save(this.match, this.run, this.me, kind, { x: focus.x, z: focus.z, zoom }, screen);
   }
   autosave(): void { this.save('auto').catch(e => { report(e, 'saving'); if (!this.warned) { this.warned = true; warn('The game cannot save by itself just now. Your disk may be full.'); } }); }
@@ -242,8 +243,8 @@ class Session implements Game {
   finish(): void {
     for (const e of ui.querySelectorAll('.end, .storyback')) e.remove();
     this.over = true; this.burying = this.placing = this.cutTown = null; this.menu = 'none';
-    // A Chronicle first writes down what happened. If it cannot, the saves of the match stay.
-    void chronicles.told(this.world).then(async kept => { if (kept) await (await shelf).saves.finish(this.run.match); }).catch(e => report(e, 'saving'));
+    // A host who is out still needs them for the others. A Chronicle first writes down what happened. If it cannot, the saves of the match stay.
+    if (this.world.outcome || !this.company?.hosting) void chronicles.told(this.world).then(async kept => { if (kept) await (await shelf).saves.finish(this.run.match); }).catch(e => report(e, 'saving'));
     if (this.guide) { settings.taught = true; writeSettings(settings); }
     const back = button('Back to the story', () => { back.remove(); this.showStory(back); }, 'storyback');
     this.showStory(back);
@@ -276,10 +277,10 @@ function begin(config: MatchConfig, options: SessionOptions = {}): void { start(
 /** The way in for network matches. */
 const stage: Stage = {
   ui, title: () => title(),
-  play(config, { me, turns, world, bots, company }) {
+  play(config, { me, turns, world, bots, company, kept }) {
     // After a break the same match goes on in a new session, so the player finds everything as it was.
     const old = company && session?.company === company ? session : null, { focus, zoom } = old?.renderer ?? {};
-    const next = start(new Match(config, { turns, world, bots }), { me, company, view: focus && { x: focus.x, z: focus.z, zoom: zoom! }, screen: old ? { groups: [...old.groups], story: old.story.tale } : undefined });
+    const next = start(new Match(config, { turns, world, bots }), { me, company, run: old?.run ?? kept?.run, view: focus ? { x: focus.x, z: focus.z, zoom: zoom! } : kept?.view, screen: old ? { groups: [...old.groups], story: old.story.tale } : kept?.screen });
     if (old) { next.over = old.over; next.select([...old.selected].filter(id => next.world.companies.some(c => c.id === id) || next.world.towns.some(t => t.id === id))); }
     company?.dress();
     if (next.world.outcome) next.finish();
@@ -329,6 +330,9 @@ async function resume(about: About): Promise<void> {
     const { match, run } = await (await shelf).saves.load(about);
     await keepThen(() => {
       try {
+        const { together: names } = about.screen ?? {};
+        // The others have to come first, so this one opens in the lobby.
+        if (names) { title(); goOnTogether(stage, { world: match.world, pending: match.turns.pending ?? [], names, run, view: about.view, screen: about.screen }); return; }
         start(match, { run, view: about.view, screen: about.screen });
         togglePause();
       } catch (e) { failed(e); }
@@ -388,10 +392,10 @@ function togglePause(): void {
   if (!open) return;
   const close = (): void => { s.pause(false); pauseCard?.remove(); pauseCard = null; };
   const save = button('Save', () => { save.disabled = true; s.save('hand').then(() => { save.textContent = 'Saved'; }, e => { report(e, 'saving'); save.textContent = 'Could not save'; save.disabled = false; }); });
-  // A network match lives on every player's machine, so it cannot be kept by one.
+  // A network match is kept by its host.
   save.disabled = !canSave(s.match);
   const { company } = s, leave = button(company?.hosting && !s.world.outcome ? 'End the match for everyone' : 'Leave the match', () => { leave.disabled = true; void keepThen(() => { if (session === s) { close(); if (s.world.config.chronicle) void chronicles.back(s.world); else title(); } }).finally(() => { leave.disabled = false; }); }, 'quiet');
-  pauseCard = el('div', 'full', el('div', 'card', el('h2', '', company ? 'The match goes on' : 'Paused'), el('div', 'row', button('Go on', close), ...(company ? company.menu(close) : [save, button('Open a save', () => void openSavesBox())])), el('div', 'row', button('Settings', openSettings, 'quiet'), button('Sound', openSound, 'quiet'), button('How to play', () => ui.append(bookBox()), 'quiet'), s.world.config.chronicle && !s.over && chronicles.giveUp(() => { s.match.settle(); return s.world; }, () => { s.over = true; void shelf.then(({ saves }) => saves.finish(s.run.match)).catch(e => report(e, 'saving')); }), leave)));
+  pauseCard = el('div', 'full', el('div', 'card', el('h2', '', company ? 'The match goes on' : 'Paused'), el('div', 'row', button('Go on', close), ...(company ? [...company.menu(close), ...(company.hosting ? [save] : [])] : [save, button('Open a save', () => void openSavesBox())])), el('div', 'row', button('Settings', openSettings, 'quiet'), button('Sound', openSound, 'quiet'), button('How to play', () => ui.append(bookBox()), 'quiet'), s.world.config.chronicle && !s.over && chronicles.giveUp(() => { s.match.settle(); return s.world; }, () => { s.over = true; void shelf.then(({ saves }) => saves.finish(s.run.match)).catch(e => report(e, 'saving')); }), leave)));
   ui.append(pauseCard);
 }
 // You may be about to close the window or the lid. The desktop window also calls `closing` and waits for it.
