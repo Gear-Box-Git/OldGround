@@ -70,6 +70,8 @@ test('people who cannot be spared are counted out loud', () => {
 test('a rival who is out of the match still counts among the capitals to hold', () => {
   const b = new Bench(), w = b.world;
   expect(waysOf(w, 0).conquest).toEqual({ have: 0, need: 1 });
+  w.players.push({ ...structuredClone(w.players[1]), id: 2, team: 2, role: 'away', alive: false });
+  expect(waysOf(w, 0).conquest, 'a nation with no part in the war').toEqual({ have: 0, need: 1 });
   w.towns[1].owner = 0; w.players[1].alive = false;
   expect(waysOf(w, 0).conquest).toEqual({ have: 1, need: 1 });
 });

@@ -40,7 +40,7 @@ export class Story {
       case 'town-founded': { const t = town(e.townId); if (t) this.add(w, `${t.name} was founded`, t.owner, w.towns.filter(o => o.owner === t.owner).length === 2 ? 5 : 2); break; }
       case 'turning-finished': { const t = town(e.townId), l = t?.layers.find(l => l.age === e.to - 1); if (t && l) this.add(w, `${t.name} rose to the ${AGES[e.to].name}, on top of ${listed(l.buried.slice(-BALANCE.turning.burials).map(b => `a ${GIFTS[b.kind].name.toLowerCase()}`))}`, t.owner, t.capital ? 7 : 3); break; }
       case 'ruin-settled': { const t = town(e.townId); if (t) this.add(w, `${name(t.owner)} settled the ruin of ${t.name}`, t.owner, 6); break; }
-      case 'town-captured': { const t = town(e.townId); if (t) this.add(w, `${name(e.by)} took ${t.name} from ${name(e.from)}`, e.by, 9); break; }
+      case 'town-captured': { const t = town(e.townId); if (t) this.add(w, `${name(e.by)} took ${t.name}${t.name === name(e.from) ? '' : ` from ${name(e.from)}`}`, e.by, 9); break; }
       case 'cart-lost': totals[e.owner].carts++; if (totals[e.owner].carts === 1) this.add(w, `${name(e.by)} burned the first cart of ${name(e.owner)}`, e.by, 4); break;
       case 'mustered': { const c = w.companies.find(c => c.id === e.companyId); if (c && ++totals[c.owner].companies === 1) this.add(w, `${name(c.owner)} called up the ${c.name}`, c.owner, 3); break; }
       case 'broke': case 'destroyed': {
@@ -131,7 +131,7 @@ export function endBox(w: World, me: number, story: Story, buttons: { /** Null w
   const over = w.outcome !== null, { title, text } = ending(w, me);
   const tallest = [...w.towns].sort((a, b) => b.layers.length - a.layers.length || Number(b.owner === me) - Number(a.owner === me)).filter(t => t.layers.length).slice(0, 4);
   const lines = el('ol', 'tale', ...story.told(TOLD, me).map(l => { const li = el('li', '', el('em', '', clock(l.tick)), l.text); if (l.who !== null) li.style.borderColor = hex(TEAMS[l.who].cloth); return li; }));
-  const rows: [string, (t: Tale['totals'][number]) => number][] = [['Most people', t => t.people], ['Most towns', t => t.towns], ['Companies called up', t => t.companies], ['Companies broken', t => t.broken], ['Carts lost', t => t.carts]];
+  const rows: [string, (t: Tale['totals'][number]) => number][] = [['Most people', t => t.people], ['Most towns', t => t.towns], ['Companies called up', t => t.companies], ['Own companies broken', t => t.broken], ['Carts lost', t => t.carts]];
   const table = el('table', `totals${w.players.filter(p => !p.role).length > 4 ? ' many' : ''}`, el('tr', '', el('th'), ...w.players.filter(p => !p.role).map(p => { const th = el('th', '', p.name); th.style.borderBottom = `4px solid ${hex(TEAMS[p.id].cloth)}`; return th; })),
     ...rows.map(([label, of]) => el('tr', '', el('td', '', label), ...story.tale.totals.filter((_, i) => !w.players[i].role).map(t => el('td', '', number(of(t)))))));
   const box = el('div', 'full end', el('div', 'card', el('h2', '', title), el('p', '', text),

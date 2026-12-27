@@ -7,7 +7,8 @@ import { flies, unitAt } from '../sim/data/units.ts';
 import { musterCost } from '../sim/systems/combat.ts';
 import { sparePlot } from '../sim/systems/plans.ts';
 import { roadCapacity, roadLoad } from '../sim/systems/roads.ts';
-import { buildCost, turningNeeds } from '../sim/systems/towns.ts';
+import { settleCost } from '../sim/systems/ruins.ts';
+import { foundCost, buildCost, turningNeeds } from '../sim/systems/towns.ts';
 import { ALL_GIFTS } from '../sim/systems/victory.ts';
 import { giftCount, homesIn, peopleOf, turned } from '../sim/town.ts';
 import { GOODS, UNIT_KINDS, type BuildingKind, type Company, type Priority, type Road, type Town, type Work } from '../sim/types.ts';
@@ -161,8 +162,8 @@ export class DockPanel implements Panel {
 
   private placing(game: Game): void {
     const p = game.placing!;
-    if (p === 'town') this.live.push(() => this.say('Choose where the new town will stand', `${game.siteProblem ?? (game.siteWaits ? `You can plan a town here. ${game.siteWaits}. Click to plan it` : 'This is a good place. Click to found the town')}. Right-click to stop`));
-    else if ('body' in p) this.live.push(() => this.say(p.ask, `${game.siteProblem ?? (game.siteWaits ? `You can plan it here. ${game.siteWaits}. Click to do so` : typeof p.ready === 'string' ? p.ready : p.ready())}. Right-click to stop`));
+    if (p === 'town') this.live.push(() => this.say('Choose where the new town will stand', `${game.siteProblem ?? (game.siteWaits ? `You can plan a town here. ${game.siteWaits}. Click to plan it` : 'This is a good place. Click to found the town')}. Costs ${price(foundCost(game.world, game.me))}. Right-click to stop`));
+    else if ('body' in p) this.live.push(() => this.say(p.ask, `${game.siteProblem ?? (game.siteWaits ? `You can plan it here. ${game.siteWaits}. Click to do so` : typeof p.ready === 'string' ? p.ready : p.ready())}.${p.name === 'ruin' ? ` Costs ${price(settleCost(game.world, game.me))}.` : ''} Right-click to stop`));
     else this.live.push(() => this.say(`Choose a plot for the ${BUILDINGS[p.build].name.toLowerCase()}`, 'Click a plot marked +, or press Enter for the nearest one. Hold Shift to plan several. Right-click to stop'));
   }
 
@@ -205,7 +206,7 @@ export class DockPanel implements Panel {
       if (held) { this.say(t.name, `Its people resist you for ${held} more seconds. No work, no building and no soldiers until then`); this.progress(1 - held / BALANCE.town.resists); return; }
       if (!t.capital) {
         const live = world.roads.filter(r => r.a === t.id), wait = GOODS.reduce((n, g) => n + t.waiting[g], 0), load = Math.min(1, ...live.map(r => roadLoad(world, r)));
-        this.say(`${t.name}, ${AGES[t.age].name}`, live.length ? `${people}. ${number(wait)} goods wait for a cart. ${live.length > 1 ? 'Its roads carry' : 'The road carries'} ${number(live.reduce((n, r) => n + roadCapacity(world, r), 0))} a minute${load >= 0.95 ? (live.length > 1 ? ' and are full' : ' and is full') : ''}` : `${people}. No road to the capital, so nothing arrives`);
+        this.say(`${t.name}, ${AGES[t.age].name}`, live.length ? `${people}. Goods waiting for a cart: ${number(wait)}. ${live.length > 1 ? 'Its roads carry' : 'The road carries'} ${number(live.reduce((n, r) => n + roadCapacity(world, r), 0))} a minute${load >= 0.95 ? (live.length > 1 ? ' and are full' : ' and is full') : ''}` : `${people}. No road to the capital, so nothing arrives`);
         this.progress(load); return;
       }
       if (t.age >= world.config.maxAge) { this.say(`${t.name}, ${AGES[t.age].name}`, `${people}. ${capital(count(giftCount(t)))} gifts ${t.wagons ? 'on the wagons' : 'below'}. ${game.world.config.maxAge === 6 && giftCount(t) >= ALL_GIFTS ? 'Keep them whole, and you win by Deep roots' : 'The button Rivals shows every way to win'}`); this.progress(1); return; }

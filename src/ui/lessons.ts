@@ -234,7 +234,7 @@ export function deedOf(e: SimEvent, world: World, me: number): string | null {
 /** Ticks before the first lesson, between two, and for which one stays when nobody does what it says. */
 export const PACE = { first: 300, gap: 200, stays: 1100, asks: 10 } as const;
 /** Lessons that may stand in for the card of the first match while it waits for an army: what lies below matters by then, and so do numbers for the companies. */
-const WITH_GUIDE = new Set(['study', 'idea', 'groups']);
+const WITH_GUIDE = new Set(['study', 'idea', 'groups', 'view']);
 
 /** Which lesson is on the screen. Apart from the screen, so that tests can play whole matches through it. */
 export class Teacher {

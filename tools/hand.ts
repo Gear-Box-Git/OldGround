@@ -36,11 +36,12 @@ const pass = (seconds: number): Promise<void> => page.evaluate(s => {
   for (let left = Math.round(s * 10); left > 0; left -= 5) {
     const g = o.session, n = Math.min(5, left);
     (window as any).passTime(n * 100);
+    if (!g) { o.chronicles.desk?.draw(0.1); continue; }
     // A card that stops the match stops it here too.
     if (g.input && !g.paused && !g.world.outcome) { g.skip(Math.round(n * g.speed)); for (const p of g.panels) p.update?.(g); g.input.update(0); }
   }
 }, seconds);
-const draw = (): Promise<void> => page.evaluate(() => { const g = (window as any).oldground.session, { renderer } = g; renderer.gl.setPixelRatio(0.1); for (let i = 0; i < 6; i++) g.draw(0.1); renderer.resize(innerWidth, innerHeight, 1); /* Signs on the ground are left out of a frame that takes no time. */ g.draw(0.001); });
+const draw = (): Promise<void> => page.evaluate(() => { const o = (window as any).oldground, g = o.session; if (!g) { const { desk } = o.chronicles; for (let i = 0; i < 6; i++) desk?.draw(0.1); return; } const { renderer } = g; renderer.gl.setPixelRatio(0.1); for (let i = 0; i < 6; i++) g.draw(0.1); renderer.resize(innerWidth, innerHeight, 1); /* Signs on the ground are left out of a frame that takes no time. */ g.draw(0.001); });
 const move = async (line: string): Promise<void> => {
   const [what, ...rest] = line.trim().split(/\s+/), [a, b, c, d] = rest.map(Number), { mouse, keyboard } = page;
   const pull = async (button: 'left' | 'right'): Promise<void> => { await mouse.move(a, b); await mouse.down({ button }); await mouse.move((a + c) / 2, (b + d) / 2); await mouse.move(c, d); await mouse.up({ button }); };
