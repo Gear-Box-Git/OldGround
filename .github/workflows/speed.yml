@@ -1,0 +1,20 @@
+# How fast the game draws, on the only test machines with a graphics card. It tells us the speed and guards nothing.
+# GitHub has few of these Macs. When none is free for a quarter of an hour it gives up, so this must not hold up a pull request or make its checks look failed.
+name: Speed
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: speed, cancel-in-progress: true }
+jobs:
+  speed:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install chromium
+      - run: npm run frames -- 40 --gpu
