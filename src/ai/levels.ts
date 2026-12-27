@@ -1,5 +1,6 @@
 /** What sets easy, fair and hard apart: how often they think and what they know how to do. Nobody gets extra goods or sight. */
-export type Difficulty = 'easy' | 'fair' | 'hard';
+import type { Difficulty } from '../sim/types.ts';
+export type { Difficulty };
 
 export interface Level {
   /** Seconds between thoughts. */

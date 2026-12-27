@@ -4,6 +4,41 @@
  * (everything south of it is sliced away).
  */
 import * as THREE from 'three';
+import { mulberry } from './random.ts';
+
+/**
+ * A tile of rough stuff that repeats without a seam: red is short fibres, green is lumps, both lit from the side
+ * of the sun as if they stood up, and blue is slow patches. One look-up instead of noise worked out for every pixel,
+ * and the graphics card blurs it for a distance by itself.
+ */
+function feltTexture(): THREE.DataTexture {
+  const n = 256, random = mulberry(4711), data = new Uint8Array(n * n * 4), high = [new Float32Array(n * n), new Float32Array(n * n), new Float32Array(n * n)];
+  const lattice = (to: Float32Array, cells: number, much: number): void => {
+    const at = Float32Array.from({ length: cells * cells }, () => random()), ease = (t: number): number => t * t * (3 - 2 * t);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const u = (x / n) * cells, v = (y / n) * cells, i = Math.floor(u), j = Math.floor(v), a = ease(u - i), b = ease(v - j), k = (i + 1) % cells, l = (j + 1) % cells;
+      to[y * n + x] += much * ((at[j * cells + i] * (1 - a) + at[j * cells + k] * a) * (1 - b) + (at[l * cells + i] * (1 - a) + at[l * cells + k] * a) * b - 0.5);
+    }
+  };
+  lattice(high[1], 22, 1); lattice(high[1], 47, 0.55); lattice(high[2], 4, 1); lattice(high[2], 9, 0.6); lattice(high[2], 19, 0.3);
+  // Fibres lie every way, but most of them up and down the picture, like brushed felt.
+  for (let i = 0; i < 5200; i++) {
+    const long = 5 + random() * 9, turn = (random() - 0.5) * 1.7, x = random() * n, y = random() * n, up = random() - 0.42;
+    for (let t = 0; t < long; t++) { const px = Math.floor(x + Math.sin(turn) * t + n) % n, py = Math.floor(y + Math.cos(turn) * t + n) % n; high[0][py * n + px] += up * Math.sin((t / long) * Math.PI); }
+  }
+  const lit = (from: Float32Array, x: number, y: number, step: number): number => from[y * n + x] - from[((y - step + n) % n) * n + ((x + step) % n)];
+  // Evened out, so that every channel lies round the middle and no more than a few points are cut off.
+  const put = (channel: number, value: (x: number, y: number) => number): void => {
+    let sum = 0, square = 0; const all = new Float32Array(n * n);
+    for (let i = 0; i < all.length; i++) { const v = all[i] = value(i % n, Math.floor(i / n)); sum += v; square += v * v; }
+    const mean = sum / all.length, wide = Math.sqrt(square / all.length - mean * mean);
+    for (let i = 0; i < all.length; i++) data[i * 4 + channel] = Math.max(0, Math.min(255, 127.5 + ((all[i] - mean) / wide) * 42));
+  };
+  put(0, (x, y) => lit(high[0], x, y, 1) + high[0][y * n + x] * 0.5); put(1, (x, y) => lit(high[1], x, y, 3)); put(2, (x, y) => high[2][y * n + x]); put(3, () => 0);
+  const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapNearestFilter; t.generateMipmaps = true; t.needsUpdate = true;
+  return t;
+}
 
 export const landUniforms = {
   /** Red channel: 0 never seen, 0.5 seen before, 1 in sight. */
@@ -12,6 +47,7 @@ export const landUniforms = {
   /** World z of the cut. Far south when nothing is cut. */
   uCut: { value: 1e6 },
   uTime: { value: 0 },
+  uFelt: { value: feltTexture() },
 };
 
 export interface LandOptions {
@@ -24,6 +60,8 @@ export interface LandOptions {
   /** How much colour stays out of sight, 0 to 1. */
   keep?: number;
   grain?: number;
+  /** Grass and earth: how much their fibres and lumps show. */
+  ground?: number;
   transparent?: boolean;
   /** For figures made with Kit.limb and drawn by a Pool that gives them poses. */
   posed?: boolean;
@@ -87,7 +125,8 @@ const SURFACE_CODE = `
       float show = 1.0 - smoothstep(0.07, 0.24, size);
       tone = -smoothstep(0.80, 1.0, abs(fract(vLand.y / 0.36) - 0.5) * 2.0) * 0.22 * show + (felt(at * vec2(1.0, 7.0)) - 0.5) * 0.14 * show;
     } else if (kind == 6) { // Leaves and standing crops.
-      tone = (felt(vLand.xz * 3.1 + vLand.y * 2.3) - 0.5) * 0.42 * (1.0 - smoothstep(0.25, 0.7, size)) + (felt(vLand.xz * 1.1 + vLand.y) - 0.5) * 0.2;
+      vec3 rough = texture2D(uFelt, at * 0.115 + vStand * 0.37).rgb - 0.5;
+      tone = rough.g * 0.95 + rough.r * 0.35 + rough.b * 0.25;
     } else if (kind == 7) glow = 1.0; // Firelight and lamps.
     else if (kind == 8) { // Brick, in thin courses.
       float row = vLand.y / 0.3, show = (1.0 - smoothstep(0.07, 0.24, size)) * (1.0 - smoothstep(0.6, 0.9, flatness)), along = at.x / 0.75 + floor(row) * 0.5;
@@ -135,7 +174,7 @@ export function landMaterial(o: LandOptions = {}): THREE.MeshLambertMaterial {
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         varying float vTeam; varying vec3 vLand; varying vec3 vOwner; varying float vStand;
-        uniform sampler2D uSight; uniform float uMapWidth, uCut, uTime;
+        uniform sampler2D uSight, uFelt; uniform float uMapWidth, uCut, uTime;
         float speck(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5453); }
         float felt(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(speck(i), speck(i + vec2(1, 0)), f.x), mix(speck(i + vec2(0, 1)), speck(i + 1.0), f.x), f.y); }`)
@@ -144,6 +183,10 @@ export function landMaterial(o: LandOptions = {}): THREE.MeshLambertMaterial {
         diffuseColor.rgb *= mix(vColor.rgb, vOwner, clamp(vTeam, 0.0, 1.0));
         float glow = 0.0;
         ${SURFACE_CODE}
+        ${o.ground ? `{
+          vec3 near = texture2D(uFelt, vLand.xz * 0.068).rgb - 0.5, wide = texture2D(uFelt, vLand.zx * 0.0135).rgb - 0.5;
+          diffuseColor.rgb *= 1.0 + (near.r * 0.62 + near.g * 0.42 + wide.g * 0.30 + wide.b * 0.24) * ${o.ground.toFixed(3)};
+        }` : ''}
         ${o.grain ? `diffuseColor.rgb *= 1.0 + (felt(vLand.xz * 2.3 + vLand.y) * 0.55 + felt(vLand.xz * 0.5) * 0.45 - 0.5) * ${o.grain.toFixed(3)};` : ''}
         ${o.colour ?? ''}
         ${o.alwaysClear ? '' : `{
@@ -160,10 +203,10 @@ export function landMaterial(o: LandOptions = {}): THREE.MeshLambertMaterial {
       .replace('#include <opaque_fragment>', `
         outgoingLight = mix(outgoingLight, diffuseColor.rgb * 1.15, glow);
         { float light = dot(outgoingLight, vec3(0.3, 0.55, 0.15));
-          outgoingLight = mix(vec3(light), outgoingLight, 0.90);
+          outgoingLight = mix(vec3(light), outgoingLight, 0.95);
           outgoingLight = outgoingLight * 0.965 + vec3(0.0090, 0.0068, 0.0050); }
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => JSON.stringify([o.alwaysClear, o.keep, o.uncut, o.grain, o.colour, o.posed, o.flutter, o.whole]);
+  m.customProgramCacheKey = () => JSON.stringify([o.alwaysClear, o.keep, o.uncut, o.grain, o.ground, o.colour, o.posed, o.flutter, o.whole]);
   return m;
 }

@@ -13,6 +13,8 @@ import { tickOf, type Layer, type View } from '../view.ts';
 
 /** Metres between vertices. */
 const STEP = 2;
+/** Points along one side of a square of land that is drawn, or left out, as a whole. */
+const SQUARE = 64;
 export const SOIL_BOTTOM = -7;
 /** Spokes of the finer mesh each mound gets, so its steps are crisp. */
 const SPOKES = 120;
@@ -29,13 +31,16 @@ const upon = (town: { x: number; z: number }, ruin: { x: number; z: number }, la
 export class TerrainLayer implements Layer {
   readonly root = new THREE.Group();
   private readonly geo = new THREE.BufferGeometry();
+  /** Shows the whole land in full colour, for the title. */
+  clear = false;
+  private readonly squares: THREE.Mesh[] = [];
   private readonly n: number;
   private readonly sight: THREE.DataTexture;
   private readonly smooth: Float32Array;
   private readonly world: World;
   private skirt: THREE.Mesh | null = null;
   private readonly patches = new Map<number, THREE.Mesh>();
-  private readonly mat = landMaterial({ grain: 0.34 });
+  private readonly mat = landMaterial({ ground: 1 });
 
   constructor(world: World) {
     this.world = world;
@@ -46,19 +51,22 @@ export class TerrainLayer implements Layer {
     this.geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(w * w * 3), 3));
     this.geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(w * w * 3), 3));
     this.geo.setAttribute('team', new THREE.BufferAttribute(new Float32Array(w * w), 1));
-    const index = new Uint32Array(n * n * 6);
-    for (let z = 0, k = 0; z < n; z++) for (let x = 0; x < n; x++) {
-      const i = z * w + x;
-      index.set([i, i + w, i + 1, i + 1, i + w, i + w + 1], k); k += 6;
-    }
-    this.geo.setIndex(new THREE.BufferAttribute(index, 1));
     for (const t of world.towns) this.learn(t, false);
     for (const r of world.ruins) if (!this.settled(r)) this.learn(r, false);
     this.shape(0, 0, n, n);
-    this.geo.computeBoundingSphere();
-    const land = new THREE.Mesh(this.geo, this.mat);
-    land.receiveShadow = true; land.castShadow = true;
-    this.root.add(land, this.water(width));
+    // In squares that share their points, so that only what is on screen, or throws a shadow there, is drawn.
+    for (let z0 = 0; z0 < n; z0 += SQUARE) for (let x0 = 0; x0 < n; x0 += SQUARE) {
+      const x1 = Math.min(n, x0 + SQUARE), z1 = Math.min(n, z0 + SQUARE), index = new Uint32Array((x1 - x0) * (z1 - z0) * 6), part = new THREE.BufferGeometry();
+      for (let z = z0, k = 0; z < z1; z++) for (let x = x0; x < x1; x++, k += 6) { const i = z * w + x; index.set([i, i + w, i + 1, i + 1, i + w, i + w + 1], k); }
+      for (const [name, a] of Object.entries(this.geo.attributes)) part.setAttribute(name, a);
+      part.setIndex(new THREE.BufferAttribute(index, 1));
+      // Tall enough for the highest hill and the deepest river, because the land changes.
+      part.boundingSphere = new THREE.Sphere(new THREE.Vector3((x0 + x1) * STEP / 2, 20, (z0 + z1) * STEP / 2), Math.hypot((x1 - x0) * STEP / 2, (z1 - z0) * STEP / 2, 50));
+      const land = new THREE.Mesh(part, this.mat);
+      land.receiveShadow = land.castShadow = true;
+      this.root.add(land); this.squares.push(land);
+    }
+    this.root.add(this.water(width));
     this.edges();
 
     this.smooth = new Float32Array(map.size * map.size);
@@ -100,7 +108,7 @@ export class TerrainLayer implements Layer {
     radii.forEach((r, i) => {
       for (let s = 0; s < w; s++) {
         const a = (s / SPOKES) * Math.PI * 2, k = i * w + s;
-        this.vertex(clip(m.x + Math.sin(a) * r), clip(m.z + Math.cos(a) * r), k, pos, nor, col, i * 131 + s % SPOKES, 1);
+        this.vertex(clip(m.x + Math.sin(a) * r), clip(m.z + Math.cos(a) * r), k, pos, nor, col, -1, 1);
         pos[k * 3 + 1] += 0.03;
         if (i && s) index.push(k - w - 1, k - 1, k, k - w - 1, k, k - w);
       }
@@ -140,7 +148,7 @@ export class TerrainLayer implements Layer {
     for (const k of ['position', 'normal', 'color']) this.geo.attributes[k].needsUpdate = true;
   }
 
-  /** One point of the land at rest: where it is, which way it faces and its paint. `span` is how far apart its neighbours are. */
+  /** One point of the land at rest: where it is, which way it faces and its paint. A `seed` below 0 leaves out the specks, which would smear along a mound's rings. `span` is how far apart its neighbours are. */
   private vertex(x: number, z: number, at: number, pos: Float32Array, nor: Float32Array, col: Float32Array, seed: number, span: number): void {
       const { map } = this.world, i = at * 3, y = restAt(map, x, z);
       let bump = fbm(x / 9, z / 9, 77, 2) * 0.22;
@@ -148,7 +156,7 @@ export class TerrainLayer implements Layer {
       const steep = Math.sqrt(dx * dx + dz * dz) / (span * 2);
 
       // Paint: grass in patches, sand by water, rock on heights, bare earth where people live.
-      const patch = fbm(x / 34, z / 34, 31, 3), fine = hash2(seed, seed >> 9, 3) - 0.5;
+      const patch = fbm(x / 34, z / 34, 31, 3), fine = seed < 0 ? 0 : hash2(seed, seed >> 9, 3) - 0.5;
       const c: [number, number, number] = [...P.grass];
       const mix = (to: [number, number, number], t: number): void => { for (let k = 0; k < 3; k++) c[k] += (to[k] - c[k]) * t; };
       mix(P.grassDry, smoothstep(0.02, 0.42, patch) * 0.75); mix(P.grassDark, smoothstep(0.02, 0.45, -patch) * 0.6);
@@ -248,12 +256,12 @@ export class TerrainLayer implements Layer {
     for (const m of moving) this.lift(m);
     // Fade between seen and unseen so sight sweeps over the land instead of popping.
     const now = view.world.players[view.me].sight, data = this.sight.image.data as Uint8Array, k = Math.min(1, view.dt * 4);
-    for (let i = 0; i < now.length; i++) { this.smooth[i] += (now[i] * 0.5 - this.smooth[i]) * (view.time < 0.5 ? 1 : k); data[i] = this.smooth[i] * 255; }
+    for (let i = 0; i < now.length; i++) { this.smooth[i] += ((this.clear ? 1 : now[i] * 0.5) - this.smooth[i]) * (view.time < 0.5 ? 1 : k); data[i] = this.smooth[i] * 255; }
     this.sight.needsUpdate = true;
     landUniforms.uTime.value = view.time;
   }
 
-  dispose(): void { this.geo.dispose(); this.sight.dispose(); }
+  dispose(): void { for (const s of this.squares) s.geometry.dispose(); this.sight.dispose(); }
 }
 
 /** Number of points soilColumn makes. */

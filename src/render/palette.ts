@@ -20,7 +20,7 @@ export const LAYER_COLOURS: Record<Age, number> = {
 };
 
 export const LAND = {
-  grass: 0x9aa455, grassDark: 0x7f8f45, grassDry: 0xb5ab68, sand: 0xcab88e, rock: 0xa39882, dirt: 0xbb9e79, dirtDark: 0xa68b69,
+  grass: 0x98a546, grassDark: 0x7a9039, grassDry: 0xb3a858, sand: 0xd0ba8a, rock: 0xa69a82, dirt: 0xc7a47b, dirtDark: 0xb8966e,
   riverbed: 0x5d8f80, shallows: 0x74bfae, water: 0x2ca4aa, soilTop: 0x6b3f22, soilMid: 0x6d5550, soilLow: 0x54362a, soilDeep: 0x3c261d,
 };
 
@@ -29,7 +29,7 @@ export const STUFF = {
   mud: 0xc6905f, mudDark: 0xb27a4e, mudPale: 0xd2a273, lime: 0xe0d6c1, limeShade: 0xcfc3aa, tile: 0xc85c38, tileDark: 0xad4c2e, tilePale: 0xd17650,
   stone: 0xc9bfa9, stoneDark: 0xafa58f, slate: 0x4a5c6b, gold: 0xc79a2f, door: 0x39241a, glow: 0xffe2a8, flame: 0xffb347, ember: 0x2f2723, sack: 0xd9c39a, clay: 0xb8683f,
   skin: 0xb9794f, linen: 0xefe8d8, straw: 0xd9b45c, iron: 0x4a4744, horse: 0x54301c, canvas: 0xf2ecdf,
-  leaf: 0x6d9139, leafDark: 0x3f6b2c, leafLight: 0x93ab4a, cypress: 0x2c5637, trunk: 0x5b3b22, boulder: 0x9b8d7d,
+  leaf: 0x5f8634, leafDark: 0x3f6b2c, leafLight: 0x7d9a40, cypress: 0x2c5637, trunk: 0x5b3b22, boulder: 0x9b8d7d,
   // From the Bell Age on: plaster and beams, brick, concrete, glass and steel.
   plaster: 0xeee3cc, beam: 0x4b3122, slateDark: 0x384755, brick: 0xa04531, brickDark: 0x833527, brickPale: 0xb25841, copper: 0x5aa893, copperDark: 0x3d7f76, skylight: 0x86bcc2,
   concrete: 0xd6cdbb, concreteShade: 0xb6ad9b, concreteDark: 0x8d867a, curtain: 0x4d9fc2, pane: 0x33404a, asphalt: 0x625c5b, steel: 0xa3a8a5, steelDark: 0x656c6e, gunmetal: 0x3d4144, rubber: 0x2b2724,

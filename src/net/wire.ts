@@ -5,7 +5,7 @@
 import type { Command, CommandBody, MatchConfig } from '../sim/index.ts';
 import { AGES } from '../sim/data/ages.ts';
 import { PEOPLES } from '../sim/data/peoples.ts';
-import type { Age, MapKind, PeopleKind } from '../sim/types.ts';
+import { DIFFICULTIES, type Age, type Difficulty, type MapKind, type PeopleKind } from '../sim/types.ts';
 
 /** Where a host listens, for guests (TCP) and for the question "is anyone there?" (UDP). */
 export const PORT = 47624;
@@ -26,7 +26,7 @@ export interface Seat {
   name: string;
   people: PeopleKind;
   team: number;
-  difficulty: 'easy' | 'fair' | 'hard';
+  difficulty: Difficulty;
   ready: boolean;
   /** A computer plays for them until they return. */
   away: boolean;
@@ -102,10 +102,10 @@ export function fromGuest(raw: string): GuestMessage | null {
 }
 
 const goodSeat = (s: unknown): boolean => bag(s) && among(s.kind, ['open', 'closed', 'human', 'computer']) && text(s.name, 80) && among(s.people, KINDS)
-  && whole(s.team, MAX_SEATS) && among(s.difficulty, ['easy', 'fair', 'hard']) && flag(s.ready) && flag(s.away) && typeof s.ping === 'number';
+  && whole(s.team, MAX_SEATS) && among(s.difficulty, DIFFICULTIES) && flag(s.ready) && flag(s.away) && typeof s.ping === 'number';
 const goodRoom = (r: unknown): boolean => bag(r) && among(r.map, MAPS) && whole(r.maxAge, AGES.length) && Array.isArray(r.seats) && r.seats.length === MAX_SEATS && r.seats.every(goodSeat);
 const goodConfig = (c: unknown): boolean => bag(c) && whole(c.seed, 2 ** 53) && among(c.map, MAPS) && whole(c.maxAge, AGES.length) && Array.isArray(c.players) && c.players.length > 0 && c.players.length <= MAX_SEATS
-  && c.players.every(p => bag(p) && text(p.name, 80) && among(p.people, KINDS) && whole(p.team, MAX_SEATS) && among(p.controller, ['human', 'computer']) && among(p.difficulty, ['easy', 'fair', 'hard']));
+  && c.players.every(p => bag(p) && text(p.name, 80) && among(p.people, KINDS) && whole(p.team, MAX_SEATS) && among(p.controller, ['human', 'computer']) && among(p.difficulty, DIFFICULTIES));
 
 /** A guest trusts its host to run the match, but not to be free of mistakes. Commands are checked again when they run. */
 export function fromHost(raw: string): HostMessage | null {

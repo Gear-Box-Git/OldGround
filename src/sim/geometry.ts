@@ -98,7 +98,7 @@ export const allied = (w: World, a: number, b: number): boolean =>
   a === b || w.players[a].team === w.players[b].team || w.pacts.some(p => p.kind === 'ally' && p.brokenBy === null && ((p.a === a && p.b === b) || (p.a === b && p.b === a)));
 
 /** Neither may harm the other. Ask this before anything that hurts, and `allied` before anything that friends share. */
-export const atPeace = (w: World, a: number, b: number): boolean => allied(w, a, b) || pactOf(w, a, b) !== undefined;
+export const atPeace = (w: World, a: number, b: number): boolean => w.players[a].role !== undefined || w.players[b].role !== undefined || allied(w, a, b) || pactOf(w, a, b) !== undefined;
 
 /** Whether `b` sees what `a` sees. */
 export const sharesSight = (w: World, a: number, b: number): boolean =>

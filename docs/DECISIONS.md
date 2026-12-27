@@ -69,6 +69,13 @@ What the design leaves open, what we chose and why. Add to the end. To change on
 31. **A rival's town out of sight stays as you last saw it.** Drawing its walls and houses as they are now would tell you what your scouts have not.
 32. **The fallen lie for 14 seconds, 320 at most.** Long enough to show where the line stood, short enough that a long war stays fast.
 
+- **V1. Grass, earth and leaves get their grain from one small repeating picture,** worked out when the game starts (`feltTexture` in `render/materials.ts`). It looks like the brushed felt of the concept pictures, and one look-up costs less than noise worked out for every pixel.
+- **V2. The land is drawn in squares of 128 metres,** and only those on screen or throwing a shadow there. A land for eight then costs little more than a land for two.
+- **V3. Each banner carries a sign for the trade of its company:** spear, bow, horseshoe, wheel, pick. Banners grow as the camera rises. A banner sinks and shakes as nerve goes, on both sides, so a line about to break can be seen. Rules and computers already knew this. Now players do too.
+- **V4. Five moments are made large** (`render/layers/moments.ts`): a finished Turning, a finished landmark, the last age, a fallen town and a broken gift. They follow events, change nothing, and show only what the player can see.
+- **V5. Birds are scenery.** Gulls circle over water and dark birds over woods, and only in sight, so they say nothing about land out of sight.
+- **V6. The title shows a town of the Bell Age cut open,** on the three towns it buried (`app/showcase.ts`). It is a real world without orders, so what the title promises is what the game draws.
+
 ## Battles and sieges
 
 These carry a letter, so that areas writing at the same time do not fight over numbers. The amounts are in `sim/data/battle.ts` and `units.ts`.
@@ -344,3 +351,11 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **Layers draw the last whole tick.** Between two ticks `world.tick` is one ahead and companies may have moved already. A layer that remembers where something was reads it once for each `tickOf(view)`, or uses `Glide`.
 - **Asking whether there is a way is not finding one.** `hasPath` and `Finder.joined` compare which part of the land two places are in, which costs next to nothing. A search that fails goes through half the map.
 - **A failed search costs the size of the land it could reach.** Before, it was the number of steps it happened to take, up to 5% more. It must not depend on what is remembered, or an opened save would share out its searches differently.
+
+## The Chronicle
+
+- **H1. One land, drawn once.** A Chronicle has a square kilometre with eight starting places, and all seven matches are played on it. So the river by your first town is the same river in the seventh match, and the map between matches shows the ground that you will fight on. Nations start at any of the places, or wherever their town stands by then.
+- **H2. Between matches what stands counts:** towns, layers, buildings, roads, ruins and companies. Sieges, half-dug tunnels, carts on the road and half a Turning end with the match. Wagons on the move are back at their old camp. An old company that is running or taking up new weapons when it ends still counts, and one that was only being called up does not.
+- **H3. A Chronicle is not a saved match.** It is a small file of its own that says what stands where. Saved matches break when the rules change, and nobody should lose a story of seven evenings to an update.
+- **H4. A name that still stands on the map is not given twice** on such a land. A new town called like the ruin across the river would spoil the story.
+- **H5. The Chronicle is for one player.** The design speaks of "your story" and of a map that you made yourself. Playing one together can come after 1.0. Nothing in its data stands in the way.
