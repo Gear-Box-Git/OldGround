@@ -2,8 +2,8 @@
 import { AGES } from '../data/ages.ts';
 import { BALANCE } from '../data/balance.ts';
 import { LATER } from '../data/later.ts';
-import { walks } from '../data/units.ts';
 import { dist } from '../core/dmath.ts';
+import { walks } from '../data/units.ts';
 import { boost, boosts } from '../effects.ts';
 import { allied, atPeace, seconds, TICKS_PER_SECOND } from '../geometry.ts';
 import { countBuildings, freeEaters, giftLevel, scholarsOf } from '../town.ts';

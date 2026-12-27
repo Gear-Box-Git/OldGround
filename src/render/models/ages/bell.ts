@@ -7,7 +7,7 @@ import { chimney, crown, drape, pane, pitched, sides } from './parts.ts';
 import { flag, pot, woodpile } from './reed.ts';
 
 /** Beams over plaster: posts, rails and a brace or two on each side. */
-function framed(k: Kit, w: number, h: number, d: number, y: number, v: number, x = 0, z = 0): void {
+export function framed(k: Kit, w: number, h: number, d: number, y: number, v: number, x = 0, z = 0): void {
   k.box(w, h, d, S.plaster, { x, y, z });
   sides(k, w, d, (width, side) => {
     const t = 0.17, posts = Math.max(3, Math.round(width / 1.25));
@@ -24,7 +24,7 @@ function gableBeams(k: Kit, w: number, d: number, rise: number, y: number, x = 0
   if (k.fine) for (const s of [-1, 1]) k.group({ x: x + s * (w / 2 + 0.03), y, z, ry: (s * Math.PI) / 2 }, () => { pane(k, 0, 0, 0, 0.17, rise * 0.86, S.beam); pane(k, 0, rise * 0.4, 0, d * 0.56, 0.15, S.beam); });
 }
 
-function house(k: Kit, w: number, d: number, storeys: number, v: number, slate: boolean, x = 0, z = 0): number {
+export function house(k: Kit, w: number, d: number, storeys: number, v: number, slate: boolean, x = 0, z = 0): number {
   const low = 1.7, high = 1.85, rise = d * 0.62, tile = slate ? S.slate : v % 5 === 1 ? S.tilePale : S.tile, rib = slate ? S.slateDark : S.tileDark;
   k.box(w - 0.25, low, d - 0.25, v % 3 ? S.stone : S.plaster, { x, z });
   let y = low;

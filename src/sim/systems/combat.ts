@@ -17,6 +17,7 @@ import { canStand } from '../path.ts';
 import { addCompany } from '../spawn.ts';
 import { hasMounts, countBuildings, gatesOpen, giftLevel, homesIn, peopleOf } from '../town.ts';
 import type { Age, Company, Goods, Town, UnitKind, World } from '../types.ts';
+import { footing, isFord, isShip, portFor, quaysOf } from '../water.ts';
 import { aloft, hangarFull } from './air.ts';
 import { isHungry } from './supply.ts';
 import { owned } from './towns.ts';
@@ -104,7 +105,7 @@ export const combat: System = {
       }
       if (f.how === 'meet') continue;
 
-      const close = f.how === 'melee', high = heightAt(world.map, c.x, c.z) - heightAt(world.map, e.x, e.z);
+      const close = f.how === 'melee', high = footing(world.map, c) - footing(world.map, e);
       // How squarely the enemy faces us: 1 in front, 0 at the side, -1 behind.
       const square = f.d > 0.01 ? -(e.fx * ex + e.fz * ez) / f.d : 1, side = square > 0.35 ? 0 : square > -0.4 ? 1 : 2;
       const strikers = close ? Math.min(c.men, c.frontage * B.ranks) : c.men;
@@ -164,9 +165,9 @@ function width(c: Company): number {
 }
 
 /** Whether a company can walk straight to a spot, so that nobody stares across a river. */
-function clearWay(world: World, ctx: SimContext, ax: number, az: number, bx: number, bz: number): boolean {
+function clearWay(world: World, ctx: SimContext, kind: UnitKind, ax: number, az: number, bx: number, bz: number): boolean {
   const steps = Math.ceil(dist(ax, az, bx, bz) / 2);
-  for (let i = 1; i < steps; i++) if (!canStand(world, ctx, ax + ((bx - ax) * i) / steps, az + ((bz - az) * i) / steps)) return false;
+  for (let i = 1; i < steps; i++) if (!canStand(world, ctx, ax + ((bx - ax) * i) / steps, az + ((bz - az) * i) / steps, kind)) return false;
   return true;
 }
 
@@ -196,7 +197,7 @@ const sees = (world: World, player: number, x: number, z: number): boolean => wo
 function choose(world: World, ctx: SimContext, i: number, friend: boolean[], shelter: number[]): Fight | null {
   const all = world.companies, c = all[i], u = unitOf(c), o = c.order;
   if (c.state === 'mustering' || c.state === 'broken' || c.state === 'digging' || c.men <= 0 || o.type === 'home' || (flies(c) && !aloft(c))) return null;
-  const target = o.type === 'attack' ? o.targetId : 0, y = u.reach > 0 ? heightAt(world.map, c.x, c.z) : 0;
+  const target = o.type === 'attack' ? o.targetId : 0, y = u.reach > 0 ? footing(world.map, c) : 0, boat = isShip(c);
   const meets = !u.shy && !flies(c) && c.kind !== 'siege' && c.kind !== 'miners' && o.type !== 'move' && shelter[i] === 0 ? (o.type === 'guard' ? B.guardMeet : B.meet) : 0;
   // A company sent after another is not drawn off by whoever it passes.
   const chasing = target > 0 && all.some(x => x.id === target);
@@ -214,19 +215,19 @@ function choose(world: World, ctx: SimContext, i: number, friend: boolean[], she
     if (flies(e) && (!aloft(e) || !u.against.planes)) continue;
     const dx = e.x - c.x, dz = e.z - c.z;
     if (dx > far || dx < -far || dz > far || dz < -far) continue;
-    const d = len(dx, dz), broken = e.state === 'broken', walled = shelter[i] !== shelter[j];
+    const d = len(dx, dz), broken = e.state === 'broken', walled = shelter[i] !== shelter[j] || (boat !== isShip(e) && !isFord(world.map, e.x, e.z) && !isFord(world.map, c.x, c.z));
     if (d < B.contact && !walled && !flies(c) && !flies(e)) {
       // Keep to the enemy in front, leave the broken alone, and prefer the one we were sent for.
       const s = d + (broken ? 30 : 0) - (e.id === target ? 6 : 0) + (c.fx * dx + c.fz * dz < 0 ? 5 : 0);
       if (s < strikeScore) { strikeScore = s; strike = j; }
     } else if (u.reach > 0) {
       if (shells) continue;
-      if (d > u.reach + clamp((y - heightAt(world.map, e.x, e.z)) * B.highReach, -10, B.highReachMax) || (d > B.blind && !sees(world, c.owner, e.x, e.z))) continue;
+      if (d > u.reach + clamp((y - footing(world.map, e)) * B.highReach, -10, B.highReachMax) || (d > B.blind && !sees(world, c.owner, e.x, e.z))) continue;
       const s = d + (broken ? 60 : 0) - (e.id === target ? 100 : 0) - ((u.against[e.kind] ?? 1) > 1 ? 10 : 0) + (shelter[j] > 0 ? 15 : 0);
       if (s < shootScore) { shootScore = s; shoot = j; }
     } else if (meets > 0 && d < meetD && !broken && !walled && !chasing) {
       const most = hunts && unitOf(e).shy && e.state === 'fighting' && sees(world, c.owner, e.x, e.z) ? B.hunt : meets;
-      if (d < most && (!post || dist(post.x, post.z, e.x, e.z) < most + 4) && clearWay(world, ctx, c.x, c.z, e.x, e.z)) { meetD = d; meet = j; }
+      if (d < most && (!post || dist(post.x, post.z, e.x, e.z) < most + 4) && clearWay(world, ctx, c.kind, c.x, c.z, e.x, e.z)) { meetD = d; meet = j; }
     }
   }
   const at = strike >= 0 && (all[strike].state !== 'broken' || shoot < 0) ? strike : shoot >= 0 ? shoot : meet;
@@ -285,7 +286,7 @@ function makeRoom(all: Company[], friends: boolean[][], fights: (Fight | null)[]
 }
 
 function shift(world: World, ctx: SimContext, c: Company, x: number, z: number): void {
-  if (inside(world.map, c.x + x, c.z + z, 4) && canStand(world, ctx, c.x + x, c.z + z)) { c.x += x; c.z += z; }
+  if (inside(world.map, c.x + x, c.z + z, 4) && canStand(world, ctx, c.x + x, c.z + z, c.kind)) { c.x += x; c.z += z; }
 }
 
 /** Turns towards an enemy, slowly, so a hit from behind has time to tell. */
@@ -339,14 +340,26 @@ function breakCompany(world: World, ctx: SimContext, c: Company, friend: boolean
   }
 }
 
+/** Back to the fields. Others have moved into the homes of standing troops, so whoever finds no room there moves on. */
+function comeHome(world: World, c: Company, t: Town): void {
+  t.people += c.standing && !c.scouts ? Math.min(c.men, Math.max(0, homesIn(t) - peopleOf(world, t))) : c.men;
+  c.men = 0;
+}
+
 /** Removes the fallen, and lets companies that reached home go back to the fields. */
 function reap(world: World, ctx: SimContext): void {
   let gone = false;
   for (const c of world.companies) {
     if (c.men <= 0) { gone = true; ctx.events.push({ type: 'destroyed', companyId: c.id, owner: c.owner, x: c.x, z: c.z }); continue; }
-    if (c.order.type !== 'home') continue;
-    // Others have moved into the homes of standing troops. Whoever finds no room moves on.
-    for (const t of world.towns) if (t.owner === c.owner && !t.free && dist(t.x, t.z, c.x, c.z) < 34) { t.people += c.standing && !c.scouts ? Math.min(c.men, Math.max(0, homesIn(t) - peopleOf(world, t))) : c.men; c.men = 0; gone = true; break; }
+    if (c.order.type !== 'home' && !(c.state === 'broken' && isShip(c))) continue;
+    if (isShip(c)) {
+      const port = portFor(world, c), town = port && world.towns.find(t => t.owner === c.owner && !t.free && quaysOf(world.map, t).includes(port));
+      if (town && dist(port.x, port.z, c.x, c.z) < 12) { comeHome(world, c, town); gone = true; }
+      // With no harbour left to run for, a beaten boat is lost.
+      else if (!port && c.state === 'broken') { gone = true; c.men = 0; ctx.events.push({ type: 'destroyed', companyId: c.id, owner: c.owner, x: c.x, z: c.z }); }
+      continue;
+    }
+    for (const t of world.towns) if (t.owner === c.owner && !t.free && dist(t.x, t.z, c.x, c.z) < 34) { comeHome(world, c, t); gone = true; break; }
   }
   if (gone) world.companies = world.companies.filter(c => c.men > 0);
 }

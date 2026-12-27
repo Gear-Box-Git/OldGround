@@ -18,6 +18,8 @@ export const LATER = {
   refit: {
     /** Metres from a town of your own, with no enemy this near the town. */
     near: 75, clear: 100,
+    /** Boats are refitted this near a pier. */
+    harbour: 30,
     /** New gear costs this share of a new company. Men who are missing cost their full share. */
     share: 0.5, seconds: 15,
   },

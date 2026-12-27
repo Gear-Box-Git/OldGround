@@ -55,7 +55,7 @@ export function runNation(m: Mind): void {
   const active = mine.filter(t => !t.turning && t.captor === null && world.tick >= t.resistsUntil).sort((a, b) => Number(b.capital) - Number(a.capital) || b.people - a.people);
   for (const t of active) {
     setPriority(m, t);
-    if (peopleOf(world, t) >= homesIn(t) - 4 && have(t, 'house') < Math.min(level.houses, t.capital ? 6 : 8) && !t.plots.some(p => p?.kind === 'house' && p.progress < 1)) buy(build(m, t, 'house'));
+    if (peopleOf(world, t) >= homesIn(t) - 4 && have(t, 'house') < Math.min(level.houses, roomForHouses(t)) && !t.plots.some(p => p?.kind === 'house' && p.progress < 1)) buy(build(m, t, 'house'));
   }
   // People arrive town by town, so a well and another town are what makes a nation grow.
   if (level.grows > 2) for (const t of active) if (have(t, 'well') === 0) buy(build(m, t, 'well'));
@@ -83,7 +83,7 @@ export function runNation(m: Mind): void {
     if (level.grows < 3 || capital.age > 0 || mine.length > 1) recruit(m, active, buy, capital.age === 0 ? 0.35 : 1);
   }
   if (capital) {
-    for (const t of active) if (!t.capital && !world.roads.some(r => r.a === t.id && r.b === capital.id)) buy({ cost: BALANCE.roads.newRoadCost, body: { type: 'build-road', fromId: t.id, toId: capital.id } });
+    for (const t of active) if (!t.capital && !world.roads.some(r => r.a === t.id && r.b === capital.id && r.way !== 'sea')) buy({ cost: BALANCE.roads.newRoadCost, body: { type: 'build-road', fromId: t.id, toId: capital.id } });
     if (capital.age >= 1) settle(); else widen();
   }
   for (const t of active) if (!t.capital) turn(m, t, buy);
@@ -92,6 +92,9 @@ export function runNation(m: Mind): void {
     for (const kind of ['granary', 'well', 'kiln', 'market', 'shrine'] as const) if (t.plots.filter(p => !p).length > 3 && have(t, kind) === 0) { buy(build(m, t, kind), false); break; }
   }
 }
+
+/** Houses never take the plots that a capital needs for its three gifts, its soldiers and its docks. */
+const roomForHouses = (t: Town): number => (t.capital ? t.plots.length - 6 - have(t, 'dock') : 8);
 
 /** With stores that nobody uses up, hands are what is missing, and another town brings them. */
 export function townsWanted(m: Mind): number {

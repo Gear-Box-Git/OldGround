@@ -17,6 +17,7 @@ import { capital, count, el, number, setClass, setText, tip } from './dom.ts';
 import { keyOf, keys, type Action } from './keys.ts';
 import { landmarkAbout } from './landmarks.ts';
 import { isPlacement, offersFor, type Offer, type Picked } from './offers.ts';
+import { dockText, merchantText, seaRoadText } from './sea.ts';
 import type { Game, Panel } from './panel.ts';
 
 const isGift = (kind: string): kind is GiftKind => (GIFT_KINDS as readonly string[]).includes(kind);
@@ -177,12 +178,12 @@ export class DockPanel implements Panel {
     const parts = new Map<string, HTMLElement>();
     this.live.push(() => {
       setClass(this.needs, 'hidden', true);
-      const held = world.tick < t.resistsUntil ? Math.ceil((t.resistsUntil - world.tick) / 10) : 0, people = `${peopleOf(world, t)} of ${homesIn(t)} people`;
+      const held = world.tick < t.resistsUntil ? Math.ceil((t.resistsUntil - world.tick) / 10) : 0, trade = merchantText(world, t), people = `${peopleOf(world, t)} of ${homesIn(t)} people${trade ? `. ${trade}` : ''}`;
       if (t.turning) { this.say(`${t.name} turns to the ${AGES[t.turning.to].name}`, `The gates stand open for ${Math.ceil(t.turning.ticksLeft / 10)} seconds`); this.progress(turned(t)); return; }
       if (held) { this.say(t.name, `Its people resist you for ${held} more seconds. No work, no building and no soldiers until then`); this.progress(1 - held / BALANCE.town.resists); return; }
       if (!t.capital) {
-        const live = world.roads.find(r => r.a === t.id), wait = GOODS.reduce((n, g) => n + t.waiting[g], 0), load = live ? roadLoad(world, live) : 1;
-        this.say(`${t.name}, ${AGES[t.age].name}`, live ? `${people}. ${number(wait)} goods wait for a cart. The road carries ${number(roadCapacity(world, live))} a minute${load >= 0.95 ? ' and is full' : ''}` : `${people}. No road to the capital, so nothing arrives`);
+        const live = world.roads.filter(r => r.a === t.id), wait = GOODS.reduce((n, g) => n + t.waiting[g], 0), load = Math.min(1, ...live.map(r => roadLoad(world, r)));
+        this.say(`${t.name}, ${AGES[t.age].name}`, live.length ? `${people}. ${number(wait)} goods wait for a cart. ${live.length > 1 ? 'Its roads carry' : 'The road carries'} ${number(live.reduce((n, r) => n + roadCapacity(world, r), 0))} a minute${load >= 0.95 ? (live.length > 1 ? ' and are full' : ' and is full') : ''}` : `${people}. No road to the capital, so nothing arrives`);
         this.progress(load); return;
       }
       if (t.age >= world.config.maxAge) { this.say(`${t.name}, ${AGES[t.age].name}`, `${people}. ${capital(count(giftCount(t)))} gifts below. Take every rival capital to win`); this.progress(1); return; }
@@ -201,7 +202,7 @@ export class DockPanel implements Panel {
     for (const a of ['build', 'muster', 'turn', 'lane'] as const) this.act(game, a);
     if (t.capital) this.act(game, 'found');
     const home = world.towns.find(o => o.owner === t.owner && o.capital);
-    if (home && !t.capital && !world.roads.some(r => r.a === t.id)) this.lay(game, 'Build a road', 'Joins this town to the capital, so that its goods arrive', { type: 'build-road', fromId: t.id, toId: home.id });
+    if (home && !t.capital && !world.roads.some(r => r.a === t.id && r.way !== 'sea')) this.lay(game, 'Build a road', 'Joins this town to the capital, so that its goods arrive', { type: 'build-road', fromId: t.id, toId: home.id });
 
     // With the ground open, the cards are about what lies in it.
     if (game.menu === 'none' && game.cutTown !== t.id) for (const [p, name, about] of [['food', 'Food first', 'More people farm'], ['building', 'Building first', 'More people cut timber and dig clay'], ['war', 'War first', 'More people dig metal']] as [Priority, string, string][]) {
@@ -211,7 +212,7 @@ export class DockPanel implements Panel {
     if (game.menu === 'build') for (const [kind, b] of Object.entries(BUILDINGS) as [BuildingKind, (typeof BUILDINGS)[BuildingKind]][]) {
       if (b.soon || b.age > t.age + 1 || b.age > world.config.maxAge) continue;
       const gift = isGift(kind) ? ` Buried: ${GIFTS[kind].gives.toLowerCase()}` : '';
-      this.work(game, `${b.name}, ${price(buildCost(world, t.owner, kind))}`, `${b.does}.${gift}`, () => ({ type: 'build', townId: t.id, plot: sparePlot(world, t), kind }),
+      this.work(game, `${b.name}, ${price(buildCost(world, t.owner, kind))}`, `${b.does}.${kind === 'dock' ? dockText(world, t) : gift}`, () => ({ type: 'build', townId: t.id, plot: sparePlot(world, t), kind }),
         () => { game.placing = { build: kind, townId: t.id }; game.renderer.look(t.x, t.z); }, ['build', kind], () => noPlot(game, t));
     }
     if (game.menu === 'build' && t.plots.some(p => p)) {
@@ -221,7 +222,7 @@ export class DockPanel implements Panel {
     if (game.menu === 'clear') for (const [kind, b] of Object.entries(BUILDINGS) as [BuildingKind, (typeof BUILDINGS)[BuildingKind]][]) {
       // The newest goes first.
       const plot = t.plots.findLastIndex(p => p?.kind === kind), many = t.plots.filter(p => p?.kind === kind).length, body: CommandBody = { type: 'clear-plot', townId: t.id, plot };
-      if (plot >= 0) this.choice(game, `Pull down ${many > 1 ? `one of ${count(many)} ` : 'the '}${b.name.toLowerCase()}${many > 1 ? 's' : ''}`, b.does, body, () => { game.send(body); game.menu = 'build'; }, ['clear', kind]);
+      if (plot >= 0) this.choice(game, `Pull down ${many > 1 ? `one of ${count(many)} ` : 'the '}${b.name.toLowerCase()}${many > 1 ? 's' : ''}`, kind === 'dock' ? `${b.does}.${dockText(world, t)}` : b.does, body, () => { game.send(body); game.menu = 'build'; }, ['clear', kind]);
     }
     const standing = game.standing && t.age >= 3;
     if (game.menu === 'muster') for (const kind of UNIT_KINDS) {
@@ -241,16 +242,16 @@ export class DockPanel implements Panel {
   }
 
   private road(game: Game, road: Road): void {
-    const { world } = game;
+    const { world } = game, sea = road.way === 'sea';
     setClass(this.bar, 'hidden', false);
     this.live.push(() => {
       const from = world.towns.find(t => t.id === road.a), to = world.towns.find(t => t.id === road.b), load = roadLoad(world, road), shut = Math.ceil((road.cutUntil - world.tick) / 10), waits = from ? GOODS.reduce((n, g) => n + from.waiting[g], 0) : 0;
-      this.say(`The ${from?.name ?? ''} road`, shut > 0 ? `Raiders were here. It opens again in ${shut} seconds` : road.rails !== undefined ? `Rails are ${Math.round(road.rails * 100)}% laid` : road.laneProgress >= 0 ? `A new lane is ${Math.round(road.laneProgress * 100)}% done` : `It carries ${number(roadCapacity(world, road))} goods a minute to ${to?.name ?? 'the capital'}. ${load >= 0.95 ? `It is full, and ${number(waits)} goods wait` : load > 0.4 ? 'It is filling up' : 'It is clear'}`);
+      this.say(`The ${from?.name ?? ''} ${sea ? 'sea road' : 'road'}`, sea ? seaRoadText(world, road) : shut > 0 ? `Raiders were here. It opens again in ${shut} seconds` : road.rails !== undefined ? `Rails are ${Math.round(road.rails * 100)}% laid` : road.laneProgress >= 0 ? `A new lane is ${Math.round(road.laneProgress * 100)}% done` : `It carries ${number(roadCapacity(world, road))} goods a minute to ${to?.name ?? 'the capital'}. ${load >= 0.95 ? `It is full, and ${number(waits)} goods wait` : load > 0.4 ? 'It is filling up' : 'It is clear'}`);
       this.progress(road.rails ?? (road.laneProgress >= 0 ? road.laneProgress : load));
       setClass(this.bar, 'bad', road.rails === undefined && road.laneProgress < 0 && load >= 0.95);
     });
     this.act(game, 'lane');
-    this.lay(game, 'Second road', `Finds another way between the same towns, so that raiders cannot stop both. Costs ${price(BALANCE.roads.newRoadCost)}`, { type: 'build-road', fromId: road.a, toId: road.b });
+    if (!sea) this.lay(game, 'Second road', `Finds another way between the same towns, so that raiders cannot stop both. Costs ${price(BALANCE.roads.newRoadCost)}`, { type: 'build-road', fromId: road.a, toId: road.b });
     this.act(game, 'found');
   }
 

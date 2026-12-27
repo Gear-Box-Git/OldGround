@@ -6,6 +6,7 @@ import { unitAt, unitOf, walks } from '../data/units.ts';
 import { atPeace, seconds, TICKS_PER_SECOND } from '../geometry.ts';
 import { GOODS, type Company, type EntityId, type Goods, type PlayerId, type Town, type World } from '../types.ts';
 import { canSee } from '../view.ts';
+import { isShip, quaysOf } from '../water.ts';
 import { aloft } from './air.ts';
 import { musterCost } from './combat.ts';
 import { every, lacks, noGoods, pay, type System } from './system.ts';
@@ -15,10 +16,10 @@ const R = LATER.refit, S = LATER.standing;
 /** People who stay at home whatever happens. */
 const STAY = 4;
 
-/** The town that can refit a company where it stands: the one near it with the newest gear. */
+/** The town that can refit a company where it stands: the one near it with the newest gear. For boats its harbour counts, which may lie further out. */
 function townFor(world: World, c: Company): Town | undefined {
   let best: Town | undefined;
-  for (const t of world.towns) if (owned(world, t.id, c.owner) === null && !t.turning && dist(t.x, t.z, c.x, c.z) < R.near && (!best || t.age > best.age)) best = t;
+  for (const t of world.towns) if (owned(world, t.id, c.owner) === null && !t.turning && (dist(t.x, t.z, c.x, c.z) < R.near || (isShip(c) && quaysOf(world.map, t).some(q => dist(q.x, q.z, c.x, c.z) < R.harbour))) && (!best || t.age > best.age)) best = t;
   return best;
 }
 const enemyNear = (world: World, t: Town): boolean => world.companies.some(e => !e.scouts && walks(e) && e.state !== 'broken' && e.state !== 'mustering' && !atPeace(world, e.owner, t.owner) && dist(e.x, e.z, t.x, t.z) < R.clear && canSee(world, t.owner, e));

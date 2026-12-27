@@ -110,7 +110,6 @@ test('what has no rules yet cannot be ordered, and says so', () => {
   b.town.age = 6; b.town.people = 100;
   const no = (c: Parameters<Bench['run']>[1]): void => { expect(b.run(1, c)).toContainEqual(expect.objectContaining({ type: 'rejected' })); };
   no({ type: 'muster', player: 0, townId: b.town.id, kind: 'miners', standing: false });
-  no({ type: 'build', player: 0, townId: b.town.id, plot: 5, kind: 'dock' });
   no({ type: 'move-town', player: 0, townId: b.town.id, x: 100, z: 100 });
 });
 

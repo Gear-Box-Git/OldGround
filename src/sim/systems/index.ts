@@ -12,6 +12,7 @@ import { lookouts } from './lookouts.ts';
 import { refit } from './refit.ts';
 import { roads } from './roads.ts';
 import { ruins } from './ruins.ts';
+import { sea } from './sea.ts';
 import { siege } from './siege.ts';
 import { sight } from './sight.ts';
 import { study } from './study.ts';
@@ -21,7 +22,7 @@ import { towns } from './towns.ts';
 import { tunnels } from './tunnels.ts';
 import { victory } from './victory.ts';
 
-export const SYSTEMS: readonly System[] = [plans, towns, economy, roads, supply, refit, movement, air, combat, siege, tunnels, sight, study, finds, ruins, lookouts, landmarks, pacts, victory];
+export const SYSTEMS: readonly System[] = [plans, towns, economy, roads, sea, supply, refit, movement, air, combat, siege, tunnels, sight, study, finds, ruins, lookouts, landmarks, pacts, victory];
 
 ALL.push(...SYSTEMS);
 

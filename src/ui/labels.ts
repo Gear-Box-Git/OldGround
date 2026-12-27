@@ -5,6 +5,7 @@ import { AGES } from '../sim/data/ages.ts';
 import { SITE } from '../sim/data/landmarks.ts';
 import { isCutOff } from '../sim/systems/economy.ts';
 import { flies } from '../sim/data/units.ts';
+import { WAYS } from '../sim/data/ways.ts';
 import { roadLoad } from '../sim/systems/roads.ts';
 import { findRuin } from '../sim/systems/ruins.ts';
 import { CLAIM_TICKS } from '../sim/systems/finds.ts';
@@ -21,6 +22,7 @@ import { middle, pinTo } from './pins.ts';
 import { kindName } from './actions.ts';
 import { landmarkLabel } from './landmarks.ts';
 import { workName } from './plans.ts';
+import { seaTags } from './sea.ts';
 import { roomLabel } from './study.ts';
 
 const SIDES = ['South', 'South-east', 'East', 'North-east', 'North', 'North-west', 'West', 'South-west'];
@@ -55,13 +57,14 @@ export class LabelPanel implements Panel {
         });
       }
       for (const r of world.roads) if (r.owner === me) {
-        const { x, z } = middle(r.line), y = groundAt(world.map, x, z) + 3;
+        const { x, z } = middle(r.line), y = Math.max(world.map.waterLevel, groundAt(world.map, x, z)) + 3;
         if (r.cutUntil > world.tick) pin(`r${r.id}`, `Road shut for ${Math.ceil((r.cutUntil - world.tick) / 10)} s`, x, y, z, 'red');
         else if (r.rails !== undefined) pin(`r${r.id}`, `Rails, ${Math.round(r.rails * 100)}%`, x, y, z, 'dark');
         else if (r.laneProgress >= 0) pin(`r${r.id}`, `New lane, ${Math.round(r.laneProgress * 100)}%`, x, y, z, 'dark');
-        else if (roadLoad(world, r) >= 0.95) pin(`r${r.id}`, `${r.way === 'rail' ? 'Railway' : 'Road'} full`, x, y, z, 'red');
-        else if (game.selected.has(r.id)) pin(`r${r.id}`, `${r.way === 'rail' ? 'Railway' : 'Road'} clear`, x, y, z);
+        else if (roadLoad(world, r) >= 0.95) pin(`r${r.id}`, `${WAYS[r.way].name} full`, x, y, z, 'red');
+        else if (game.selected.has(r.id)) pin(`r${r.id}`, r.way === 'sea' ? 'Sea road' : `${r.way === 'rail' ? 'Railway' : 'Road'} clear`, x, y, z);
       }
+      seaTags(game, pin);
       for (const d of world.depots) if (canSee(world, me, d)) pin(`d${d.id}`, d.progress < 1 ? `Camp, ${Math.round(d.progress * 100)}%` : d.owner === me ? `Your camp, ${Math.floor(d.grain)} grain` : 'Enemy camp', d.x, groundAt(world.map, d.x, d.z) + 6, d.z, ally(d.owner) ? '' : 'red');
 
       // Everybody follows a landmark while it rises. One that stands is named when you come close.

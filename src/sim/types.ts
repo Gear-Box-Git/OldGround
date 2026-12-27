@@ -133,6 +133,8 @@ export interface BuriedBuilding {
   /** Miners broke in: the gift is lost. */
   broken: boolean;
   studied: boolean;
+  /** Came here out of someone's ruin. */
+  bought?: boolean;
 }
 
 /** One buried age. The oldest layer comes first in Town.layers. */

@@ -2,10 +2,13 @@
 import type { Command, SimEvent } from './commands.ts';
 import { makeRng } from './core/rng.ts';
 import { BALANCE } from './data/balance.ts';
-import { HOMES } from './mapgen/homes.ts';
+import { BUILDINGS } from './data/buildings.ts';
+import { PEOPLES } from './data/peoples.ts';
+import { shapeHomes } from './mapgen/homes.ts';
 import { generateLand } from './mapgen/index.ts';
 import { addCompany, addScouts, addTown, fullWalls } from './spawn.ts';
 import { assignWorkers } from './systems/economy.ts';
+import { quaysOf, plotNear, waysOf } from './water.ts';
 import { handlerFor, SYSTEMS } from './systems/index.ts';
 import { makeContext, NOT_YET, type SimContext } from './systems/system.ts';
 import { heightAt, shapeMound, stepsOf } from './geometry.ts';
@@ -22,13 +25,13 @@ export function createWorld(config: MatchConfig): World {
     map: undefined as never, land: new Uint8Array(0), players: [], towns: [], ruins: [], lookouts: [], depots: [],
     landmarks: [], roads: [], carts: [], companies: [], tunnels: [], pathQueue: [], pacts: [], offers: [], clocks: [], outcome: null,
   };
-  // A campaign brings its own ruins. Oil is of no use before engines, nor amber with only one rival.
+  // A campaign brings its own ruins. Oil is of no use before engines, nor amber with only one rival. Those who buy gifts out of ruins need some.
   const { map, ruins } = generateLand(config.map, n, config.seed, () => world.nextId++, {
-    finds: config.scouts, ruins: config.ruins ? 0 : undefined,
+    finds: config.scouts, ruins: config.ruins ? 0 : config.peoples && config.players.some(p => PEOPLES[p.people].buysGifts) ? 2 : undefined,
     rares: RARES.filter(r => (r === 'oil' ? config.maxAge >= 4 : r !== 'amber' || new Set(config.players.map(p => p.team)).size > 2)),
   });
   world.map = map; world.ruins = ruins;
-  config.players.forEach((p, i) => HOMES[p.people]?.(world.map, world.map.starts[i], config.seed, () => world.nextId++));
+  if (config.peoples) shapeHomes(map, config.players.map(p => p.people), config.seed, ruins, () => world.nextId++);
   const cells = world.map.size * world.map.size;
   world.land = new Uint8Array(cells);
   world.players = config.players.map(({ setup, ...p }, id) => ({
@@ -47,6 +50,10 @@ export function createWorld(config: MatchConfig): World {
     if (c?.name) town.name = c.name;
     if (c?.layers) { town.layers = structuredClone(c.layers); shapeMound(world.map, town.x, town.z, town.baseHeight, stepsOf(town)); }
     if (c?.age) { town.age = c.age; town.walls = fullWalls(c.age); }
+    for (const kind of waysOf(world, town)?.starts ?? []) {
+      const quay = quaysOf(world.map, town)[0];
+      if (kind !== 'dock' || quay) town.plots[plotNear(town, quay ?? town)] = { kind, progress: 1, health: BUILDINGS[kind].health };
+    }
     assignWorkers(town);
     for (const v of setup?.companies ?? []) Object.assign(addCompany(world, ctx, town, v.kind, v.standing ?? false, v.rank), { name: v.name, record: { ...v.record } });
     if (config.scouts) addScouts(world, ctx, town);

@@ -15,7 +15,9 @@ import { MARCH } from './data/march.ts';
 import { allied, CELL, cellOf, cellX, cellZ, inside, TOWN_RADIUS, WALL_RADIUS } from './geometry.ts';
 import { sectionFacing } from './systems/siege.ts';
 import { gatesOpen } from './town.ts';
+import { unitAt } from './data/units.ts';
 import type { SimContext } from './systems/system.ts';
+import { watersOf } from './water.ts';
 import { Ground, type MapState, type Town, type UnitKind, type World } from './types.ts';
 
 /** Attackers of a shut town stop here, and everyone else goes round, a little wider so that nobody grazes it. */
@@ -39,6 +41,8 @@ export interface Grid {
 interface Land {
   map: MapState; version: number;
   foot: Float32Array; riders: Float32Array;
+  /** Where boats can go. */
+  sea: Float32Array;
   /** Cells to the nearest place nobody can go, up to 9. */
   room: Uint8Array;
   grids: Map<string, Grid>; fields: number;
@@ -52,7 +56,7 @@ function landOf(world: World, ctx: SimContext): Land {
   let s = ctx.cache.path as Land | undefined;
   if (!s || s.map !== map) {
     const f = (): Float32Array => new Float32Array(n * n);
-    s = { map, version: -1, foot: f(), riders: f(), room: new Uint8Array(n * n), grids: new Map(), fields: 0, g: f(), from: new Int32Array(n * n), stamp: new Int32Array(n * n), run: 0 };
+    s = { map, version: -1, foot: f(), riders: f(), sea: f(), room: new Uint8Array(n * n), grids: new Map(), fields: 0, g: f(), from: new Int32Array(n * n), stamp: new Int32Array(n * n), run: 0 };
     ctx.cache.path = s;
   }
   if (s.version !== map.version) {
@@ -68,14 +72,17 @@ function landOf(world: World, ctx: SimContext): Land {
       if (x >= 0 && z >= 0 && x < n && z < n && len((x + 0.5) * CELL - l.x, (z + 0.5) * CELL - l.z) < SITE.radius) foot[z * n + x] = riders[z * n + x] = 0;
     for (let c = 0; c < n * n; c++) { const x = c % n; room[c] = foot[c] === 0 ? 0 : x === 0 || c < n ? 1 : 1 + Math.min(8, room[c - 1], room[c - n], room[c - n - 1], x < n - 1 ? room[c - n + 1] : 0); }
     for (let c = n * n - 1; c >= 0; c--) { const x = c % n; if (room[c] > 0) room[c] = Math.min(room[c], x === n - 1 || c >= n * (n - 1) ? 1 : 1 + Math.min(room[c + 1], room[c + n], room[c + n + 1], x > 0 ? room[c + n - 1] : 0)); }
-    s.version = map.version; s.grids.clear(); s.fields = 0;
+    s.sea = watersOf(map).cost; s.version = map.version; s.grids.clear(); s.fields = 0;
   }
   return s;
 }
 
-export function canStand(world: World, ctx: SimContext, x: number, z: number): boolean {
-  return landOf(world, ctx).foot[cellOf(world.map, x, z)] > 0;
+/** Whether a kind of company can be here at all: boats on water, the others on land. */
+export function canStand(world: World, ctx: SimContext, x: number, z: number, kind: UnitKind = 'spears'): boolean {
+  const land = landOf(world, ctx);
+  return (sails(kind) ? land.sea : land.foot)[cellOf(world.map, x, z)] > 0;
 }
+const sails = (kind: UnitKind): boolean => unitAt(kind, 0).moves === 'water';
 
 /** Metres of open ground around a point, up to 36. */
 export const roomAt = (world: World, ctx: SimContext, x: number, z: number): number => landOf(world, ctx).room[cellOf(world.map, x, z)] * CELL;
@@ -118,6 +125,7 @@ const PARTS: readonly (readonly [number, number])[] = Array.from({ length: WALL_
 export function gates(world: World, t: Town): number[] {
   const parts = [0];
   for (const r of world.roads) {
+    if (r.way === 'sea') continue;
     if (r.a !== t.id && r.b !== t.id) continue;
     const l = r.line, n = l.length / 2;
     // The first point of the road beyond the wall, seen from this town, or its far end.
@@ -156,7 +164,7 @@ function wayOut(map: MapState, t: Town, part: number): boolean {
 interface Wall { t: Town; how: 'shut' | 'ring'; ways: number[] }
 
 /** Roads that speed a player up: their own and their friends', once the owner's capital has reached the Road Age. */
-const fastRoads = (world: World, player: number): World['roads'] => world.roads.filter(r => allied(world, r.owner, player) && world.towns.some(t => t.owner === r.owner && t.capital && t.age >= 2));
+const fastRoads = (world: World, player: number): World['roads'] => world.roads.filter(r => r.way !== 'sea' && allied(world, r.owner, player) && world.towns.some(t => t.owner === r.owner && t.capital && t.age >= 2));
 
 /**
  * Answers for one tick. It remembers which walls and roads matter to whom, so make
@@ -175,6 +183,7 @@ export class Finder {
    * A `survey` for a road counts no road as fast and no friendly wall as closed: a new road makes its own gate.
    */
   grid(player: number, kind: UnitKind, x: number, z: number, survey = false): Grid {
+    if (sails(kind)) return this.water(false);
     const { world, land } = this, horse = kind === 'riders', id = `${player}${horse ? 'r' : 'f'}${survey ? 's' : ''}`;
     let k = this.keys.get(id);
     if (!k) {
@@ -197,6 +206,19 @@ export class Finder {
       land.grids.set(key, g = this.build(key, horse ? land.riders : land.foot, k.walls, into, k.roads));
     }
     g.used = world.tick;
+    return g;
+  }
+
+  /** The water, with no walls and no roads in it. With `carried`, goods go by land as well, but would rather go by boat. */
+  water(carried: boolean): Grid {
+    const { land } = this, key = carried ? 'carried' : 'water';
+    let g = land.grids.get(key);
+    if (!g) {
+      const cost = land.sea.slice();
+      if (carried) for (let c = 0; c < cost.length; c++) cost[c] = land.sea[c] > 0 ? land.sea[c] : land.foot[c] * 2;
+      land.grids.set(key, g = { cost, road: null, rail: false, fields: new Map(), key, used: 0 });
+    }
+    g.used = this.world.tick;
     return g;
   }
 
@@ -282,6 +304,12 @@ export function findPath(world: World, ctx: SimContext, ax: number, az: number, 
   if (!inside(world.map, bx, bz) || !canStand(world, ctx, bx, bz)) return null;
   const f = new Finder(world, ctx);
   return f.alone(f.grid(player, 'spears', bx, bz, true), ax, az, bx, bz).path;
+}
+
+/** The same by water, between two points on it. With `carried` it may start and go on over land. */
+export function findWater(world: World, ctx: SimContext, ax: number, az: number, bx: number, bz: number, carried = false): number[] | null {
+  const f = new Finder(world, ctx);
+  return f.alone(f.water(carried), ax, az, bx, bz).path;
 }
 
 // ---------------------------------------------------------------- searching
