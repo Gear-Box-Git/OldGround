@@ -112,7 +112,7 @@ export class NewsPanel implements Panel {
       case 'mound-hit': if (ours(e.townId) && world.tick - this.shelled > 300) { this.shelled = world.tick; this.say(game, `Heavy guns are cracking the mound of ${name(e.townId)}. Drive them off before a gift is lost`, { bad, at: at(e.townId), then: () => { game.cutTown = e.townId; } }); } break;
       case 'lane-finished': { const r = world.roads.find(r => r.id === e.roadId); if (r?.owner === me) this.say(game, 'A new lane is open'); break; }
       case 'ranked': { const c = world.companies.find(c => c.id === e.companyId); if (c?.owner === me && e.rank >= 2) this.say(game, `${c.name} are ${e.rank === 2 ? 'veterans' : 'famous'} now`, { at: { x: c.x, z: c.z } }); break; }
-      case 'gift-lost': if (ours(e.townId)) this.say(game, `Miners broke into ${name(e.townId)}. A gift is lost`, { bad, at: at(e.townId) }); break;
+      case 'gift-lost': if (ours(e.townId)) this.say(game, `${world.tick - this.shelled < 600 ? 'Heavy guns' : 'Miners'} broke into ${name(e.townId)}. A gift is lost`, { bad, at: at(e.townId) }); break;
       case 'tunnel-spotted': if (ours(e.townId)) this.say(game, `Miners are digging towards ${name(e.townId)}`, { bad, at: at(e.townId), then: () => { game.cutTown = e.townId; } }); break;
     }
   }

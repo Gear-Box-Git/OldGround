@@ -2,15 +2,12 @@
 import { LATER } from '../sim/data/later.ts';
 import { unitAt } from '../sim/data/units.ts';
 import { dist } from '../sim/core/dmath.ts';
-import { musterCost } from '../sim/systems/combat.ts';
 import { outdated, refitBill } from '../sim/systems/refit.ts';
 import { canCrack } from '../sim/systems/siege.ts';
-import { countBuildings } from '../sim/town.ts';
 import { knownTowns } from '../sim/view.ts';
-import { UNIT_KINDS } from '../sim/types.ts';
 import { price } from './actions.ts';
 import { count } from './dom.ts';
-import type { Offer, Offers } from './offers.ts';
+import type { Offers } from './offers.ts';
 import type { Placement } from './panel.ts';
 
 /** Shown when something is to be gained: better gear is known at home, or men are missing. */
@@ -35,13 +32,9 @@ export const crack: Offers = (_, on) => {
   return guns.length ? [{ id: 'crack', label: 'Crack a mound', about: 'The guns shell the ground under an enemy town instead of its walls. Its gifts break one by one, the newest first. A town you mean to take is worth more whole', does: crackWith(guns.map(c => c.id)) }] : [];
 };
 
-/** Beside the farmers who can be called up, those who stay soldiers. */
+/** Changes the list between farmers who are called up and people who stay soldiers. */
 export const standing: Offers = (game, on) => {
   if (on.type !== 'town' || on.town.age < 3 || game.menu !== 'muster') return [];
-  const t = on.town, { pay } = LATER.standing;
-  return UNIT_KINDS.flatMap((kind): Offer[] => {
-    const u = unitAt(kind, t.age);
-    if (u.soon || u.age > t.age || countBuildings(t, u.from) === 0) return [];
-    return [{ id: `standing-${kind}`, label: `Standing ${u.name.toLowerCase()}, ${price(musterCost(game.world, t.owner, kind, t.age, true))}`, card: true, about: `Soldiers for good. They start a rank higher and need no home here, but want ${price(pay)} a minute`, does: { type: 'muster', townId: t.id, kind, standing: true } }];
-  });
+  const about = game.standing ? 'Call up farmers again. They cost less and ask no pay, but they are missing from the fields' : `Soldiers for good. They cost half as much again, start a rank higher and need no home here, but each company wants ${price(LATER.standing.pay)} a minute`;
+  return [{ id: 'standing', label: game.standing ? 'Farmers' : 'Standing troops', about, does: () => { game.standing = !game.standing; } }];
 };

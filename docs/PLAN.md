@@ -43,8 +43,8 @@ K, L and M of the first plan are now the ten areas below. The [foundations](ARCH
 - **Below ground:** no tunnels, no study. Gifts work, but nobody can steal or read them.
 - **On the land:** no landmarks, lookouts, rare goods or settled ruins. Seven Ruins is not offered.
 - **Peoples:** four names with one way to play.
-- **Ages:** four to seven have costs and names, but no units, buildings, rules or looks of their own.
-- **Water and air:** no docks, ships, sea roads, railways or aircraft.
+- **Ages:** done. Four to seven have their own units, buildings, rules and looks.
+- **Water:** no docks, ships or sea roads.
 - **Rivals:** no pacts, and conquest is the only way to win.
 - **Setting up:** always three ages. People, ages and teams cannot be chosen.
 

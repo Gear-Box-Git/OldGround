@@ -53,7 +53,7 @@ export class DockPanel implements Panel {
     setClass(this.root, 'hidden', game.burying !== null);
     if (game.burying) return;
     const on: Picked = companies.length ? { type: 'army', companies } : town && mine && !town.free && town.captor === null ? { type: 'town', town } : town ? { type: 'their-town', town } : road ? { type: 'road', road } : { type: 'nation' };
-    const key = [companies.map(c => `${c.id}:${c.gear}`).join(), town?.id, town?.owner, town?.captor, town?.capital, town?.age, road?.id, game.menu, !!town?.turning, town?.priority, world.roads.filter(r => r.a === town?.id).length,
+    const key = [companies.map(c => `${c.id}:${c.gear}`).join(), town?.id, town?.owner, town?.captor, town?.capital, town?.age, road?.id, game.menu, game.standing, !!town?.turning, town?.priority, world.roads.filter(r => r.a === town?.id).length,
       JSON.stringify(game.placing), this.offers(game, on).map(o => o.id + o.label).join(), companies.length ? world.carts.some(c => c.owner === me) : 0, companies.some(c => c.queue.length), town && world.tick < town.resistsUntil, town?.free, town?.plots.map(p => p?.kind).join(), Object.values(keys()).join()].join('|');
     if (key !== this.key) { this.key = key; this.rebuild(game, companies, town, mine, road, on); }
     for (const f of this.live) f();
@@ -214,10 +214,11 @@ export class DockPanel implements Panel {
       const plot = t.plots.findLastIndex(p => p?.kind === kind), many = t.plots.filter(p => p?.kind === kind).length, body: CommandBody = { type: 'clear-plot', townId: t.id, plot };
       if (plot >= 0) this.choice(game, `Pull down ${many > 1 ? `one of ${count(many)} ` : 'the '}${b.name.toLowerCase()}${many > 1 ? 's' : ''}`, b.does, body, () => { game.send(body); game.menu = 'build'; }, ['clear', kind]);
     }
+    const standing = game.standing && t.age >= 3;
     if (game.menu === 'muster') for (const kind of UNIT_KINDS) {
-      const u = unitAt(kind, t.age), body: Work = { type: 'muster', townId: t.id, kind, standing: false };
+      const u = unitAt(kind, t.age), body: Work = { type: 'muster', townId: t.id, kind, standing };
       if (u.soon || u.age > world.config.maxAge) continue;
-      this.work(game, `${u.name}, ${price(musterCost(world, t.owner, kind, t.age))}`, `${u.men} people. ${u.does}`, () => body, later => { arrange(game, body, later); }, ['muster', kind]);
+      this.work(game, `${standing ? `Standing ${u.name.toLowerCase()}` : u.name}, ${price(musterCost(world, t.owner, kind, t.age, standing))}`, `${u.men} people. ${u.does}`, () => body, later => { arrange(game, body, later); }, ['muster', kind]);
     }
   }
 
@@ -257,7 +258,7 @@ export class DockPanel implements Panel {
       const nerve = Math.min(...c.map(x => x.nerve)), s = Math.floor(Math.min(...(c.every(flies) ? c : c.filter(x => !flies(x))).map(x => x.bread))), least = c.length > 1 ? ' at least' : '';
       const then = Math.max(...c.map(x => x.queue.length));
       const same = c.every(x => shapeOf(x) === shapeOf(c[0]));
-      this.say(c.length === 1 ? c[0].name : `${c.length} companies selected`, `${same ? SHAPES[shapeOf(c[0])].name : 'Mixed formation'}. Nerve is ${nerve > 70 ? 'high' : nerve > 35 ? 'shaken' : 'breaking'}. ${c.every(flies) ? 'Fuel' : 'Bread'} for ${s >= 60 ? `${Math.floor(s / 60)} min ` : ''}${s % 60} s${least}${then ? `. ${capital(count(then))} more order${then === 1 ? '' : 's'} after this one` : ''}`);
+      this.say(c.length === 1 ? c[0].name : `${c.length} companies selected`, `${c.every(flies) ? '' : `${same ? SHAPES[shapeOf(c[0])].name : 'Mixed formation'}. `}Nerve is ${nerve > 70 ? 'high' : nerve > 35 ? 'shaken' : 'breaking'}. ${c.every(flies) ? 'Fuel' : 'Bread'} for ${s >= 60 ? `${Math.floor(s / 60)} min ` : ''}${s % 60} s${least}${then ? `. ${capital(count(then))} more order${then === 1 ? '' : 's'} after this one` : ''}`);
     });
     // A company with old gear counts apart from one with new.
     for (const name of new Set([...companies].sort((a, b) => UNIT_KINDS.indexOf(a.kind) - UNIT_KINDS.indexOf(b.kind) || a.gear - b.gear).map(c => kindName(c)))) {
@@ -265,7 +266,8 @@ export class DockPanel implements Panel {
       this.count(() => these().reduce((n, c) => n + c.men, 0), name, `${kindDoes(companies.find(c => kindName(c) === name)!)} Click to pick only these`, () => game.select(these().map(c => c.id)));
     }
     for (const a of ['charge', 'guard'] as const) this.act(game, a);
-    SHAPES.forEach((s, i) => {
+    // Aircraft have no ranks to form.
+    if (!companies.every(flies)) SHAPES.forEach((s, i) => {
       const b = el('button', 'choice small', el('b', '', s.name)); b.dataset.shape = String(i); tip(b, () => s.about);
       b.addEventListener('click', () => { setShape(game, now(), i); b.blur(); }); this.choices.append(b);
       this.live.push(() => { const c = now(); setClass(b, 'on', c.length > 0 && c.every(x => shapeOf(x) === i)); });

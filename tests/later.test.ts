@@ -70,6 +70,7 @@ test('standing troops cost more, need no homes, draw pay, and leave without it',
 test('cannons break a wall from beyond the reach of stones, and rams cannot', () => {
   for (const gear of [2, 3] as const) {
     const b = at(3), t = b.world.towns[1], g = place(b, 0, 'siege', gear, t.x, t.z + 85);
+    t.layers = []; // Buried kilns would mend the wall meanwhile.
     b.run(500, { type: 'attack', player: 0, companyIds: [g.id], targetId: t.id, queue: false });
     expect(Math.min(...t.walls)).toBeLessThan(1300);
     if (gear === 3) { expect(dist(g.x, g.z, t.x, t.z)).toBeGreaterThan(60); expect(g.men).toBe(12); } else expect(dist(g.x, g.z, t.x, t.z)).toBeLessThan(45);

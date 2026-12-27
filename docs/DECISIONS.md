@@ -186,3 +186,17 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **L6. Two lookouts for each town,** 45 metres apart. With more, the cheapest way to own the map would be to fill it with towers. Scouts cannot burn one, or the first scouts would end them all.
 - **L7. Everyone has the same first rare good, out of reach of the capital but in reach of a second town.** The others lie further in. Oil is left out where a match ends before the Engine Age, and amber where there are no pacts to buy.
 - **L8. In a match of two, the middle mound lies between two rivers** and has room for only two fields. It has the most gifts and the least bread.
+
+## Later armies and ages four to seven
+
+- **A1. The bell has a price that is felt at once.** Everyone goes behind the walls, twice as many throw stones and the square is twice as hard to take, but nobody works. It falls silent by itself 20 seconds after the last enemy has left, so forgetting it does not ruin a town.
+- **A2. Standing troops are bought with metal, farmers with bread.** They cost half as much again, start a rank higher and need no home, but draw grain and metal every minute. A minute without pay and they leave. So a rich nation can keep its fields full in a war, and a raid on its roads hits its army too.
+- **A3. A refit costs half of a new company and takes 15 seconds** at a town of the later age, with no enemy near. Name, banner, rank and record stay. The same order fills the ranks. It is cheaper than a new company, or nobody would bring an old one home.
+- **A4. Cannons outreach the stones, so a wall alone stops being enough.** From the Bell Age a town must send someone out against the guns. Walls are much higher from then on, or the first gun would end every match.
+- **A5. Guns crack a mound from the top.** The newest gift goes first, because it lies nearest to the shells, and miners remain the way to reach the oldest ones. What the shells have done heals when they stop. It is an order of its own, because whoever means to keep the town would rather have its gifts whole.
+- **A6. Rails replace a road and need no new site.** Trains carry far more, and armies march faster along them, but one lost train is several lost carts. So the later nations are richer and easier to hurt.
+- **A7. Aircraft repeat their order until they are told to stop.** They fly out, circle, come back for fuel and set out again by themselves. Two wings for each airfield. They see over every hill, and that is their main use. They take no ground, and machine guns, rocket teams, warships and other aircraft bring them down.
+- **A8. Aircraft reach 280 metres.** The map of two players is 512 metres wide. With more, one airfield would cover all of it, and where it stands would not matter.
+- **A9. Radar belongs to the Signal Age** and shows aircraft and companies around a town whatever stands between.
+- **A10. The later Turnings cost much more than first planned.** At the old prices the Engine, Flight and Signal Ages followed each other so quickly that their armies never met.
+- **A11. Computers do not storm a capital early in a long match.** With seven ages the first good attack used to end it in the Road Age. They still raid, and fight over the smaller towns. This applies only to matches of more than three ages, so the short match plays bit for bit as before.

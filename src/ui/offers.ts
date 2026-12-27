@@ -5,6 +5,7 @@
 import { AGES } from '../sim/data/ages.ts';
 import { BALANCE } from '../sim/data/balance.ts';
 import type { CommandBody, Company, Road, Town } from '../sim/index.ts';
+import { walks } from '../sim/data/units.ts';
 import { price } from './actions.ts';
 import { air } from './air.ts';
 import { crack, refit, standing } from './refit.ts';
@@ -43,7 +44,7 @@ const CAMP: Placement = {
   name: 'camp', size: 8, ask: 'Choose where to pitch the camp', ready: 'This is a good place. Click to pitch it',
   body: at => ({ type: 'build-depot', x: Math.round(at.x), z: Math.round(at.z) }),
 };
-const camp: Offers = (_, on) => (on.type === 'army'
+const camp: Offers = (_, on) => (on.type === 'army' && on.companies.some(walks)
   ? [{ id: 'build-depot', label: 'Pitch a camp', about: `A camp near the front keeps bread for every company close to it. Costs ${price(BALANCE.depot.cost)}`, does: CAMP }] : []);
 
 /** In the order they stand on the screen. */
