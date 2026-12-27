@@ -99,7 +99,7 @@ export function howBox(): HTMLElement {
     [`${keyOf('pause')}, Esc`, 'Pause'],
   ];
   const table = el('table'); for (const [k, v] of rows) table.append(el('tr', '', el('td', '', k), el('td', '', v)));
-  const box = el('div', 'full how', el('div', 'card', el('h2', '', 'How to play'), el('p', '', 'Build a town, bury it, and build a better one on top. Goods from other towns count only when carts bring them to your capital. Armies need bread from a road behind them. Take every rival capital to win.'), table, el('div', 'row', button('Close', () => box.remove()))));
+  const box = el('div', 'full how', el('div', 'card', el('h2', '', 'How to play'), el('p', '', 'Build a town, bury it, and build a better one on top. Goods from other towns count only when carts bring them to your capital. Armies need bread from a road behind them. Win by holding every rival capital, or by owning most of the land, which is what your towns can see. Click Rivals at the top right to see how near everyone is, and to make pacts.'), table, el('div', 'row', button('Close', () => box.remove()))));
   return box;
 }
 

@@ -16,6 +16,7 @@ import { LabelPanel } from '../ui/labels.ts';
 import { MinimapPanel } from '../ui/minimap.ts';
 import { NewsPanel } from '../ui/news.ts';
 import type { Game, Panel, Tell } from '../ui/panel.ts';
+import { RivalsPanel } from '../ui/pacts.ts';
 import { PlanPanel } from '../ui/plans.ts';
 import { fitUi, setTextSize } from '../ui/scale.ts';
 import { configFor, firstConfig, setupBox, type Choice } from '../ui/setup.ts';
@@ -104,7 +105,7 @@ class Session implements Game {
       for (const [digit, ids] of screen?.groups ?? []) this.groups.set(digit, ids);
       const pace = { speed: () => this.speed, next: () => this.setSpeed(SPEEDS[(SPEEDS.indexOf(this.speed as 1) + 1) % SPEEDS.length]), stopped: () => match.turns.waiting?.() ?? null };
       if (guided || screen?.guide) this.guide = new GuidePanel(() => { settings.taught = true; writeSettings(settings); }, screen?.guide, at => this.news.ring(at));
-      this.panels = [new LabelPanel(), new TurningPanel(this), new TopPanel(this, pace), new PlanPanel(), new MinimapPanel(this, this.news), new DockPanel(), new GroupPanel(), this.news, ...(this.guide ? [this.guide] : []), new TipPanel()];
+      this.panels = [new LabelPanel(), new TurningPanel(this), new TopPanel(this, pace), new PlanPanel(), new MinimapPanel(this, this.news), new DockPanel(), new GroupPanel(), this.news, new RivalsPanel(), ...(this.guide ? [this.guide] : []), new TipPanel()];
       for (const p of this.panels) ui.append(p.root);
       this.input = new Input(this, this.canvas, ui, { edge: () => settings.edge, goToAlarm: () => this.news.goToLast(this), faster: by => this.setSpeed(SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, SPEEDS.indexOf(this.speed as 1) + by))]) });
     }

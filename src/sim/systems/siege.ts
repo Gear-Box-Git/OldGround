@@ -5,7 +5,7 @@ import { AGES } from '../data/ages.ts';
 import { BALANCE } from '../data/balance.ts';
 import { unitOf } from '../data/units.ts';
 import { boost } from '../effects.ts';
-import { allied, capitalOf, findCompany, findTown, moundFoot, seconds, stepsOf, TICKS_PER_SECOND, TOWN_RADIUS, WALL_SECTIONS } from '../geometry.ts';
+import { allied, atPeace, capitalOf, findCompany, findTown, moundFoot, seconds, stepsOf, TICKS_PER_SECOND, TOWN_RADIUS, WALL_SECTIONS } from '../geometry.ts';
 import { gatesOpen, nearestTown } from '../town.ts';
 import type { Company, Goods, Town, World } from '../types.ts';
 import { wound } from './combat.ts';
@@ -38,7 +38,7 @@ const FOOT = TOWN_RADIUS + 5, WAIT = TOWN_RADIUS + 13;
 export const repairCost = (t: Town): Partial<Goods> => ({ clay: Math.ceil((missing(t) - t.repairs) / S.perClay) });
 const missing = (t: Town): number => t.walls.reduce((n, h) => n + AGES[t.age].wall - h, 0);
 const enemyNear = (world: World, t: Town): boolean =>
-  world.companies.some(c => !c.scouts && c.state !== 'broken' && c.state !== 'mustering' && dist(c.x, c.z, t.x, t.z) < S.enemyNear && !allied(world, c.owner, t.owner));
+  world.companies.some(c => !c.scouts && c.state !== 'broken' && c.state !== 'mustering' && dist(c.x, c.z, t.x, t.z) < S.enemyNear && !atPeace(world, c.owner, t.owner));
 
 export const siege: System = {
   name: 'siege',
@@ -77,6 +77,8 @@ export const siege: System = {
         const d = dist(c.x, c.z, t.x, t.z);
         if (d > TOWN_RADIUS + 14) continue;
         if (allied(world, c.owner, t.owner)) { defenders += c.men; if (shut && d < TOWN_RADIUS && !unitOf(c).shy) throwers += c.men; continue; }
+        // Someone we have a pact with stands by and does nothing, for us or against us.
+        if (atPeace(world, c.owner, t.owner)) continue;
         if (shut && d < TOWN_RADIUS + 10) below.push(c);
         if (!besieges(world, c, t)) continue;
         if (shut) { if (d < TOWN_RADIUS + 10 && c.state !== 'fighting') batter(world, ctx, t, c); }

@@ -3,7 +3,7 @@
  * levels his spear, falls and runs. Nothing here feeds back into the match.
  */
 import * as THREE from 'three';
-import { cellOf, WALL_RADIUS, WALL_SECTIONS } from '../../sim/geometry.ts';
+import { atPeace, cellOf, WALL_RADIUS, WALL_SECTIONS } from '../../sim/geometry.ts';
 import { Ground, UNIT_KINDS, type UnitKind } from '../../sim/types.ts';
 import type { Company, SimEvent } from '../../sim/index.ts';
 import { canSee } from '../../sim/view.ts';
@@ -106,7 +106,7 @@ export class ArmyLayer implements Layer {
   private foe(view: View, c: Company): Company | null {
     let best: Company | null = null, near = 12;
     for (const e of view.world.companies) {
-      if (view.world.players[e.owner].team === view.world.players[c.owner].team || e.state === 'mustering') continue;
+      if (atPeace(view.world, e.owner, c.owner) || e.state === 'mustering') continue;
       const d = Math.hypot(e.x - c.x, e.z - c.z);
       if (d < near) { near = d; best = e; }
     }

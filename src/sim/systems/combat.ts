@@ -11,7 +11,7 @@ import { BALANCE } from '../data/balance.ts';
 import { BATTLE as B } from '../data/battle.ts';
 import { unitAt, unitOf } from '../data/units.ts';
 import { boost, boosts } from '../effects.ts';
-import { allied, cellOf, findCart, findCompany, findTown, heightAt, inside, seconds, TICKS_PER_SECOND, TOWN_RADIUS } from '../geometry.ts';
+import { allied, atPeace, cellOf, findCart, findCompany, findTown, heightAt, inside, seconds, TICKS_PER_SECOND, TOWN_RADIUS } from '../geometry.ts';
 import { canStand } from '../path.ts';
 import { addCompany } from '../spawn.ts';
 import { countBuildings, gatesOpen, giftLevel, homesIn } from '../town.ts';
@@ -68,7 +68,7 @@ export const combat: System = {
     if (n === 0) return;
 
     const strength = boosts(world, 'power'), loses = boosts(world, 'nerve-loss'), wheel = boosts(world, 'turn');
-    const friends = world.players.map((_, a) => world.players.map((_, b) => allied(world, a, b)));
+    const friends = world.players.map((_, a) => world.players.map((_, b) => atPeace(world, a, b)));
     const shelter = all.map(c => shelterOf(world, c));
     for (const c of all) if (c.charging) aimCharge(world, c, friends[c.owner]);
 

@@ -3,7 +3,7 @@ import { BALANCE } from '../data/balance.ts';
 import { MARCH } from '../data/march.ts';
 import { WAYS } from '../data/ways.ts';
 import { boost, boosts } from '../effects.ts';
-import { alongLine, allied, findCompany, findRoad, findTown, heightAt, seconds, TICKS_PER_SECOND } from '../geometry.ts';
+import { alongLine, atPeace, findCompany, findRoad, findTown, heightAt, seconds, TICKS_PER_SECOND } from '../geometry.ts';
 import { dist } from '../core/dmath.ts';
 import { addRoad } from '../spawn.ts';
 import { countBuildings, giftLevel } from '../town.ts';
@@ -29,7 +29,7 @@ export function laneCost(world: World, road: Road): Partial<Goods> {
 }
 
 /** A town with a buried market takes a toll, in whatever its nation is shortest of. `full` is how full the cart is, so empty carts pay nothing. */
-function toll(world: World, town: Town | undefined, full = 1): void {
+export function toll(world: World, town: Town | undefined, full = 1): void {
   const level = town ? giftLevel(town, 'market') : 0;
   if (!town || level === 0) return;
   const store = world.players[town.owner].goods;
@@ -115,7 +115,7 @@ export const roads: System = {
       const arrived = alongLine(cart.line, cart.at, p);
       cart.x = p.x; cart.z = p.z;
       for (const e of world.companies) {
-        if (e.owner === cart.owner || e.scouts || e.state === 'broken' || dist(e.x, e.z, cart.x, cart.z) > 9 || allied(world, e.owner, cart.owner)) continue;
+        if (e.owner === cart.owner || e.scouts || e.state === 'broken' || dist(e.x, e.z, cart.x, cart.z) > 9 || atPeace(world, e.owner, cart.owner)) continue;
         cart.health -= 60 / TICKS_PER_SECOND;
         if (cart.health <= 0) {
           gone = true;

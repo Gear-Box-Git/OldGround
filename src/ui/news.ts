@@ -1,5 +1,5 @@
 /** What just happened. Alarms can take you to the place, with a click or a key, and show on the small map. */
-import { cellOf } from '../sim/geometry.ts';
+import { atPeace, cellOf } from '../sim/geometry.ts';
 import { dist } from '../sim/core/dmath.ts';
 import { AGES } from '../sim/data/ages.ts';
 import { unitOf } from '../sim/data/units.ts';
@@ -54,7 +54,7 @@ export class NewsPanel implements Panel {
   private drop(i: Item): void { const at = this.items.indexOf(i); if (at >= 0) this.items.splice(at, 1); i.card.remove(); }
 
   update(game: Game): void {
-    const now = performance.now() / 1000, { world, me } = game, team = world.players[me].team;
+    const now = performance.now() / 1000, { world, me } = game;
     this.game = game; this.decide.update(game);
     for (const i of [...this.items]) if (i.until < now) this.drop(i);
     while (this.pings.length && now - this.pings[0].since > 6) this.pings.shift();
@@ -65,7 +65,7 @@ export class NewsPanel implements Panel {
     }
     // Says so when enemies walk onto your land, at most every twenty seconds.
     if (world.tick - this.warned < 200) return;
-    const raider = visibleCompanies(world, me).find(c => world.players[c.owner].team !== team && c.state !== 'broken' && !c.scouts && world.land[cellOf(world.map, c.x, c.z)] === me + 1);
+    const raider = visibleCompanies(world, me).find(c => !atPeace(world, c.owner, me) && c.state !== 'broken' && !c.scouts && world.land[cellOf(world.map, c.x, c.z)] === me + 1);
     if (!raider) return;
     this.warned = world.tick;
     const near = world.towns.filter(t => t.owner === me).sort((a, b) => dist(a.x, a.z, raider.x, raider.z) - dist(b.x, b.z, raider.x, raider.z))[0];

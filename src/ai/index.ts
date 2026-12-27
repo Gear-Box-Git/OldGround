@@ -13,10 +13,11 @@ import { LEVELS, type Difficulty } from './levels.ts';
 import { look, type Mind } from './mind.ts';
 import { runNation } from './nation.ts';
 import { runArmy } from './army.ts';
+import { runRivals } from './rivals.ts';
 import { runScouts } from './scouts.ts';
 
 /** What a computer sees to each time it thinks, in this order. An area adds a file of its own and a line here. The first to give a company an order keeps it: see `Mind`. */
-const PARTS: readonly ((m: Mind) => void)[] = [runNation, runArmy, runScouts];
+const PARTS: readonly ((m: Mind) => void)[] = [runNation, runRivals, runArmy, runScouts];
 
 export interface Bot {
   readonly player: PlayerId;

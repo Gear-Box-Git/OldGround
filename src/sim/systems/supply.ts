@@ -2,7 +2,7 @@
 import { BALANCE } from '../data/balance.ts';
 import { dist } from '../core/dmath.ts';
 import { boost, boosts } from '../effects.ts';
-import { allied, cellOf, findCompany, inside, seconds, TICKS_PER_SECOND } from '../geometry.ts';
+import { allied, atPeace, cellOf, findCompany, inside, seconds, TICKS_PER_SECOND } from '../geometry.ts';
 import { canStand, findPath } from '../path.ts';
 import { nearestTown } from '../town.ts';
 import { isCutOff } from './economy.ts';
@@ -56,7 +56,7 @@ export const supply: System = {
       check(world, c, ctx) {
         if (!Number.isFinite(c.x) || !Number.isFinite(c.z) || !inside(world.map, c.x, c.z, 8) || !canStand(world, ctx, c.x, c.z)) return 'A camp needs dry, level ground';
         if (!world.companies.some(k => k.owner === c.player && k.state !== 'broken' && k.state !== 'mustering' && dist(k.x, k.z, c.x, c.z) < D.reach)) return 'A company must be there to pitch the camp';
-        if (world.towns.some(t => !allied(world, t.owner, c.player) && dist(t.x, t.z, c.x, c.z) < D.clear)) return 'Too close to an enemy town';
+        if (world.towns.some(t => !atPeace(world, t.owner, c.player) && dist(t.x, t.z, c.x, c.z) < D.clear)) return 'Too close to an enemy town';
         if (world.towns.some(t => isCutOff(t) && allied(world, t.owner, c.player) && dist(t.x, t.z, c.x, c.z) < BALANCE.siege.reach)) return 'Nothing gets through to a town that is cut off';
         const mine = world.depots.filter(d => d.owner === c.player);
         if (mine.length >= D.max) return `You can keep ${D.max} camps at most`;
@@ -127,7 +127,7 @@ function camps(world: World, ctx: SimContext): void {
       if (town && store.grain >= B.cartGrain && sendBread(world, ctx, d.owner, town, d)) store.grain -= B.cartGrain;
     }
     for (const e of world.companies) {
-      if (e.owner === d.owner || e.scouts || e.state === 'broken' || e.state === 'mustering' || e.state === 'fighting' || dist(e.x, e.z, d.x, d.z) > 12 || allied(world, e.owner, d.owner)) continue;
+      if (e.owner === d.owner || e.scouts || e.state === 'broken' || e.state === 'mustering' || e.state === 'fighting' || dist(e.x, e.z, d.x, d.z) > 12 || atPeace(world, e.owner, d.owner)) continue;
       d.health -= (e.men * D.burn) / TICKS_PER_SECOND;
       if (d.health > 0) continue;
       // As with carts, half goes to the raiders and half burns.

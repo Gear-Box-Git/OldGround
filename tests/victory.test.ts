@@ -1,0 +1,74 @@
+/** The three ways to win: each ends a match, and each can be stopped. */
+import { expect, test } from 'vitest';
+import { BALANCE } from '../src/sim/data/balance.ts';
+import { loadWorld, makeContext, saveWorld, step } from '../src/sim/index.ts';
+import { addTown } from '../src/sim/spawn.ts';
+import { clocksOf, waysOf } from '../src/sim/systems/victory.ts';
+import { GIFT_KINDS, type Age } from '../src/sim/types.ts';
+import { Bench } from './helpers.ts';
+
+const V = BALANCE.victory;
+const layers = () => ([0, 1, 2, 3, 4, 5] as Age[]).map(age => ({ age, buried: [0, 1, 2].map(i => ({ kind: GIFT_KINDS[(age + i) % 6], broken: false, studied: false })) }));
+const rooted = (): Bench => { const b = new Bench(4, { maxAge: 6 }); b.town.layers = layers(); b.town.age = 6; b.run(10); return b; };
+const how = (b: Bench): string[] => b.world.clocks.map(c => c.how);
+
+test('Deep roots wins after eight minutes, and everyone learns of it and where', () => {
+  const b = rooted(), w = b.world;
+  expect(w.clocks).toMatchObject([{ how: 'deep-roots', team: 0, townId: b.town.id }]);
+  expect(b.seen).toContainEqual({ type: 'victory-clock', how: 'deep-roots', team: 0, running: true });
+  expect(w.players[1].known).toContain(b.town.id);
+  b.run(V.deepRootsSeconds * 10 - 20); expect(w.outcome).toBeNull();
+  b.run(30); expect(w.outcome).toMatchObject({ how: 'deep-roots', team: 0 });
+});
+
+test('one broken gift or a lost capital stops Deep roots, and it starts again from nothing', () => {
+  const b = rooted(), w = b.world, gift = b.town.layers[2].buried[1];
+  b.run(2000);
+  gift.broken = true; b.run(10); expect(how(b)).toEqual([]);
+  gift.broken = false; b.run(10);
+  expect(clocksOf(w)[0].ticksLeft).toBeGreaterThan(V.deepRootsSeconds * 10 - 20);
+  b.town.age = 5; b.run(10); expect(how(b)).toEqual([]);
+  b.town.age = 6; b.run(10); expect(how(b)).toEqual(['deep-roots']);
+  b.town.owner = 1; b.town.capital = false; b.run(10); expect(how(b)).not.toContain('deep-roots');
+});
+
+test('the World Clock shortens its owner’s countdown and lengthens everyone else’s', () => {
+  const b = rooted(), w = b.world, add = (owner: number): void => { w.landmarks = [{ id: w.nextId++, kind: 'world-clock', owner, townId: b.town.id, x: 0, z: 0, progress: 1, health: 1 }]; };
+  const full = clocksOf(w)[0].ticksLeft;
+  add(0); expect(clocksOf(w)[0].ticksLeft).toBe(full - V.deepRootsSeconds * 2.5);
+  add(1); expect(clocksOf(w)[0].ticksLeft).toBe(full + V.deepRootsSeconds * 2.5);
+});
+
+test('the short match has no Deep roots to offer', () => {
+  const b = new Bench();
+  expect(waysOf(b.world, 0).roots).toBeNull();
+  expect(waysOf(b.world, 0).conquest).toEqual({ have: 0, need: 1 });
+});
+
+/** Towns enough to see most of the map. */
+function watched(): Bench {
+  const b = new Bench(4), w = b.world, n = w.map.size * 4;
+  for (const [x, z] of [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75], [0.5, 0.5]]) if (waysOf(w, 0).view.have < V.longViewShare) { const t = addTown(w, 0, n * x, n * z, false, 20); t.layers = layers().slice(0, 4); b.run(20); }
+  b.run(30);
+  return b;
+}
+
+test('Long view wins once it has been held, and losing a town stops it', () => {
+  const b = watched(), w = b.world;
+  expect(waysOf(w, 0).view.have).toBeGreaterThan(V.longViewShare);
+  expect(how(b)).toEqual(['long-view']);
+  b.run(V.longViewSeconds * 10 - 60); expect(w.outcome).toBeNull();
+  b.run(60); expect(w.outcome).toMatchObject({ how: 'long-view', team: 0 });
+
+  const c = watched();
+  for (const t of c.world.towns.slice(3)) t.owner = 1;
+  c.run(10); expect(c.world.clocks.filter(k => k.team === 0)).toEqual([]);
+});
+
+test('a countdown goes on the same after a save', () => {
+  const b = rooted(); b.run(500);
+  const again = loadWorld(saveWorld(b.world)), ctx = makeContext();
+  for (let i = 0; i < 100; i++) step(again, [], ctx);
+  b.run(100);
+  expect(clocksOf(again)).toEqual(clocksOf(b.world));
+});

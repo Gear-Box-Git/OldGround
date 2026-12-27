@@ -1,12 +1,14 @@
-/** What cannot wait: a captured town that needs an answer, and the countdown to a conquest. It stands above the news, whatever is selected. */
+/** What cannot wait: a captured town or an offer that needs an answer, and every countdown to a victory. It stands above the news, whatever is selected. */
+import { dist } from '../sim/core/dmath.ts';
 import { BALANCE } from '../sim/data/balance.ts';
 import { BATTLE } from '../sim/data/battle.ts';
 import { seconds } from '../sim/geometry.ts';
 import { choiceEnds } from '../sim/systems/siege.ts';
-import { conquestClock, seatOf } from '../sim/systems/victory.ts';
+import { clocksOf, keysOf, seatOf } from '../sim/systems/victory.ts';
 import { giftCount } from '../sim/town.ts';
-import type { Town, World } from '../sim/types.ts';
-import { clock, count, el, listed, setClass, setText, tip } from './dom.ts';
+import type { Clock, Offer, Town, World } from '../sim/types.ts';
+import { button, clock, count, el, setClass, setText, tip } from './dom.ts';
+import { pactAbout, pactName, reasonIn, sideName } from './pacts.ts';
 import type { Game } from './panel.ts';
 
 /** Seconds left to choose what becomes of a captured town. */
@@ -21,26 +23,55 @@ const gifts = (t: Town): string => { const n = giftCount(t); return n === 1 ? 'o
 
 export class DecidePanel {
   readonly root = el('div', 'decide');
-  private readonly race = el('button', 'card race hidden');
+  /** One line for each countdown, by way and side. */
+  private readonly races = new Map<string, HTMLElement>();
+  /** One card for each offer that waits for an answer. */
+  private readonly offers = new Map<string, { card: HTMLElement; left: HTMLElement }>();
+  private readonly game: () => Game | null;
   private card: HTMLElement | null = null;
   private left: HTMLElement | null = null;
   private town = -1;
 
-  constructor(game: () => Game | null) {
-    this.root.append(this.race);
-    this.race.addEventListener('click', () => { const g = game(), t = g && prize(g); if (t) g.renderer.look(t.x, t.z); this.race.blur(); });
-  }
+  constructor(game: () => Game | null) { this.game = game; }
 
   update(game: Game): void {
-    const { world, me } = game, race = conquestClock(world), t = world.towns.find(t => t.captor === me);
-    setClass(this.race, 'hidden', !race || world.outcome !== null);
-    if (race) {
-      const ours = race.team === world.players[me].team, left = clock(race.ticksLeft), prizeName = prize(game)?.name ?? 'the capital';
-      setText(this.race, ours ? `Hold ${prizeName} for ${left} more and you win` : `${listed(world.players.filter(p => p.team === race.team).map(p => p.name))} will win in ${left}. Take ${prizeName} back`);
-      setClass(this.race, 'bad', !ours);
-    }
+    const { world, me } = game, t = world.towns.find(t => t.captor === me);
+    this.count(game);
+    this.pacts(game);
     if ((t?.id ?? -1) !== this.town) this.ask(game, t);
     if (t) setText(this.left!, `${secondsToChoose(world, t)} seconds to decide, or you keep it`);
+  }
+
+  private count({ world, me }: Game): void {
+    const now = world.outcome ? [] : clocksOf(world), key = (c: Clock): string => `${c.how} ${c.team} ${c.townId ?? ''}`;
+    for (const [k, e] of this.races) if (!now.some(c => key(c) === k)) { e.remove(); this.races.delete(k); }
+    for (const c of now) {
+      let e = this.races.get(key(c));
+      if (!e) {
+        const b = e = el('button', 'card race'), find = { how: c.how, team: c.team, townId: c.townId };
+        b.dataset.race = c.how;
+        b.addEventListener('click', () => { const g = this.game(), at = g && prize(g, find); if (at) g.renderer.look(at.x, at.z); b.blur(); });
+        this.races.set(key(c), b); this.root.prepend(b);
+      }
+      const ours = c.team === world.players[me].team;
+      setText(e, raceText(world, me, c)); setClass(e, 'bad', !ours);
+    }
+  }
+
+  private pacts(game: Game): void {
+    const { world, me } = game, now = world.outcome ? [] : world.offers.filter(o => o.to === me && !o.refused), key = (o: Offer): string => `${o.from} ${o.kind}`;
+    for (const [k, { card }] of this.offers) if (!now.some(o => key(o) === k)) { card.remove(); this.offers.delete(k); }
+    for (const o of now) {
+      let e = this.offers.get(key(o));
+      if (!e) {
+        const { from, kind } = o, reason = reasonIn(world, o.why), left = el('span'), answer = (accept: boolean) => () => game.send({ type: 'answer-pact', from, kind, accept, why: null });
+        const yes = button('Agree', answer(true)), no = button('Refuse', answer(false), 'quiet');
+        yes.dataset.answer = 'yes'; no.dataset.answer = 'no';
+        const card = el('div', 'card ask offer', el('h3', '', `${world.players[from].name} offers ${pactName(kind)}`), el('p', '', reason ? `“${reason}”` : 'You both keep the peace for as long as it holds'), el('div', 'row', yes, no, left));
+        tip(yes, () => pactAbout(kind)); this.offers.set(key(o), e = { card, left }); this.root.append(card);
+      }
+      setText(e.left, `${Math.max(0, Math.ceil((o.until - world.tick) / seconds(1)))} seconds to answer`);
+    }
   }
 
   private ask(game: Game, t: Town | undefined): void {
@@ -59,10 +90,23 @@ export class DecidePanel {
   }
 }
 
-/** The capital that decides the conquest: a rival's that we hold, or ours that they hold. */
-function prize(game: Game): Town | undefined {
-  const { world, me } = game, team = conquestClock(world)?.team;
-  if (team === undefined) return undefined;
-  if (team !== world.players[me].team) return seatOf(world, me);
-  return world.players.filter(p => p.team !== team).map(p => seatOf(world, p.id)).find(t => t && world.players[t.owner].team === team);
+/** What a countdown says: how long is left, and what keeps or stops it. */
+export function raceText(world: World, me: number, c: Clock & { ticksLeft: number }): string {
+  const ours = c.team === world.players[me].team, left = clock(c.ticksLeft), name = prizeOf(world, me, c)?.name ?? 'the capital', them = sideName(world, c.team);
+  switch (c.how) {
+    case 'conquest': return ours ? `Hold ${name} for ${left} more and you win` : `${them} will win in ${left}. Take ${name} back`;
+    case 'deep-roots': return ours ? `Keep all eighteen gifts under ${name} whole for ${left} more and you win` : `${them} will win in ${left}. Take ${name}, or break one gift below it`;
+    case 'long-view': return ours ? `Keep ${share} of the land for ${left} more and you win` : `${them} will win in ${left}, with ${share} of the land. Take a town or push their border back`;
+  }
 }
+const share = `${Math.round(BALANCE.victory.longViewShare * 100)}%`;
+
+/** Where to look for it: a capital that decides it, or the nearest town of theirs. */
+function prizeOf(world: World, me: number, c: Pick<Clock, 'how' | 'team' | 'townId'>): Town | undefined {
+  const seat = seatOf(world, me), keys = keysOf(world, c);
+  // Our own lost capital comes before anyone else's.
+  if (c.how === 'conquest' && seat && keys.includes(seat)) return seat;
+  const home = seat ?? world.towns.find(t => t.owner === me);
+  return home ? [...keys].sort((a, b) => dist(a.x, a.z, home.x, home.z) - dist(b.x, b.z, home.x, home.z))[0] : keys[0];
+}
+const prize = (game: Game, c: Pick<Clock, 'how' | 'team' | 'townId'>): Town | undefined => prizeOf(game.world, game.me, c);
