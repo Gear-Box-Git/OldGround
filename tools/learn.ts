@@ -28,7 +28,7 @@ const target = (): Promise<{ x: number; y: number; what: string; hit: boolean } 
   const s = (window as any).oldground.session, p = s.placing;
   if (p?.build) { const t = s.world.towns.find((t: any) => t.id === p.townId), i = [9, 8, 7, 10, 11, 6, 0, 1, 2, 3, 4, 5].find(i => !t.plots[i])!, a = ((i + 0.5) / 12) * Math.PI * 2, at = s.renderer.project(t.x + Math.sin(a) * 18, 9, t.z + Math.cos(a) * 18); return { x: at.x * innerWidth, y: at.y * innerHeight, what: `plot ${i}`, hit: true }; }
   const here = document.querySelector('.tag.here'), e = here ?? document.querySelector('.point'); if (!e) return null;
-  const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = here ? r.bottom + 30 : r.top + r.height / 2, top = document.elementFromPoint(x, y);
+  const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = here ? r.bottom + (/good place/.test(here.textContent!) ? 16 : 30) : r.top + r.height / 2, top = document.elementFromPoint(x, y);
   return { x, y, what: e.textContent!.slice(0, 40), hit: here ? top?.id === 'land' : e.contains(top) };
 });
 let last = '', stuck = 0, bad = 0;
@@ -56,7 +56,7 @@ for (let turn = 0; turn < 400; turn++) {
     if (await page.evaluate(() => (window as any).oldground.session.placing === 'town')) for (const [x, y] of [[640, 130], [420, 200], [860, 200], [300, 330], [980, 330], [400, 450], [880, 450], [640, 480]]) { await page.mouse.move(x, y); await pass(1); if (await page.evaluate(() => !(window as any).oldground.session.siteProblem)) { await page.mouse.click(x, y); break; } }
     continue;
   }
-  if (!t.hit) { console.log('COVERED', now, t.what); bad++; }
+  if (!t.hit) { await page.screenshot({ path: 'shots/learn/covered.jpg' }); console.log('COVERED', now, t.what); bad++; }
   if (/kiln|granary|well|house|barracks|workshop/i.test(now) && await page.evaluate(() => document.querySelector('.point.off') !== null)) continue;
   await page.mouse.click(t.x, t.y);
 }

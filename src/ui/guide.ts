@@ -24,7 +24,7 @@ const BURIALS = 3;
 export interface Seen { moved: boolean; cut: boolean; road: boolean; fed: boolean; abroad: boolean }
 export interface Lesson { world: World; me: number; selected: ReadonlySet<number>; seen: Seen }
 /** What is open on the screen, for choosing what to point at. */
-type Screen = Pick<Game, 'menu' | 'placing' | 'burying' | 'selected' | 'world' | 'me' | 'why'>;
+type Screen = Pick<Game, 'menu' | 'placing' | 'burying' | 'selected' | 'world' | 'me' | 'why'> & Partial<Pick<Game, 'renderer'>>;
 
 export interface Step {
   id: string;
@@ -52,16 +52,19 @@ const atTown = (s: Screen): Spot | null => { const t = home(s.world, s.me); retu
 /** What to say while too few people are at home. */
 const hands = (w: World, t: Town | undefined, need: number): string => (t && t.people < need ? `People at home ${Math.floor(t.people)} of ${need}${peopleOf(w, t) >= homesIn(t) ? ', and every home is full, so build a house' : ''}` : '');
 let site: { tick: number; at: Spot | null } = { tick: -1e9, at: null };
-/** A good place for the second town, as near the first as the rules allow, so that it is on the screen. Looked for once a second, because it asks about many places. */
+/** A good place for the second town, near the first and in the open middle of the screen when there is one there. Looked for once a second, because it asks about many places. */
 function goodSite(s: Screen): Spot | null {
   const t = home(s.world, s.me), { tick } = s.world;
   if (!t || (tick >= site.tick && tick - site.tick < 10 && site.at)) return site.at;
   site = { tick, at: null };
-  for (let d = TOWN_SPACING + 4; d < TOWN_SPACING + 70 && !site.at; d += 8) for (let i = 0; i < 24 && !site.at; i++) {
+  for (let d = TOWN_SPACING + 4; d < TOWN_SPACING + 70; d += 8) for (let i = 0; i < 24; i++) {
     // From the far side round to the near one, which the panels cover.
     const a = Math.PI + ((i % 2 ? i + 1 : -i) / 48) * Math.PI * 2, x = Math.round(t.x + Math.sin(a) * d), z = Math.round(t.z + Math.cos(a) * d);
-    const work = { type: 'found-town', fromId: t.id, x, z } as const;
-    if (!s.why(work) || !s.why({ type: 'plan', work, now: false })) site.at = { x, z };
+    const work = { type: 'found-town', fromId: t.id, x, z } as const, open = !s.renderer || clear({ renderer: s.renderer, world: s.world }, { x, z });
+    if ((site.at && !open) || (s.why(work) && s.why({ type: 'plan', work, now: false }))) continue;
+    // The nearest will do until one is found that no panel covers.
+    site.at = { x, z };
+    if (open) return site.at;
   }
   return site.at;
 }
@@ -173,7 +176,7 @@ export function watch(l: Lesson): void {
 }
 
 /** In the open middle of the screen, between the panels. */
-function clear(game: Game, t: Spot): boolean { const p = game.renderer.project(t.x, groundAt(game.world.map, t.x, t.z), t.z); return !!p && p.x > 0.1 && p.x < 0.75 && p.y > 0.12 && p.y < 0.72; }
+function clear(game: Pick<Game, 'renderer' | 'world'>, t: Spot): boolean { const p = game.renderer.project(t.x, groundAt(game.world.map, t.x, t.z), t.z); return !!p && p.x > 0.1 && p.x < 0.75 && p.y > 0.24 && p.y < 0.72; }
 
 export class GuidePanel implements Panel {
   readonly root = el('div');
