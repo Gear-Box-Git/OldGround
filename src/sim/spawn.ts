@@ -8,18 +8,19 @@ import { clamp, dcos, dist, dsin, TAU } from './core/dmath.ts';
 import { alongLine, cellOf, cellX, cellZ, heightAt, inside, lineLength, moundFoot, PLOTS, shapeMound, stepsOf, WALL_SECTIONS } from './geometry.ts';
 import { canStand, findPath } from './path.ts';
 import { newId, noGoods, type SimContext } from './systems/system.ts';
-import { Ground, type Age, type Company, type PeopleKind, type Road, type RoadWay, type Town, type UnitKind, type World } from './types.ts';
+import { Ground, type Age, type Company, type Good, type PeopleKind, type Road, type RoadWay, type Ruin, type Town, type UnitKind, type World } from './types.ts';
 
 export const fullWalls = (age: Age): number[] => (AGES[age].wall > 0 ? Array<number>(WALL_SECTIONS).fill(AGES[age].wall) : []);
 
-export function addTown(world: World, owner: number, x: number, z: number, capital: boolean, people: number, folk: PeopleKind = world.players[owner].people): Town {
+/** With `on`, the town stands on that old mound, and what is buried there is its own. The ruin itself has to be taken away by the caller. */
+export function addTown(world: World, owner: number, x: number, z: number, capital: boolean, people: number, folk: PeopleKind = world.players[owner].people, on?: Ruin): Town {
   const used = world.towns.filter(t => t.folk === folk).length, names = PEOPLES[folk].towns;
   const town: Town = {
-    id: newId(world), owner, folk, name: names[used % names.length], x, z, baseHeight: heightAt(world.map, x, z), capital, age: 0,
-    layers: [], plots: Array(PLOTS).fill(null), worksites: [], people, priority: 'building',
+    id: newId(world), owner, folk, name: on?.name ?? names[used % names.length], x, z, baseHeight: on?.baseHeight ?? heightAt(world.map, x, z), capital, age: 0,
+    layers: on?.layers ?? [], plots: Array(PLOTS).fill(null), worksites: [], people, priority: 'building',
     waiting: noGoods(), walls: [], repairs: 0, free: false, turning: null, resistsUntil: 0, storm: null, hungry: false, studies: [], captor: null,
   };
-  shapeMound(world.map, x, z, town.baseHeight, 0);
+  shapeMound(world.map, x, z, town.baseHeight, stepsOf(town));
   world.towns.push(town);
   addWorksites(world, town);
   return town;
@@ -33,7 +34,7 @@ function addWorksites(world: World, town: Town): void {
   const add = (good: Town['worksites'][number]['good'], x: number, z: number, maxWorkers: number): void => {
     town.worksites.push({ id: newId(world), good, x, z, workers: 0, maxWorkers });
   };
-  for (const d of map.deposits) if (dist(d.x, d.z, town.x, town.z) < 82 && !taken(d.x, d.z, 6)) add(d.good, d.x, d.z, d.good === 'metal' ? BALANCE.places.metal : BALANCE.places.clay);
+  for (const d of map.deposits) if (dist(d.x, d.z, town.x, town.z) < 82 && !taken(d.x, d.z, 6)) add(d.good, d.x, d.z, d.good in BALANCE.places ? BALANCE.places[d.good as Good] : BALANCE.places.rare);
 
   for (let camps = 0; camps < 2; camps++) {
     let camp = -1, campAt = 110;
@@ -68,7 +69,7 @@ function fieldSpot(world: World, town: Town): { x: number; z: number } | null {
   const map = world.map;
   for (const radius of [50, 58, 70, 82]) for (let i = 0; i < 20; i++) {
     const a = (i / 20) * TAU + radius, x = town.x + dsin(a) * radius, z = town.z + dcos(a) * radius;
-    if (!inside(map, x, z, 16) || world.towns.some(t => dist(t.x, t.z, x, z) < 42 || t.worksites.some(s => dist(s.x, s.z, x, z) < 21))) continue;
+    if (!inside(map, x, z, 16) || world.towns.some(t => dist(t.x, t.z, x, z) < 42 || t.worksites.some(s => dist(s.x, s.z, x, z) < 21)) || world.ruins.some(r => dist(r.x, r.z, x, z) < moundFoot(r.layers.length) + 6 && dist(r.x, r.z, town.x, town.z) > 1)) continue;
     if (world.roads.some(r => toLine(r.line, x, z) < FIELD_CLEAR)) continue;
     let flat = true;
     for (const [ox, oz] of [[-7, -6], [7, -6], [-7, 6], [7, 6], [0, 0]]) {
