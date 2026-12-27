@@ -49,6 +49,14 @@ describe('lessons', () => {
     world.tunnels.push(tunnel); t.update(look(world), true); expect(t.now?.id).not.toBe('tunnel');
     tunnel.spotted = true; world.tick += PACE.asks; t.update(look(world), true); expect(t.now?.id).toBe('tunnel');
   });
+  it('know scouts from soldiers for good, and a look at the rivals before the lesson from one after', () => {
+    const b = new Bench(7, { maxAge: 6, scouts: true }), { world } = b, t = new Teacher(LESSONS.map(l => l.id).filter(i => i !== 'standing' && i !== 'ways'));
+    b.rich(); b.build('barracks'); b.town.age = 3; world.tick = PACE.first; t.did.add('rivals');
+    expect(world.companies.some(c => c.owner === 0 && c.scouts)).toBe(true);
+    t.update(look(world), true); expect(t.now?.id).toBe('ways');
+    t.did.add('rivals'); world.tick += PACE.asks; t.update(look(world), true); expect(t.learned.has('ways')).toBe(true);
+    world.tick += PACE.gap; t.update(look(world), true); expect(t.now?.id).toBe('standing');
+  });
   it('each have a name of their own and something short to say', () => {
     expect(new Set(LESSONS.map(l => l.id)).size).toBe(LESSONS.length);
     for (const l of LESSONS) { const s = lessonText(l); expect(s.length, l.id).toBeGreaterThan(80); expect(s.length, l.id).toBeLessThan(560); expect(s, l.id).not.toMatch(/undefined|NaN|\.\.|—/); }

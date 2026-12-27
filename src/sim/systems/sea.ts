@@ -25,7 +25,7 @@ const atWar = (c: Company): boolean => isShip(c) && c.state !== 'mustering' && c
 
 /** Why a town has no part in trade by sea, or null. */
 const portProblem = (world: World, t: Town): string | null =>
-  piersOf(world.map, t).length === 0 ? `${t.name} needs a dock` : isShut(t) ? `Enemy warships have shut the port of ${t.name}` : null;
+  piersOf(world.map, t).length === 0 ? (t.plots.some(p => p?.kind === 'dock') ? `The dock of ${t.name} is not finished yet` : `${t.name} needs a dock`) : isShut(t) ? `Enemy warships have shut the port of ${t.name}` : null;
 
 // ---------------------------------------------------------------- gifts out of ruins
 

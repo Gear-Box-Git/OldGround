@@ -59,6 +59,7 @@ export class RivalsPanel implements Panel {
   /** Rivals who have been warned about, by side and way. */
   private readonly near = new Set<string>();
   private at = 0;
+  private was = false;
   private first = true;
 
   constructor() {
@@ -70,6 +71,9 @@ export class RivalsPanel implements Panel {
   update(game: Game): void {
     const { world, me } = game;
     if (this.at++ % 10 === 0) this.watch(game);
+    // The card and the lists of a town want the same place, so opening one closes the other.
+    if (open && game.menu !== 'none') { if (this.was) open = false; else game.menu = 'none'; }
+    this.was = open;
     const show = open && !world.outcome && !game.burying && world.players[me].alive;
     setClass(this.root, 'hidden', !show);
     if (!show) { this.sure = null; return; }

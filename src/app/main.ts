@@ -89,6 +89,7 @@ class Session implements Game {
   private readonly news = new NewsPanel();
   private readonly guide: GuidePanel | null = null;
   private readonly lessons: LessonPanel | null = null;
+  private readonly stopped: boolean = false;
   private last = performance.now();
   private owed = 0;
   private sinceUi = 1;
@@ -112,8 +113,9 @@ class Session implements Game {
       for (const [digit, ids] of screen?.groups ?? []) this.groups.set(digit, ids);
       const pace = { speed: () => this.speed, next: () => this.setSpeed(SPEEDS[(SPEEDS.indexOf(this.speed as 1) + 1) % SPEEDS.length]), stopped: () => match.turns.waiting?.() ?? null };
       if (guided || screen?.guide) this.guide = new GuidePanel(() => { settings.taught = true; writeSettings(settings); }, screen?.guide, at => this.news.ring(at));
+      this.stopped = screen?.untaught === true;
       this.lessons = new LessonPanel({
-        on: () => settings.lessons && !this.guide?.stopped, learned: () => settings.learned,
+        on: () => settings.lessons && !this.untaught, learned: () => settings.learned,
         keep: learned => { settings.learned = [...new Set([...settings.learned, ...learned])]; writeSettings(settings); }, off: () => { settings.lessons = false; writeSettings(settings); },
         // The last two steps leave long waits.
         guide: () => { const step = this.guide?.doing ?? null; return step === null ? null : step === 'army' || step === 'win' ? 'waits' : 'busy'; },
@@ -129,6 +131,7 @@ class Session implements Game {
     requestAnimationFrame(this.frame);
   }
 
+  private get untaught(): boolean { return this.stopped || this.guide?.stopped === true; }
   get world() { return this.match.world; }
   get ctx() { return this.match.ctx; }
   private readonly fit = (): void => { fitUi(ui); this.renderer.resize(innerWidth, innerHeight, devicePixelRatio); };
@@ -151,7 +154,7 @@ class Session implements Game {
   async save(kind: About['kind']): Promise<void> {
     if (!saves) await shelf;
     if (this.show || this.over || !canSave(this.match)) return;
-    const { focus, zoom } = this.renderer, screen: Screen = { groups: [...this.groups], guide: this.guide && this.guide.state.step < STEPS.length ? this.guide.state : undefined, story: this.story.tale };
+    const { focus, zoom } = this.renderer, screen: Screen = { groups: [...this.groups], guide: this.guide && this.guide.state.step < STEPS.length ? this.guide.state : undefined, untaught: this.untaught || undefined, story: this.story.tale };
     await saves!.save(this.match, this.run, this.me, kind, { x: focus.x, z: focus.z, zoom }, screen);
   }
   autosave(): void { this.save('auto').catch(e => { report(e, 'saving'); if (!this.warned) { this.warned = true; warn('The game cannot save by itself just now. Your disk may be full.'); } }); }

@@ -28,8 +28,8 @@ export const OPEN_PEOPLES: readonly PeopleKind[] = ['oru', 'veyle'];
 export const MOST_RIVALS = 7;
 export const FIRST_CHOICE: Choice = { map: 'two-rivers', length: 'short', people: 'alike', team: 0, rivals: [{ people: 'any', difficulty: 'easy', team: 1 }] };
 
-/** Who leads each people when a computer does. The first names come up first. */
-const LEADERS: Record<PeopleKind, readonly [string, string]> = { veyle: ['Vess', 'Corin'], keth: ['Kethra', 'Brannoc'], tamsi: ['Tamsin', 'Ulric'], oru: ['Orlan', 'Ilse'] };
+/** Who leads each people when a computer does. None is called like a town (data/peoples.ts), or news of the two would sound the same. The first names come up first. */
+const LEADERS: Record<PeopleKind, readonly [string, string]> = { veyle: ['Corin', 'Mirel'], keth: ['Brannoc', 'Sigrun'], tamsi: ['Ulric', 'Yesha'], oru: ['Orlan', 'Ilse'] };
 const ORDER = Object.keys(LEADERS) as PeopleKind[];
 const SKILLS: Record<Skill, [string, string]> = { easy: ['Easy', 'stays small and is in no hurry to attack'], fair: ['Fair', 'is steady, and raids your roads'], hard: ['Hard', 'is quick, and waits for your Turnings'] };
 
@@ -121,7 +121,7 @@ export function setupBox(last: Choice, play: (c: Choice, seed: number) => void):
     }, 30);
   };
 
-  const table = el('table'), more = button('Add a rival', () => { const used = [choice.team, ...choice.rivals.map(r => r.team)]; choice.rivals.push({ ...choice.rivals.at(-1)!, people: 'any', team: [...Array(MOST_RIVALS + 1).keys()].find(t => !used.includes(t)) ?? 1 }); draw(); }, 'quiet'), alone = button('All alone', () => { sides(choice, false); draw(); }, 'quiet'), two = button('Two sides', () => { sides(choice, true); draw(); }, 'quiet');
+  const table = el('table'), more = button('Add a rival', () => { const used = [choice.team, ...choice.rivals.map(r => r.team)]; choice.rivals.push({ ...choice.rivals.at(-1)!, people: 'any', team: [...Array(MOST_RIVALS + 1).keys()].find(t => !used.includes(t)) ?? 1 }); draw(); }, 'quiet'), alone = button('Each alone', () => { sides(choice, false); draw(); }, 'quiet'), two = button('Two sides', () => { sides(choice, true); draw(); }, 'quiet');
   const all = (Object.keys(SKILLS) as Skill[]).map(d => button(`All ${SKILLS[d][0].toLowerCase()}`, () => { for (const r of choice.rivals) r.difficulty = d; draw(); }, 'quiet')), note = el('p', 'note'), start = button('Start', () => { box.remove(); play(choice, seed); });
   const TEAM = Array.from({ length: MOST_RIVALS + 1 }, (_, t) => [t, `Side ${t + 1}`] as const);
   const seats = (): void => {
@@ -130,7 +130,7 @@ export function setupBox(last: Choice, play: (c: Choice, seed: number) => void):
     // Drawn again after every choice, so the keyboard has to be put back where it was.
     const focus = document.activeElement instanceof HTMLElement && table.contains(document.activeElement) ? document.activeElement.getAttribute('aria-label') : null;
     table.replaceChildren(row(0, 'You', alike ? '' : PEOPLES[config.players[0].people].name, '', select('Your side', TEAM, choice.team, t => { choice.team = t; }), ''), ...choice.rivals.map((r, i) => {
-      const { name } = config.players[i + 1], out = button('×', () => { choice.rivals.splice(i, 1); draw(); }, 'quiet'); out.setAttribute('aria-label', `Leave ${name} out`); out.disabled = choice.rivals.length < 2;
+      const { name } = config.players[i + 1], out = button('×', () => { choice.rivals.splice(i, 1); draw(); }, 'quiet'); out.setAttribute('aria-label', `Leave ${name} out`); out.disabled = choice.rivals.length < 2; if (out.disabled) out.title = 'A match needs at least one rival';
       return row(i + 1, name, !alike && select(`People of ${name}`, [['any', 'Any people'], ...OPEN_PEOPLES.map(p => [p, PEOPLES[p].name] as const)] as const, r.people, p => { r.people = p; }),
         select(`Skill of ${name}`, (Object.keys(SKILLS) as Skill[]).map(d => [d, SKILLS[d][0]] as const), r.difficulty, d => { r.difficulty = d; }),
         select(`Side of ${name}`, TEAM, r.team, t => { r.team = t; }), out);

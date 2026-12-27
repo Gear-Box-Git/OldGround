@@ -56,7 +56,7 @@ const ages = (): HTMLElement[] => AGES.map((a, i) => {
 const buildings = (): HTMLElement[] => (Object.keys(BUILDINGS) as BuildingKind[]).map(k => { const b = BUILDINGS[k]; return entry(b.name, `${capital(price(b.cost))}${b.age ? `. From the ${AGES[b.age].name}` : ''}`, shut(b.does), ...buildingHint(k).split('\n')); });
 const companies = (): HTMLElement[] => UNIT_KINDS.map((k: UnitKind) => {
   const u = UNITS[k], names = FORMS[k].filter(f => f.name).map(f => `${f.name} in the ${AGES[f.since].name}`);
-  return entry(u.name, `From the ${BUILDINGS[u.from].name.toLowerCase()}${u.age ? `, in the ${AGES[u.age].name}` : ''}. ${capital(price(u.cost))}`, u.does, ...unitHint(k, u.age, u.age).split('\n'), names.length ? `They become ${names.join(', ')}. Later forms cost more.` : null);
+  return entry(u.name, `From the ${BUILDINGS[u.from].name.toLowerCase()}${u.age ? `, in the ${AGES[u.age].name}` : ''}. ${capital(price(u.cost))}`, u.does, ...unitHint(k, u.age, u.age).split('\n'), names.length ? `They become ${names.join(', ')}. Most later forms cost more.` : null);
 });
 const forks = (): HTMLElement[] => GIFT_KINDS.map(k => entry(BUILDINGS[k].name, 'One of each pair', ...FORKS[k].map(([a, b]) => { const say = (i: IdeaKind): string => `${IDEAS[i].name}: ${IDEAS[i].does.charAt(0).toLowerCase()}${IDEAS[i].does.slice(1)}`; return `${say(a)}. Or ${say(b).replace(/^./, c => c.toLowerCase())}.`; })));
 const nations = (): HTMLElement[] => [...OPEN_PEOPLES.map(p => entry(PEOPLES[p].name, `Of ${PEOPLES[p].of}`, PEOPLES[p].way)), ...RARES.map(r => entry(RARES_DATA[r].name, 'Rare', shut(RARES_DATA[r].does)))];

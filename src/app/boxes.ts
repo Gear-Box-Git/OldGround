@@ -49,14 +49,13 @@ function picks<T>(options: readonly [T, string, string][], now: () => T, choose:
 
 export function settingsBox(settings: Settings, changed: () => void): HTMLElement {
   const set = <K extends keyof Settings>(key: K) => (v: Settings[K]): void => { settings[key] = v; writeSettings(settings); changed(); };
-  const again = (): HTMLElement => { const b = button('Teach me everything again', () => { settings.learned = []; settings.lessons = true; writeSettings(settings); b.replaceWith(el('p', '', 'They all come again from the next match on.')); }, 'quiet'); return b; };
+  const again = (): HTMLElement => { const b = button('Teach me again', () => { settings.learned = []; settings.lessons = true; writeSettings(settings); b.textContent = 'From the next match on'; b.disabled = true; }, 'quiet'); return b; };
   const box = el('div', 'full how', el('div', 'card', el('h2', '', 'Settings'),
     el('h3', '', 'Picture'), picks(QUALITIES.map(q => [q, ...WORDS[q]] as [Quality, string, string]), () => settings.quality, set('quality')),
     el('h3', '', 'Size of words and buttons'), picks(TEXT_SIZES.map((t, i) => [t, ['Small', 'Usual', 'Large', 'Largest'][i], ''] as [number, string, string]), () => settings.text, set('text'), 'picks four'),
-    el('h3', '', 'Moving the view'), picks([[true, 'Edges and keys', 'The view also moves when the mouse touches the edge'], [false, 'Keys only', 'The edge of the screen does nothing']], () => settings.edge, set('edge')),
-    el('h3', '', 'Lessons in a match'), picks([[true, 'When something is new', 'Each comes once, when it first matters'], [false, 'None', 'The book under How to play has them all']], () => settings.lessons, set('lessons')),
-    settings.learned.length > 0 && again(),
-    el('div', 'row', button('Change keys', () => box.after(keysBox(settings))), DESKTOP && button('Show error reports', openReports), button('Close', () => box.remove()))));
+    el('div', 'halves', el('div', '', el('h3', '', 'Moving the view'), picks([[true, 'Edges and keys', 'The view also moves when the mouse touches the edge'], [false, 'Keys only', 'The edge of the screen does nothing']], () => settings.edge, set('edge'))),
+    el('div', '', el('h3', '', 'Lessons in a match'), picks([[true, 'When something is new', 'Each comes once, when it first matters'], [false, 'None', 'The book under How to play has them all']], () => settings.lessons, set('lessons')))),
+    el('div', 'row', button('Change keys', () => box.after(keysBox(settings))), DESKTOP && button('Show error reports', openReports), settings.learned.length > 0 && again(), button('Close', () => box.remove()))));
   return box;
 }
 

@@ -64,6 +64,7 @@ kbd { font: 700 15px/1 var(--text); padding: 3px 6px; border-radius: 3px; backgr
 .tag.red { background: var(--red); color: #fff; } .tag.red::after { border-top-color: var(--red); } .tag.dark { background: var(--ink); color: #fbeed3; } .tag.dark::after { border-top-color: var(--ink); }
 .tag.live { cursor: pointer; }
 .tag.num { padding: 1px 8px; font-size: 15px; background: var(--teal); color: #fff; margin: 0; } .tag.num::after { display: none; }
+.tag.free { transform: translate(-50%, -50%); margin: 0; padding: 0 9px 3px; font-size: 20px; line-height: 1.1; background: var(--amber); } .tag.free::after { display: none; }
 .tag.plan { margin: 0; padding: 1px 8px; font-size: 14px; background: var(--tan); } .tag.plan::after { display: none; }
 .tag.room { margin: 0; padding: 1px 8px; font-size: 14px; } .tag.room::after { display: none; }
 /* The glowing frames of these places are part of the land. Only their names are drawn here. */
@@ -86,18 +87,19 @@ kbd { font: 700 15px/1 var(--text); padding: 3px 6px; border-radius: 3px; backgr
 .choices .choice[data-act^="meet"] { border-color: var(--red); }
 .tag.room.pick { padding: 3px 12px; font-size: 17px; background: var(--teal); color: #fff; }
 
-/* Rivals */
-.rivals { position: absolute; z-index: 1; right: 28px; top: 132px; width: 372px; max-height: calc(100% - 300px); overflow-y: auto; font-size: 16px; border-top: 6px solid var(--teal); padding: 11px 18px 14px !important; } #ui:has(.guide:not(.hidden)) .rivals { right: 378px; } .rivals .second { margin-top: 14px; } .rivals .shut { padding: 0 9px 3px; background: none; color: var(--brick); box-shadow: none; font-size: 24px; }
+/* Rivals. A lesson waits while this is open, for they stand in the same place. */
+.rivals { position: absolute; z-index: 1; right: 28px; top: 132px; width: 372px; max-height: calc(100% - 300px); overflow-y: auto; font-size: 16px; border-top: 6px solid var(--teal); padding: 11px 18px 14px !important; } #ui:has(.rivals:not(.hidden)) .guide { display: none; } .rivals .second { margin-top: 14px; } .rivals .shut { padding: 0 9px 3px; background: none; color: var(--brick); box-shadow: none; font-size: 24px; }
 .way { display: grid; grid-template-columns: auto 1fr; gap: 0 10px; margin-top: 5px; } .way span { text-align: right; } .way .bar { grid-column: 1 / 3; margin-top: 3px; height: 7px; }
 .rival { border-left: 6px solid var(--tan); padding: 2px 0 4px 12px; margin-top: 9px; line-height: 1.3; } .rival > b { font-size: 18px; } .rival p { margin: 1px 0 0; } .rival .far { font-size: 15px; color: #655340; } .rival .said { font-weight: 700; color: var(--brick); } .rival .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; } .rival .row:empty { display: none; } .rival .row button { padding: 5px 11px 6px; font-size: 15px; } .rival .row button.off { background: #cdbf9f; color: #4d3d2c; }
 .offer .row { display: flex; gap: 10px; align-items: center; margin-top: 9px; } .offer .row button { padding: 7px 18px 8px; font-size: 17px; }
 
 /* Lessons */
 .guide { position: absolute; right: 28px; top: 132px; width: 336px; font-size: 18px; border-top: 6px solid var(--amber); } .guidehead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; } .guide h3 { font-size: 25px; } .guide .at { font-size: 15px; white-space: nowrap; color: var(--brick); font-weight: 700; }
+.lesson.small p { display: none; } .guide .row .show { background: var(--amber); color: var(--ink); }
 .guide.urgent { border-top-color: var(--red); }
 .guide .wait { font-weight: 700; color: var(--brick); } .guide .row { display: flex; gap: 8px; margin-top: 11px; } .guide .row button { padding: 5px 12px 6px; font-size: 15px; }
 .guide.fresh { animation: arrive 0.5s ease-out; } @keyframes arrive { from { transform: translateX(60px); opacity: 0; } }
-.point { animation: point 0.8s infinite alternate ease-in-out; } @keyframes point { from { box-shadow: var(--drop), 0 0 0 3px var(--amber); } to { box-shadow: var(--drop), 0 0 0 9px #f2b53cb0; } }
+.point { box-shadow: var(--drop), 0 0 0 5px var(--amber); animation: point 0.8s infinite alternate ease-in-out; } @keyframes point { from { box-shadow: var(--drop), 0 0 0 3px var(--amber); } to { box-shadow: var(--drop), 0 0 0 9px #f2b53cb0; } }
 .tip { position: absolute; max-width: 360px; background: var(--ink); color: #fbeed3; border-radius: 4px; padding: 7px 13px; font-size: 16px; line-height: 1.3; z-index: 5; white-space: pre-line; }
 
 /* Whole-screen cards */
@@ -109,6 +111,7 @@ kbd { font: 700 15px/1 var(--text); padding: 3px 6px; border-radius: 3px; backgr
 .full h3 { text-align: left; margin-top: 16px; }
 .saves { display: grid; gap: 8px; max-height: 420px; overflow-y: auto; margin: 12px 0; padding-bottom: 5px; } .save { display: flex; gap: 8px; } .save .choice { flex: 1; } .save button:not(.choice) { padding: 8px 14px; font-size: 16px; background: var(--brick); }
 .picks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 7px 0 0; } .picks.four { grid-template-columns: repeat(4, 1fr); } .picks.three { grid-template-columns: repeat(3, 1fr); } .picks.two { grid-template-columns: 1fr 1fr; }
+.halves { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; } .halves .picks { grid-template-columns: 1fr; }
 .setup > .card { width: 1220px; max-width: calc(100% - 28px); text-align: left; } .setup h2 { text-align: center; } .setup .cols { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 0 34px; } .setup h3 { margin-top: 12px; }
 .setup .land { display: grid; grid-template-columns: 196px 1fr; gap: 10px; margin-top: 7px; } .setup .stack { display: grid; gap: 7px; } .landview { position: relative; padding: 5px; background: var(--paper); height: 196px; } .landview canvas { width: 100%; height: 100%; display: block; border-radius: 2px; } .landview span { position: absolute; left: 11px; bottom: 11px; background: var(--paper); color: var(--ink); font-size: 14px; padding: 3px 9px; border-radius: 3px; }
 .setup table { width: 100%; border-collapse: collapse; margin-top: 7px; font-size: 17px; } .setup td { border-top: 2px solid var(--tan); padding: 4px 8px 4px 0; height: 43px; } .setup td:first-child { width: 30px; } .setup td:last-child { width: 38px; padding-right: 0; } .setup .dot { display: block; width: 20px; height: 20px; border-radius: 50%; } .setup td button { padding: 1px 10px 4px; font-size: 20px; box-shadow: none; }
@@ -131,13 +134,13 @@ kbd { font: 700 15px/1 var(--text); padding: 3px 6px; border-radius: 3px; backgr
 .tight .map { left: 16px; bottom: 16px; width: 196px; height: 156px; } .tight .groups { left: 16px; bottom: 182px; flex-flow: row wrap; max-width: 196px; } .tight .foot { left: 226px; right: 16px; bottom: 16px; gap: 7px; }
 .tight .about { flex-basis: 300px; min-width: 260px; padding: 8px 14px; font-size: 17px; min-height: 70px; } .tight h2 { font-size: 23px; } .tight .dock { gap: 7px; } .tight .act { padding: 9px 13px; font-size: 17px; } .tight .dock .count { min-width: 90px; padding: 7px 10px; font-size: 16px; } .tight .dock .count b { font-size: 20px; }
 .tight .choices { gap: 6px; } .tight .choices .choice { width: 190px; padding: 5px 10px; font-size: 14px; line-height: 1.15; } .tight .choices .choice b { font-size: 16px; } .tight .choices .choice.small { min-width: 110px; }
+.tight .choices.many .choice { width: 168px; padding: 3px 9px 5px; border-top-width: 4px; } .tight .choices.many .choice span { display: none; } .tight .choices.many .choice b { font-size: 15px; }
 .tight .strip { gap: 6px; } .tight .strip .act { padding: 6px 11px 7px; font-size: 15px; } .tight .strip .choice.small { padding: 2px 11px 5px; } .tight .strip .choice.small b { font-size: 15px; }
 .tight .rivals { right: 16px; top: 108px; width: 300px; font-size: 15px; padding: 8px 13px 10px !important; max-height: calc(100% - 320px); }
-/* On a small screen the lesson waits while this is open, or together they would lie over the news. */
-#ui.tight:has(.guide:not(.hidden)) .rivals { right: 16px; } #ui.tight:has(.rivals:not(.hidden)) .guide { display: none; }
 .tight .guide { right: 16px; top: 108px; width: 290px; font-size: 16px; padding: 9px 14px; } .tight .guide h3 { font-size: 21px; } .tight .news { top: 68px; width: min(440px, calc(100% - 640px)); } .tight .news .card { font-size: 16px; padding: 5px 14px; }
 .tight .turnfoot { left: 16px; right: 16px; bottom: 16px; gap: 8px; } .tight .turnfoot .head { padding: 8px 16px; font-size: 17px; } .tight .turnrow, .tight .turnrow .cards { gap: 8px; } .tight .turnrow .choice { width: 158px; padding: 7px 11px; font-size: 15px; } .tight .turnrow .choice b { font-size: 19px; }
 .tight .full.setup > .card { padding: 12px 22px 14px; } .tight .setup .cols { gap: 0 24px; } .tight .setup h3 { margin-top: 7px; font-size: 20px; } .tight .setup .choice { font-size: 14px; line-height: 1.18; padding: 5px 11px 6px; } .tight .setup .choice b { font-size: 16px; } .tight .setup .land { grid-template-columns: 172px 1fr; } .tight .landview { height: 172px; } .tight .setup td { height: 36px; padding: 2px 7px 2px 0; } .tight .setup .row { margin-top: 10px; } .tight .setup .row button { padding: 10px 22px; } .tight .setup .sets { margin-top: 6px; } .tight .setup .sets button { padding: 4px 11px 5px; font-size: 15px; } .tight .setup .note { font-size: 15px; margin-top: 6px; }
+.tight .full h3 { margin-top: 9px; }
 .tight .full.book > .card { padding: 10px 18px 12px; } .tight .book .tabs { margin-top: 5px; gap: 5px; } .tight .book .tabs button { padding: 4px 10px 5px; font-size: 15px; } .tight .book .page { margin-top: 7px; } .tight .book .row { margin-top: 8px; }
 .tight .full h1 { font-size: 84px; } .tight .full > .card { padding: 16px 22px; } .tight .endgrid { gap: 18px; }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: 0s !important; } }

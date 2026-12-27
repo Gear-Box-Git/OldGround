@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BUILDINGS } from '../src/sim/data/buildings.ts';
+import { PEOPLES } from '../src/sim/data/peoples.ts';
+import { configFor } from '../src/ui/setup.ts';
 import { UNIT_KINDS, type Age, type BuildingKind } from '../src/sim/types.ts';
 import { buildingHint, strongAgainst, unitHint, weakTo } from '../src/ui/hints.ts';
 import { ACTIONS } from '../src/ui/keys.ts';
@@ -26,9 +28,16 @@ describe('hints', () => {
   });
   it('name what beats what from the numbers themselves', () => {
     expect(strongAgainst('spears', 1)).toContain('riders'); expect(weakTo('spears', 1)).toContain('archers'); expect(weakTo('riders', 6)).toContain('archers');
+    // Most cannot hit aircraft at all, so those who can are named.
+    expect(weakTo('planes', 5)).toEqual(['archers']); expect(weakTo('planes', 6)).toEqual(['archers', 'ships']);
     // Nobody is told of a company that this age does not have.
     expect(weakTo('siege', 3)).not.toContain('planes'); expect(unitHint('spears', 2, 2)).not.toContain('become');
   });
 });
 
 it('every key for a button belongs to an action', () => { for (const a of Object.values(OFFER_KEYS)) expect(ACTIONS).toHaveProperty(a); });
+
+it('no leader is called like a town, or news of the two would sound the same', () => {
+  const towns = new Set(Object.values(PEOPLES).flatMap(p => p.towns)), rivals = Array.from({ length: 7 }, (_, i) => ({ people: 'any' as const, difficulty: 'fair' as const, team: i + 1 }));
+  for (const people of ['alike', 'oru', 'veyle'] as const) for (const p of configFor({ map: 'two-rivers', length: 'whole', people, team: 0, rivals }, 3).players) expect(towns).not.toContain(p.name);
+});

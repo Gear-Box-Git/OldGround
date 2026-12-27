@@ -296,3 +296,5 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **N9. The book under "How to play" is written from the game's own numbers,** the hints under the mouse and the texts of the lessons, so it cannot fall behind them.
 - **N10. What beats what is worked out from the numbers** (`strongAgainst` and `weakTo` in `ui/hints.ts`), so a change of balance changes the hint.
 - **N11. A tip covers as little as it can.** It tries the places round what it explains, and takes the one that hides the least of the other cards.
+- **N12. A list, a lesson and the card of the rivals share the right side of the screen, so they take turns.** Opening a list closes the rivals, and opening the rivals hides the lesson. While a list is open a lesson shows its name only. A lesson about a danger closes the card of the rivals. On a small screen a long list shows names and prices, and the tips have the rest.
+- **N13. When the place to click is out of view the lesson has a button "Show me",** and while something it asked for is being built it says to wait. Before, a newcomer who pressed whatever glowed called up four companies of miners.

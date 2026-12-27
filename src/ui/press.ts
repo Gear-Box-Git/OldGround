@@ -1,4 +1,5 @@
 /** What a click on one of the areas' buttons does, and the keys for some of them, so that both always agree. */
+import { near } from './lessons.ts';
 import { arrange, isWork, picked, shownTown } from './actions.ts';
 import type { Action } from './keys.ts';
 import { isPlacement, offersFor, type Offer, type Picked } from './offers.ts';
@@ -21,9 +22,11 @@ const NOTHING: Partial<Record<Action, string>> = { study: 'Nothing under this to
 export function press(game: Game, action: Action, later = false): boolean {
   if (action === 'rivals') { toggleRivals(); return true; }
   const id = Object.keys(OFFER_KEYS).find(k => OFFER_KEYS[k] === action); if (!id) return false;
-  const companies = picked(game), t = shownTown(game), own = t?.owner === game.me && t.captor === null && !t.free && !t.turning ? t : undefined;
+  // The bell is wanted where the enemy is, whatever is picked.
+  const danger = action === 'bell' && !game.world.towns.some(t => t.owner === game.me && game.selected.has(t.id)) ? game.world.towns.find(t => t.owner === game.me && t.age >= 3 && !t.free && !t.sheltering && near(game, t, 110)) : undefined;
+  const companies = picked(game), t = danger ?? shownTown(game), own = t?.owner === game.me && t.captor === null && !t.free && !t.turning ? t : undefined;
   const on: Picked | null = action === 'refit' ? (companies.length ? { type: 'army', companies } : null) : own ? { type: 'town', town: own } : null;
-  if (own && action !== 'refit') { if (!game.selected.has(own.id)) { game.menu = 'none'; game.select([own.id]); } if (game.menu === 'build' || game.menu === 'muster' || game.menu === 'clear' || game.menu === 'gifts') game.menu = 'none'; }
+  if (own && action !== 'refit' && action !== 'bell') { if (!game.selected.has(own.id)) { game.menu = 'none'; game.select([own.id]); } if (!(action === 'study' ? ['read'] : ['landmark', 'old-landmarks']).includes(game.menu)) game.menu = 'none'; }
   const o = on && offersFor(game, on).find(o => o.id === id);
   if (o) take(game, o, later); else game.tell(NOTHING[action] ?? 'Not now', { bad: true });
   return true;

@@ -72,8 +72,9 @@ const SCENES: Record<string, Scene> = {
     w.outcome = { how: 'conquest', team: 0, tick: 9000 }; g.ended([{ type: 'match-over', team: 0 }]); },
   title: (_g, o) => { o.title(); },
   'eight-rivals': (_g, o) => { const c = { map: 'two-rivers', length: 'whole', people: 'veyle', team: 0, rivals: [0, 0, 0, 1, 1, 1, 1].map(team => ({ people: 'any', difficulty: 'fair', team })) }; o.play(c, 5); const g = o.session; g.paused = true; g.skip(3); g.world.players[0].known = g.world.towns.map((t: any) => t.id); g.draw(0); if (!document.querySelector('.rivals:not(.hidden)')) (document.querySelector('[data-act=rivals]') as HTMLElement).click(); },
-  // The longest lesson, with the lists of the town open below it.
-  lesson: g => { document.querySelector<HTMLElement>('.rivals .shut')!.click(); const w = g.world, t = w.towns[0]; rich(g); w.tick = 5000; w.config.peoples = false; t.people = 60; t.age = 1; t.layers = [{ age: 0, buried: ['granary', 'barracks', 'kiln'].map(kind => ({ kind, broken: false, studied: false })) }]; g.select([t.id]); g.renderer.jump(t.x, t.z); g.menu = 'build'; },
+  // The longest lesson, and then with a list of the town open below it.
+  lesson: g => { document.querySelector<HTMLElement>('.rivals .shut')!.click(); const w = g.world, t = w.towns[0]; rich(g); w.tick = 5000; w.config.peoples = false; t.people = 60; t.age = 1; t.layers = [{ age: 0, buried: ['granary', 'barracks', 'kiln'].map(kind => ({ kind, broken: false, studied: false })) }]; g.select([t.id]); g.renderer.jump(t.x, t.z); g.menu = 'none'; },
+  'lesson-list': g => { g.menu = 'build'; },
   'lesson-pact': g => { const w = g.world; w.players.forEach((p: any) => { p.team = p.id; }); w.tick += 2000; g.lessons.teacher.close(w.tick - 1000, true); for (const id of ['study', 'landmark', 'ruin', 'rare', 'lookout', 'sea-road', 'race']) g.lessons.teacher.learned.add(id); g.menu = 'none'; g.select([]); },
   'eight-end': (_g, o) => { const g = o.session, w = g.world; w.outcome = { how: 'conquest', team: 0, tick: 9000 }; g.ended([{ type: 'match-over', team: 0 }]); },
   title2: (_g, o) => { document.querySelectorAll('.full').forEach(e => e.remove()); o.title(); },

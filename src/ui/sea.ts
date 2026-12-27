@@ -129,7 +129,7 @@ export function seaTags(game: Game, pin: (key: string, text: string, x: number, 
 }
 
 /** What a gift does for a town that has some of its kind already. `less` leaves out one that has just come. */
-const givesHere = (t: Town, kind: GiftKind, less: number): string => (giftLevel(t, kind) > less ? `You have one. ${GIFTS[kind].again}` : GIFTS[kind].gives);
+const givesHere = (t: Town, kind: GiftKind, less: number): string => (giftLevel(t, kind) > less ? `You have it already. ${GIFTS[kind].again}` : GIFTS[kind].gives);
 /** How strong the enemy before a port is, in companies. */
 function shutters(world: World, t: Town): string {
   const n = world.companies.filter(c => isShip(c) && c.state !== 'broken' && c.state !== 'mustering' && !atPeace(world, c.owner, t.owner) && quaysOf(world.map, t).some(q => dist(q.x, q.z, c.x, c.z) < SEA.blockade.reach)).length;

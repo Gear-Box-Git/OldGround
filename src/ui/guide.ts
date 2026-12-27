@@ -181,7 +181,7 @@ export function watch(l: Lesson): void {
 }
 
 /** In the open middle of the screen, between the panels. */
-function clear(game: Pick<Game, 'renderer' | 'world'>, t: Spot): boolean { const p = game.renderer.project(t.x, groundAt(game.world.map, t.x, t.z), t.z); return !!p && p.x > 0.1 && p.x < 0.75 && p.y > 0.24 && p.y < 0.72; }
+export function clear(game: Pick<Game, 'renderer' | 'world'>, t: Spot): boolean { const p = game.renderer.project(t.x, groundAt(game.world.map, t.x, t.z), t.z); return !!p && p.x > 0.1 && p.x < 0.75 && p.y > 0.24 && p.y < 0.72; }
 
 export class GuidePanel implements Panel {
   readonly root = el('div');
