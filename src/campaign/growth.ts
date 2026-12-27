@@ -14,19 +14,20 @@ const isGift = (k: BuildingKind | null): k is GiftKind => (GIFT_KINDS as readonl
 
 /** What every town has by the time a match opens, however the last one treated it. In the order in which it is missed most. */
 const STANDING: Record<'capital' | 'other', readonly { kind: BuildingKind; from: Age }[]> = {
-  capital: [{ kind: 'house', from: 1 }, { kind: 'granary', from: 1 }, { kind: 'barracks', from: 1 }, { kind: 'house', from: 1 }, { kind: 'workshop', from: 2 }, { kind: 'market', from: 2 }, { kind: 'house', from: 3 }, { kind: 'stable', from: 3 }, { kind: 'factory', from: 5 }],
-  other: [{ kind: 'house', from: 1 }, { kind: 'granary', from: 2 }, { kind: 'house', from: 3 }],
+  capital: [{ kind: 'house', from: 1 }, { kind: 'granary', from: 1 }, { kind: 'barracks', from: 1 }, { kind: 'house', from: 1 }, { kind: 'workshop', from: 2 }, { kind: 'market', from: 2 }, { kind: 'well', from: 2 }, { kind: 'house', from: 3 }, { kind: 'stable', from: 3 }, { kind: 'kiln', from: 3 }, { kind: 'factory', from: 5 }],
+  other: [{ kind: 'house', from: 1 }, { kind: 'granary', from: 2 }, { kind: 'house', from: 3 }, { kind: 'market', from: 3 }],
 };
 export const PLOTS = 12;
+export const buildings = (t: Pick<ChronicleTown, 'plots'>): number => (t.plots ?? []).filter(p => p !== null).length;
 
 export const wholeGifts = (layers: readonly Layer[]): number => layers.reduce((n, l) => n + l.buried.filter(b => !b.broken).length, 0);
 
 /**
  * Brings a town up to an age. Each age it goes through on the way buries three of the
  * buildings that stand there, as a Turning does, and by lot where fewer than three stand.
- * Nobody looked after it, so one of the three is broken, as in every old mound.
+ * One of the three breaks, as in every old mound, unless somebody looked after it: `care` is how likely that is.
  */
-export function raise(town: ChronicleTown, to: Age, rng: RngState): void {
+export function raise(town: ChronicleTown, to: Age, rng: RngState, care = 0): void {
   town.plots = [...town.plots ?? []];
   while (town.plots.length < PLOTS) town.plots.push(null);
   while (town.age < to) {
@@ -39,7 +40,7 @@ export function raise(town: ChronicleTown, to: Age, rng: RngState): void {
       const left = GIFT_KINDS.filter(k => !buried.some(b => b.kind === k));
       buried.push({ kind: left[randInt(rng, left.length)], broken: false, studied: false });
     }
-    buried[randInt(rng, buried.length)].broken = true;
+    if (rand(rng) >= care) buried[randInt(rng, buried.length)].broken = true;
     // Two buryings of one age share a layer.
     const same = town.layers.find(l => l.age === town.age);
     if (same) same.buried.push(...buried); else town.layers.push({ age: town.age, buried });

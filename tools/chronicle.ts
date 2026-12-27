@@ -50,11 +50,11 @@ function tell({ seed, difficulty, people, minutes, until }: Job): Report {
     const began = performance.now(), m = new Match(config), w = m.world, ours = [0, ...sides.allies], early = new Set<string>();
     const men = (side: readonly number[]): number => w.companies.filter(k => side.includes(k.owner) && !k.scouts).reduce((n, k) => n + 1 + k.rank * 0.15, 0), led = (side: readonly number[]): number => w.towns.filter(t => side.includes(t.owner) && !t.free).length;
     const seats = [0, ...sides.rivals].map(p => seatOf(w, p)!), start = { armies: [men(ours), men(sides.rivals)] as [number, number], towns: [led(ours), led(sides.rivals)] as [number, number], roadless: w.towns.filter(t => !t.capital && !t.free && !w.players[t.owner].role && !w.roads.some(o => o.a === t.id)).length };
-    let land: [number, number] = [0, 0], fell = false;
+    let land: [number, number] = [0, 0], goal = 1, fell = false;
     const shares = (world: World): [number, number] => [landShare(world, 0), landShare(world, 1)];
     while (!w.outcome && w.tick < minutes * 600 && w.players[0].alive) {
       m.tick();
-      if (w.tick === 30) land = shares(w);
+      if (w.tick === 30) { land = shares(w); goal = viewShare(w); }
       if (w.tick < 1200) for (const k of w.clocks) early.add(`${k.how} ${k.team}`);
       if (w.tick % 50 === 0 && seatOf(w, 0)?.owner !== 0) fell = true;
     }
@@ -62,7 +62,7 @@ function tell({ seed, difficulty, people, minutes, until }: Job): Report {
     const told = c.chapters.at(-1);
     if (told?.match !== no) { r.faults.push(`match ${no} was not told`); break; }
     if (rules.after(c, w, 0) !== c) r.faults.push(`match ${no} was told twice`);
-    r.played.push({ match: no, march: march.id.split('-')[0], rivals: sides.rivals.length, allies: sides.allies.length, length: w.tick / 600, won: told.won, how: w.outcome?.how ?? (w.players[0].alive ? 'no winner' : 'out'), age: told.age, land, ends: shares(w), goal: viewShare(w), ...start, apart: Math.round(Math.min(...seats.slice(1).map(s => dist(s.x, s.z, seats[0].x, seats[0].z)))), early: [...early], seatFell: fell, milliseconds: performance.now() - began });
+    r.played.push({ match: no, march: march.id.split('-')[0], rivals: sides.rivals.length, allies: sides.allies.length, length: w.tick / 600, won: told.won, how: w.outcome?.how ?? (w.players[0].alive ? 'no winner' : 'out'), age: told.age, land, ends: shares(w), goal, ...start, apart: Math.round(Math.min(...seats.slice(1).map(s => dist(s.x, s.z, seats[0].x, seats[0].z)))), early: [...early], seatFell: fell, milliseconds: performance.now() - began });
     r.story.push(`        ${told.won ? 'Won' : 'Lost'} by ${r.played.at(-1)!.how} after ${(w.tick / 600).toFixed(0)} minutes. ${told.lines.join(' ')}`);
     if (!w.outcome && w.players[0].alive) r.faults.push(`match ${no} had no winner after ${minutes} minutes`);
     check(`after match ${no}`);
