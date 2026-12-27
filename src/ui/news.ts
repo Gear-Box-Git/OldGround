@@ -39,9 +39,11 @@ export class NewsPanel implements Panel {
 
   /** Things that happen again while their card is up are counted on it instead. `plural` words the count. */
   say(game: Game, text: string, more: Tell = {}, plural?: (n: number) => string): void {
-    const now = performance.now() / 1000, until = now + (more.bad ? ALARM : NEWS), key = plural ? plural(0) : text, old = this.items.find(i => i.key === key);
+    const now = performance.now() / 1000, refusal = !!more.bad && !more.at, until = now + (more.bad && !refusal ? ALARM : NEWS), key = plural ? plural(0) : text, old = this.items.find(i => i.key === key);
     if (more.bad && more.at) { this.last = more; this.pings.push({ ...more.at, since: now }); if (this.pings.length > 8) this.pings.shift(); }
     if (old) { old.count++; old.until = until; old.more = more; if (plural) setText(old.words, plural(old.count)); return; }
+    // Only the last refusal matters. A pile of them would cover the land you are trying to click.
+    if (refusal) for (const i of this.items.filter(i => i.more.bad && !i.more.at)) this.drop(i);
     const words = el('span', '', text), card = el('button', `card${more.bad ? ' bad' : ''}`, words, more.at && more.bad && el('kbd', '', keyOf('alarm')));
     const item: Item = { text, key, count: 1, until, card, words, more };
     card.addEventListener('click', () => { this.go(game, item.more); this.drop(item); });
