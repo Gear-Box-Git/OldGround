@@ -139,7 +139,7 @@ export class Host implements TurnSource {
     let next = 0;
     this.players = this.room.seats.map(s => (s.kind === 'human' || s.kind === 'computer' ? next++ : -1));
     const config: MatchConfig = this.config = {
-      seed, map: this.room.map, maxAge: this.room.maxAge, scouts: true,
+      seed, map: this.room.map, maxAge: this.room.maxAge, scouts: true, peoples: true,
       players: this.room.seats.filter((_, i) => this.players[i] >= 0).map(({ name, people, team, kind, difficulty }) => ({ name, people, team, controller: kind === 'human' ? 'human' as const : 'computer' as const, difficulty })),
     };
     this.phase = 'match';

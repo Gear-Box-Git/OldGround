@@ -34,6 +34,16 @@ const SCENES: Record<string, Scene> = {
   nation: g => { SCENES.bronze(g); const w = g.world, t = w.towns[0]; Object.assign(w.players[0].goods, { grain: 900, timber: 900, clay: 900, metal: 300 });
     g.skip(30); let made = 0; for (let i = 0; i < 60 && made < 2; i++) { const a = i * 0.7, body = { type: 'found-town', fromId: t.id, x: Math.round(t.x + Math.sin(a) * 125), z: Math.round(t.z + Math.cos(a) * 125) }; if (!g.why(body)) { g.send(body); g.skip(1); made++; } }
     for (const o of w.towns) if (o.owner === 0) o.people = Math.max(o.people, 30); g.skip(900); g.select([]); g.renderer.setZoom(330); },
+  // The peoples of the water, at the start and later on.
+  oru: g => { g.skip(50); g.renderer.setZoom(190); },
+  'oru-bronze': g => { const w = g.world, t = w.towns[0]; Object.assign(w.players[0].goods, { grain: 900, timber: 900, clay: 900, metal: 300 }); t.people = 60;
+    ['granary', 'barracks', 'kiln'].forEach((kind, plot) => g.send({ type: 'build', townId: t.id, plot, kind })); ['house', 'market', 'house'].forEach((kind, i) => g.send({ type: 'build', townId: t.id, plot: 12 + i, kind })); g.skip(350);
+    g.send({ type: 'turn', townId: t.id, bury: [0, 1, 2] }); g.skip(700); Object.assign(w.players[0].goods, { grain: 900, timber: 900, clay: 900, metal: 300 }); g.send({ type: 'build', townId: t.id, plot: 0, kind: 'dock' }); g.send({ type: 'build', townId: t.id, plot: 1, kind: 'dock' }); g.skip(320); g.renderer.setZoom(170); },
+  veyle: g => { g.skip(420); g.renderer.setZoom(190); },
+  'veyle-bronze': g => { SCENES['veyle-turn'](g); },
+  'veyle-turn': g => { const w = g.world, t = w.towns[0]; Object.assign(w.players[0].goods, { grain: 900, timber: 900, clay: 900, metal: 300 }); t.people = 70;
+    const free = t.plots.map((p: any, i: number) => (p ? -1 : i)).filter((i: number) => i >= 0); ['granary', 'barracks', 'market', 'house'].forEach((kind, i) => g.send({ type: 'build', townId: t.id, plot: free[i], kind })); g.skip(350);
+    g.send({ type: 'turn', townId: t.id, bury: free.slice(0, 3) }); g.skip(500); Object.assign(w.players[0].goods, { grain: 900, timber: 900, clay: 900, metal: 300 }); g.send({ type: 'build', townId: t.id, plot: free[0], kind: 'dock' }); g.skip(560); g.renderer.setZoom(170); },
 };
 
 const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(SCENES);
@@ -55,7 +65,7 @@ const take = async (name: string): Promise<void> => {
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate(({ code, table, title }) => {
     const o = (window as any).oldground;
-    if (!title) { o.play(7); document.querySelector('.help')?.remove(); }
+    if (!title) { if (/^(oru|veyle)/.test(code)) o.play({ map: 'two-rivers', difficulty: 'easy', rivals: 1, people: /^oru/.test(code) ? 'oru' : 'veyle' }, 3); else o.play(7); document.querySelector('.help')?.remove(); }
     const g = o.session; g.paused = true;
     const SCENES: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(table)) SCENES[k] = new Function('SCENES', `return (${v})`)(SCENES);

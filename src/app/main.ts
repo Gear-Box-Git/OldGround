@@ -253,11 +253,11 @@ const stage: Stage = {
 };
 
 /** A match against the computer. A bare number is a seed, for tests and pictures. */
-function play(choice: Choice | number = settings.choice): void {
+function play(choice: Choice | number = settings.choice, seed = freshSeed()): void {
   if (typeof choice === 'number') { begin(quickMatch(choice)); return; }
   again = () => play(choice);
   settings.choice = choice; writeSettings(settings);
-  begin(configFor(choice, freshSeed()));
+  begin(configFor(choice, seed));
 }
 /** The first match, which teaches the game as it goes. */
 function learn(): void { begin(firstConfig(FIRST_SEED), { guided: true }); }
