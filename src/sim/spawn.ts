@@ -14,18 +14,23 @@ import { Ground, type Age, type Company, type Good, type PeopleKind, type Road, 
 
 export const fullWalls = (age: Age): number[] => (AGES[age].wall > 0 ? Array<number>(WALL_SECTIONS).fill(AGES[age].wall) : []);
 
-/** With `on`, the town stands on that old mound, and what is buried there is its own. The ruin itself has to be taken away by the caller. */
-export function addTown(world: World, owner: number, x: number, z: number, capital: boolean, people: number, folk: PeopleKind = world.players[owner].people, on?: Ruin): Town {
+/**
+ * With `on`, the town stands on that old mound, and what is buried there is its own. The ruin itself has to be taken away by the caller.
+ * With `as`, it stood before the match: on what ground, and whether on an old mound.
+ */
+export function addTown(world: World, owner: number, x: number, z: number, capital: boolean, people: number, folk: PeopleKind = world.players[owner].people, on?: Ruin, as?: { baseHeight?: number; mound?: boolean; steps?: number }): Town {
   const used = world.towns.filter(t => t.folk === folk).length, names = PEOPLES[folk].towns;
+  // On a land with a past, a name that still stands on the map is not given twice.
+  const fresh = world.config.land && names.find(n => ![...world.towns, ...world.ruins].some(o => o.name === n));
   const town: Town = {
-    id: newId(world), owner, folk, name: on?.name ?? names[used % names.length], x, z, baseHeight: on?.baseHeight ?? heightAt(world.map, x, z), capital, age: 0,
+    id: newId(world), owner, folk, name: on?.name ?? fresh ?? names[used % names.length], x, z, baseHeight: on?.baseHeight ?? as?.baseHeight ?? heightAt(world.map, x, z), capital, age: 0,
     layers: on?.layers ?? [], plots: Array(PLOTS).fill(null), worksites: [], people, priority: 'building',
     waiting: noGoods(), walls: [], repairs: 0, free: false, turning: null, resistsUntil: 0, storm: null, hungry: false, studies: [], captor: null,
   };
   // An old mound is what it is, whoever lives on it: no steps below it, and no wagons on it.
-  const ways = waysOf(world, town), rafts = ways?.rafts ?? 0;
-  if (ways?.steps && !on) town.steps = ways.steps;
-  if (ways?.wagons && !on) { town.wagons = true; town.camped = world.tick; }
+  const ways = waysOf(world, town), rafts = ways?.rafts ?? 0, old = on !== undefined || as?.mound === true;
+  if (ways?.steps && !old) town.steps = as?.steps ?? ways.steps;
+  if (ways?.wagons && !old) { town.wagons = true; town.camped = world.tick; }
   shapeMound(world.map, x, z, town.baseHeight, stepsOf(town));
   if (rafts > 0) { town.rafts = raftSpots(world.map, town, rafts); for (const _ of town.rafts) town.plots.push(null); }
   world.towns.push(town);

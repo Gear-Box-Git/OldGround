@@ -4,28 +4,40 @@ import { makeRng } from './core/rng.ts';
 import { BALANCE } from './data/balance.ts';
 import { BUILDINGS } from './data/buildings.ts';
 import { PEOPLES } from './data/peoples.ts';
+import { unitAt } from './data/units.ts';
 import { shapeHomes } from './mapgen/homes.ts';
 import { generateLand } from './mapgen/index.ts';
-import { addCompany, addScouts, addTown, fullWalls } from './spawn.ts';
+import { addCompany, addRoad, addScouts, addTown, addWorksites, fullWalls } from './spawn.ts';
 import { assignWorkers } from './systems/economy.ts';
 import { quaysOf, plotNear, waysOf } from './water.ts';
 import { handlerFor, SYSTEMS } from './systems/index.ts';
 import { makeContext, NOT_YET, type SimContext } from './systems/system.ts';
 import { heightAt, shapeMound, stepsOf } from './geometry.ts';
 import { validateCommand } from './validate.ts';
-import { RARES, type MapState, type MatchConfig, type Ruin, type World } from './types.ts';
+import { RARES, type LandPlan, type MapState, type MatchConfig, type RoadSetup, type Ruin, type Town, type TownSetup, type World } from './types.ts';
 
 export const WORLD_VERSION = 5;
 
 /** The land of a match before anyone lives there: what `createWorld` starts from, and what the setup shows. */
 export function landFor(config: MatchConfig, takeId: () => number): { map: MapState; ruins: Ruin[] } {
   // A campaign brings its own ruins. Oil is of no use before engines, nor amber with only one rival. Those who buy gifts out of ruins need some.
+  if (config.land) return lastingLand(config, config.land, takeId);
   const { map, ruins } = generateLand(config.map, config.players.length, config.seed, takeId, {
     finds: config.scouts, ruins: config.ruins ? 0 : config.peoples && config.players.some(p => PEOPLES[p.people].buysGifts) ? 2 : undefined,
     rares: RARES.filter(r => (r === 'oil' ? config.maxAge >= 4 : r !== 'amber' || new Set(config.players.map(p => p.team)).size > 2)),
   });
   if (config.peoples) shapeHomes(map, config.players.map(p => p.people), config.seed, ruins, takeId);
   return { map, ruins };
+}
+
+/** The land of a campaign. Whatever differs from match to match is left out of making it, or its hills and rivers would move. */
+function lastingLand(config: MatchConfig, { seed, places }: LandPlan, takeId: () => number): { map: MapState; ruins: Ruin[] } {
+  if (places.length < Math.max(2, config.players.length) || places.length > 8) throw new Error('A land has 2 to 8 places, and one for every player');
+  const { map, ruins } = generateLand(config.map, places.length, seed, takeId, { finds: true, ruins: 2, rares: RARES });
+  shapeHomes(map, places, seed, ruins, takeId);
+  if (!config.scouts) delete map.finds;
+  map.starts = config.players.map(({ setup }, i) => ({ x: setup?.capital?.x ?? map.starts[i].x, z: setup?.capital?.z ?? map.starts[i].z }));
+  return { map, ruins: config.ruins ? [] : ruins };
 }
 
 export function createWorld(config: MatchConfig): World {
@@ -44,27 +56,52 @@ export function createWorld(config: MatchConfig): World {
     sight: new Uint8Array(cells), known: [],
   }));
   for (const r of config.ruins ?? []) {
-    const baseHeight = Math.max(world.map.waterLevel + 2, heightAt(world.map, r.x, r.z));
+    const baseHeight = r.baseHeight ?? Math.max(world.map.waterLevel + 2, heightAt(world.map, r.x, r.z));
     shapeMound(world.map, r.x, r.z, baseHeight, r.layers.length);
-    world.ruins.push({ id: world.nextId++, name: r.name, was: null, x: r.x, z: r.z, baseHeight, layers: structuredClone(r.layers) });
+    world.ruins.push({ id: world.nextId++, name: r.name, was: r.was ?? null, x: r.x, z: r.z, baseHeight, layers: structuredClone(r.layers) });
   }
+  for (const { a, b, kind } of config.pacts ?? []) world.pacts.push({ a, b, kind, since: 0, brokenBy: null });
   const ctx = makeContext();
-  world.players.forEach((p, i) => {
-    const s = world.map.starts[i], setup = config.players[i].setup, c = setup?.capital;
-    const town = addTown(world, p.id, s.x, s.z, true, c?.people ?? BALANCE.start.people);
-    if (town.wagons) town.seat = p.id;
-    if (c?.name) town.name = c.name;
-    if (c?.layers) { town.layers = structuredClone(c.layers); shapeMound(world.map, town.x, town.z, town.baseHeight, stepsOf(town)); }
-    if (c?.age) { town.age = c.age; town.walls = fullWalls(c.age); }
-    for (const kind of waysOf(world, town)?.starts ?? []) {
+  /** The capital of a nation, then the other towns that it brings. */
+  const raise = (i: number): Town[] => {
+    const s = world.map.starts[i], setup = config.players[i].setup, capital = standing(world, i, { ...setup?.capital, x: s.x, z: s.z }, true);
+    if (capital.wagons) capital.seat = i;
+    return [capital, ...(setup?.towns ?? []).map(t => standing(world, i, t, false))];
+  };
+  // Where whole nations stand already, every town is there before any army or road, so that none ends up in the way of another.
+  const settled = config.players.some(p => p.setup?.towns?.length) ? config.players.map((_, i) => raise(i)) : [];
+  // The first ones laid out their fields before the last ones stood.
+  if (settled.length) { for (const t of world.towns) t.worksites = []; for (const t of world.towns) addWorksites(world, t); }
+  config.players.forEach(({ setup }, i) => {
+    const c = setup?.capital, towns = settled[i] ?? raise(i), town = towns[0];
+    if (!c?.plots) for (const kind of waysOf(world, town)?.starts ?? []) {
       const quay = quaysOf(world.map, town)[0];
       if (kind !== 'dock' || quay) town.plots[plotNear(town, quay ?? town)] = { kind, progress: 1, health: BUILDINGS[kind].health };
     }
-    assignWorkers(town);
-    for (const v of setup?.companies ?? []) Object.assign(addCompany(world, ctx, town, v.kind, v.standing ?? false, v.rank), { name: v.name, record: { ...v.record } });
+    for (const t of towns) assignWorkers(t);
+    for (const r of setup?.roads ?? towns.slice(1).map((_, n): RoadSetup => ({ a: n + 1, b: 0, way: 'road', lanes: 1 }))) {
+      const a = towns[r.a], b = towns[r.b], road = a && b && a !== b ? addRoad(world, ctx, a, b, r.way) : null;
+      if (road) { road.lanes = r.lanes; road.laneFreeAt = Array<number>(r.lanes).fill(0); }
+    }
+    for (const v of setup?.companies ?? []) {
+      const company = Object.assign(addCompany(world, ctx, town, v.kind, v.standing ?? false, v.rank), { name: v.name, record: { ...v.record } });
+      if (v.gear !== undefined && v.gear !== town.age) { const { men, frontage } = unitAt(v.kind, v.gear); Object.assign(company, { gear: v.gear, men, maxMen: men, frontage }); }
+    }
     if (config.scouts) addScouts(world, ctx, town);
   });
   return world;
+}
+
+/** Puts a town where it is said to stand, as it was left. What is not said is as in any new town. */
+function standing(world: World, owner: number, t: Partial<TownSetup> & { x: number; z: number }, capital: boolean): Town {
+  const town = addTown(world, owner, t.x, t.z, capital, t.people ?? BALANCE.start.people, t.folk, undefined, t);
+  if (t.name) town.name = t.name;
+  if (t.layers) { town.layers = structuredClone(t.layers); shapeMound(world.map, town.x, town.z, town.baseHeight, stepsOf(town)); }
+  if (t.age) { town.age = t.age; town.walls = fullWalls(t.age); }
+  if (t.free) town.free = true;
+  // On another shore there may be room for fewer rafts.
+  t.plots?.forEach((kind, i) => { if (kind && i < town.plots.length) town.plots[i] = { kind, progress: 1, health: BUILDINGS[kind].health }; });
+  return town;
 }
 
 /** Why a command cannot run now, or null when it can. Safe to call at any time. */

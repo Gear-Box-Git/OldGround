@@ -3,6 +3,7 @@
  * IndexedDB: a write either happens whole or not at all, so a crash in the middle
  * of saving never spoils an older save.
  */
+import type { Chronicle } from '../campaign/types.ts';
 import type { Seen } from '../ui/guide.ts';
 import type { Tale } from '../ui/story.ts';
 import { WORLD_VERSION } from '../sim/index.ts';
@@ -146,6 +147,43 @@ export class DatabaseShelf implements Shelf {
       t.oncomplete = () => ok(); t.onerror = t.onabort = () => no(t.error ?? new Error('The save was not written'));
       for (const id of remove) { about.delete(id); text.delete(id); }
       if (put) { about.put(put.about); text.put(put.text, put.about.id); }
+    });
+  }
+}
+
+/**
+ * Chronicles, each whole and in one piece. They live apart from the saves, in a
+ * database of their own: clearing up after a match never touches a story of many
+ * evenings, and an older version of the game can still open its own saves.
+ */
+export interface ChronicleShelf {
+  list(): Promise<Chronicle[]>;
+  put(chronicle: Chronicle): Promise<void>;
+  remove(id: string): Promise<void>;
+}
+export class MemoryChronicles implements ChronicleShelf {
+  private readonly rows = new Map<string, Chronicle>();
+  async list(): Promise<Chronicle[]> { return structuredClone([...this.rows.values()]); }
+  async put(c: Chronicle): Promise<void> { this.rows.set(c.id, structuredClone(c)); }
+  async remove(id: string): Promise<void> { this.rows.delete(id); }
+}
+export class DatabaseChronicles implements ChronicleShelf {
+  private readonly db: IDBDatabase;
+  private constructor(db: IDBDatabase) { this.db = db; }
+
+  static async open(name = 'oldground-chronicles'): Promise<DatabaseChronicles> {
+    const r = indexedDB.open(name, 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('chronicles', { keyPath: 'id' }); };
+    return new DatabaseChronicles(await done(r));
+  }
+  list(): Promise<Chronicle[]> { return done(this.db.transaction('chronicles').objectStore('chronicles').getAll() as IDBRequest<Chronicle[]>); }
+  put(c: Chronicle): Promise<void> { return this.change(s => s.put(c)); }
+  remove(id: string): Promise<void> { return this.change(s => s.delete(id)); }
+  private change(job: (s: IDBObjectStore) => void): Promise<void> {
+    return new Promise((ok, no) => {
+      const t = this.db.transaction('chronicles', 'readwrite', { durability: 'strict' });
+      t.oncomplete = () => ok(); t.onerror = t.onabort = () => no(t.error ?? new Error('The Chronicle was not written'));
+      job(t.objectStore('chronicles'));
     });
   }
 }
