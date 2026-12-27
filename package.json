@@ -24,6 +24,7 @@
     "soak": "tsx tools/soak.ts",
     "together": "tsx tools/together.ts",
     "matches": "tsx tools/matches.ts",
+    "maps": "tsx tools/maps.ts",
     "try": "tsx tools/try.ts",
     "ui": "tsx tools/ui.ts",
     "learn": "tsx tools/learn.ts",

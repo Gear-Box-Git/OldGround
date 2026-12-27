@@ -2,14 +2,15 @@
 import { clamp, dcos, dsin, dist, smoothstep, TAU } from '../core/dmath.ts';
 import { BALANCE } from '../data/balance.ts';
 import { fbm, makeRng, noise2, rand, randRange } from '../core/rng.ts';
-import { CELL, shapeMound, TOWN_RADIUS } from '../geometry.ts';
-import { Ground, type Good, type MapKind, type MapState } from '../types.ts';
+import { CELL, moundFoot, shapeMound, TOWN_RADIUS } from '../geometry.ts';
+import { Ground, type Good, type MapKind, type MapState, type Rare, type Ruin } from '../types.ts';
+import { buryIn, DRY, moundNames, planMounds, type Spot } from './mounds.ts';
 
 const WATER = 4, PLAIN = 8.5;
 /** River bed at a ford: ankle deep. */
 const FORD = WATER - 0.35;
 
-export interface MapSpec { name: string; about: string; /** Height of the rolling ground. */ hills: number; ridge: number; river: boolean; /** Lone hills by each start, and across the middle. */ knolls: number; ruins: number }
+export interface MapSpec { name: string; about: string; /** Height of the rolling ground. */ hills: number; ridge: number; river: boolean; /** Lone hills by each start, and across the middle. */ knolls: number; /** Old mounds in a match of up to four. Larger lands have more, so that each start has one near by. */ ruins: number }
 export const MAPS: Record<MapKind, MapSpec> = {
   'two-rivers': { name: 'Two Rivers', about: 'A flat delta where every metre of height counts. Good for learning.', hills: 4, ridge: 0, river: true, knolls: 2, ruins: 0 },
   'broken-ridge': { name: 'The Broken Ridge', about: 'Hills everywhere, so blind spots decide the match.', hills: 20, ridge: 34, river: false, knolls: 1, ruins: 0 },
@@ -19,15 +20,27 @@ export const MAPS: Record<MapKind, MapSpec> = {
 /** Cells along a side: 128 (512 m) for two players, up to 256 (1 km) for eight. */
 export const mapSizeFor = (players: number): number => (players <= 2 ? 128 : players <= 4 ? 176 : 256);
 
-interface Spot { x: number; z: number }
 interface Hill extends Spot { r: number; h: number; /** Longer along x or z. */ sx: number; sz: number }
+
+/** What a match wants of its land besides the plan of the map. */
+export interface Wishes {
+  /** Finds for scouts. */
+  finds?: boolean;
+  /** At least this many old mounds, for maps that have none of their own. An even number, or one lies in the middle. Set to 0, there are none at all. */
+  ruins?: number;
+  /** Rare goods that are of use in this match. Left out: salt, horses and dye. */
+  rares?: readonly Rare[];
+}
+const ALWAYS: readonly Rare[] = ['salt', 'horses', 'dye'];
+
+export const generateMap = (kind: MapKind, players: number, seed: number, takeId: () => number, wishes: Wishes = {}): MapState => generateLand(kind, players, seed, takeId, wishes).map;
 
 /**
  * Every map looks the same when it is turned half way round, so the first half of
  * the players and the second half have exactly the same land. Plans are drawn with
  * the rivers running north to south, then half of all maps are laid on their side.
  */
-export function generateMap(kind: MapKind, players: number, seed: number, takeId: () => number, finds = false): MapState {
+export function generateLand(kind: MapKind, players: number, seed: number, takeId: () => number, wishes: Wishes = {}): { map: MapState; ruins: Ruin[] } {
   const spec = MAPS[kind], size = mapSizeFor(players), w = size + 1, width = size * CELL, mid = width / 2;
   const rng = makeRng(seed ^ 0x51ed27);
   const map: MapState = {
@@ -48,6 +61,10 @@ export function generateMap(kind: MapKind, players: number, seed: number, takeId
   if (swap) for (let i = 0; i < half; i++) plan[i] = turned(plan[i]);
   const all = [...plan, ...plan.map(turned)];
   map.starts = all.slice(0, players).map(lay);
+  // Old mounds and rare goods draw from lots of their own, so that a map without them stays as it was.
+  const lots = makeRng(seed ^ 0x2b1a12), many = spec.ruins > 0 && half > 2 ? spec.ruins + (half - 1) * 2 : spec.ruins;
+  const mounds = planMounds(lots, width, wishes.ruins === 0 ? 0 : Math.max(many, wishes.ruins ?? 0), plan.map(p => (p.x < mid ? p : turned(p))), spec.river ? width * 0.375 : null);
+  const moundGap = (x: number, z: number): number => { let d = Infinity; for (const m of mounds) d = Math.min(d, dist(x, z, m.x, m.z)); return d; };
   /** Everyone gets level, open ground out to here for the first four fields. */
   const open = spec.ridge ? 80 : 68;
   const startGap = (x: number, z: number): number => { let d = Infinity; for (const s of all) d = Math.min(d, dist(x, z, s.x, s.z)); return d; };
@@ -62,7 +79,10 @@ export function generateMap(kind: MapKind, players: number, seed: number, takeId
     for (const s of all) if (s.x < mid) near = Math.max(near, 1 - smoothstep(50, 140, Math.abs(z - s.z)));
     // Beside a town it bends away more than towards it.
     if (bend < 0) bend *= 1 - near * 0.6;
-    return width * 0.375 + bend;
+    let at = width * 0.375 + bend;
+    // It goes round an old mound, whichever side it was on.
+    for (const m of mounds) { const wide = DRY * (1 - smoothstep(38, 120, Math.abs(z - m.z))); at = m.x > width * 0.375 ? Math.min(at, m.x - wide) : Math.max(at, m.x + wide); }
+    return at;
   };
   /** Height of the ground after the river has cut through it. */
   const carve = (h: number, x: number, z: number): number => {
@@ -88,6 +108,7 @@ export function generateMap(kind: MapKind, players: number, seed: number, takeId
   const hills: Hill[] = [];
   const hill = (x: number, z: number, r: number, h: number): void => {
     const long = randRange(rng, 0.8, 1.25), a: Hill = { x, z, r, h, sx: long, sz: 1 / long };
+    if (moundGap(x, z) < r * 1.6 + 48) return;
     hills.push(a, { ...a, ...turned(a) });
   };
   for (const p of plan) for (let i = 0; i < spec.knolls; i++) {
@@ -119,7 +140,7 @@ export function generateMap(kind: MapKind, players: number, seed: number, takeId
   };
   for (let k = 0; k * 2 < w * w; k++) {
     const { x, z } = lay({ x: (k % w) * CELL, z: Math.floor(k / w) * CELL }), start = startGap(x, z);
-    let h = PLAIN + (even(land, x, z) - PLAIN) * smoothstep(spec.ridge ? open - 14 : TOWN_RADIUS, open + 40, start);
+    let h = PLAIN + (even(land, x, z) - PLAIN) * smoothstep(spec.ridge ? open - 14 : TOWN_RADIUS, open + 40, start) * smoothstep(76, 116, moundGap(x, z));
     for (const l of hills) {
       const dx = (x - l.x) / l.sx, dz = (z - l.z) / l.sz, d = Math.sqrt(dx * dx + dz * dz) / l.r;
       if (d < 1.3) h += l.h * (1 - smoothstep(0.1, 1.15, d + even((a, b) => noise2(a / 13, b / 13, seed + 4), x, z) * 0.1));
@@ -128,6 +149,7 @@ export function generateMap(kind: MapKind, players: number, seed: number, takeId
     map.height[k] = map.height[w * w - 1 - k] = h;
   }
   for (const s of map.starts) shapeMound(map, s.x, s.z, PLAIN, 0);
+  for (const m of mounds) { const s = lay(m); shapeMound(map, s.x, s.z, PLAIN, m.depth); }
 
   const cells = size * size, centre = (c: number): Spot => ({ x: ((c % size) + 0.5) * CELL, z: (Math.floor(c / size) + 0.5) * CELL });
   const paint = (c: number, g: Ground): void => { map.ground[c] = map.ground[cells - 1 - c] = g; };
@@ -140,7 +162,7 @@ export function generateMap(kind: MapKind, players: number, seed: number, takeId
     else if (h < WATER + 0.9) paint(c, Ground.Sand);
     else if (h > 24 || slope > 5.5) paint(c, Ground.Rock);
     // Woods keep to dry ground and like the feet of hills.
-    else paint(c, startGap(x, z) > open && h > 6.2 && even(woods, x, z) > 0.12 - (h > 11 && h < 17 ? 0.08 : 0) ? Ground.Forest : Ground.Grass);
+    else paint(c, startGap(x, z) > open && moundGap(x, z) > 78 && h > 6.2 && even(woods, x, z) > 0.12 - (h > 11 && h < 17 ? 0.08 : 0) ? Ground.Forest : Ground.Grass);
   }
 
   // Nobody starts without timber: plant a grove where the woods are too far off.
@@ -170,13 +192,13 @@ export function generateMap(kind: MapKind, players: number, seed: number, takeId
   }
 
   // Each start gets fair clay and metal nearby; more lies further out.
-  const place = (good: Good, o: Spot, near: number, far: number, home: boolean): void => {
+  const place = (good: Good | Rare, o: Spot, near: number, far: number, home: boolean, from = rng, clear = 46, edge = 24, most = far + 18): void => {
     for (let t = 0; t < 90; t++) {
-      const a = rand(rng) * TAU, d = randRange(rng, near, far) + t * 0.2;
-      const x = Math.round(clamp(o.x + dsin(a) * d, 24, width - 24)), z = Math.round(clamp(o.z + dcos(a) * d, 24, width - 24)), far2 = turned({ x, z });
+      const a = rand(from) * TAU, d = Math.min(most, randRange(from, near, far) + t * 0.2);
+      const at = (n: number): number => Math.round(clamp(n, edge, width - edge)), x = at(o.x + dsin(a) * d), z = at(o.z + dcos(a) * d), far2 = turned({ x, z });
       const dry = (s: Spot): boolean => { const c = Math.floor(s.z / CELL) * size + Math.floor(s.x / CELL); return reach[c] === 1 && map.ground[c] !== Ground.Sand; };
-      if (!dry({ x, z }) || !dry(far2) || dist(x, z, far2.x, far2.z) < 24) continue;
-      if (map.deposits.some(p => dist(p.x, p.z, x, z) < 24) || all.some(s => { const l = lay(s); return dist(l.x, l.z, x, z) < 46; })) continue;
+      if (dist(x, z, o.x, o.z) < near - 2 || !dry({ x, z }) || !dry(far2) || dist(x, z, far2.x, far2.z) < 24) continue;
+      if (map.deposits.some(p => dist(p.x, p.z, x, z) < 24) || all.some(s => { const l = lay(s); return dist(l.x, l.z, x, z) < clear; }) || mounds.some(m => { const l = lay(m); return dist(l.x, l.z, x, z) < moundFoot(m.depth) + 10; })) continue;
       // The first pits lie on the town's own bank.
       if (home && spec.river && wet(map, o, { x, z })) continue;
       map.deposits.push({ id: takeId(), good, x, z }, { id: takeId(), good, ...far2 });
@@ -185,7 +207,28 @@ export function generateMap(kind: MapKind, players: number, seed: number, takeId
   };
   for (const s of plan.map(lay)) { place('clay', s, 50, 66, true); place('metal', s, 56, 76, true); }
   for (let i = 0; i < half * 5; i++) place(i % 2 ? 'metal' : 'clay', { x: mid, z: mid }, 0, width * 0.47, false);
-  if (!finds) return map;
+  // A pit in reach of every old mound, or a town there would live on fields alone.
+  for (let i = 0; i < mounds.length; i += i || mounds.length % 2 === 0 ? 2 : 1) place(i % 4 < 2 ? 'clay' : 'metal', lay(mounds[i]), moundFoot(mounds[i].depth) + 12, 76, false, lots, 86, 24, 76);
+
+  // Everyone has the same rare good within reach of a second town. The others lie further in, beside the old mounds where there are any.
+  const useful = wishes.rares ?? ALWAYS, near = ALWAYS.filter(r => useful.includes(r)), first = near[Math.floor(rand(lots) * near.length)];
+  if (first) for (const s of plan.map(lay)) place(first, s, BALANCE.rares.near[0], BALANCE.rares.near[1], true, lots, 98, 44);
+  const wanted = mounds.filter(m => m.depth > 1).map(lay);
+  useful.filter(r => r !== first).forEach((r, i) => {
+    for (let k = 0; k < Math.ceil(half / 2); k++) {
+      const by = wanted.length ? wanted[(i + k) % wanted.length] : null;
+      if (by) place(r, by, 60, 76, false, lots, 98, 44); else place(r, { x: mid, z: mid }, 24, width * (half > 1 ? 0.34 : 0.26), false, lots, 98, 44);
+    }
+  });
+
+  const names = moundNames(lots, mounds.length), ruins: Ruin[] = [];
+  // Two that face each other hide the same, so neither half is luckier.
+  let under = buryIn(lots, 1);
+  mounds.forEach((m, i) => {
+    if (i < mounds.length % 2 || i % 2 === mounds.length % 2) under = buryIn(lots, m.depth);
+    ruins.push({ id: takeId(), name: names[i], was: null, ...lay(m), baseHeight: PLAIN, layers: structuredClone(under) });
+  });
+  if (!wishes.finds) return { map, ruins };
 
   // Drawn last, so that a match without finds has the very same land.
   const F = BALANCE.finds, list: NonNullable<MapState['finds']> = map.finds = [];
@@ -194,7 +237,7 @@ export function generateMap(kind: MapKind, players: number, seed: number, takeId
     for (let t = 0; t < 120; t++) {
       const a = rand(rng) * TAU, d = randRange(rng, near, far), x = Math.round(o.x + dsin(a) * d), z = Math.round(o.z + dcos(a) * d), other = turned({ x, z });
       if (Math.min(x, z) < 24 || Math.max(x, z) > width - 24 || !dry({ x, z }) || !dry(other)) continue;
-      if (list.some(f => dist(f.x, f.z, x, z) < 50) || dist(x, z, other.x, other.z) < 50 || map.deposits.some(p => dist(p.x, p.z, x, z) < 16)) continue;
+      if (list.some(f => dist(f.x, f.z, x, z) < 50) || dist(x, z, other.x, other.z) < 50 || map.deposits.some(p => dist(p.x, p.z, x, z) < 16) || ruins.some(r => dist(r.x, r.z, x, z) < 58)) continue;
       const gaps = all.map(s => { const l = lay(s); return dist(l.x, l.z, x, z); });
       // What lies near a start is clearly nearer to it than to any other, and on its own bank.
       if (gaps.some(g => g < (home ? 80 : half > 1 ? F.near[1] : 115)) || (home && (gaps.some(g => g < d * 1.25 && g !== d && Math.abs(g - d) > 1.5) || (t < 80 && spec.river && wet(map, o, { x, z }))))) continue;
@@ -204,7 +247,7 @@ export function generateMap(kind: MapKind, players: number, seed: number, takeId
   };
   for (const s of plan.map(lay)) for (const f of F.nearby) hide(f, s, F.near[0], F.near[1], true);
   for (let i = 0; i < half; i++) for (const f of F.middle) hide(f, { x: mid, z: mid }, 26, width * (half > 1 ? 0.36 : 0.26), false);
-  return map;
+  return { map, ruins };
 }
 
 /** Whether the straight line between two spots crosses water. */

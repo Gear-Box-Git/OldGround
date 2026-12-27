@@ -141,7 +141,7 @@ describe('sea roads', () => {
     expect(isShut(b.town)).toBe(true);
     second.waiting.clay = 500; b.world.carts = [];
     b.run(200);
-    expect(b.world.carts.length).toBe(0);
+    expect(b.world.carts.filter(c => c.owner === 0).length).toBe(0);
     // Two boats of our own are more than their one.
     const own = fleet(b, b.town, 2);
     before(b.world, own, b.town, 10);

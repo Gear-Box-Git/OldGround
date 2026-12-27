@@ -48,6 +48,7 @@ export function siteProblem(world: World, ctx: SimContext, player: number, x: nu
   if (world.land[cellOf(world.map, x, z)] !== player + 1) return 'You can only settle land your towns can see';
   if (world.map.ground[cellOf(world.map, x, z)] === Ground.Water) return 'Too wet to settle';
   if (world.towns.some(t => dist(t.x, t.z, x, z) < TOWN_SPACING)) return 'Too close to another town';
+  if (world.ruins.some(r => dist(r.x, r.z, x, z) < TOWN_SPACING)) return 'Too close to an old mound. Settle that instead';
   // What is short comes before the search for a way, which takes longest.
   if (short) return short;
   // A town whose goods can never arrive would be money thrown away: river islands have no ford.
@@ -141,7 +142,9 @@ export const towns: System = {
 
       if (t.turning && --t.turning.ticksLeft <= 0) {
         const { to, bury } = t.turning;
-        t.layers.push({ age: t.age, buried: bury.map(p => ({ kind: t.plots[p]!.kind as GiftKind, broken: false, studied: false })) });
+        const buried = bury.map(p => ({ kind: t.plots[p]!.kind as GiftKind, broken: false, studied: false })), old = t.layers.find(l => l.age === t.age);
+        // A town on an old mound may have a layer of this age already. What it buries joins it, so no mound ever has two of one age.
+        if (old) old.buried.push(...buried); else t.layers.push({ age: t.age, buried });
         for (const p of bury) t.plots[p] = null;
         t.age = to; t.turning = null; t.walls = fullWalls(to);
         shapeMound(world.map, t.x, t.z, t.baseHeight, stepsOf(t));

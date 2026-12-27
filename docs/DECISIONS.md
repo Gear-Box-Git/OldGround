@@ -175,3 +175,14 @@ These carry a letter, so that areas writing at the same time do not fight over n
 
 - **T1. What a town on wagons carries cannot be dug for.** A Tamsi town has no mound, so miners find nothing under it and guns have nothing to crack. Its gifts are lost or taken on the road instead. This goes by the town and not by its owner: a mounded town the Tamsi capture can be dug under, and so can anything else that stands on its layers, the steps of the Keth included. Tamsi miners dig under other towns like anyone's.
 - **T2. A broken room does the same harm whoever breaks it.** Miners and heavy guns both call `breakGift`: the gift is lost, scholars reading there come up, and the two buildings above it crack. A cracked building stands empty until it has put itself up again, more than half from the start. That is felt at once, heals by itself and needs no button.
+
+## Old mounds, lookouts and rare goods
+
+- **L1. A map for more than four has more than seven mounds:** eleven for five or six, thirteen for seven or eight. Seven would leave some of them with none in reach. The odd one lies in the very middle and is the deepest. Every start has one of its own at about the same distance, the rest lie where both sides want them, and two that face each other hide the same gifts.
+- **L2. Someone has to be there to settle a mound:** scouts, a company, or your own land over it, and no rival beside it. So a match on Seven Ruins is a race on foot, and scouts matter past the first minutes. Settling can be planned before anyone arrives, and it costs less than founding a town.
+- **L3. The new town starts in the first age on a tall mound.** It has the height, the layers and the gifts at once, but not the later age. A ruin somebody studied before can be studied again by a new owner.
+- **L4. Two buryings of one age share a layer.** A ruin can hold an age that its new town has yet to pass, and two layers with one name could not be read.
+- **L5. What a ruin holds shows only while you see it.** That it is there stays known.
+- **L6. Two lookouts for each town,** 45 metres apart. With more, the cheapest way to own the map would be to fill it with towers. Scouts cannot burn one, or the first scouts would end them all.
+- **L7. Everyone has the same first rare good, out of reach of the capital but in reach of a second town.** The others lie further in. Oil is left out where a match ends before the Engine Age, and amber where there are no pacts to buy.
+- **L8. In a match of two, the middle mound lies between two rivers** and has room for only two fields. It has the most gifts and the least bread.

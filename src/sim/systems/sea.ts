@@ -41,7 +41,7 @@ export function layerFor(town: Town): number {
 }
 
 /** Why nothing can be bought out of a ruin now, whatever it is and whatever it costs, or null. */
-export function ruinProblem(world: World, player: PlayerId, ruin: Ruin): string | null {
+export function saleProblem(world: World, player: PlayerId, ruin: Ruin): string | null {
   const home = capitalOf(world, player);
   if (!home || home.captor !== null) return 'You have no capital to ship it to';
   const port = portProblem(world, home);
@@ -167,7 +167,7 @@ export const sea: System = {
         const ruin = world.ruins.find(r => r.id === c.ruinId), gift = ruin?.layers[c.layer]?.buried[c.slot];
         if (!ruin) return 'That ruin is gone';
         if (!gift || gift.broken) return 'There is no gift there any more';
-        return ruinProblem(world, c.player, ruin) ?? lacks(world.players[c.player].goods, giftCost(world, c.player));
+        return saleProblem(world, c.player, ruin) ?? lacks(world.players[c.player].goods, giftCost(world, c.player));
       },
       run(world, c, ctx) {
         const ruin = world.ruins.find(r => r.id === c.ruinId)!, room = ruin.layers[c.layer].buried[c.slot], home = capitalOf(world, c.player)!, quay = quaysOf(world.map, home)[0];

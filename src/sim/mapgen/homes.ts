@@ -6,11 +6,11 @@ import { Ground, type MapState, type PeopleKind } from '../types.ts';
 
 /**
  * Changes the finished map round one start, before the town stands there: height,
- * ground and deposits. The land is the same for both halves of the players, so keep
+ * ground and deposits. `ruins` are the old mounds, which stay where they are. The land is the same for both halves of the players, so keep
  * what the other seats need: level ground for the first fields, a deposit of each
  * good in reach, and a way out on foot.
  */
-export type ShapeHome = (map: MapState, start: { x: number; z: number }, seed: number, takeId: () => number) => void;
+export type ShapeHome = (map: MapState, start: { x: number; z: number }, seed: number, ruins: readonly { x: number; z: number }[]) => void;
 
 interface Spot { x: number; z: number }
 
@@ -49,7 +49,7 @@ function coast(map: MapState, seed: number): void {
 }
 
 /** Moves clay, metal and finds that lie in the water now to the nearest dry ground that people can walk to. */
-function toDryLand(map: MapState, start: Spot, clear: number): void {
+function toDryLand(map: MapState, start: Spot, clear: number, ruins: readonly Spot[]): void {
   const n = map.size, w = n + 1, H = map.height, width = mapWidth(map), reach = new Uint8Array(n * n), queue = [Math.floor(start.z / CELL) * n + Math.floor(start.x / CELL)];
   reach[queue[0]] = 1;
   for (let i = 0; i < queue.length; i++) {
@@ -66,7 +66,7 @@ function toDryLand(map: MapState, start: Spot, clear: number): void {
     if (Math.min(x, z) < INLAND || Math.max(x, z) > width - INLAND) return false;
     const c = Math.floor(z / CELL) * n + Math.floor(x / CELL);
     return reach[c] === 1 && (map.ground[c] === Ground.Grass || map.ground[c] === Ground.Forest || map.ground[c] === Ground.Rock)
-      && map.starts.every(s => dist(s.x, s.z, x, z) > (s === start ? clear : 46)) && things.every(o => o === self || dist(o.x, o.z, x, z) > 18);
+      && map.starts.every(s => dist(s.x, s.z, x, z) > (s === start ? clear : 46)) && ruins.every(r => dist(r.x, r.z, x, z) > 50) && things.every(o => o === self || dist(o.x, o.z, x, z) > 18);
   };
   for (const t of things) {
     if (fits(t.x, t.z, t)) continue;
@@ -86,7 +86,7 @@ function toDryLand(map: MapState, start: Spot, clear: number): void {
 
 /** Oru live on an island: open water all round, a channel out to sea, and two low causeways to the fields. */
 const ISLAND = 41, MOAT = 58, LANE = 7;
-const oru: ShapeHome = (map, s, seed) => {
+const oru: ShapeHome = (map, s, seed, ruins) => {
   coast(map, seed);
   const out = seaward(map, s), level = map.waterLevel + 4.5;
   // Both causeways lead inland, one to each side.
@@ -106,11 +106,11 @@ const oru: ShapeHome = (map, s, seed) => {
   });
   // Room for the first fields on the far bank.
   for (let c = 0; c < map.ground.length; c++) if (map.ground[c] === Ground.Forest && dist(cellX(map, c), cellZ(map, c), s.x, s.z) < 96) map.ground[c] = Ground.Grass;
-  toDryLand(map, s, MOAT + 6);
+  toDryLand(map, s, MOAT + 6, ruins);
 };
 
 /** Veyle live on a bay: deep water comes right up to the town on the side of the sea. */
-const veyle: ShapeHome = (map, s, seed) => {
+const veyle: ShapeHome = (map, s, seed, ruins) => {
   coast(map, seed);
   const out = seaward(map, s);
   reshape(map, (x, z, h) => {
@@ -118,7 +118,7 @@ const veyle: ShapeHome = (map, s, seed) => {
     const wet = smoothstep(39, 50, along + wobble * 0.4 - clamp(across - 34, 0, 60) * 0.35) * (1 - smoothstep(56, 82, across + wobble));
     return h > BED ? h + (BED - h) * wet : h;
   });
-  toDryLand(map, s, 46);
+  toDryLand(map, s, 46, ruins);
 };
 
 /** Only in matches where each people plays in its own way. */
