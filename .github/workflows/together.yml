@@ -54,7 +54,21 @@ jobs:
           $code = $LASTEXITCODE
           Get-Content Bo.txt, Cy.txt
           exit $code
-  # Two copies of the real game on Windows, through the real screens.
+  # Two copies of the real game on Linux, on a screen that is not there, through the real screens. Then the same on Windows.
+  screens-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: node node_modules/electron/install.js
+      - run: npm run build
+      - run: xvfb-run -a npm run together -- --small
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: together-pictures-linux, path: shots/, if-no-files-found: ignore }
   screens:
     runs-on: windows-latest
     timeout-minutes: 30

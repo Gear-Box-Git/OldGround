@@ -29,11 +29,15 @@ async function copy(): Promise<{ app: ElectronApplication; page: Page }> {
   page.on('pageerror', e => errors.push(e.message));
   page.setDefaultTimeout(patience);
   if (SMALL) {
-    // The picture must not take the whole machine from the match.
+    // The picture must not take the whole machine from the match: a small window, the lightest picture, and four of them a second.
     await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.unmaximize(); w.setContentSize(1024, 640); });
-    // Clicked from inside the page, because a mouse waits for a picture, and the first one at full quality can take minutes.
-    await page.waitForFunction(() => (window as any).oldground?.session && document.querySelector('.menu'));
-    for (const name of ['Settings', 'Fast', 'Close']) await page.evaluate(n => { [...document.querySelectorAll('button')].find(b => b.textContent!.startsWith(n))!.click(); }, name);
+    await page.addInitScript(() => {
+      localStorage.setItem('oldground.settings', JSON.stringify({ ...JSON.parse(localStorage.getItem('oldground.settings') ?? '{}'), quality: 'low' }));
+      window.requestAnimationFrame = draw => window.setTimeout(() => draw(performance.now()), 250);
+      window.cancelAnimationFrame = id => clearTimeout(id);
+    });
+    await page.reload({ waitUntil: 'commit' });
+    await page.waitForFunction(() => (window as any).oldground?.session && document.querySelector('.menu'), undefined, { polling: 500 });
     console.log('     it draws lightly', since());
   }
   await page.getByRole('button', { name: 'Play together' }).click();
