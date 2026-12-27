@@ -82,7 +82,7 @@ const turnWait = ({ world, me }: Lesson, to: 1 | 2): string => {
 
 /** Already on the list of planned work, so there is nothing more to do but wait. */
 const listed = ({ world, me }: { world: World; me: number }, of: (w: Work) => boolean): boolean => world.players[me].plans.some(p => of(p.work));
-const ON_LIST = 'It is on your list, and starts by itself';
+const ON_LIST = 'It is planned';
 
 const build = (kind: BuildingKind, title: string, text: string): Step => ({
   id: `build-${kind}`, title, text,

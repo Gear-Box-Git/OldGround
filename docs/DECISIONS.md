@@ -106,6 +106,15 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **M7. Searches for a way have a share of each tick,** counted in cells and not in time, so every machine does the same work. In a mass order the last companies set off a moment after the first.
 - **M8. A march into an enemy town with shut gates ends at the foot of the wall.** To break in, order an attack. A company remembers 16 orders after the one it is carrying out.
 
+## Planned work and waiting orders
+
+- **Q1. One list of planned work for the whole nation,** because one store pays for it all. Buildings, companies, lanes, roads and new towns can be on it, up to 20. The simulation keeps the list, so saves and network matches carry it.
+- **Q2. A plan costs nothing until it starts,** so it can be dropped at any time. The list is gone through from the top, twice a second. What an earlier plan still needs is set aside, and a later one starts only with what is left over. Work that needs other goods can therefore overtake, but nothing eats what stands above it. An order for right now does jump the list, because the player asked for it.
+- **Q3. A click does it now, or plans it when it cannot start yet.** Shift always puts it at the end of the list. A button is grey only when waiting would not help, such as for a building of a later age. A company can be planned as soon as its barracks is planned.
+- **Q4. A Turning cannot be planned.** It opens the gates for 40 seconds, and that moment should be chosen, not come as a surprise.
+- **Q5. Computers do not use the list.** They think often enough without it. When one fills in for a player who left, the player's plans wait untouched.
+- **Q6. Guarding and going home can wait behind other orders too.** An order that would never end by itself, such as guarding a town, is replaced by the next one instead of blocking it. The stops are numbered on the land, and Backspace takes back the last.
+
 ## Computer opponents
 
 - **G1. No level cheats.** They see only through `sim/view.ts`, and know of a town out of sight only what the news tells everyone: its owner, its Turnings and so its age. They pay the same prices and give the same commands. They remember nothing: every thought starts from the world and from the orders companies already have, so a loaded match goes on exactly as it would have.
