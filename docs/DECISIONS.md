@@ -237,9 +237,9 @@ These carry a letter, so that areas writing at the same time do not fight over n
 ## Keth and Tamsi
 
 - **R1. A Keth town stands on two steps, which are layers with nothing in them.** So height, sight, stones and tunnels need no second set of rules: miners can dig into the steps and find nothing there. Their home is raised on a shoulder of land with a mountain behind it, on any map.
-- **R2. The climb costs grain, and only grain.** A field gives 1.2% less for each metre it lies below the town, so about a tenth less at the start and more with every Turning. In return Keth hold about half as much land again as anyone else from the first second.
+- **R2. The climb costs grain, and only grain.** A field gives 1.4% less for each metre it lies below the town, so about an eighth less at the start and more with every Turning. In return Keth hold about half as much land again as anyone else from the first second.
 - **R3. An old mound is an old mound, whoever settles it.** Keth get no steps there and Tamsi no wagons.
-- **R4. Fresh grass is the reason to move.** Fields of a new Tamsi camp give a quarter more, and after ten minutes on one spot a seventh less than those of others. Without it the best town would be one that never moves.
+- **R4. Fresh grass is the reason to move.** Fields of a new Tamsi camp give a fifth more, and after ten minutes on one spot a seventh less than those of others. Without it the best town would be one that never moves.
 - **R5. Moving is packing, a road and a camp.** Packing takes 12 seconds with the ring open, and cannot begin with an enemy within 75 metres. On the road nobody works, trains or builds. At the end the ring stands at half strength, new fields and pits are laid out, and the roads open after 15 seconds. The wagons can be sent elsewhere on the way. They go to any ground somebody has seen that no known rival holds, at least 60 metres from the last camp and clear of water, or every camp would dam a river. A town on the road counts as moving even to those who build: no road leads to it until it camps.
 - **R6. One company is enough to rob a town on the road.** Wagons stand while an enemy in good order is within 16 metres of any of them, first or last, and every six seconds he takes the newest gift, unless someone keeps him fighting. So a few guards help even when they lose.
 - **R7. A robbed gift travels to the robber's capital in a cart.** Whoever stops the cart has it, so a robbery can be put right. With no way home by land it arrives at once.
@@ -253,6 +253,8 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **R15. The saved world has version 5,** because towns now remember steps, wagons, camp and journey. Older saves are refused, as before.
 - **R16. Keth can cut two more steps,** for clay and timber, whenever no enemy is near. The town stands higher at once and for good, and so does everything carried up to it. Without this the climb was only something that happened to them.
 - **R17. What the separate review and playtest changed.** A town could pack, turn back at once and have fresh grass and half a ring for nothing. Roads were built to wagons on the move and ended in a meadow. Only the middle of the column could be robbed. The place for a camp was chosen blind, and now good ground is marked and the bar tells the time on the road and the pits in reach. The ring packs and forms in stages. Keth walls are low terraces without towers, so that the houses show, as in the concept picture.
+
+- **R18. From the Bell Age on Tamsi riders look further out.** Every other town rises with each layer, sees further and so owns more land. A town on wagons never did, and over seven ages Tamsi won 40% of their matches although they won 61% of the short ones. Now each layer after the second widens what their towns see. Fresh grass gives a little less than before, which only the short match feels.
 
 ## Pacts
 
