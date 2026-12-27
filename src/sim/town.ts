@@ -1,5 +1,6 @@
 /** Questions about towns that several systems, the interface and computer opponents ask. */
 import { BALANCE } from './data/balance.ts';
+import { PEOPLES } from './data/peoples.ts';
 import { CLIMB, TREK } from './data/trek.ts';
 import { heightAt, moundHeight, seconds, stepsOf } from './geometry.ts';
 import { AGES } from './data/ages.ts';
@@ -25,8 +26,8 @@ export function countBuildings(town: Town, kind: BuildingKind): number {
   for (const p of town.plots) if (p && p.kind === kind && p.progress >= 1) n++;
   return n;
 }
-/** Whether a nation that works a deposit of horses can do without the building this company comes from. An engine needs its workshop all the same. */
-export const hasMounts = (world: World, player: number, kind: UnitKind, age: Age): boolean => kind === 'riders' && !unitAt(kind, age).engine && world.players[player].rares.includes('horses');
+/** Whether a nation of riders, or one that works a deposit of horses, can do without the building this company comes from. An engine needs its workshop all the same. */
+export const hasMounts = (world: World, player: number, kind: UnitKind, age: Age): boolean => kind === 'riders' && !unitAt(kind, age).engine && (world.players[player].rares.includes('horses') || (world.config.peoples === true && PEOPLES[world.players[player].people].mounts === true));
 /** How many people a buried granary feeds for nothing. */
 export function freeEaters(town: Town): number {
   const n = giftLevel(town, 'granary');

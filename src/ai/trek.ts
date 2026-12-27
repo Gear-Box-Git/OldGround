@@ -25,9 +25,10 @@ export function runTrek(m: Mind): void {
   for (const t of mine) {
     if (!t.wagons || t.trek || t.turning || t.captor !== null || world.tick < t.resistsUntil) continue;
     const foes = near(m.foes, t, FLEE), danger = powerOf(foes);
-    // Townsfolk throw stones and hold the square, so a town is never as weak as its army. Behind a whole ring they hold out longer.
+    // Townsfolk throw stones and hold the square, so a town is never as weak as its army. Behind a whole ring they hold out longer,
+    // and a capital has more to lose on the road than anyone, so it runs only when all is lost.
     const strength = powerOf(near(m.army, t, 140)) + t.people / 45;
-    if (danger > strength * (t.walls.length ? 2.2 : 1.4)) { if (!near(m.foes, t, TREK.clear).length) go(m, t, foes); continue; }
+    if (danger > strength * (t.capital ? 4 : t.walls.length ? 3 : 1.8)) { if (!near(m.foes, t, TREK.clear).length) go(m, t, foes); continue; }
     if (away || near(m.foes, t, SAFE).length || pasture(world, t) > (t.capital ? THIN_CAPITAL : THIN) || turningNeeds(world, t).reason === null) continue;
     // Nobody leaves the place that is winning the match, nor a building half done.
     if (world.clocks.some(c => c.team === world.players[m.player].team) || t.plots.some(p => p && p.progress < 1)) continue;
