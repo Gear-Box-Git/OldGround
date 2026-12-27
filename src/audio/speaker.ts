@@ -14,7 +14,7 @@ import type { Volumes } from './settings.ts';
 import type { Bed, Shot } from './sounds.ts';
 
 /** Loudness of each loop when it is all you hear. */
-const BED_LEVEL: Record<Bed, number> = { wind: 0.28, meadow: 0.3, water: 0.24, town: 0.3, fire: 0.3, march: 0.36, hooves: 0.45, wheels: 0.35, battle: 0.6, rumble: 0.4, under: 0.45 };
+const BED_LEVEL: Record<Bed, number> = { wind: 0.28, meadow: 0.3, water: 0.24, town: 0.3, fire: 0.3, march: 0.36, hooves: 0.45, wheels: 0.35, battle: 0.6, rumble: 0.4, engines: 0.42, planes: 0.4, works: 0.26, under: 0.45 };
 /** Turns a cue's loudness into gain. Leaves headroom for a few at once. */
 const TRIM = 0.42;
 const MOST_VOICES = 24;

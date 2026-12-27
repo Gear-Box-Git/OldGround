@@ -6,7 +6,6 @@
  * working or fighting arm, where a positive angle brings the tool down to the front.
  */
 import type { BufferGeometry } from 'three';
-import type { UnitKind } from '../../sim/types.ts';
 import { Kit, TEAM } from '../kit.ts';
 import { STUFF as S } from '../palette.ts';
 
@@ -14,7 +13,7 @@ export const LOADS = ['hoe', 'axe', 'pick', 'sack', 'logs', 'clay', 'none'] as c
 /** What a worker carries: a tool on the shoulder, goods for the store, or nothing. */
 export type LoadKind = (typeof LOADS)[number];
 
-const figure = (seed: number, near: (k: Kit) => void, far: (k: Kit) => void): BufferGeometry => {
+export const figure = (seed: number, near: (k: Kit) => void, far: (k: Kit) => void): BufferGeometry => {
   const a = new Kit(seed), b = new Kit(seed);
   a.vary = b.vary = 0; near(a); far(b);
   const g = a.geometry();
@@ -24,7 +23,7 @@ const figure = (seed: number, near: (k: Kit) => void, far: (k: Kit) => void): Bu
   return g;
 };
 
-function legs(k: Kit, colour: number = S.door): void {
+export function legs(k: Kit, colour: number = S.door): void {
   for (const side of [-1, 1]) k.limb({ y: 0.62, walk: side }, () => k.box(0.15, 0.62, 0.17, colour, { x: side * 0.13 }).box(0.16, 0.1, 0.28, S.woodDark, { x: side * 0.13, z: 0.05 }));
 }
 
@@ -67,9 +66,10 @@ export function horse(k: Kit, wild?: number): void {
 }
 
 /** Seen from so far away that only colour, helmet and spear matter. */
-function smallTrooper(k: Kit, seat = 0): void { k.drum(0.42, 0.22, 1.25, 5, TEAM, { y: seat }).ball(0.27, S.gold, { y: seat + 1.42 }, 0.95, 3, 0, true); }
+export function smallTrooper(k: Kit, seat = 0): void { k.drum(0.42, 0.22, 1.25, 5, TEAM, { y: seat }).ball(0.27, S.gold, { y: seat + 1.42 }, 0.95, 3, 0, true); }
 
-export function soldier(kind: UnitKind): BufferGeometry {
+/** Soldiers of the first three ages. Those that came after are in troops.ts. */
+export function soldier(kind: 'spears' | 'archers' | 'riders' | 'miners'): BufferGeometry {
   if (kind === 'riders') return figure(2, k => {
     horse(k); trooper(k, 1.18);
     k.limb({ y: 2.1, act: 1 }, () => {
@@ -88,7 +88,7 @@ export function soldier(kind: UnitKind): BufferGeometry {
         k.box(0.02, 1.4, 0.02, S.linen, { x: -0.36, y: 0.4, z: 0.19 }).box(0.13, 0.13, 0.5, TEAM, { x: -0.33, y: 1.02, z: 0.2 });
       });
       k.drum(0.1, 0.12, 0.62, 6, [S.door, S.linen], { x: 0.12, y: 0.8, z: -0.3, rx: -0.15 });
-    } else if (kind === 'miners' || kind === 'siege') {
+    } else if (kind === 'miners') {
       k.limb({ y: 1.1, act: 1 }, () => k.box(0.06, 1.5, 0.06, S.wood, { x: 0.4, y: 0.45 }).box(0.08, 0.1, 0.8, S.iron, { x: 0.4, y: 1.85 }));
     } else {
       k.limb({ y: 1.0, act: 1 }, () => k.box(0.055, 2.75, 0.055, S.woodDark, { x: 0.38, y: 0.1 }).drum(0.085, 0, 0.36, 4, S.iron, { x: 0.38, y: 2.8 }).ball(0.09, S.skin, { x: 0.38, y: 1.0 }, 1, 3));
@@ -98,12 +98,14 @@ export function soldier(kind: UnitKind): BufferGeometry {
 }
 
 /** Cloth starts at the pole and waves more towards its loose end, so it is cut into strips. */
-export function banner(): BufferGeometry {
+/** `standing` troops carry one with a gold bar across the top and a fringe. */
+export function banner(standing = false): BufferGeometry {
   const k = new Kit(3), cuts = 6, wide = 1.75; k.vary = 0;
   k.drum(0.055, 0.045, 4.2, 6, S.wood).ball(0.11, S.gold, { y: 4.25 }, 1, 4);
   for (let i = 0; i < cuts; i++) {
     const a = 0.05 + (i / cuts) * wide, b = 0.05 + ((i + 1) / cuts) * wide;
     k.cloth([[[a, 4.05, 0], [a, 3.0, 0], [b, 3.0, 0], [b, 4.05, 0]]], TEAM);
+    if (standing) for (const y of [3.98, 2.86]) k.cloth([[[a, y + 0.14, 0], [a, y, 0], [b, y, 0], [b, y + 0.14, 0]]], S.gold);
   }
   return k.geometry();
 }
