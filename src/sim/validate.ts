@@ -6,6 +6,7 @@
 import type { Command, CommandType } from './commands.ts';
 import { BUILDINGS } from './data/buildings.ts';
 import { UNITS } from './data/units.ts';
+import type { Work } from './types.ts';
 
 type Rule = (v: unknown) => boolean;
 const id: Rule = v => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < 0x80000000;
@@ -16,7 +17,14 @@ const one = (...of: string[]): Rule => v => typeof v === 'string' && of.includes
 const list = (most: number): Rule => v => Array.isArray(v) && v.length <= most && v.every(id);
 const ids = list(400), pact = one('trade', 'sight', 'ally');
 
+/** Work that can be planned. */
+const WORK: readonly string[] = ['build', 'muster', 'add-lane', 'build-road', 'found-town'] satisfies Work['type'][];
+const work: Rule = v => typeof v === 'object' && v !== null && WORK.includes((v as Work).type) && validateCommand({ ...v, player: 0 }) !== null;
+
 const FIELDS: { [T in CommandType]: Record<Exclude<keyof Extract<Command, { type: T }>, 'type' | 'player'>, Rule> } = {
+  plan: { work },
+  unplan: { planId: id },
+  'plan-first': { planId: id },
   build: { townId: id, plot: id, kind: one(...Object.keys(BUILDINGS)) },
   'clear-plot': { townId: id, plot: id },
   'set-priority': { townId: id, priority: one('food', 'building', 'war') },
@@ -32,10 +40,11 @@ const FIELDS: { [T in CommandType]: Record<Exclude<keyof Extract<Command, { type
   'build-depot': { x: spot, z: spot },
   'build-landmark': { townId: id, kind: word, x: spot, z: spot },
   muster: { townId: id, kind: one(...Object.keys(UNITS)), standing: yes },
-  'send-home': { companyIds: ids },
+  'send-home': { companyIds: ids, queue: yes },
   move: { companyIds: ids, x: spot, z: spot, fx: spot, fz: spot, queue: yes },
   attack: { companyIds: ids, targetId: id, queue: yes },
-  guard: { companyIds: ids, targetId: id },
+  guard: { companyIds: ids, targetId: id, queue: yes },
+  'drop-order': { companyIds: ids },
   charge: { companyIds: ids },
   halt: { companyIds: ids },
   'set-frontage': { companyIds: ids, frontage: id },
@@ -59,5 +68,7 @@ export function validateCommand(raw: unknown): Command | null {
     if (!Object.hasOwn(c, k) || !ok(c[k])) return null;
     clean[k] = c[k];
   }
+  // Only the fields we know go into the world, inside a plan too.
+  if (c.type === 'plan') { const { player: _, ...inside } = validateCommand({ ...(c.work as Work), player: 0 })!; clean.work = inside; }
   return clean as unknown as Command;
 }

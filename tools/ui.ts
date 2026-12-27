@@ -15,6 +15,7 @@ const rich = (g: any): void => { Object.assign(g.world.players[0].goods, { grain
 const SCENES: Record<string, Scene> = {
   guide: () => {},
   build: g => { g.select([g.world.towns[0].id]); g.menu = 'build'; },
+  plans: g => { const w = g.world, t = w.towns[0]; g.select([t.id]); g.menu = 'muster'; ['house', 'granary', 'barracks', 'market'].forEach((kind, i) => w.players[0].plans.push({ id: w.nextId++, work: { type: 'build', townId: t.id, plot: i + 3, kind } })); for (let i = 0; i < 4; i++) w.players[0].plans.push({ id: w.nextId++, work: { type: 'muster', townId: t.id, kind: 'spears', standing: false } }); w.players[0].plans.push({ id: w.nextId++, work: { type: 'found-town', fromId: t.id, x: t.x + 90, z: t.z - 60 } }); g.menu = 'build'; },
   plots: g => { g.select([g.world.towns[0].id]); g.placing = { build: 'kiln', townId: g.world.towns[0].id }; },
   turning: g => { rich(g); const t = g.world.towns[0]; t.people = 60; ['granary', 'barracks', 'kiln', 'market', 'well', 'shrine', 'granary'].forEach((kind, plot) => { t.plots[plot] = { kind, progress: 1, health: 300 }; }); g.menu = 'none'; g.placing = null; g.burying = { townId: t.id, plots: [0, 1] }; g.cutTown = t.id; },
   muster: g => { g.burying = null; g.cutTown = null; const t = g.world.towns[0]; t.age = 1; t.walls = Array(8).fill(200); g.select([t.id]); g.menu = 'muster'; },
@@ -63,7 +64,7 @@ const visit = async (name: string): Promise<void> => {
       o.session.draw(0);
       const out: string[] = [], seen = (e: Element): DOMRect | null => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? r : null; };
       const label = (e: Element): string => `${e.className || e.tagName} "${(e.textContent ?? '').slice(0, 24)}"`;
-      const full = document.querySelector('.full'), parts = full ? [...document.querySelectorAll('.full:last-of-type > .card')] : [...document.querySelectorAll('.goods, .age, .clock, .soil, .map, .groups, .guide, .about, .act, .count, .choice, .turnfoot .head, .news .card')];
+      const full = document.querySelector('.full'), parts = full ? [...document.querySelectorAll('.full:last-of-type > .card')] : [...document.querySelectorAll('.goods, .age, .clock, .soil, .plans, .plans button, .map, .groups, .guide, .about, .act, .count, .choice, .turnfoot .head, .news .card')];
       const boxes = parts.flatMap(e => { const r = seen(e); return r ? [{ e, r }] : []; });
       for (const { e, r } of boxes) if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) out.push(`${label(e)} sticks out`);
       for (const { e } of boxes) if (e.scrollWidth > e.clientWidth + 2) out.push(`${label(e)} is too narrow for its words`);

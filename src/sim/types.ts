@@ -78,6 +78,8 @@ export interface Player {
   ideas: string[];
   /** A finished study waiting for a choice between two ideas. */
   pendingIdeas: { townId: EntityId; options: [string, string] }[];
+  /** Work to start as soon as it can be, the most urgent first (systems/plans.ts). */
+  plans: Plan[];
   /** One value per cell: 0 never seen, 1 seen before, 2 in sight now. */
   sight: Uint8Array;
   /** Towns this player has seen. Towns do not move, so one seen stays known. */
@@ -85,6 +87,16 @@ export interface Player {
   /** Tick when the Deep roots clock started, or -1. */
   deepRootsSince: number;
 }
+
+/** Work that a store pays for. Each of these is a command, and can also be planned. */
+export type Work =
+  | { type: 'build'; townId: EntityId; plot: number; kind: BuildingKind }
+  | { type: 'muster'; townId: EntityId; kind: UnitKind; standing: boolean }
+  | { type: 'add-lane'; roadId: EntityId }
+  | { type: 'build-road'; fromId: EntityId; toId: EntityId }
+  | { type: 'found-town'; fromId: EntityId; x: number; z: number };
+/** Nothing is paid until the work starts. */
+export interface Plan { id: EntityId; work: Work }
 
 // ---------------------------------------------------------------- towns
 

@@ -22,7 +22,9 @@ Not here yet: the later four ages, differences between the four peoples, tunnels
 | --- | --- |
 | Left click, or drag a box | Select a town or companies |
 | Right click | March there, or attack. Drag to choose the facing |
-| Shift | Add to the selection, or queue an order |
+| Shift | Add to the selection, queue an order behind the others, or put work at the end of the list |
+| Click what you cannot pay for yet | Plan it. It starts by itself, and is paid for then. Reorder or drop plans under the goods |
+| Backspace | Drop the last queued order |
 | WASD, arrows or screen edge | Move the view. Wheel zooms, Q and E turn |
 | Hold Space | Cut the ground open |
 | F, H | Pick every company, go home |

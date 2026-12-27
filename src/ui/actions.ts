@@ -2,8 +2,9 @@
 import { BALANCE } from '../sim/data/balance.ts';
 import { dist } from '../sim/core/dmath.ts';
 import { laneCost, roadCapacity } from '../sim/systems/roads.ts';
+import { sparePlot } from '../sim/systems/plans.ts';
 import { turningNeeds } from '../sim/systems/towns.ts';
-import { GOODS, type Company, type Goods, type Road, type Town } from '../sim/types.ts';
+import { GOODS, type Company, type Goods, type Road, type Town, type Work } from '../sim/types.ts';
 import type { CommandBody } from '../sim/index.ts';
 import { listed } from './dom.ts';
 import type { Action } from './keys.ts';
@@ -14,6 +15,24 @@ export interface Deed { label: string; about: string; why: string | null; run():
 
 export const price = (c: Partial<Goods>): string => listed(GOODS.filter(g => c[g]).map(g => `${c[g]} ${g}`));
 export const NOT_YET = 'Not in this version yet';
+
+/** `never` says why this work can neither start nor be planned. `wait` says what it has to wait for if it is ordered now. Both are null when it can start. */
+export function prospect(game: Game, work: Work): { never: string | null; wait: string | null } {
+  const now = game.why(work), never = now === null ? null : game.why({ type: 'plan', work });
+  return { never, wait: never ? null : now };
+}
+/** Starts the work now if that is possible, and plans it if not. `later` puts it at the end of the list in any case. False when it cannot be done at all. */
+export function arrange(game: Game, work: Work, later = false): boolean {
+  const now = later ? null : game.why(work), plan: CommandBody = { type: 'plan', work };
+  if (!later && now === null) { game.send(work); return true; }
+  const why = game.why(plan);
+  if (why) { game.tell(why, { bad: true }); return false; }
+  game.send(plan);
+  if (now) game.tell(`Planned. ${now}`);
+  return true;
+}
+/** The next free plot, leaving out those that are spoken for. Without one, any number says so. */
+export const nextPlot = (game: Game, t: Town): number => Math.max(0, sparePlot(game.world, t));
 
 /** The selected town, or the capital. */
 export const shownTown = (game: Game): Town | undefined => game.world.towns.find(t => game.selected.has(t.id)) ?? game.world.towns.find(t => t.owner === game.me && t.capital);
@@ -38,11 +57,12 @@ export function setShape(game: Game, companies: readonly Company[], shape: numbe
 export function startTurning(game: Game, t: Town): void { game.menu = 'none'; game.placing = null; game.burying = { townId: t.id, plots: [] }; game.cutTown = t.id; }
 export function stopTurning(game: Game): void { game.burying = null; game.cutTown = null; }
 
-/** What an action would do now, or null when it means nothing for what is selected. */
-export function deed(game: Game, action: Action): Deed | null {
+/** What an action would do now, or with `later` after everything else, or null when it means nothing for what is selected. */
+export function deed(game: Game, action: Action, later = false): Deed | null {
   const { world, me } = game, companies = picked(game), companyIds = companies.map(c => c.id);
   const shown = shownTown(game), town = shown?.owner === me && shown.captor === null && !shown.free ? shown : undefined;
   const order = (label: string, about: string, body: CommandBody): Deed => ({ label, about, why: game.why(body), run: () => game.send(body) });
+  const work = (label: string, about: string, body: Work): Deed => { const { never, wait } = prospect(game, body); return { label, about: wait ? `${about}. ${wait}. Click to plan it` : about, why: never, run: () => { arrange(game, body, later); } }; };
   const pickTown = (t: Town): void => { if (!game.selected.has(t.id)) game.select([t.id]); };
   switch (action) {
     case 'build': return town && !town.turning ? { label: 'Build', about: `Raise a building. ${town.plots.filter(p => p === null).length} of 12 plots are free`, why: null, run() { const open = game.menu === 'build' && game.selected.has(town.id); pickTown(town); game.menu = open ? 'none' : 'build'; } } : null;
@@ -51,28 +71,29 @@ export function deed(game: Game, action: Action): Deed | null {
     case 'found': {
       const home = myCapital(game); if (!home) return null;
       const f = BALANCE.town.found as Partial<Goods>, short = GOODS.filter(g => world.players[me].goods[g] < (f[g] ?? 0)), many = BALANCE.town.settlers + 6;
-      return { label: 'Found a town', about: `Costs ${price(f)}, and ${BALANCE.town.settlers} people move there`, why: short.length ? `Needs ${price(Object.fromEntries(short.map(g => [g, f[g]])))}` : home.people < many ? `Needs ${many} people at home` : null, run() { game.menu = 'none'; if (game.burying) stopTurning(game); game.placing = 'town'; game.renderer.zoomTo(300); } };
+      return { label: 'Found a town', about: `Costs ${price(f)}, and ${BALANCE.town.settlers} people move there${short.length ? `. Needs ${price(Object.fromEntries(short.map(g => [g, f[g]])))}. You can plan it now` : home.people < many ? `. Needs ${many} people at home. You can plan it now` : ''}`, why: null, run() { game.menu = 'none'; if (game.burying) stopTurning(game); game.placing = 'town'; game.renderer.zoomTo(300); } };
     }
     case 'lane': {
       const road = pickedRoad(game) ?? world.roads.find(r => r.a === town?.id && r.owner === me); if (!road) return null;
-      return order('Add a lane', `This road carries ${Math.round(roadCapacity(road))} goods a minute. For ${price(laneCost(road))}, another lane carries ${Math.round(roadCapacity(road) / road.lanes)} more`, { type: 'add-lane', roadId: road.id });
+      return work('Add a lane', `This road carries ${Math.round(roadCapacity(road))} goods a minute. For ${price(laneCost(road))}, another lane carries ${Math.round(roadCapacity(road) / road.lanes)} more`, { type: 'add-lane', roadId: road.id });
     }
     case 'charge': return companies.length ? order('Charge', 'Run at the enemy and hit hard. It tires them', { type: 'charge', companyIds }) : null;
     case 'halt': return companies.length ? order('Halt', 'Stop and hold this ground', { type: 'halt', companyIds }) : null;
-    case 'dismiss': return companies.length ? order('Send home', 'They walk home and go back to the fields', { type: 'send-home', companyIds }) : null;
+    case 'dismiss': return companies.length ? order('Send home', 'They walk home and go back to the fields', { type: 'send-home', companyIds, queue: later }) : null;
+    case 'drop': return companies.some(c => c.queue.length) ? order('Drop last order', 'Takes back the last order that still waits. Hold Shift to give more', { type: 'drop-order', companyIds }) : null;
     case 'shape': return companies.length ? { label: 'Formation', about: 'How wide each company stands', why: null, run: () => setShape(game, companies, (shapeOf(companies[0]) + 1) % SHAPES.length) } : null;
     case 'guard': {
       if (!companies.length) return null;
       const x = companies.reduce((n, c) => n + c.x, 0) / companies.length, z = companies.reduce((n, c) => n + c.z, 0) / companies.length;
       const cart = world.carts.filter(k => k.owner === me).sort((a, b) => Number(b.cargo === 'bread') - Number(a.cargo === 'bread') || dist(a.x, a.z, x, z) - dist(b.x, b.z, x, z))[0];
-      return cart ? order('Guard the carts', 'Walk with the nearest cart and keep raiders off it', { type: 'guard', companyIds, targetId: cart.id }) : null;
+      return cart ? order('Guard the carts', 'Walk with the nearest cart and keep raiders off it', { type: 'guard', companyIds, targetId: cart.id, queue: later }) : null;
     }
     default: return null;
   }
 }
 
 /** Does it, or says why not. */
-export function act(game: Game, action: Action): void {
-  const d = deed(game, action);
+export function act(game: Game, action: Action, later = false): void {
+  const d = deed(game, action, later);
   if (d?.why) game.tell(d.why, { bad: true }); else d?.run();
 }

@@ -1,5 +1,5 @@
 /** Name tags pinned to the land: towns, buildings, roads and companies in trouble. */
-import { cellOf, findTown, WALL_RADIUS } from '../sim/geometry.ts';
+import { cellOf, findTown, plotPosition, WALL_RADIUS } from '../sim/geometry.ts';
 import { groundAt } from '../render/ground.ts';
 import { AGES } from '../sim/data/ages.ts';
 import { GIFTS } from '../sim/data/buildings.ts';
@@ -10,8 +10,10 @@ import { canSee, knownTowns } from '../sim/view.ts';
 import type { Company } from '../sim/index.ts';
 import { cutReached, roomHeight, roomPosition } from '../render/layers/cutaway.ts';
 import { el } from './dom.ts';
+import { stops } from './orders.ts';
 import type { Game, Panel } from './panel.ts';
 import { middle, pinTo } from './pins.ts';
+import { workName } from './plans.ts';
 
 const SIDES = ['South', 'South-east', 'East', 'North-east', 'North', 'North-west', 'West', 'South-west'];
 /** Companies this near each other in the same trouble share one tag. Metres at a zoom of 150. */
@@ -48,6 +50,16 @@ export class LabelPanel implements Panel {
         else if (game.selected.has(r.id)) pin(`r${r.id}`, 'Road clear', x, y, z);
       }
       for (const d of world.depots) if (canSee(world, me, d)) pin(`d${d.id}`, d.progress < 1 ? `Camp, ${Math.round(d.progress * 100)}%` : d.owner === me ? `Your camp, ${Math.floor(d.grain)} grain` : 'Enemy camp', d.x, groundAt(world.map, d.x, d.z) + 6, d.z, ally(d.owner) ? '' : 'red');
+
+      // Planned work stands where it will be. In towns only while you look at one, or it would hide the houses.
+      for (const { id, work } of world.players[me].plans) {
+        const t = work.type === 'build' && game.selected.has(work.townId) ? findTown(world, work.townId) : undefined;
+        const at = work.type === 'found-town' ? work : t && work.type === 'build' ? plotPosition(t, work.plot) : null;
+        if (at) pin(`p${id}`, `${workName(work)}, planned`, at.x, groundAt(world.map, at.x, at.z) + 2, at.z, 'plan');
+      }
+      // Numbers only when there is an order to the orders.
+      const way = stops(game);
+      if (way.some(s => s.step > 0)) way.forEach((s, i) => pin(`o${i}`, `${s.step + 1}${s.what === 'march' ? '' : `, ${s.what}`}`, s.x, groundAt(world.map, s.x, s.z) + 1, s.z, 'num'));
 
       // Trouble first: each company gets at most one word, and neighbours with the same word share it.
       const said: { text: (n: number) => string; cls: string; id: number; x: number; z: number; n: number }[] = [], near = TOGETHER * Math.max(1, renderer.zoom / 150);
