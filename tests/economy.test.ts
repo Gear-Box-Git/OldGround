@@ -224,3 +224,33 @@ test('a road says once that it is full, and again only after it has cleared', ()
   t.waiting.clay = 0; b.run(20); expect(told()).toBe(1);
   t.waiting.clay = 600; b.run(20); expect(told()).toBe(2);
 });
+
+const ringed = (o: { well?: boolean; defenders?: number } = {}): { b: Bench; guard: Company } => {
+  const b = new Bench().rich(), t = b.town, rival = b.world.towns[1];
+  b.world.players[1].goods.grain = 1e6; t.people = 40; t.age = 1; t.walls = Array(8).fill(300); t.worksites = [];
+  if (o.well) bury(t, 'well');
+  let guard!: Company;
+  for (let i = 0; i < (o.defenders ?? 1); i++) guard = put(addCompany(b.world, b.ctx, t, 'spears', false, 0), t.x + i * 8 - 8, t.z);
+  for (let i = 0; i < 3; i++) put(addCompany(b.world, b.ctx, rival, 'spears', false, 0), t.x - 20 + i * 20, t.z + 95);
+  return { b, guard };
+};
+
+test('a town ringed by a stronger enemy is cut off and starves, but not one on a buried well', () => {
+  const people = (o: Parameters<typeof ringed>[0]): number => { const { b } = ringed(o); b.run(900); return b.town.people; };
+  expect(people({})).toBeLessThan(28);
+  expect(people({ well: true })).toBeGreaterThanOrEqual(40);
+  // With as many defenders outside as attackers, the way in stays open.
+  expect(people({ defenders: 3 })).toBeGreaterThanOrEqual(40);
+});
+
+test('soldiers in a town that is cut off eat what they carry, and relief feeds them again', () => {
+  const { b, guard } = ringed();
+  b.run(900);
+  expect(guard.bread).toBeLessThan(BALANCE.bread.carried - 40);
+  expect(b.seen.filter(e => e.type === 'cut-off')).toHaveLength(1);
+  b.world.companies = b.world.companies.filter(c => c.owner === 0);
+  b.run(200);
+  expect(guard.bread).toBe(BALANCE.bread.carried);
+  const left = b.town.people; b.run(300);
+  expect(b.town.people).toBeGreaterThanOrEqual(left);
+});

@@ -53,6 +53,8 @@ What the design leaves open, what we chose and why. Add to the end. To change on
 25. **Conquest is holding every rival's first capital for three minutes.** The clock starts when the last of them is taken and stops if one is won back. A nation with no town left is out at once, as before. Without this rule a beaten nation moved its capital and the match went on for another ten minutes.
 26. **Gifts are balanced by lot.** `npm run balance -- 200 --gifts` puts random gifts into each first Turning. Each kind should win between 40% and 60% of the matches it is in, whatever the computer would have chosen.
 
+**Economy, later.** *A ringed town starves.* When enemies within 145 metres of a town have one and a half times the soldiers of its friends there for 30 seconds, nothing gets in: no newcomers, no free bread for its soldiers, no bread carts out, and someone slips away every three seconds until eight are left. A buried well prevents all of it, which is what the design promises of the well. Before this, beaten defenders ran home and were called up again within seconds, so a side with twice the army could camp outside a capital for fifteen minutes. Slower call-ups, lower walls, fewer stones and faster growth were tried one at a time, and none of them shortened matches as much.
+
 ## How it looks
 
 27. **People are drawn a third to a half larger than life.** At true size a man is a speck beside his house. The concept pictures enlarge them too. Only the drawing changes: distances in the rules stay in metres.

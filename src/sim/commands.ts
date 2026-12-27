@@ -97,5 +97,7 @@ export type SimEvent =
   | { type: 'pact'; a: PlayerId; b: PlayerId; kind: 'trade' | 'sight' | 'ally'; made: boolean }
   | { type: 'player-out'; player: PlayerId }
   | { type: 'pact-offered'; from: PlayerId; to: PlayerId; kind: 'trade' | 'sight' | 'ally' }
+  /** A ringed town has just been cut off: nothing gets in, and its people begin to starve. */
+  | { type: 'cut-off'; townId: EntityId }
   | { type: 'storming'; townId: EntityId; by: PlayerId }
   | { type: 'match-over'; team: number | null };

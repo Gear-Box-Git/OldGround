@@ -4,13 +4,17 @@ import { dist } from '../core/dmath.ts';
 import { allied, cellOf, findCompany, inside, seconds, TICKS_PER_SECOND } from '../geometry.ts';
 import { canStand, findPath } from '../path.ts';
 import { nearestTown } from '../town.ts';
+import { isCutOff } from './economy.ts';
 import type { Company, Depot, World } from '../types.ts';
 import { every, lacks, newId, noGoods, pay, type SimContext, type System } from './system.ts';
 
 const B = BALANCE.bread, D = BALANCE.depot;
 export const atHome = (world: World, c: Company): boolean => {
   const o = world.land[cellOf(world.map, c.x, c.z)];
-  return o > 0 && allied(world, o - 1, c.owner);
+  if (o === 0 || !allied(world, o - 1, c.owner)) return false;
+  // Soldiers in a town that is cut off live on what they carry.
+  const t = nearestTown(world, o - 1, c.x, c.z);
+  return !t || !isCutOff(t) || dist(t.x, t.z, c.x, c.z) > BALANCE.siege.reach;
 };
 export const isHungry = (c: Company): boolean => c.bread < B.hungry;
 
@@ -76,7 +80,7 @@ export const supply: System = {
       const store = world.players[c.owner].goods, town = nearestTown(world, c.owner, c.x, c.z);
       const near = campFor(world, c, town ? dist(town.x, town.z, c.x, c.z) : Infinity, B.cartGrain);
       if (near) { if (sendBread(world, ctx, c.owner, near, c)) near.grain -= B.cartGrain; }
-      else if (town && store.grain >= B.cartGrain && sendBread(world, ctx, c.owner, town, c)) store.grain -= B.cartGrain;
+      else if (town && !isCutOff(town) && store.grain >= B.cartGrain && sendBread(world, ctx, c.owner, town, c)) store.grain -= B.cartGrain;
     }
 
     let used = false;
@@ -110,7 +114,7 @@ function camps(world: World, ctx: SimContext): void {
       if (d.progress > 1 - 1e-9) { d.progress = 1; ctx.events.push({ type: 'depot-built', depotId: d.id, owner: d.owner }); }
     } else if (every(world, 20, d.id) && d.grain < D.restock && !cartComing(world, d.id)) {
       const store = world.players[d.owner].goods, town = nearestTown(world, d.owner, d.x, d.z);
-      if (town && store.grain >= B.cartGrain && sendBread(world, ctx, d.owner, town, d)) store.grain -= B.cartGrain;
+      if (town && !isCutOff(town) && store.grain >= B.cartGrain && sendBread(world, ctx, d.owner, town, d)) store.grain -= B.cartGrain;
     }
     for (const e of world.companies) {
       if (e.owner === d.owner || e.state === 'broken' || e.state === 'mustering' || e.state === 'fighting' || dist(e.x, e.z, d.x, d.z) > 12 || allied(world, e.owner, d.owner)) continue;

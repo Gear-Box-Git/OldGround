@@ -2,7 +2,7 @@
 import { AGES } from '../data/ages.ts';
 import { BALANCE } from '../data/balance.ts';
 import { dist } from '../core/dmath.ts';
-import { allied, TICKS_PER_SECOND } from '../geometry.ts';
+import { allied, seconds, TICKS_PER_SECOND } from '../geometry.ts';
 import { countBuildings, freeEaters, giftLevel } from '../town.ts';
 import { GOODS, type Good, type Goods, type Priority, type Town, type World, type Worksite } from '../types.ts';
 import { every, type System } from './system.ts';
@@ -61,17 +61,36 @@ export function isRaided(world: World, town: Town, s: { x: number; z: number }):
   return false;
 }
 
+/** Nothing gets into a town that has been ringed for a while: it starves unless it stands on a buried well. */
+export const isCutOff = (t: Town): boolean => (t.ringed ?? 0) >= seconds(BALANCE.siege.after) && giftLevel(t, 'well') === 0;
+
+/** Once a second: is a stronger enemy camped round the town? Clears three times as fast as it builds up. */
+function ring(world: World, t: Town): void {
+  let friends = 0, enemies = 0;
+  for (const c of world.companies) {
+    if (c.state === 'broken' || c.state === 'mustering' || dist(c.x, c.z, t.x, t.z) > BALANCE.siege.reach) continue;
+    if (allied(world, c.owner, t.owner)) friends += c.men; else enemies += c.men;
+  }
+  const now = t.ringed ?? 0, full = seconds(BALANCE.siege.after);
+  t.ringed = enemies >= 30 && enemies > friends * BALANCE.siege.odds ? Math.min(full, now + TICKS_PER_SECOND) : Math.max(0, now - TICKS_PER_SECOND * 3);
+}
+
 export const economy: System = {
   name: 'economy',
-  run(world) {
+  run(world, ctx) {
     const perTick = 1 / (60 * TICKS_PER_SECOND);
     for (const t of world.towns) {
       const store = world.players[t.owner].goods;
       if (t.free) { t.hungry = false; continue; }
       if (every(world, TICKS_PER_SECOND, t.id)) assignWorkers(t, store, s => isRaided(world, t, s), mouthsFor(world, t));
+      const before = isCutOff(t);
+      if (every(world, TICKS_PER_SECOND, t.id)) ring(world, t);
+      const cut = isCutOff(t);
+      if (cut && !before) ctx.events.push({ type: 'cut-off', townId: t.id });
+      if (cut && every(world, seconds(BALANCE.siege.leaves), t.id) && t.people > BALANCE.siege.least) t.people--;
       const meal = Math.max(0, t.people - freeEaters(t)) * BALANCE.eats * perTick;
       // A buried well keeps a town going when the store is empty.
-      t.hungry = store.grain < meal && giftLevel(t, 'well') === 0;
+      t.hungry = cut || (store.grain < meal && giftLevel(t, 'well') === 0);
       store.grain = Math.max(0, store.grain - meal);
       if (t.captor !== null || world.tick < t.resistsUntil) continue;
       const into = t.capital ? store : t.waiting;

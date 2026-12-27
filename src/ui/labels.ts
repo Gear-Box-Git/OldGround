@@ -3,6 +3,7 @@ import { cellOf, findTown, WALL_RADIUS } from '../sim/geometry.ts';
 import { groundAt } from '../render/ground.ts';
 import { AGES } from '../sim/data/ages.ts';
 import { GIFTS } from '../sim/data/buildings.ts';
+import { isCutOff } from '../sim/systems/economy.ts';
 import { roadLoad } from '../sim/systems/roads.ts';
 import { sectionAngle, STORM_TICKS } from '../sim/systems/siege.ts';
 import { UNITS } from '../sim/data/units.ts';
@@ -32,6 +33,7 @@ export class LabelPanel implements Panel {
         const rival = !ally(t.owner), y = groundAt(world.map, t.x, t.z) + [8, 13, 13, 13, 13, 13, 13][t.age], seen = canSee(world, me, t);
         if (t.turning && seen) pin(`t${t.id}`, `${t.name}, new ${AGES[t.turning.to].hall}, ${Math.round(100 - t.turning.ticksLeft / 4)}%`, t.x, y, t.z, rival ? 'red' : 'dark');
         else if (t.storm && seen) pin(`t${t.id}`, `${t.name} is falling, ${Math.round((t.storm.ticks / STORM_TICKS) * 100)}%`, t.x, y, t.z, rival ? 'dark' : 'red');
+        else if (isCutOff(t) && seen) pin(`t${t.id}`, `${t.name}, cut off and starving`, t.x, y, t.z, rival ? 'dark' : 'red');
         else pin(`t${t.id}`, t.name + (rival ? t.capital ? ', rival capital' : ', rival town' : t.free ? ', free town' : t.capital ? ', capital' : ''), t.x, y, t.z, rival ? 'red' : '');
         // The two weakest sections say enough. All eight would hide the town.
         if (seen) t.walls.map((h, i) => ({ h, i })).filter(({ h }) => h > 0 && h <= AGES[t.age].wall * 0.97).sort((a, b) => a.h - b.h).slice(0, 2).forEach(({ h, i }) => {

@@ -146,6 +146,8 @@ export interface Town {
   storm: { by: PlayerId; ticks: number } | null;
   /** People went without bread this tick, so nobody new arrives. */
   hungry: boolean;
+  /** Ticks for which a stronger enemy has ringed the town. It is cut off after BALANCE.siege.after seconds (systems/economy.ts). */
+  ringed?: number;
   /** Scholars at work below. */
   study: { layer: number; slot: number; ticksLeft: number } | null;
   /** Set while the captor chooses to keep, strip or free it. */
