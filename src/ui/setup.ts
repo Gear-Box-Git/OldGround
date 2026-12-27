@@ -3,7 +3,7 @@ import { landFor } from '../sim/index.ts';
 import { MAPS } from '../sim/mapgen/index.ts';
 import { makeRng, rand } from '../sim/core/rng.ts';
 import { mapWidth } from '../sim/geometry.ts';
-import type { MapKind, MatchConfig, PeopleKind } from '../sim/types.ts';
+import { DIFFICULTIES, type MapKind, type MatchConfig, type PeopleKind } from '../sim/types.ts';
 import { PEOPLES } from '../sim/data/peoples.ts';
 import { TEAMS } from '../render/palette.ts';
 import { button, count, el, setClass, setText } from './dom.ts';
@@ -60,7 +60,7 @@ export const setupProblem = (c: Choice): string | null => (c.rivals.some(r => r.
 /** Reads a saved choice, and mends whatever is wrong with it. Before 0.3 it held a number of rivals, all of one skill. */
 export function readChoice(raw: unknown): Choice {
   const bag = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null ? v as Record<string, unknown> : {}), c = bag(raw);
-  const skill = (v: unknown): Skill => (['easy', 'fair', 'hard'] as const).find(d => d === v) ?? 'easy', team = (v: unknown, usual: number): number => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MOST_RIVALS ? v as number : usual);
+  const skill = (v: unknown): Skill => DIFFICULTIES.find(d => d === v) ?? 'easy', team = (v: unknown, usual: number): number => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MOST_RIVALS ? v as number : usual);
   const list: unknown[] = Array.isArray(c.rivals) ? c.rivals : Array.from({ length: [1, 2, 3].find(n => n === c.rivals) ?? 1 }, () => ({ difficulty: c.difficulty }));
   const out: Choice = {
     map: OPEN_MAPS.includes(c.map as MapKind) ? c.map as MapKind : FIRST_CHOICE.map,
