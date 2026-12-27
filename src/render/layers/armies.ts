@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { cellOf, WALL_RADIUS, WALL_SECTIONS } from '../../sim/geometry.ts';
 import { Ground } from '../../sim/types.ts';
+import { aloft } from '../../sim/systems/air.ts';
 import type { Company, SimEvent, World } from '../../sim/index.ts';
 import { canSee } from '../../sim/view.ts';
 import { airstrip, parked, STRIP } from '../airstrip.ts';
@@ -59,8 +60,6 @@ const forest = (view: View, x: number, z: number): boolean => view.world.map.gro
 const nearestTurn = (from: number, to: number): number => { const d = (to - from) % (Math.PI * 2); return d > Math.PI ? d - Math.PI * 2 : d < -Math.PI ? d + Math.PI * 2 : d; };
 const toward = (from: number, to: number, most: number): number => from + Math.max(-most, Math.min(most, nearestTurn(from, to)));
 const empty = (n: number): Float32Array => new Float32Array(n * MAN).fill(NaN);
-/** In the air, on its way or over its target. */
-const aloft = (c: Company): boolean => c.state === 'marching' || c.state === 'fighting';
 
 export class ArmyLayer implements Layer {
   readonly root = new THREE.Group();
