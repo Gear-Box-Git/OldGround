@@ -17,7 +17,7 @@ const args = process.argv.slice(2), asked = args.filter(a => !a.startsWith('--')
 for (const a of asked) if (!(a in SIZES)) throw new Error(`No size is called ${a}`);
 const names = asked.length ? asked : Object.keys(SIZES).filter((_, i) => i % parts === part - 1);
 mkdirSync('shots/story', { recursive: true });
-const PORT = 4187, server = await preview({ preview: { port: PORT, host: '127.0.0.1' }, logLevel: 'error' });
+const server = await preview({ preview: { port: 4187, host: '127.0.0.1' }, logLevel: 'error' });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 let bad = 0;
 const wrong = (text: string): void => { bad++; console.log('WRONG', text); }, same = (what: string, a: unknown, b: unknown): void => { if (JSON.stringify(a) !== JSON.stringify(b)) wrong(`${what}: ${JSON.stringify(a)?.slice(0, 200)} is not ${JSON.stringify(b)?.slice(0, 200)}`); };
@@ -32,7 +32,7 @@ async function open(name: string, page: Page, text: number, more = {}): Promise<
 }
 /** Opens the game, or opens it again. The picture behind the title stands still, or it would take all the time there is. */
 async function arrive(page: Page): Promise<void> {
-  await page.goto(`http://127.0.0.1:${PORT}/`);
+  await page.goto(server.resolvedUrls!.local[0]);
   await page.waitForFunction(() => (window as any).oldground?.session);
   await page.evaluate(() => { (window as any).oldground.session.stop(); return document.fonts.ready; });
 }
