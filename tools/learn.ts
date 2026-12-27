@@ -34,7 +34,8 @@ const target = (): Promise<{ x: number; y: number; what: string; hit: boolean } 
 let last = '', stuck = 0, bad = 0;
 const began = Date.now();
 for (let turn = 0; turn < 400; turn++) {
-  if (Date.now() - began > 150_000) { console.log('OUT OF TIME at', last); await page.screenshot({ path: 'shots/learn/stuck.jpg' }); bad++; break; }
+  // Only a net for a dead page: a lesson nobody can finish is found by the count of turns below. Slow machines on GitHub need 100 to 180 s.
+  if (Date.now() - began > 400_000) { console.log('OUT OF TIME at', last); await page.screenshot({ path: 'shots/learn/stuck.jpg' }); bad++; break; }
   // Nothing to do but wait, so wait longer.
   const waiting = await page.evaluate(() => !!document.querySelector('.guide .wait:not(.hidden), .point.off'));
   await pass(waiting ? 150 : 30);
