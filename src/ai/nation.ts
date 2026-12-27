@@ -209,10 +209,12 @@ function muster(m: Mind, t: Town, urgent: boolean, only?: UnitKind[]): Want | nu
   const stay = urgent && gatesOpen(t) ? 0 : forTurning(m, t);
   // Whoever is away still has a home here, so nobody new comes. Too many away, and the town would never have the people for its next Turning.
   const spare = m.world.config.maxAge > 2 && t.capital && t.age > 0 && t.age < m.world.config.maxAge && !gatesOpen(t) ? homesIn(t) - AGES[t.age + 1].people - 4 : Infinity;
+  // With full stores and no age left to reach, nobody is missed in the fields.
+  const idle = (m.capital?.age ?? 0) >= m.world.config.maxAge && GOODS.every(g => m.world.players[m.player].goods[g] > 400);
   const stands = t.age >= 3 && mine.filter(c => c.standing).length < standingFor(m);
   for (const kind of kinds) {
     const u = unitAt(kind, t.age);
-    if (t.age < u.age || (countBuildings(t, u.from) === 0 && !hasMounts(world, m.player, kind, t.age)) || t.people < u.men + (urgent ? 4 : kind === 'siege' || t.age === 0 ? 12 : 20) || homesIn(t) < u.men + 4 || t.people - u.men < stay || (!stands && peopleOf(world, t) - t.people + u.men > spare)) continue;
+    if (t.age < u.age || (countBuildings(t, u.from) === 0 && !hasMounts(world, m.player, kind, t.age)) || t.people < u.men + (urgent ? 4 : kind === 'siege' || t.age === 0 || idle ? 12 : 20) || homesIn(t) < u.men + 4 || t.people - u.men < stay || (!stands && peopleOf(world, t) - t.people + u.men > spare)) continue;
     return { cost: musterCost(world, m.player, kind, t.age, stands), body: { type: 'muster', townId: t.id, kind, standing: stands } };
   }
   return null;

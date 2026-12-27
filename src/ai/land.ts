@@ -78,8 +78,8 @@ function ready(m: Mind): boolean {
 /** A tower on the best height near a town, one after another, when timber is not short. */
 function watch(m: Mind): void {
   const { world, player, mine } = m, cost = BALANCE.lookout.cost, goods = world.players[player].goods;
-  const have = world.lookouts.filter(l => l.owner === player), leads = nearLongView(m);
-  if (have.length >= (leads ? lookoutsAllowed(world, player) : Math.floor(mine.length * m.level.lookouts)) || have.some(l => l.progress < 1) || GOODS.some(g => goods[g] < (cost[g as 'timber'] ?? 0) * 3)) return;
+  const have = world.lookouts.filter(l => l.owner === player), leads = nearLongView(m), plenty = goods.timber > cost.timber * 16;
+  if (have.length >= (leads || plenty ? lookoutsAllowed(world, player) : Math.floor(mine.length * m.level.lookouts)) || have.some(l => l.progress < 1) || GOODS.some(g => goods[g] < (cost[g as 'timber'] ?? 0) * 3)) return;
   if (leads) { reachOut(m); return; }
   let best: Spot | undefined, most = 5;
   for (let i = 0; i < 12; i++) {
@@ -94,7 +94,7 @@ function watch(m: Mind): void {
 }
 
 /** From this share of the map on, a computer that leads builds its lookouts for the Long view. */
-const WITHIN_REACH = 0.5;
+const WITHIN_REACH = 0.42;
 /** Metres round a lookout that count when a place for it is judged, and the share of them that has to be new. */
 const LOOKS = 80, NEW = 0.35;
 function nearLongView(m: Mind): boolean {
