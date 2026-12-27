@@ -75,6 +75,7 @@ What the design leaves open, what we chose and why. Add to the end. To change on
 - **V4. Five moments are made large** (`render/layers/moments.ts`): a finished Turning, a finished landmark, the last age, a fallen town and a broken gift. They follow events, change nothing, and show only what the player can see.
 - **V5. Birds are scenery.** Gulls circle over water and dark birds over woods, and only in sight, so they say nothing about land out of sight.
 - **V6. The title shows a town of the Bell Age cut open,** on the three towns it buried (`app/showcase.ts`). It is a real world without orders, so what the title promises is what the game draws.
+- **V7. From the Bronze Age on, some homes stand out in the fields,** as in the picture of a whole nation. Like the homes on the slope they are scenery: they follow the number of people, block nobody and cannot be hurt. They keep clear of woods, water, roads, pits, landmarks and runways. Keth and Tamsi have none, because they do not live that way.
 
 ## Battles and sieges
 
