@@ -50,6 +50,8 @@ export class Renderer {
   /** Town the cut view is of, kept while the camera leaves it. */
   private cutOf = -1;
   private clock = 0;
+  /** Off for players who want less movement: the view is at once where it is asked to be. */
+  glides = true;
   private readonly ray = new THREE.Raycaster();
   private readonly governor = new Governor();
   private size = { width: 1, height: 1, ratio: 1 };
@@ -124,13 +126,13 @@ export class Renderer {
   }
 
   draw(view: Omit<View, 'camera' | 'focus' | 'zoom' | 'time'>): void {
-    const k = 1 - Math.exp(-view.dt * 9), asked = view.cutTown !== null;
+    const k = this.glides ? 1 - Math.exp(-view.dt * 9) : 1, asked = view.cutTown !== null;
     if (view.cutTown !== null) this.cutOf = view.cutTown;
     const town = view.world.towns.find(t => t.id === this.cutOf);
     this.clock += view.dt;
     this.focus.x += (this.aim.x - this.focus.x) * k; this.focus.z += (this.aim.z - this.focus.z) * k;
     this.zoom += (this.aim.zoom - this.zoom) * k; this.spin += (this.aim.spin - this.spin) * k;
-    this.cut += ((asked && town ? 1 : 0) - this.cut) * (1 - Math.exp(-view.dt * 6));
+    this.cut += ((asked && town ? 1 : 0) - this.cut) * (this.glides ? 1 - Math.exp(-view.dt * 6) : 1);
 
     // The cut view comes down low, straight from the south, in front of the town.
     const c = this.cut, mix = (a: number, b: number): number => a + (b - a) * c;

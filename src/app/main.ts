@@ -5,6 +5,7 @@ import '@fontsource/alegreya-sans/700.css';
 import '../ui/theme.css';
 import { Sound } from '../audio/index.ts';
 import { Renderer } from '../render/index.ts';
+import { teamColours } from '../render/palette.ts';
 import { checkCommand, hashWorld, type Command, type CommandBody, type MatchConfig, type SimEvent } from '../sim/index.ts';
 import { TICKS_PER_SECOND } from '../sim/geometry.ts';
 import { bookBox } from '../ui/book.ts';
@@ -21,12 +22,14 @@ import { MinimapPanel } from '../ui/minimap.ts';
 import { NewsPanel } from '../ui/news.ts';
 import type { Game, Panel, Tell } from '../ui/panel.ts';
 import { RivalsPanel } from '../ui/pacts.ts';
+import { endedAs, nextCard, nextStop, passed, type Stop } from '../ui/path.ts';
 import { PlanPanel } from '../ui/plans.ts';
 import { fitUi, setTextSize } from '../ui/scale.ts';
 import { configFor, firstConfig, setupBox, type Choice } from '../ui/setup.ts';
 import { soundCard } from '../ui/sound.ts';
 import { endBox, Story } from '../ui/story.ts';
 import { TipPanel } from '../ui/tips.ts';
+import { cardsByKey, inCard } from '../ui/walk.ts';
 import { TopPanel } from '../ui/top.ts';
 import { goBelow, TunnelPanel } from '../ui/tunnels.ts';
 import { TurningPanel } from '../ui/turning.ts';
@@ -47,6 +50,8 @@ let saves: Saves | null = null;
 void shelf.then(s => { saves = s.saves; });
 const settings = readSettings();
 loadKeys(settings.keys); void readLayout(); setTextSize(settings.text); fitUi(ui);
+const calm = (): void => { document.body.classList.toggle('still', settings.still); };
+calm();
 watchErrors();
 describeWith(() => ({ ...session?.facts() }));
 
@@ -129,7 +134,7 @@ class Session implements Game {
       for (const p of this.panels) ui.append(p.root);
       this.input = new Input(this, this.canvas, ui, { edge: () => settings.edge, goToAlarm: () => goBelow(this) || this.news.goToLast(this), faster: by => this.setSpeed(SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, SPEEDS.indexOf(this.speed as 1) + by))]) });
     }
-    this.renderer.setQuality(settings.quality);
+    this.renderer.setQuality(settings.quality); this.renderer.glides = !settings.still;
     if (view) { this.renderer.jump(view.x, view.z); this.renderer.setZoom(view.zoom); }
     this.fit();
     addEventListener('resize', this.fit);
@@ -224,7 +229,7 @@ class Session implements Game {
   draw(dt: number): void {
     // A stripped town takes its cut ground with it.
     if (this.cutTown !== null && !this.world.towns.some(t => t.id === this.cutTown)) this.cutTown = null;
-    if (this.show) this.renderer.turnBy(dt * 0.03);
+    if (this.show && !settings.still) this.renderer.turnBy(dt * 0.03);
     this.input?.update(dt);
     this.renderer.draw(this.view(dt, Math.min(1, this.owed)));
     const { focus, zoom, spin } = this.renderer;
@@ -245,13 +250,18 @@ class Session implements Game {
     this.over = true; this.burying = this.placing = this.cutTown = null; this.menu = 'none';
     // A host who is out still needs them for the others. A Chronicle first writes down what happened. If it cannot, the saves of the match stay.
     if (this.world.outcome || !this.company?.hosting) void chronicles.told(this.world).then(async kept => { if (kept) await (await shelf).saves.finish(this.run.match); }).catch(e => report(e, 'saving'));
-    if (this.guide) { settings.taught = true; writeSettings(settings); }
+    // The first match counts when it is over, however it went. The others have to be won.
+    const guided = this.guide !== null, done = this.world.outcome || guided ? passed(settings.done, endedAs(this.world, this.me, guided)) : [];
+    if (guided) settings.taught = true;
+    if (guided || done.length) { settings.done.push(...done); writeSettings(settings); }
     const back = button('Back to the story', () => { back.remove(); this.showStory(back); }, 'storyback');
     this.showStory(back);
   }
   /** Shows how it went. The player may close it to look at the land, and open it again. */
   private showStory(back: HTMLElement): void {
-    ui.append(endBox(this.world, this.me, this.story, { again: this.company || this.world.config.chronicle ? null : () => (this.guide ? play(settings.choice) : again()), leaving: this.company?.hosting && !this.world.outcome ? 'End the match for everyone' : this.world.config.chronicle ? 'Back to the map' : 'Title', look: () => ui.append(back), leave: () => (this.world.config.chronicle ? void chronicles.back(this.world) : title()) }));
+    // Somebody who just lost is better served by another try than by something harder.
+    const won = this.world.outcome?.team === this.world.players[this.me].team, next = this.company || this.world.config.chronicle || !(won || this.guide) ? null : nextStop(settings.done);
+    ui.append(endBox(this.world, this.me, this.story, { next: next && nextCard(next, follow), again: this.company || this.world.config.chronicle ? null : () => (this.guide ? learn() : again()), leaving: this.company?.hosting && !this.world.outcome ? 'End the match for everyone' : this.world.config.chronicle ? 'Back to the map' : 'Title', look: () => ui.append(back), leave: () => (this.world.config.chronicle ? void chronicles.back(this.world) : title()) }));
   }
 
   stop(): void { this.running = false; }
@@ -270,6 +280,7 @@ function clear(company: Company | null = null): void {
 }
 function start(match: Match, options: SessionOptions): Session {
   clear(options.company);
+  teamColours(settings.colours);
   return session = new Session(match, options);
 }
 function begin(config: MatchConfig, options: SessionOptions = {}): void { start(new Match(config), options); }
@@ -348,22 +359,28 @@ async function openSavesBox(): Promise<void> {
     ui.append(box);
   } catch (e) { report(e, 'opening a save'); warn('Your saves cannot be read just now.'); } finally { opening = false; }
 }
-const openSettings = (): void => { if (!document.querySelector('.how')) ui.append(settingsBox(settings, () => { setTextSize(settings.text); fitUi(ui); session?.renderer.setQuality(settings.quality); chronicles.setQuality(); })); };
+cardsByKey(ui);
+const openSettings = (): void => { if (!document.querySelector('.how')) ui.append(settingsBox(settings, () => { setTextSize(settings.text); fitUi(ui); calm(); chronicles.setQuality(); if (session) { session.renderer.setQuality(settings.quality); session.renderer.glides = !settings.still; } })); };
 const openSound = (): void => { const card = soundCard(() => card.remove()); ui.append(card); };
-const openSetup = (): void => ui.append(setupBox(settings.choice, (c, seed) => play(c, seed)));
+const openSetup = (choice = settings.choice): void => ui.append(setupBox(choice, (c, seed) => play(c, seed)));
+/** Goes to the next stop of the way through the game: with the match set up, so that one click starts it and anything can still be changed. */
+const follow = (stop: Stop): void => { if (stop.choice) openSetup(stop.choice); else if (stop.id === 'chronicle') void chronicles.enter(); else learn(); };
 
 const chronicles = new Chronicles({ ui, settings, clear, play: config => begin(config), resume: about => void resume(about), title: () => title(), saves: async () => (await shelf).saves, openSettings, openSound, warn });
 
 function title(): void {
   const { match, townId } = showcase(quickMatch(7)), behind = start(match, { show: true });
   behind.cutTown = townId; behind.renderer.pose({ distance: 190, pitch: 0.4, low: 22, aside: 0 });
-  const first = [button('Your first match', learn), button('New match', openSetup)];
+  const first = [button('Your first match', learn), button('New match', () => openSetup())];
   // Whoever has played it is offered a new match first.
   if (settings.taught) first.reverse();
   first[1].classList.add('quiet');
   first.push(button('The Chronicle', () => void chronicles.enter(), 'quiet'), button('Play together', () => playTogether(stage), 'quiet'));
   const row = el('div', 'row', ...first), more = el('div', 'row', button('How to play', () => ui.append(bookBox()), 'quiet'), button('Settings', openSettings, 'quiet'), button('Sound', openSound, 'quiet'));
   ui.append(el('div', 'full menu', el('h1', '', 'Old Ground'), el('p', '', 'Build a town, bury it, and build a better one on top.'), row, more));
+  // The first match has its own button until it is played.
+  const next = settings.taught ? nextStop(settings.done) : null;
+  if (next) more.before(nextCard(next, follow));
   // Only when there is something to open.
   void Promise.all([shelf.then(({ saves }) => saves.list()), chronicles.current().catch(() => null)]).then(([list, story]) => {
     const last = list.find(a => !problem(a)), tale = story && (!last || story.played > last.at) ? story : null;
@@ -378,10 +395,12 @@ function closeBox(box: Element): void { const b = [...box.querySelectorAll('butt
 let pauseCard: HTMLElement | null = null;
 addEventListener('keydown', e => {
   if (e.repeat) return;
+  if (inCard(e)) return;
   const escape = e.code === 'Escape', cards = document.querySelectorAll('.how');
   if (cards.length) { if (escape) closeBox(cards[cards.length - 1]); return; }
   if (!session?.input || (session.over && !session.company) || (!pauseCard && document.querySelector('.full')) || !(escape || actionFor(e.code) === 'pause')) return;
-  if (escape && !pauseCard && (session.input.back() || session.cutTown !== null)) { session.cutTown = null; return; }
+  // One step out at a time: whatever is open, then what is picked, and only then the pause.
+  if (escape && !pauseCard) { if (session.input.back()) return; if (session.selected.size) { session.select([]); return; } }
   togglePause();
 });
 

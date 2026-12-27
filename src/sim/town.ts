@@ -40,6 +40,13 @@ export function peopleOf(world: World, town: Town): number {
   for (const c of world.companies) if (c.homeId === town.id && c.owner === town.owner && !c.standing) n += c.men;
   return n;
 }
+/** Why a town cannot spare this many people, or null. Those who stay behind are named, because nobody can guess them. */
+export function handsShort(world: World, town: Town, go: number, stay: number): string | null {
+  const need = go + stay;
+  if (town.people >= need) return null;
+  const full = peopleOf(world, town) >= homesIn(town);
+  return `${go ? `Needs ${go} people and ${stay} to stay behind` : `Needs ${stay} people at home`}. ${Math.floor(town.people)} are at home${full ? ', and every home is full. Build a house, or send soldiers home' : ''}`;
+}
 export function nearestTown(world: World, owner: number, x: number, z: number): Town | undefined {
   let best: Town | undefined, bd = Infinity;
   for (const t of world.towns) if (t.owner === owner && !t.free) {

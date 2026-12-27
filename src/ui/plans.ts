@@ -66,9 +66,9 @@ export class PlanPanel implements Panel {
       name.addEventListener('click', () => { if (at) game.renderer.look(at.x, at.z); name.blur(); });
       tip(name, () => `Costs ${price(workCost(world, p.work, me))} when it starts. Click to look there`);
       const up = i > 0 && tip(el('button', 'small', '↑'), () => 'Do this first'), off = tip(el('button', 'small', '×'), () => 'Take it off the list. Nothing has been paid yet');
-      off.setAttribute('aria-label', 'Take it off the list'); off.dataset.unplan = String(i);
+      off.setAttribute('aria-label', 'Take it off the list'); off.dataset.unplan = String(i); off.dataset.plan = String(p.id);
       off.addEventListener('click', () => { game.send({ type: 'unplan', planId: p.id }); off.blur(); });
-      if (up) { up.setAttribute('aria-label', 'Do this first'); up.dataset.first = String(i); up.addEventListener('click', () => { game.send({ type: 'plan-first', planId: p.id }); up.blur(); }); }
+      if (up) { up.setAttribute('aria-label', 'Do this first'); up.dataset.first = String(i); up.dataset.plan = String(p.id); up.addEventListener('click', () => { game.send({ type: 'plan-first', planId: p.id }); up.blur(); }); }
       this.live.push(reason => setText(why, reason ?? 'Starts now'));
       return el('div', 'plan', name, up, off);
     }));

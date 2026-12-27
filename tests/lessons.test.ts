@@ -12,6 +12,12 @@ const gifts = (...kinds: ('granary' | 'barracks' | 'kiln')[]) => ({ age: 0 as co
 function read(): { b: Bench; t: Teacher } { const b = new Bench(7), t = new Teacher(); b.town.people = 30; b.town.layers = [gifts('granary', 'kiln')]; b.world.tick = PACE.first; return { b, t }; }
 
 describe('lessons', () => {
+  it('say in a Chronicle that the land is kept, and who stays out of the war', () => {
+    const b = new Bench(7), at = (id: string): boolean => LESSONS.find(l => l.id === id)!.when({ ...look(b.world), did: new Set<string>() });
+    expect(at('chapter')).toBe(false); expect(at('aside')).toBe(false);
+    b.world.config.chronicle = { id: 'a', match: 1 }; b.world.players[1].role = 'aside'; b.world.players[0].known.push(b.world.towns[1].id);
+    expect(at('chapter')).toBe(true); expect(at('aside')).toBe(true);
+  });
   it('come when they first matter, and go when the player has done it', () => {
     const { b, t } = read();
     b.town.layers = []; t.update(look(b.world), true); expect(t.now).toBeNull();

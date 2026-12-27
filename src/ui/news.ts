@@ -20,10 +20,13 @@ import { giftName } from './tunnels.ts';
 import { lostGoods, seaNews } from './sea.ts';
 import { trekNews } from './trek.ts';
 import { StudyNews } from './study.ts';
+import { TownNews } from './towns.ts';
 
 interface Item { text: string; key: string; count: number; until: number; card: HTMLElement; words: HTMLElement; more: Tell }
 /** Seconds on screen. */
 const NEWS = 5, ALARM = 9;
+/** Seconds in which the alarm key goes on to the alarm before. */
+const AGAIN = 4;
 
 export class NewsPanel implements Panel {
   readonly root = el('div', 'news');
@@ -32,7 +35,10 @@ export class NewsPanel implements Panel {
   /** Places on the small map to flash, with the moment each began. */
   readonly pings: { x: number; z: number; since: number }[] = [];
   private readonly items: Item[] = [];
-  private last: Item['more'] | null = null;
+  /** Alarms, the newest first, and how far back the player has gone through them. */
+  private readonly alarms: Tell[] = [];
+  private seen = 0;
+  private went = -1e9;
   private warned = -1e9;
   /** When stones and raids were last spoken of, so that a long siege does not fill the screen. */
   private stoned = -1e9;
@@ -44,19 +50,32 @@ export class NewsPanel implements Panel {
   private kept = -999;
   private readonly study = new StudyNews();
   private readonly landmarks = new LandmarkNews();
+  private readonly towns = new TownNews();
 
   constructor() { this.root.append(this.decide.root); }
 
   /** Rings a place on the small map. */
   ring(at: Spot): void { this.pings.push({ ...at, since: performance.now() / 1000 }); if (this.pings.length > 8) this.pings.shift(); }
-  /** Goes to the last alarm. False when there has been none. */
-  goToLast(game: Game): boolean { const m = this.last; if (!m) return false; this.go(game, m); return true; }
+  /** Goes to the last alarm, and pressed again soon after to the one before it. False when there has been none. */
+  goToLast(game: Game): boolean {
+    const now = performance.now() / 1000;
+    this.seen = now - this.went < AGAIN ? (this.seen + 1) % Math.max(1, this.alarms.length) : 0; this.went = now;
+    const m = this.alarms[this.seen];
+    if (!m) return false;
+    this.go(game, m); return true;
+  }
+  /** Several alarms from one place count as one. A new one starts the round again. */
+  private alarm(m: Tell): void {
+    const near = this.alarms.findIndex(o => dist(o.at!.x, o.at!.z, m.at!.x, m.at!.z) < 60);
+    if (near >= 0) this.alarms.splice(near, 1); else this.went = -1e9;
+    this.alarms.unshift(m); this.alarms.length = Math.min(this.alarms.length, 5);
+  }
   private go(game: Game, m: Tell): void { if (m.at) game.renderer.look(m.at.x, m.at.z); m.then?.(); }
 
   /** Things that happen again while their card is up are counted on it instead. `plural` words the count. */
   say(game: Game, text: string, more: Tell = {}, plural?: (n: number) => string): void {
     const now = performance.now() / 1000, refusal = !!more.bad && !more.at, until = now + (more.bad && !refusal ? ALARM : NEWS), key = plural ? plural(0) : text, old = this.items.find(i => i.key === key);
-    if (more.bad && more.at) { this.last = more; this.pings.push({ ...more.at, since: now }); if (this.pings.length > 8) this.pings.shift(); }
+    if (more.bad && more.at) { this.alarm(more); this.pings.push({ ...more.at, since: now }); if (this.pings.length > 8) this.pings.shift(); }
     if (old) { old.count++; old.until = until; old.more = more; if (plural) setText(old.words, plural(old.count)); return; }
     // Only the last refusal matters. A pile of them would cover the land you are trying to click.
     if (refusal) for (const i of this.items.filter(i => i.more.bad && !i.more.at)) this.drop(i);
@@ -82,7 +101,7 @@ export class NewsPanel implements Panel {
       if (l) { this.burned = world.tick; this.say(game, 'Enemies have set a lookout on fire', { bad: true, at: { x: l.x, z: l.z } }); }
     }
     const say = (text: string, more?: Tell): void => { this.say(game, text, more); };
-    this.study.update(game, say); this.landmarks.update(game, say);
+    this.study.update(game, say); this.landmarks.update(game, say); this.towns.update(game, say);
     // People stop work wherever an enemy stands close, seen or not.
     if (world.tick - this.raided >= 300) {
       const t = world.towns.find(t => t.owner === me && !t.free && t.worksites.some(s => isRaided(world, t, s))), s = t?.worksites.find(s => isRaided(world, t, s));
@@ -135,7 +154,7 @@ export class NewsPanel implements Panel {
       case 'mustered': { const c = world.companies.find(c => c.id === e.companyId); if (c?.owner === me) this.say(game, `${unitOf(c).name} are ready at ${name(c.homeId)}`, { at: { x: c.x, z: c.z }, then: () => game.select([e.companyId]) }); break; }
       case 'cart-lost': if (e.owner === me) { const lost = lostGoods(e.ship === true); this.say(game, lost.one, { bad, at: { x: e.x, z: e.z } }, lost.many); } break;
       case 'hungry': if (e.owner === me) { const c = world.companies.find(c => c.id === e.companyId); this.say(game, 'A company is running out of bread', { bad, at: c && { x: c.x, z: c.z }, then: () => game.select([e.companyId]) }, n => `${n} companies are running out of bread`); } break;
-      case 'broke': if (e.owner === me) this.say(game, 'One of your companies broke', { bad, at: { x: e.x, z: e.z } }, n => `${n} of your companies broke`); else if (world.players[me].sight[cellOf(world.map, e.x, e.z)] === 2) this.say(game, 'An enemy company broke', { at: { x: e.x, z: e.z } }, n => `${n} enemy companies broke`); break;
+      case 'broke': if (e.owner === me && world.companies.find(c => c.id === e.companyId)?.scouts) this.say(game, 'Enemy soldiers caught your scouts. They run for home', { bad, at: { x: e.x, z: e.z } }); else if (e.owner === me) this.say(game, 'One of your companies broke', { bad, at: { x: e.x, z: e.z } }, n => `${n} of your companies broke`); else if (world.players[me].sight[cellOf(world.map, e.x, e.z)] === 2) this.say(game, 'An enemy company broke', { at: { x: e.x, z: e.z } }, n => `${n} enemy companies broke`); break;
       case 'road-full': this.roadFull(game, e.roadId); break;
       case 'rails-laid': { const r = world.roads.find(r => r.id === e.roadId); if (r?.owner === me) this.say(game, `The ${name(r.a)} railway is open`, { at: middle(r.line), then: () => game.select([r.id]) }); break; }
       case 'refitted': { const c = world.companies.find(c => c.id === e.companyId); if (c?.owner === me) this.say(game, `${c.name} are ${unitOf(c).name.toLowerCase()} now`, { at: { x: c.x, z: c.z }, then: () => game.select([c.id]) }, n => `${n} companies have new weapons`); break; }

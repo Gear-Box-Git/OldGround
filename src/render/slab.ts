@@ -185,8 +185,11 @@ export class Slab {
     return t > 0 ? { x: o.x + d.x * t, z: o.z + d.z * t } : null;
   }
 
+  /** Off for players who want less motion: the view jumps then. */
+  glides = true;
+
   draw(dt: number): void {
-    const k = dt > 0 ? 1 - Math.exp(-dt * 7) : 1;
+    const k = dt > 0 && this.glides ? 1 - Math.exp(-dt * 7) : 1;
     this.clock += dt;
     for (const key of ['x', 'z', 'near'] as const) this.now[key] += (this.aim[key] - this.now[key]) * k;
     this.stand(this.now.x, this.now.z, this.home.far * this.now.near);

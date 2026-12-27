@@ -30,7 +30,7 @@ const basics = (): HTMLElement[] => [
 ];
 
 function controls(): HTMLElement[] {
-  const pair = (a: Action, b: Action): string => `${keyOf(a)}, ${keyOf(b)}`, shown = new Set<Action>(['up', 'down', 'left', 'right', 'spinLeft', 'spinRight', 'cut', 'pause', 'faster', 'slower', 'home', 'next', 'army', 'idle', 'alarm']);
+  const pair = (a: Action, b: Action): string => `${keyOf(a)}, ${keyOf(b)}`, shown = new Set<Action>(['up', 'down', 'left', 'right', 'spinLeft', 'spinRight', 'cut', 'pause', 'faster', 'slower', 'home', 'next', 'army', 'idle', 'alarm', 'point', 'send', 'buttons', 'sight', 'closer', 'further']);
   const table = (rows: [string, string][]): HTMLElement => { const t = el('table'); for (const [k, v] of rows) t.append(el('tr', '', el('td', '', k), el('td', '', v))); return t; };
   return [
     table([
@@ -38,12 +38,16 @@ function controls(): HTMLElement[] {
       ['Right click', 'March, attack an enemy, or guard a friend. Drag to choose which way to face'],
       ['Shift', 'Add to what is picked. With an order: do it after the others. With a building or company: put it at the end of the planned work'],
       ['Ctrl + 1 to 9', 'Name a group. 1 to 9 picks it, and again goes there'],
-      [`${keyOf('up')}${keyOf('left')}${keyOf('down')}${keyOf('right')}, arrows, edges`, `Move the view. The wheel goes closer. ${pair('spinLeft', 'spinRight')} turn it`],
+      [`${keyOf('up')}${keyOf('left')}${keyOf('down')}${keyOf('right')}, arrows, edges`, `Move the view. The wheel, or ${pair('closer', 'further')}, goes closer and further. ${pair('spinLeft', 'spinRight')} turn it`],
       [`Hold ${keyOf('cut')}`, 'Cut the ground open'],
-      [keyOf('alarm'), 'Go to the last alarm'],
+      [keyOf('alarm'), 'Go to the last alarm. Again goes to the one before it'],
       [pair('home', 'next'), 'Your capital, your next town'],
-      [pair('army', 'idle'), 'Every company, companies with nothing to do'],
-      [`${keyOf('pause')}, Esc`, 'Pause'], [pair('slower', 'faster'), 'Slower, faster'],
+      [pair('army', 'idle'), 'Every company, the next company with nothing to do'],
+      ['Small map', 'Click to look there. Right-click sends the picked companies'],
+      [`${keyOf('buttons')}, arrows, Enter`, 'Reach every button without a mouse. Esc goes back to the land'],
+      [keyOf('sight'), 'Look at the next smoke or enemy, the nearest first'],
+      [pair('point', 'send'), 'Without a mouse: click, or right-click, the middle of the view'],
+      [`${keyOf('pause')}, Esc`, 'Pause. Esc first closes what is open'], [pair('slower', 'faster'), 'Slower, faster'],
     ]),
     table((Object.keys(ACTIONS) as Action[]).filter(a => !shown.has(a)).map(a => [keyOf(a), ACTIONS[a][0]])),
   ];

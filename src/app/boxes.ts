@@ -4,6 +4,7 @@ import { TICKS_PER_SECOND } from '../sim/geometry.ts';
 import { QUALITIES, type Quality } from '../render/quality.ts';
 import { button, el } from '../ui/dom.ts';
 import { ACTIONS, bind, keyOf, keys, loadKeys, type Action } from '../ui/keys.ts';
+import { clothsOf, type Colours } from '../render/palette.ts';
 import { TEXT_SIZES } from '../ui/scale.ts';
 import { DESKTOP, openReports, reports, sendUrl } from './crash.ts';
 import { problem, type About, type Saves } from './saves.ts';
@@ -50,9 +51,12 @@ function picks<T>(options: readonly [T, string, string][], now: () => T, choose:
 export function settingsBox(settings: Settings, changed: () => void): HTMLElement {
   const set = <K extends keyof Settings>(key: K) => (v: Settings[K]): void => { settings[key] = v; writeSettings(settings); changed(); };
   const again = (): HTMLElement => { const b = button('Teach me again', () => { settings.learned = []; settings.lessons = true; writeSettings(settings); b.textContent = 'From the next match on'; b.disabled = true; }, 'quiet'); return b; };
+  const swatches = (which: Settings['colours']): HTMLElement[] => clothsOf(which).map(c => { const e = el('i'); e.style.background = `#${c.toString(16).padStart(6, '0')}`; return e; }), hues = el('div', 'hues', ...swatches(settings.colours));
   const box = el('div', 'full how', el('div', 'card', el('h2', '', 'Settings'),
     el('h3', '', 'Picture'), picks(QUALITIES.map(q => [q, ...WORDS[q]] as [Quality, string, string]), () => settings.quality, set('quality')),
     el('h3', '', 'Size of words and buttons'), picks(TEXT_SIZES.map((t, i) => [t, ['Small', 'Usual', 'Large', 'Largest'][i], ''] as [number, string, string]), () => settings.text, set('text'), 'picks four'),
+    el('div', 'halves', el('div', '', el('h3', '', 'Colours of the nations'), picks([['painted', 'As painted', 'Eight colours that suit the land'], ['clear', 'Easy to tell apart', 'For eyes that mix up red and green, or blue and violet. From the next match on']], () => settings.colours, v => { set('colours')(v as Colours); hues.replaceChildren(...swatches(v as Colours)); }), hues),
+      el('div', '', el('h3', '', 'Movement'), picks([[false, 'Usual', 'The view glides from place to place'], [true, 'Less', 'The view jumps, and signs on the screen keep still']], () => settings.still, set('still')))),
     el('div', 'halves', el('div', '', el('h3', '', 'Moving the view'), picks([[true, 'Edges and keys', 'The view also moves when the mouse touches the edge'], [false, 'Keys only', 'The edge of the screen does nothing']], () => settings.edge, set('edge'))),
     el('div', '', el('h3', '', 'Lessons in a match'), picks([[true, 'When something is new', 'Each comes once, when it first matters'], [false, 'None', 'The book under How to play has them all']], () => settings.lessons, set('lessons')))),
     el('div', 'row', button('Change keys', () => box.after(keysBox(settings))), DESKTOP && button('Show error reports', openReports), sendButton(), settings.learned.length > 0 && again(), button('Licences', () => box.after(licencesBox()), 'quiet'), button('Close', () => box.remove()))));
@@ -68,7 +72,7 @@ function licencesBox(): HTMLElement {
 
 /** Click an action, then press its new key. */
 function keysBox(settings: Settings): HTMLElement {
-  const list = el('div', 'keys'), note = el('p', '', 'Click an action, then press its new key.'), off = new AbortController();
+  const list = el('div', 'keys'), note = el('p', '', 'Pick an action, then press its new key.'), off = new AbortController();
   let waiting: Action | null = null;
   const fill = (): void => list.replaceChildren(...(Object.keys(ACTIONS) as Action[]).map(a => {
     const b = el('button', `choice small${a === waiting ? ' on' : ''}`, el('span', '', ACTIONS[a][0]), el('kbd', '', a === waiting ? '...' : keyOf(a)));

@@ -19,6 +19,7 @@ import { belowOffers } from './tunnels.ts';
 import { seaOffers } from './sea.ts';
 import { trekOffers } from './trek.ts';
 import { study } from './study.ts';
+import { townList } from './towns.ts';
 
 /** What the player has picked: their own companies, a town, a road, or nothing at all, which means the nation. */
 export type Picked =
@@ -52,6 +53,9 @@ export interface Offer {
   never?: string;
   /** What it waits for. It can be planned until then. */
   wait?: string;
+  /** How things stand, on a line of its own: in passing, or as a call for help. For cards. */
+  note?: string;
+  alert?: string;
   /** Draws a bar across the foot of the card, this full. From 0 to 1. */
   part?: number;
 }
@@ -70,7 +74,7 @@ const camp: Offers = (_, on) => (on.type === 'army' && on.companies.some(walks)
   ? [{ id: 'build-depot', label: 'Pitch a camp', about: `A camp near the front keeps bread for every company close to it. Costs ${price(BALANCE.depot.cost)}`, does: CAMP }] : []);
 
 /** In the order they stand on the screen. */
-const OFFERS: readonly Offers[] = [belowOffers, study, landmarks, walls, talk, camp, bell, rails, refit, crack, air, standing, landOffers, trekOffers, seaOffers];
+const OFFERS: readonly Offers[] = [townList, belowOffers, study, landmarks, walls, talk, camp, bell, rails, refit, crack, air, standing, landOffers, trekOffers, seaOffers];
 
 /** A town on the road can do nothing but go somewhere else. */
 export const offersFor = (game: Game, on: Picked): Offer[] => (on.type === 'town' && on.town.trek ? trekOffers(game, on) : OFFERS.flatMap(o => o(game, on)));

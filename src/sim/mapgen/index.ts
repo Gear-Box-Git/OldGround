@@ -12,7 +12,7 @@ const FORD = WATER - 0.35;
 
 export interface MapSpec { name: string; about: string; /** Height of the rolling ground. */ hills: number; ridge: number; river: boolean; /** Lone hills by each start, and across the middle. */ knolls: number; /** Old mounds in a match of up to four. Larger lands have more, so that each start has one near by. */ ruins: number }
 export const MAPS: Record<MapKind, MapSpec> = {
-  'two-rivers': { name: 'Two Rivers', about: 'A flat delta where every metre of height counts. Good for learning.', hills: 4, ridge: 0, river: true, knolls: 2, ruins: 0 },
+  'two-rivers': { name: 'Two Rivers', about: 'Flat land between two rivers, where even a low hill helps. Good for learning.', hills: 4, ridge: 0, river: true, knolls: 2, ruins: 0 },
   'broken-ridge': { name: 'The Broken Ridge', about: 'Hills everywhere, so blind spots decide the match.', hills: 20, ridge: 34, river: false, knolls: 1, ruins: 0 },
   'seven-ruins': { name: 'Seven Ruins', about: 'Empty mounds dot the map, each with unknown gifts inside.', hills: 11, ridge: 20, river: true, knolls: 1, ruins: 7 },
 };

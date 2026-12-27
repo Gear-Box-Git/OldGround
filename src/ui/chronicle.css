@@ -16,7 +16,7 @@
 .marches { display: flex; gap: 10px; } .marches .choice { width: 300px; padding: 9px 16px 11px; } .marches .choice b { display: block; font: 700 23px/1.1 var(--title); margin-bottom: 2px; } .marches .choice small { display: block; font-size: 14px; font-weight: 700; color: var(--brick); margin-top: 3px; }
 .marches.one .choice { width: 620px; font-size: 19px; cursor: default; border-top: 0; background: var(--paper); padding: 14px 20px; } .marches.one .choice b { font-size: 26px; }
 .chron .next > button { white-space: nowrap; } .chron .next .go { font-size: 22px; padding: 14px 26px; } .chron .next .also { background: var(--tan); color: var(--ink); }
-.chron .lesson { position: absolute; right: 28px; top: 134px; }
+.chron .lesson { position: absolute; right: 28px; top: 134px; } .chron .lesson.left { right: auto; left: 28px; }
 
 /* Pages */
 .page-of > .card { width: 860px; max-width: calc(100% - 28px); text-align: left; padding: 26px 38px 28px; } .page-of h2 { font-size: 38px; } .page-of .num { font-weight: 700; color: var(--brick); margin: 0; } .page-of p { font-size: 20px; line-height: 1.42; margin-top: 11px; } .page-of .how { font-weight: 700; } .page-of ul { margin: 12px 0 0; padding: 0; list-style: none; } .page-of li { border-left: 5px solid var(--teal); padding: 3px 0 3px 14px; margin-top: 7px; } .page-of .lost li { border-color: var(--red); }
@@ -27,6 +27,6 @@
 .begin > .card { width: 1000px; max-width: calc(100% - 28px); text-align: left; } .begin h2 { text-align: center; } .begin .cols { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 0 28px; } .begin .landview { width: 270px; height: 270px; margin-top: 7px; } .begin .landview canvas { width: 100%; height: 100%; } .begin h3 { margin-top: 12px; } .begin .note { font-size: 16px; }
 
 .tight .chron .where { left: 16px; top: 16px; font-size: 19px; } .tight .chron .where + .corner { left: 16px; top: 72px; } .tight .chron .sofar { right: 16px; top: 16px; font-size: 25px; } .tight .chron .whole { right: 16px; top: 74px; }
-.tight .chron .place { left: 16px; top: 116px; width: 280px; font-size: 16px; padding: 10px 14px; max-height: calc(100% - 270px); } .tight .chron .lesson { right: 16px; top: 116px; } .tight .chron .tag { font-size: 16px; padding: 3px 10px; } .tight .chron .tag.old { font-size: 14px; }
+.tight .chron .place { left: 16px; top: 116px; width: 280px; font-size: 16px; padding: 10px 14px; max-height: calc(100% - 270px); } .tight .chron .lesson { right: 16px; top: 116px; } .tight .chron .lesson.left { right: auto; left: 16px; } .tight .chron .tag { font-size: 16px; padding: 3px 10px; } .tight .chron .tag.old { font-size: 14px; }
 .tight .chron .next { bottom: 16px; gap: 10px; } .tight .marches .choice { width: 252px; font-size: 15px; padding: 6px 12px 8px; } .tight .marches .choice b { font-size: 20px; } .tight .marches.one .choice { width: 500px; font-size: 17px; }
 .tight .page-of > .card { padding: 16px 26px 18px; } .tight .page-of h2 { font-size: 31px; } .tight .page-of p { font-size: 18px; margin-top: 8px; } .tight .begin .choice { font-size: 14px; line-height: 1.18; padding: 5px 11px 6px; } .tight .begin h3 { margin-top: 7px; } .tight .begin .cols { grid-template-columns: 220px minmax(0, 1fr); } .tight .begin .landview { width: 220px; height: 220px; }

@@ -70,7 +70,7 @@ function hopeless(world: World, w: Work, player: PlayerId, ctx: SimContext): str
       if (t.plots[w.plot]) return 'That plot is taken';
       if (plannedPlots(world, t).includes(w.plot)) return 'Something is planned there already';
       if (w.kind === 'dock') { const dry = dockProblem(world.map, t); if (dry) return dry; }
-      return (t.turning?.to ?? t.age) < b.age ? `Needs the ${AGES[b.age].name}` : null;
+      return (t.turning?.to ?? t.age) < b.age ? `${t.name} must reach the ${AGES[b.age].name} first` : null;
     }
     case 'muster': {
       const bad = owned(world, w.townId, player);
@@ -78,7 +78,7 @@ function hopeless(world: World, w: Work, player: PlayerId, ctx: SimContext): str
       const t = findTown(world, w.townId)!, u = UNITS[w.kind];
       if (u.soon) return NOT_YET;
       if (w.standing && (t.turning?.to ?? t.age) < 3) return `Standing troops need the ${AGES[3].name}`;
-      if ((t.turning?.to ?? t.age) < u.age) return `Needs the ${AGES[u.age].name}`;
+      if ((t.turning?.to ?? t.age) < u.age) return `${t.name} must reach the ${AGES[u.age].name} first`;
       return comes(world, t, u.from) || hasMounts(world, player, w.kind, t.turning?.to ?? t.age) ? null : `Needs ${u.from === 'airfield' ? 'an' : 'a'} ${u.from}`;
     }
     case 'add-lane': {

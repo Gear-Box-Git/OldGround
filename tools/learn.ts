@@ -28,7 +28,7 @@ const target = (): Promise<{ x: number; y: number; what: string; hit: boolean } 
   const s = (window as any).oldground.session, p = s.placing;
   if (p?.build) { const t = s.world.towns.find((t: any) => t.id === p.townId), i = [9, 8, 7, 10, 11, 6, 0, 1, 2, 3, 4, 5].find(i => !t.plots[i])!, a = ((i + 0.5) / 12) * Math.PI * 2, at = s.renderer.project(t.x + Math.sin(a) * 18, 9, t.z + Math.cos(a) * 18); return { x: at.x * innerWidth, y: at.y * innerHeight, what: `plot ${i}`, hit: true }; }
   const here = document.querySelector('.tag.here'), e = here ?? document.querySelector('.point'); if (!e) return null;
-  const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = here ? r.bottom + (/good place/.test(here.textContent!) ? 16 : 30) : r.top + r.height / 2, top = document.elementFromPoint(x, y);
+  const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = here ? r.bottom + (/good place/.test(here.textContent!) ? 16 : here.classList.contains('high') ? 64 : 30) : r.top + r.height / 2, top = document.elementFromPoint(x, y);
   return { x, y, what: e.textContent!.slice(0, 40), hit: here ? top?.id === 'land' : e.contains(top) };
 });
 let last = '', stuck = 0, bad = 0;
@@ -46,8 +46,13 @@ for (let turn = 0; turn < 400; turn++) {
   if (now === 'Look around') { await page.mouse.move(640, 300); await page.mouse.wheel(0, 300); continue; }
   if (now === 'March out') {
     const t = await target(); if (t) { await page.mouse.click(t.x, t.y); continue; }
-    if (stuck % 25 === 1) await page.evaluate(() => { const s = (window as any).oldground.session, c = s.world.companies.find((c: any) => c.owner === 0 && !c.scouts); for (let a = 0; a < 40; a++) { const x = c.x + Math.cos(a) * (60 + a * 4), z = c.z + Math.sin(a) * (60 + a * 4), i = Math.floor(z / 4) * s.world.map.size + Math.floor(x / 4); if (x > 20 && z > 20 && x < 490 && z < 490 && s.world.land[i] === 0 && s.world.map.ground[i] < 3) { s.renderer.jump(x, z); s.draw(0.1); break; } } });
-    if (stuck % 25 === 1) await page.mouse.click(640, 340, { button: 'right' });
+    const out = stuck % 25 === 1 && await page.evaluate(() => { const s = (window as any).oldground.session, c = s.world.companies.find((c: any) => c.owner === 0 && !c.scouts); for (let a = 0; a < 40; a++) { const x = c.x + Math.cos(a) * (60 + a * 4), z = c.z + Math.sin(a) * (60 + a * 4), i = Math.floor(z / 4) * s.world.map.size + Math.floor(x / 4); if (x > 20 && z > 20 && x < 490 && z < 490 && s.world.land[i] === 0 && s.world.map.ground[i] < 3) {
+      // A little further, so that the whole company stands outside.
+      const far = 60 + a * 4 + 14, to = { x: c.x + Math.cos(a) * far, z: c.z + Math.sin(a) * far }, j = Math.floor(to.z / 4) * s.world.map.size + Math.floor(to.x / 4);
+      if (s.world.land[j] !== 0 || s.world.map.ground[j] >= 3) continue;
+      s.renderer.jump(to.x, to.z); s.draw(0.1); const p = s.renderer.project(to.x, 2, to.z); return { x: p.x * innerWidth, y: p.y * innerHeight };
+    } } return null; });
+    if (out) await page.mouse.click(out.x, out.y, { button: 'right' });
     continue;
   }
   if (await page.evaluate(() => /out of view/.test(document.querySelector('.guide .wait:not(.hidden)')?.textContent ?? ''))) { await page.keyboard.press('h'); continue; }

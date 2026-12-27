@@ -52,7 +52,7 @@ test('the list takes only what waiting can bring about', () => {
   const b = new Bench(), no = (w: Work): string | null => checkCommand(b.world, plan(w), b.ctx);
   b.run(1, plan(house(b, 3, 'barracks')));
   store(b, {});
-  expect(no(house(b, 3))).toMatch(/planned there|taken/); expect(no(house(b, 99))).toBe('There is no such plot'); expect(no(house(b, 4, 'stable'))).toBe('Needs the Bronze Age');
+  expect(no(house(b, 3))).toMatch(/planned there|taken/); expect(no(house(b, 99))).toBe('There is no such plot'); expect(no(house(b, 4, 'stable'))).toBe('Orumai must reach the Bronze Age first');
   expect(no({ ...house(b, 4), townId: b.world.towns[1].id } as Work)).toBe('That is not your town');
   expect(no({ type: 'found-town', fromId: b.town.id, x: b.town.x + 5, z: b.town.z })).toBe('Too close to another town');
   for (let i = 0; i < 40; i++) b.run(1, plan(spears(b)));

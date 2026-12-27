@@ -31,7 +31,10 @@ export const outdated = (c: Company, age: number): boolean => !c.scouts && age >
 export function refitOffer(world: World, c: Company): { town: Town; cost: Partial<Goods>; men: number; better: boolean } | string {
   if (c.scouts) return 'Scouts carry all they need';
   if (c.state === 'mustering') return 'They are getting ready';
-  if (c.state === 'broken' || c.state === 'fighting' || c.state === 'digging' || aloft(c)) return 'Not now';
+  if (c.state === 'broken') return 'They are running for their lives';
+  if (c.state === 'fighting') return 'They are fighting';
+  if (c.state === 'digging') return 'They are digging';
+  if (aloft(c)) return 'They are in the air';
   const t = townFor(world, c);
   if (!t) return 'Bring them to one of your towns first';
   if (t.age < 3) return `${t.name} must reach the ${AGES[3].name} first`;

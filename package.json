@@ -32,6 +32,7 @@
     "below": "tsx tools/below.ts",
     "ui": "tsx tools/ui.ts",
     "learn": "tsx tools/learn.ts",
+    "hand": "tsx tools/hand.ts",
     "story": "tsx tools/story.ts",
     "frames": "tsx tools/frames.ts",
     "listen": "tsx tools/listen.ts",

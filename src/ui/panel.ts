@@ -39,7 +39,7 @@ export interface Game {
   /** Town being cut open, or null. */
   cutTown: number | null;
   /** The list open above the selected town's buttons. */
-  menu: 'none' | 'build' | 'muster' | 'clear' | 'landmark' | 'old-landmarks' | 'read' | 'gifts';
+  menu: 'none' | 'build' | 'muster' | 'clear' | 'landmark' | 'old-landmarks' | 'read' | 'gifts' | 'towns';
   /** The list to call people up offers standing troops, not farmers. */
   standing: boolean;
   /** Set while the next click on the land places something. */

@@ -52,7 +52,7 @@ class Desk {
     this.sound = new Sound(world, 0, true);
     // As many instruments remember as the story has reached ages.
     playScreen('chronicle', 1 + Math.max(0, ...world.towns.map(t => t.age)));
-    slab.setQuality(table.settings.quality);
+    slab.setQuality(table.settings.quality); slab.glides = !table.settings.still;
     const eye = {
       project: (x: number, z: number, up: number) => { const p = place(x, z); return slab.project(p.x, p.z, up); },
       march: (to: { x: number; z: number } | null, from: { x: number; z: number } | null) => slab.march(to && place(to.x, to.z), from && place(from.x, from.z)),
@@ -200,7 +200,7 @@ export class Chronicles {
     }, 'quiet');
   }
 
-  setQuality(): void { this.desk?.slab.setQuality(this.table.settings.quality); this.desk?.fit(); }
+  setQuality(): void { if (this.desk) this.desk.slab.glides = !this.table.settings.still; this.desk?.slab.setQuality(this.table.settings.quality); this.desk?.fit(); }
   /** Something else takes the screen. */
   close(): void { this.desk?.dispose(); this.desk = null; this.shown = null; }
 }

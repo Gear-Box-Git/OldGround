@@ -43,7 +43,7 @@ interface Row { root: HTMLElement; update(game: Game, ways: Ways): void }
 
 /** A name and how far along it is, as one line. */
 const progress = (world: World, w: Ways, seen: boolean): string => {
-  const parts = [`${w.conquest.have} of ${w.conquest.need} capitals`, `owns ${Math.floor(w.view.have * 100)}% of the land`];
+  const parts = [`holds ${w.conquest.have} of ${w.conquest.need} rival ${w.conquest.need > 1 ? 'capitals' : 'capital'}`, `owns ${Math.floor(w.view.have * 100)}% of the land`];
   if (w.roots) parts.splice(1, 0, seen ? `${w.roots.have} of ${w.roots.need} gifts` : 'gifts unknown');
   return world.outcome ? '' : parts.join(', ');
 };
@@ -92,9 +92,9 @@ export class RivalsPanel implements Panel {
   private ways({ world, me }: Game): void {
     const w = waysOf(world, world.players[me].team), V = BALANCE.victory;
     const lines: [string, string, string, number][] = [
-      ['Conquest', `${w.conquest.have} of ${w.conquest.need} rival capitals`, `Hold every rival’s first capital for ${V.conquestSeconds / 60} minutes`, w.conquest.have / Math.max(1, w.conquest.need)],
-      ...(w.roots ? [['Deep roots', `${w.roots.have} of ${w.roots.need} gifts${w.roots.lastAge ? '' : `, then the ${AGES[6].name}`}`, `Reach the ${AGES[6].name} and keep all eighteen gifts under your capital whole for ${V.deepRootsSeconds / 60} minutes`, w.roots.have / w.roots.need] as [string, string, string, number]] : []),
-      ['Long view', `${Math.floor(w.view.have * 100)}% of the land, of ${Math.round(w.view.need * 100)}%${w.view.waits === null ? '' : `, then the ${AGES[w.view.waits].name}`}`, `${viewOpens(world) > 0 ? `Reach the ${AGES[viewOpens(world)].name} and own` : 'Own'} ${world.config.chronicle ? 'enough' : `${Math.round(w.view.need * 100)}%`} of the land for ${V.longViewSeconds / 60} minutes${world.config.chronicle ? `, and more than your rivals. The longer the war lasts, the less it takes: ${Math.round(V.longViewWar.perMinute * 100)}% less with each minute, down to ${Math.round(V.longViewWar.least * 100)}%, and after ${V.longViewWar.anyAge} minutes it is open in any age` : ''}${viewKeeps(world) < w.view.need ? `. Once that runs, ${Math.round(viewKeeps(world) * 100)}% keeps it going` : ''}. You own what your towns and lookouts see, unless a rival’s town sees it better`, w.view.have / w.view.need],
+      ['Conquest', `${w.conquest.have} of ${w.conquest.need} rival ${w.conquest.need > 1 ? 'capitals' : 'capital'}`, `Hold every rival’s first capital for ${V.conquestSeconds / 60} minutes`, w.conquest.have / Math.max(1, w.conquest.need)],
+      ...(w.roots ? [['Deep roots', `${w.roots.have} of ${w.roots.need} gifts${w.roots.lastAge ? '' : `. Opens in the ${AGES[6].name}`}`, `Reach the ${AGES[6].name} and keep all eighteen gifts under your capital whole for ${V.deepRootsSeconds / 60} minutes`, w.roots.have / w.roots.need] as [string, string, string, number]] : []),
+      ['Long view', `${Math.floor(w.view.have * 100)}% of the land, needs ${Math.round(w.view.need * 100)}%${w.view.waits === null ? '' : `. Opens in the ${AGES[w.view.waits].name}`}`, `${viewOpens(world) > 0 ? `Reach the ${AGES[viewOpens(world)].name} and own` : 'Own'} ${world.config.chronicle ? 'enough' : `${Math.round(w.view.need * 100)}%`} of the land for ${V.longViewSeconds / 60} minutes${world.config.chronicle ? `, and more than your rivals. The longer the war lasts, the less it takes: ${Math.round(V.longViewWar.perMinute * 100)}% less with each minute, down to ${Math.round(V.longViewWar.least * 100)}%, and after ${V.longViewWar.anyAge} minutes it is open in any age` : ''}${viewKeeps(world) < w.view.need ? `. Once that runs, ${Math.round(viewKeeps(world) * 100)}% keeps it going` : ''}. You own what your towns and lookouts see, unless a rival’s town sees it better`, w.view.have / w.view.need],
     ];
     if (this.mine.children.length !== lines.length) this.mine.replaceChildren(...lines.map(([name, , about]) => tip(el('div', 'way', el('b', '', name), el('span'), el('div', 'bar', el('i'))), () => about)));
     lines.forEach(([, have, , part], i) => { const e = this.mine.children[i]; setText(e.children[1] as HTMLElement, have); (e.querySelector('i') as HTMLElement).style.width = `${Math.min(100, part * 100).toFixed(0)}%`; });
@@ -124,10 +124,13 @@ export class RivalsPanel implements Panel {
         // Without trade to lose, breaking a word costs nothing more.
         const early = !!pact && !pact.ending && !banned && isEarly(world, pact);
         if (!early && this.sure === p.id) this.sure = null;
-        const next = !p.alive || !met ? '' : pact?.ending ? 'ending' : `${pact?.kind} ${banned} ${early} ${this.sure === p.id}`;
+        // A computer never agrees to anything once two sides are left, so there is nothing to offer.
+        const last = !pact && p.controller === 'computer' && new Set(world.players.filter(o => o.alive).map(o => o.team)).size < 3;
+        const next = !p.alive || !met ? '' : last ? 'last' : pact?.ending ? 'ending' : `${pact?.kind} ${banned} ${early} ${this.sure === p.id}`;
         if (next !== key) {
           key = next; live = []; acts.replaceChildren();
-          if (next && !pact?.ending) {
+          if (last && next) acts.append(el('p', 'far', 'Only two sides are left, so one of you must win. There are no more pacts'));
+          else if (next && !pact?.ending) {
             if (this.sure === p.id) acts.append(el('p', 'cost', `You gave your word for ${PACTS.promise / 60} minutes. Break it now and you and ${p.name} never trade again. The pact ends ${PACTS.notice} seconds later.`),
               order('Break it', 'Ends the pact and your trade with them for good', () => ({ type: 'break-pact', to: p.id, why: null }), 'break'), button('Keep it', () => { this.sure = null; }, 'quiet'));
             else {

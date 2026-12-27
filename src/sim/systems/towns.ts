@@ -10,7 +10,7 @@ import { cellOf, findTown, inside, moundFoot, seconds, shapeMound, stepsOf, TICK
 import { hasPath } from '../path.ts';
 import { addTown, joinRoad, fullWalls } from '../spawn.ts';
 import { dockProblem } from '../water.ts';
-import { byLandmark, countBuildings, giftLevel, homesIn, peopleOf } from '../town.ts';
+import { byLandmark, countBuildings, giftLevel, handsShort, homesIn, peopleOf } from '../town.ts';
 import { GIFT_KINDS, Ground, type Age, type BuildingKind, type GiftKind, type Goods, type Rare, type Town, type World } from '../types.ts';
 import { landmarkGap } from './landmarks.ts';
 import { ALL, lacks, NOT_YET, pay, priced, type SimContext, type System } from './system.ts';
@@ -39,7 +39,7 @@ export function turningNeeds(world: World, town: Town): { to: Age; reason: strin
   if (town.age >= world.config.maxAge) reason = 'This is the last age of the match';
   else if (town.turning) reason = 'The Turning has begun';
   else if (!town.capital && town.age >= (world.towns.find(t => t.owner === town.owner && t.capital)?.age ?? 0)) reason = 'The capital must turn first';
-  else if (town.people < a.people) reason = `Needs ${a.people} people at home`;
+  else if (town.people < a.people) reason = handsShort(world, town, 0, a.people);
   else reason = lacks(world.players[town.owner].goods, a.cost);
   if (!reason && town.plots.filter(p => p && p.progress >= 1 && isGift(p.kind)).length < BALANCE.turning.burials) reason = `Needs three finished buildings to ${town.wagons ? 'load' : 'bury'}`;
   return { to, reason };
@@ -83,7 +83,7 @@ export const towns: System = {
         if (t.plots[c.plot]) return 'That plot is taken';
         if (c.kind === 'dock') { const dry = dockProblem(world.map, t); if (dry) return dry; }
         if (t.turning) return 'Wait for the Turning to end';
-        if (t.age < b.age) return `Needs the ${AGES[b.age].name}`;
+        if (t.age < b.age) return `${t.name} must reach the ${AGES[b.age].name} first`;
         return lacks(world.players[c.player].goods, buildCost(world, c.player, c.kind));
       },
       run(world, c) {
@@ -123,7 +123,7 @@ export const towns: System = {
         if (bad) return bad;
         const mine = world.towns.filter(t => t.owner === c.player && !t.free);
         if (mine.length >= BALANCE.town.max) return 'A nation holds six towns at most';
-        const people = findTown(world, c.fromId)!.people < BALANCE.town.settlers + 6 ? `Needs ${BALANCE.town.settlers + 6} people at home` : null;
+        const people = handsShort(world, findTown(world, c.fromId)!, BALANCE.town.settlers, 6);
         return siteProblem(world, ctx, c.player, c.x, c.z, people ?? lacks(world.players[c.player].goods, foundCost(world, c.player)));
       },
       run(world, c, ctx) {

@@ -31,10 +31,10 @@ export interface GiftData { name: string; gives: string; again: string }
 
 /** `gives` is the first burial; `again` is what each further burial of the same kind adds. */
 export const GIFTS: Record<GiftKind, GiftData> = {
-  granary: { name: 'Granary', gives: 'First 20 people eat free', again: '15 more eat free' },
-  barracks: { name: 'Barracks', gives: 'New soldiers start trained', again: 'They start one rank higher' },
-  kiln: { name: 'Kiln', gives: 'Walls mend themselves', again: 'They mend twice as fast' },
-  market: { name: 'Market', gives: 'Passing traders pay a toll', again: 'The toll grows as much again' },
+  granary: { name: 'Granary', gives: 'First 20 people eat free', again: 'Another 15 people eat free' },
+  barracks: { name: 'Barracks', gives: 'New soldiers start trained', again: 'New soldiers start one rank higher still' },
+  kiln: { name: 'Kiln', gives: 'Walls mend themselves', again: 'Walls mend faster still' },
+  market: { name: 'Market', gives: 'Passing traders pay a toll', again: 'Each one adds as much toll as the first' },
   well: { name: 'Well', gives: 'The town never starves, even in a siege', again: 'People arrive a quarter sooner' },
-  shrine: { name: 'Shrine', gives: 'Nobody flees near this town', again: 'It still holds when one of them is broken' },
+  shrine: { name: 'Shrine', gives: 'Nobody flees near this town', again: 'If one is broken, the other still works' },
 };

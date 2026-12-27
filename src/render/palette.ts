@@ -15,6 +15,24 @@ export const TEAMS: readonly { cloth: number; glow: number; name: string }[] = [
   { cloth: 0x3b3431, glow: 0x9a8c84, name: 'black' },
 ];
 
+/** Colours that stay apart for every kind of eye. They differ in lightness as well as in hue (tests/colours.test.ts). */
+const CLEAR: readonly { cloth: number; glow: number; name: string }[] = [
+  { cloth: 0x12898f, glow: 0xa6fdeb, name: 'turquoise' },
+  { cloth: 0xe8590c, glow: 0xff8a47, name: 'orange' },
+  { cloth: 0x102a83, glow: 0x5b78e0, name: 'dark blue' },
+  { cloth: 0xf2c211, glow: 0xffe27a, name: 'yellow' },
+  { cloth: 0x1f1b1a, glow: 0x5e5856, name: 'black' },
+  { cloth: 0x7fb8f5, glow: 0xbfcffe, name: 'pale blue' },
+  { cloth: 0x7a4a21, glow: 0xa8713f, name: 'brown' },
+  { cloth: 0x9b59d0, glow: 0xc79bee, name: 'violet' },
+];
+const PAINTED = TEAMS.map(t => ({ ...t }));
+export type Colours = 'painted' | 'clear';
+/** Changes the colours of all nations. A match keeps the paint it was made with, so do it before one starts. */
+export function teamColours(which: Colours): void { TEAMS.forEach((t, i) => { Object.assign(t, (which === 'clear' ? CLEAR : PAINTED)[i]); }); }
+/** The cloth of all eight, to show before anyone wears it. */
+export const clothsOf = (which: Colours): number[] => (which === 'clear' ? CLEAR : PAINTED).map(t => t.cloth);
+
 export const LAYER_COLOURS: Record<Age, number> = {
   0: 0xc4914c, 1: 0xa85a34, 2: 0xb8a67d, 3: 0x5d4a45, 4: 0x7f3527, 5: 0x8d8579, 6: 0x6f8d99,
 };

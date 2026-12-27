@@ -15,6 +15,7 @@ import { sectionAngle, STORM_TICKS } from '../sim/systems/siege.ts';
 import { turned } from '../sim/town.ts';
 import { canSee, knownTowns, knowsFind, sightAt } from '../sim/view.ts';
 import type { Company } from '../sim/index.ts';
+import { seatOf } from '../sim/systems/victory.ts';
 import { cutReached, roomHeight, roomPosition } from '../render/layers/cutaway.ts';
 import { topOf } from '../render/models/landmarks.ts';
 import { el } from './dom.ts';
@@ -53,7 +54,7 @@ export class LabelPanel implements Panel {
         else if (t.turning && seen) pin(`t${t.id}`, `${t.name}, new ${AGES[t.turning.to].hall}, ${Math.round(turned(t) * 100)}%`, t.x, y, t.z, rival ? 'red' : 'dark');
         else if (t.storm && seen) pin(`t${t.id}`, `${t.name} is falling, ${Math.round((t.storm.ticks / STORM_TICKS) * 100)}%`, t.x, y, t.z, rival ? 'dark' : 'red');
         else if (isCutOff(t) && seen) pin(`t${t.id}`, `${t.name}, cut off and starving`, t.x, y, t.z, rival ? 'dark' : 'red');
-        else pin(`t${t.id}`, t.name + (rival || t.owner !== me && !t.free ? `, ${rival ? calm(t.owner) ? `${world.players[t.owner].name}, at peace` : t.capital ? 'rival capital' : 'rival town' : `${world.players[t.owner].name}, ally`}` : t.free ? ', free town' : t.capital ? ', capital' : ''), t.x, y, t.z, rival && !calm(t.owner) ? 'red' : '');
+        else pin(`t${t.id}`, t.name + (rival || t.owner !== me && !t.free ? `, ${rival ? calm(t.owner) ? `${world.players[t.owner].name}, at peace` : seatOf(world, t.owner) === t ? `capital of ${world.players[t.owner].name}` : world.players[t.owner].name : `${world.players[t.owner].name}, ally`}` : t.free ? ', free town' : t.capital ? ', capital' : ''), t.x, y, t.z, rival && !calm(t.owner) ? 'red' : '');
         // The two weakest sections say enough. All eight would hide the town.
         if (seen) t.walls.map((h, i) => ({ h, i })).filter(({ h }) => h > 0 && h <= AGES[t.age].wall * 0.97).sort((a, b) => a.h - b.h).slice(0, 2).forEach(({ h, i }) => {
           const full = AGES[t.age].wall;
