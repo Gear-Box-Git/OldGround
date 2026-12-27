@@ -42,7 +42,7 @@ export class TopPanel implements Panel {
     tip(this.soil, () => {
       const t = shownTown(game); if (!t) return '';
       const gifts = t.layers.flatMap(l => l.buried.filter(b => !b.broken).map(b => GIFTS[b.kind].name.toLowerCase()));
-      return `${gifts.length ? `Under ${t.name}: ${listed(gifts)}` : `Nothing lies under ${t.name} yet`}. Click, or hold ${keyOf('cut')}, to cut the ground open`;
+      return `${gifts.length ? `Under ${t.name}: ${listed(gifts)}` : `Nothing lies under ${t.name} yet`}${t.layers.some(l => l.buried.some(b => b.broken)) ? '. The ! marks a gift that is broken' : ''}. Click, or hold ${keyOf('cut')}, to cut the ground open`;
     });
     this.soil.addEventListener('click', () => { if (!game.burying) game.cutTown = game.cutTown === null ? shownTown(game)?.id ?? null : null; this.soil.blur(); });
     this.clock.addEventListener('click', () => { pace.next(); this.clock.blur(); });

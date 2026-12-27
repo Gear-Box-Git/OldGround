@@ -36,6 +36,6 @@ export const crack: Offers = (_, on) => {
 /** Changes the list between farmers who are called up and people who stay soldiers. */
 export const standing: Offers = (game, on) => {
   if (on.type !== 'town' || on.town.age < 3 || game.menu !== 'muster') return [];
-  const about = game.standing ? 'Call up farmers again. They cost less and ask no pay, but they are missing from the fields' : `Soldiers for good. They cost half as much again, start a rank higher and need no home here, but each company wants ${price(LATER.standing.pay)} a minute`;
+  const about = game.standing ? 'Call up farmers again. They cost less and ask no pay, but they are missing from the fields' : `Soldiers for good. They cost one and a half times as much, start a rank higher and need no home here, but each company wants ${price(LATER.standing.pay)} a minute`;
   return [{ id: 'standing', label: game.standing ? 'Farmers' : 'Standing troops', about, does: () => { game.standing = !game.standing; } }];
 };

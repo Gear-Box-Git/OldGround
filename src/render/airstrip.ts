@@ -2,7 +2,8 @@
 import { dist } from '../sim/core/dmath.ts';
 import { SITE } from '../sim/data/landmarks.ts';
 import { cellOf, inside, moundFoot, stepsOf } from '../sim/geometry.ts';
-import { Ground, type Town, type World } from '../sim/types.ts';
+import { aloft } from '../sim/systems/air.ts';
+import { Ground, type Company, type Town, type World } from '../sim/types.ts';
 import { landAt } from './ground.ts';
 
 export interface Airstrip { x: number; z: number; /** Along the strip. */ dx: number; dz: number; /** Away from the town. */ ox: number; oz: number; /** Whether there is room for sheds behind it. */ sheds: boolean }
@@ -74,3 +75,12 @@ export const parked = (s: Airstrip, i: number): { x: number; z: number; turn: nu
   const side = i < 6 ? 1 : -1, along = (i % 6 - 2.5) * 8.3, off = side * (STRIP.wide / 2 + 5);
   return { x: s.x + s.dx * along + s.ox * off, z: s.z + s.dz * along + s.oz * off, turn: Math.atan2(-s.ox * side, -s.oz * side) + 0.35 };
 };
+
+/** Where a company is drawn. Aircraft at rest stand on their strip and not in the middle of the town. */
+export function standsAt(world: World, c: Company): { x: number; z: number } {
+  if (c.kind !== 'planes' || aloft(c)) return c;
+  const home = world.towns.find(t => t.id === c.homeId), strip = home && airstrip(world, home);
+  if (!strip) return c;
+  const first = world.companies.filter(o => o.kind === 'planes' && o.homeId === c.homeId && o.id < c.id).reduce((n, o) => n + o.maxMen, 0);
+  return parked(strip, first + Math.floor(c.men / 2)) ?? c;
+}

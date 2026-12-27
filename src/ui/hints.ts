@@ -28,7 +28,7 @@ const WHEN: Record<BuildingKind, string> = {
   airfield: 'Aircraft without an airfield are lost, so guard it, or build two',
 };
 export function buildingHint(kind: BuildingKind): string {
-  return [`${WHEN[kind]}.`, isGift(kind) && `Buried in a Turning: ${low(GIFTS[kind].gives)}. Each one after that: ${low(GIFTS[kind].again)}.`, `Takes ${BUILDINGS[kind].time} seconds.`].filter(Boolean).join('\n');
+  return [`${WHEN[kind]}.`, isGift(kind) && `Buried in a Turning: ${low(GIFTS[kind].gives)}. Each one after that: ${low(GIFTS[kind].again)}.`, !isGift(kind) && 'It cannot be buried in a Turning.', `Takes ${BUILDINGS[kind].time} seconds.`].filter(Boolean).join('\n');
 }
 
 /** How to use them well. */

@@ -90,8 +90,10 @@ export class Story {
   }
 
   /** The lines that matter most, in the order they happened. */
-  told(most = TOLD): Line[] {
-    return this.tale.lines.map((l, i) => ({ l, i })).sort((a, b) => b.l.weight - a.l.weight || a.i - b.i).slice(0, most).sort((a, b) => a.l.tick - b.l.tick || a.i - b.i).map(x => x.l);
+  told(most = TOLD, me = -1): Line[] {
+    // Your own ages are the spine of the story, so none of them is left out.
+    const weight = (l: Line): number => (l.who === me && l.weight === 7 ? 9 : l.weight);
+    return this.tale.lines.map((l, i) => ({ l, i })).sort((a, b) => weight(b.l) - weight(a.l) || a.i - b.i).slice(0, most).sort((a, b) => a.l.tick - b.l.tick || a.i - b.i).map(x => x.l);
   }
 }
 
@@ -125,15 +127,16 @@ function column(t: Town, w: World): HTMLElement {
   return soil;
 }
 
-export function endBox(w: World, me: number, story: Story, buttons: { /** Null when there is no such match to start again. */ again: (() => void) | null; look(): void; leave(): void; /** What leaving is called. */ leaving?: string }): HTMLElement {
+export function endBox(w: World, me: number, story: Story, buttons: { /** Null when there is no such match to start again. */ again: (() => void) | null; look(): void; leave(): void; /** What leaving is called. */ leaving?: string; /** A match to try next. */ next?: HTMLElement | null }): HTMLElement {
   const over = w.outcome !== null, { title, text } = ending(w, me);
   const tallest = [...w.towns].sort((a, b) => b.layers.length - a.layers.length || Number(b.owner === me) - Number(a.owner === me)).filter(t => t.layers.length).slice(0, 4);
-  const lines = el('ol', 'tale', ...story.told().map(l => { const li = el('li', '', el('em', '', clock(l.tick)), l.text); if (l.who !== null) li.style.borderColor = hex(TEAMS[l.who].cloth); return li; }));
+  const lines = el('ol', 'tale', ...story.told(TOLD, me).map(l => { const li = el('li', '', el('em', '', clock(l.tick)), l.text); if (l.who !== null) li.style.borderColor = hex(TEAMS[l.who].cloth); return li; }));
   const rows: [string, (t: Tale['totals'][number]) => number][] = [['Most people', t => t.people], ['Most towns', t => t.towns], ['Companies called up', t => t.companies], ['Companies broken', t => t.broken], ['Carts lost', t => t.carts]];
-  const table = el('table', `totals${w.players.filter(p => !p.role).length > 4 ? ' many' : ''}`, el('tr', '', el('th'), ...w.players.filter(p => !p.role).map(p => { const th = el('th', '', p.name); th.style.color = hex(TEAMS[p.id].cloth); return th; })),
+  const table = el('table', `totals${w.players.filter(p => !p.role).length > 4 ? ' many' : ''}`, el('tr', '', el('th'), ...w.players.filter(p => !p.role).map(p => { const th = el('th', '', p.name); th.style.borderBottom = `4px solid ${hex(TEAMS[p.id].cloth)}`; return th; })),
     ...rows.map(([label, of]) => el('tr', '', el('td', '', label), ...story.tale.totals.filter((_, i) => !w.players[i].role).map(t => el('td', '', number(of(t)))))));
   const box = el('div', 'full end', el('div', 'card', el('h2', '', title), el('p', '', text),
     el('div', 'endgrid', lines, el('div', '', tallest.length ? el('div', 'columns', ...tallest.map(t => column(t, w))) : null, table)),
-    el('div', 'row', buttons.again && button('Play again', () => { box.remove(); buttons.again!(); }), button(over ? 'Look at the land' : 'Watch the others', () => { box.remove(); buttons.look(); }), button(buttons.leaving ?? 'Title', () => { box.remove(); buttons.leave(); }))));
+    buttons.next,
+    el('div', 'row', buttons.again && button(over ? 'The same again' : 'Try again', () => { box.remove(); buttons.again!(); }, buttons.next ? 'quiet' : ''), button(over ? 'Look at the land' : 'Watch the others', () => { box.remove(); buttons.look(); }, 'quiet'), button(buttons.leaving ?? 'Title', () => { box.remove(); buttons.leave(); }, 'quiet'))));
   return box;
 }

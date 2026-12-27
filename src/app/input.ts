@@ -1,10 +1,13 @@
 /** Mouse and keyboard on the land. */
 import { dist } from '../sim/core/dmath.ts';
+import { BALANCE } from '../sim/data/balance.ts';
+import { RARES_DATA } from '../sim/data/rares.ts';
 import { SITE } from '../sim/data/landmarks.ts';
 import { atPeace, plotPosition, TOWN_RADIUS } from '../sim/geometry.ts';
 import { plannedPlots } from '../sim/systems/plans.ts';
 import { nothingToDig } from '../sim/systems/tunnels.ts';
-import { canSee, knowsTown } from '../sim/view.ts';
+import { canSee, knowsDeposit, knowsTown, visibleCompanies } from '../sim/view.ts';
+import { standsAt } from '../render/airstrip.ts';
 import { groundAt } from '../render/ground.ts';
 import type { Mark } from '../render/view.ts';
 import type { CommandBody, Company, Town } from '../sim/index.ts';
@@ -16,6 +19,7 @@ import { press } from '../ui/press.ts';
 import { actionFor, type Action } from '../ui/keys.ts';
 import type { Game, Spot } from '../ui/panel.ts';
 import { scale } from '../ui/scale.ts';
+import { cross, isWay, Walk } from '../ui/walk.ts';
 import { choosing, chooseUnder } from '../ui/tunnels.ts';
 
 type At = { clientX: number; clientY: number };
@@ -35,10 +39,19 @@ export class Input {
   private readonly options: InputOptions;
   private orders: Mark[] = [];
   private clicked = { at: 0, id: -1 };
+  private placed = false;
+  /** When the order for a new town went out. */
+  private founding: { tick: number; id: number } | null = null;
+  private sights: { at: number; who: number; seen: Spot[] } = { at: -1e9, who: -1, seen: [] };
+  /** For players without a mouse: the buttons, and the cross that points at the land. */
+  private readonly walk = new Walk();
+  private readonly cross = cross();
+  private byKeys = false;
+  private menu = '';
 
   constructor(game: Game, canvas: HTMLCanvasElement, ui: HTMLElement, options: InputOptions) {
     this.game = game; this.options = options;
-    ui.append(this.band);
+    ui.append(this.band, this.cross);
     const o = { signal: this.off.signal };
     canvas.addEventListener('contextmenu', e => e.preventDefault(), o);
     canvas.addEventListener('wheel', e => { e.preventDefault(); game.renderer.zoomBy(Math.exp(Math.max(-1, Math.min(1, e.deltaY / 100)) * 0.14)); }, { ...o, passive: false });
@@ -66,6 +79,9 @@ export class Input {
     canvas.addEventListener('pointercancel', () => { this.down = this.aim = null; this.band.classList.add('hidden'); }, o);
     canvas.addEventListener('pointerleave', () => { this.mouse = { x: -1, y: -1 }; game.hovered = null; }, o);
     addEventListener('keydown', e => this.key(e), o);
+    // The mouse is back.
+    addEventListener('pointermove', e => { if (e.movementX || e.movementY) this.keysOnly(false); }, o);
+    addEventListener('pointerdown', () => { this.keysOnly(false); }, o);
     addEventListener('keyup', e => { this.held.delete(e.code); if (actionFor(e.code) === 'cut' && !game.burying) game.cutTown = null; }, o);
     addEventListener('blur', () => { this.held.clear(); if (!game.burying) game.cutTown = null; this.mouse = { x: -1, y: -1 }; }, o);
   }
@@ -73,7 +89,8 @@ export class Input {
   /** Steps out of whatever is open: placing, the Turning, then a list. False when nothing was. */
   back(): boolean {
     const { game } = this;
-    if (game.placing) game.placing = null;
+    if (this.walk.walking) this.walk.stop();
+    else if (game.placing) game.placing = null;
     else if (game.burying) stopTurning(game);
     else if (game.menu !== 'none') game.menu = 'none';
     // The Study button leaves the ground open.
@@ -89,7 +106,7 @@ export class Input {
     const g = this.ground(e), { world, me } = this.game;
     if (!g) return null;
     let best: number | null = null, bd = 7;
-    for (const c of world.companies) if (canSee(world, me, c)) { const d = dist(c.x, c.z, g.x, g.z); if (d < bd) { bd = d; best = c.id; } }
+    for (const c of world.companies) if (canSee(world, me, c)) { const at = standsAt(world, c), d = dist(at.x, at.z, g.x, g.z); if (d < bd) { bd = d; best = c.id; } }
     if (best !== null) return best;
     const town = world.towns.find(t => knowsTown(world, me, t) && dist(t.x, t.z, g.x, g.z) < TOWN_RADIUS);
     if (town) return town.id;
@@ -102,6 +119,15 @@ export class Input {
       if (d < bd) { bd = d; best = r.id; }
     }
     return best;
+  }
+
+  /** A town you have just founded is picked, because what you build next is meant for it. */
+  private greet(): void {
+    const { game } = this, { world, me } = game;
+    if (this.founding === null) return;
+    const t = world.towns.find(t => t.owner === me && t.id >= this.founding!.id);
+    if (t) { this.founding = null; if (game.menu === 'none' && !game.placing && !game.burying && !picked(game).length) game.select([t.id]); }
+    else if (world.tick > this.founding.tick + 20) this.founding = null;
   }
 
   /** The free plot under a point, or the nearest one within reach. */
@@ -123,14 +149,15 @@ export class Input {
   }
   /** Places it, or plans it when it has to wait. `more` puts it at the end of the plans and keeps the hand full for another building. */
   private place(body: CommandBody | null, more: boolean): void {
-    const { game } = this;
+    const { game } = this, now = body?.type === 'found-town' && prospect(game, body).wait === null;
     if (!body) return;
     if (isWork(body)) { if (!arrange(game, body, more)) return; }
     else { const why = game.why(body); if (why) { game.tell(why, { bad: true }); return; } game.send(body); }
     if (!more || body.type !== 'build') { game.placing = null; game.menu = 'none'; }
+    if (now) this.founding = { tick: game.world.tick, id: game.world.nextId };
   }
 
-  private pick(e: PointerEvent): void {
+  private pick(e: At & { shiftKey: boolean; timeStamp: number }): void {
     const { game } = this, { world, me } = game, d = this.down;
     this.down = null; this.band.classList.add('hidden');
     if (!d || game.burying) return;
@@ -155,13 +182,13 @@ export class Input {
     const { world, me, renderer } = this.game;
     return world.companies.filter(c => {
       if (c.owner !== me || c.state === 'broken') return false;
-      const p = renderer.project(c.x, groundAt(world.map, c.x, c.z) + 1, c.z);
+      const at = standsAt(world, c), p = renderer.project(at.x, groundAt(world.map, at.x, at.z) + 1, at.z);
       return p && p.x * innerWidth >= x0 && p.x * innerWidth <= x1 && p.y * innerHeight >= y0 && p.y * innerHeight <= y1;
     });
   }
 
   /** Right click: attack an enemy, guard a friend, or march there. Drag to choose which way to face. */
-  private order(e: PointerEvent): void {
+  private order(e: At & { shiftKey: boolean }): void {
     const { game } = this, { world, me } = game, from = this.aim, to = this.ground(e);
     this.aim = null;
     const group = picked(game), companyIds = group.map(c => c.id);
@@ -207,6 +234,8 @@ export class Input {
       const seen = body && isWork(body) ? prospect(game, body) : null;
       game.siteProblem = !body ? (p !== 'town' && p.none) || 'Point at your land' : seen ? seen.never : game.why(body);
       game.siteWaits = seen?.wait ?? null;
+      // A town may not cover what is rare, so the ground to keep off shows.
+      if (p === 'town') for (const d of game.world.map.deposits) if (d.good in RARES_DATA && knowsDeposit(game.world, game.me, d) && g && dist(d.x, d.z, g.x, g.z) < 90) out.push({ kind: 'bad', x: d.x, z: d.z, fx: 0, fz: 0, age: 0, size: BALANCE.rares.clear });
       if (p !== 'town') for (const s of p.spots ?? []) out.push({ kind: 'plot', x: s.x, z: s.z, fx: 0, fz: 0, age: 0, size: 2.2 });
       // An old mound is taken whole, so the ring lies round it.
       const ruin = body?.type === 'settle-ruin' ? game.world.ruins.find(r => r.id === body.ruinId) : undefined, spot = ruin ?? g;
@@ -222,10 +251,45 @@ export class Input {
     return out;
   }
 
+  /** Whether the cross stands in for the mouse. */
+  private keysOnly(on: boolean): void {
+    if (!on && this.walk.walking) this.walk.stop();
+    if (this.byKeys === on) return;
+    document.body.classList.toggle('bykeys', on);
+    this.byKeys = on; this.cross.classList.toggle('hidden', !on);
+    if (on) this.mouse = { x: innerWidth / 2, y: innerHeight / 2 };
+  }
+  /** A click in the middle of the view, for either button. */
+  private strike(left: boolean, e: KeyboardEvent): void {
+    this.keysOnly(true); this.walk.stop();
+    const at = { clientX: innerWidth / 2, clientY: innerHeight / 2, shiftKey: e.shiftKey, timeStamp: e.timeStamp };
+    if (left) { this.down = { x: at.clientX, y: at.clientY }; this.pick(at); return; }
+    this.aim = this.ground(at);
+    if (this.back()) this.aim = null; else this.order(at);
+  }
+
+  /** Looks at one smoke, enemy company or enemy town after the other, beginning with the nearest to what is picked. */
+  private sight(): void {
+    const { game } = this, { world, me } = game, group = picked(game), now = performance.now(), from = group[0] ?? myCapital(game) ?? game.renderer.focus;
+    // Pressed again soon it goes on from there. After a while, or for others, it begins anew.
+    if (now - this.sights.at > 8000 || this.sights.who !== (group[0]?.id ?? -1)) this.sights = { at: now, who: group[0]?.id ?? -1, seen: [] };
+    const all = [...world.map.finds ?? [], ...visibleCompanies(world, me).filter(c => !atPeace(world, c.owner, me)), ...world.towns.filter(t => !atPeace(world, t.owner, me) && knowsTown(world, me, t))];
+    if (!all.length) { game.tell('No smoke and no enemy that you know of'); return; }
+    const near = (s: Spot): number => dist(s.x, s.z, from.x, from.z), left = all.filter(s => !this.sights.seen.some(o => dist(o.x, o.z, s.x, s.z) < 12)).sort((a, b) => near(a) - near(b)), next = left[0] ?? [...all].sort((a, b) => near(a) - near(b))[0];
+    if (!left.length) this.sights.seen = [];
+    this.sights.seen.push({ x: next.x, z: next.z }); this.sights.at = now;
+    this.keysOnly(true); game.renderer.look(next.x, next.z);
+  }
+
   private key(e: KeyboardEvent): void {
     const { game } = this, { world, me } = game;
     if (boxOpen() || e.target instanceof HTMLInputElement) return;
     if (e.code === 'Tab' || e.code === 'Space') e.preventDefault();
+    if (this.walk.walking) {
+      if (isWay(e.code)) { e.preventDefault(); this.walk.go(e.code); return; }
+      // The browser presses the button.
+      if (e.code === 'Enter') return;
+    }
     if (e.repeat) return;
     if (/^Digit[1-9]$/.test(e.code)) {
       const digit = Number(e.code.slice(5));
@@ -246,7 +310,9 @@ export class Input {
       return;
     }
     const action = actionFor(e.code);
-    if (action) this.run(action, me, e.shiftKey);
+    if (action === 'point' || action === 'send') this.strike(action === 'point', e);
+    else if (action === 'buttons') { e.preventDefault(); if (this.walk.walking) this.walk.stop(); else { this.keysOnly(true); this.walk.start(); } }
+    else if (action) this.run(action, me, e.shiftKey);
   }
 
   private run(action: Action, me: number, later: boolean): void {
@@ -257,8 +323,18 @@ export class Input {
       case 'cut': game.cutTown = shownTown(game)?.id ?? null; break;
       case 'home': { const t = myCapital(game); if (t) { game.renderer.look(t.x, t.z); game.select([t.id]); } break; }
       case 'next': { const all = world.towns.filter(t => t.owner === me), t = all[(all.findIndex(t => game.selected.has(t.id)) + 1) % all.length]; if (t) { game.menu = 'none'; game.placing = null; game.renderer.look(t.x, t.z); game.select([t.id]); } break; }
-      case 'army': game.select(world.companies.filter(c => c.owner === me && !c.scouts && c.state !== 'broken' && c.state !== 'mustering').map(c => c.id)); break;
-      case 'idle': { const c = world.companies.filter(c => c.owner === me && c.state === 'ready' && c.order.type === 'hold'); game.select(c.map(c => c.id)); if (c.length) game.renderer.look(c[0].x, c[0].z); else game.tell('Every company has something to do'); break; }
+      case 'closer': game.renderer.zoomBy(0.8); break;
+      case 'further': game.renderer.zoomBy(1.25); break;
+      case 'sight': this.sight(); break;
+      case 'army': if (!world.companies.some(c => c.owner === me && !c.scouts && c.state !== 'broken' && c.state !== 'mustering')) { game.tell('You have no soldiers yet'); break; } game.select(world.companies.filter(c => c.owner === me && !c.scouts && c.state !== 'broken' && c.state !== 'mustering').map(c => c.id)); break;
+      case 'idle': {
+        const free = world.companies.filter(c => c.owner === me && c.state === 'ready' && c.order.type === 'hold').sort((a, b) => a.id - b.id);
+        if (!free.length) { game.tell('Every company has something to do'); break; }
+        if (later) { game.select(free.map(c => c.id)); break; }
+        // One after the other, for a click meant for one must not march off the whole army.
+        const now = Math.max(...picked(game).map(c => c.id), -1), c = free.find(c => c.id > now) ?? free[0];
+        game.select([c.id]); game.renderer.look(c.x, c.z); break;
+      }
       case 'alarm': if (game.burying) stopTurning(game); if (!this.options.goToAlarm()) game.tell('No alarms so far'); break;
       case 'faster': this.options.faster(1); break;
       case 'slower': this.options.faster(-1); break;
@@ -269,8 +345,15 @@ export class Input {
   update(dt: number): void {
     const { game } = this, r = game.renderer, { x, y } = this.mouse, edge = 3, on = (a: Action, arrow = ''): number => ([...this.held].some(c => c === arrow || actionFor(c) === a) ? 1 : 0);
     if (boxOpen()) { this.held.clear(); return; }
+    const open = `${game.menu} ${game.burying !== null}`;
+    // What is to be placed goes on the land, so Enter has to be free for it.
+    if (this.walk.walking && game.placing && !this.placed) this.walk.stop();
+    this.placed = game.placing !== null;
+    this.walk.update(open !== this.menu); this.menu = open;
+    this.greet();
+    if (this.byKeys) this.mouse = { x: innerWidth / 2, y: innerHeight / 2 };
     if (game.burying) return;
-    const push = this.options.edge() && x >= 0;
+    const push = this.options.edge() && x >= 0 && !this.byKeys;
     const right = on('right', 'ArrowRight') - on('left', 'ArrowLeft') + (push && x >= innerWidth - edge ? 1 : 0) - (push && x < edge ? 1 : 0);
     const up = on('up', 'ArrowUp') - on('down', 'ArrowDown') + (push && y < edge ? 1 : 0) - (push && y >= innerHeight - edge ? 1 : 0);
     if (right || up) r.pan(right * dt * r.zoom * 0.75, up * dt * r.zoom * 0.75);
@@ -278,5 +361,5 @@ export class Input {
     if (turn) r.turnBy(turn * dt * 1.4);
   }
 
-  dispose(): void { this.off.abort(); this.band.remove(); }
+  dispose(): void { this.off.abort(); this.band.remove(); this.cross.remove(); }
 }

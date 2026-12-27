@@ -21,13 +21,17 @@ Not here yet: the campaign. [docs/PLAN.md](docs/PLAN.md) has the whole plan.
 | Do this | To |
 | --- | --- |
 | Left click, or drag a box | Select a town or companies |
-| Right click | March there, or attack. Drag to choose the facing |
+| Right click | March there, or attack. Drag to choose the facing. Works on the small map too |
 | Shift | Add to the selection, queue an order behind the others, or put work at the end of the list |
 | Click what you cannot pay for yet | Plan it. It starts by itself, and is paid for then. Reorder or drop plans under the goods |
 | Backspace | Drop the last queued order |
 | WASD, arrows or screen edge | Move the view. Wheel zooms, Q and E turn |
 | Hold Space | Cut the ground open |
 | F, H | Pick every company, go home |
+| Tab, comma | Your next town, the list of them all |
+| Apostrophe, then arrows and Enter | Reach every button without a mouse. Full stop and slash stand in for left and right click at the middle of the view |
+| Semicolon | Look at the next smoke or enemy |
+| Page up, page down | Go closer, go further away |
 | U, M, K, Y, O | Study, landmark, ring the bell, refit, rivals |
 | Ctrl + 1 to 9, then 1 to 9 | Name a group, pick it |
 | P or Esc | Pause, save, open a save, settings |

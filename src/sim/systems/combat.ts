@@ -15,7 +15,7 @@ import { boost, boosts } from '../effects.ts';
 import { allied, atPeace, cellOf, findCart, findCompany, findTown, heightAt, inside, seconds, TICKS_PER_SECOND, TOWN_RADIUS } from '../geometry.ts';
 import { canStand } from '../path.ts';
 import { addCompany } from '../spawn.ts';
-import { hasMounts, countBuildings, gatesOpen, giftLevel, homesIn, peopleOf } from '../town.ts';
+import { hasMounts, countBuildings, gatesOpen, giftLevel, handsShort, homesIn, peopleOf } from '../town.ts';
 import type { Age, Company, Goods, Town, UnitKind, World } from '../types.ts';
 import { footing, isFord, isShip, portFor, quaysOf } from '../water.ts';
 import { aloft, hangarFull } from './air.ts';
@@ -44,11 +44,11 @@ export const combat: System = {
         if (!u) return 'Nobody knows that trade';
         if (u.soon) return NOT_YET;
         if (c.standing && t.age < 3) return `Standing troops need the ${AGES[3].name}`;
-        if (t.age < u.age) return `Needs the ${AGES[u.age].name}`;
+        if (t.age < u.age) return `${t.name} must reach the ${AGES[u.age].name} first`;
         if (countBuildings(t, u.from) === 0 && !hasMounts(world, c.player, c.kind, t.age)) return `Needs ${u.from === 'airfield' ? 'an' : 'a'} ${u.from}`;
         if (flies(c) && hangarFull(world, t)) return `An airfield holds ${LATER.air.wings} companies. Build another`;
-        if (homesIn(t) < u.men + 4) return `Needs ${u.men + 4} people at home. Build a house first`;
-        if (t.people < u.men + 4) return `Needs ${u.men + 4} people at home`;
+        const short = handsShort(world, t, u.men, 4);
+        if (short) return short;
         if (fullStrength(world, c.player)) return `${BALANCE.muster.most} companies is the most`;
         return lacks(world.players[c.player].goods, musterCost(world, c.player, c.kind, t.age, c.standing));
       },

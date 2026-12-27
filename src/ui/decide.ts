@@ -16,7 +16,7 @@ export const secondsToChoose = (world: World, t: Town): number => Math.max(0, Ma
 
 const CHOICES = [
   { choice: 'keep', name: 'Keep it', about: (t: Town) => `${giftCount(t) ? `You get its ${gifts(t)}` : 'The town is yours'}, but the people resist for ${BALANCE.town.resists / 60} minutes` },
-  { choice: 'strip', name: 'Strip it', about: (t: Town) => { const n = Math.min(BATTLE.capture.strip, giftCount(t)); return n ? `Send ${n === 1 ? 'one of its gifts' : `${count(n)} of its gifts`} home now, and ${left(t)}` : `It has no gifts to take. ${t.wagons ? 'Burn the wagons' : 'Leave a ruin'}`; } },
+  { choice: 'strip', name: 'Strip it', about: (t: Town) => { const n = Math.min(BATTLE.capture.strip, giftCount(t)); return n ? `Send ${n === 1 ? 'one of its gifts' : `${count(n)} of its gifts`} home now, and ${left(t)}` : `It has no gifts to send home. You only ${t.wagons ? 'burn the wagons' : 'leave a ruin'}`; } },
   { choice: 'free', name: 'Free it', about: () => 'It becomes a friend that shares its sight and asks for nothing' },
 ] as const;
 /** Wagons leave no mound behind. */
@@ -37,7 +37,7 @@ export class DecidePanel {
   constructor(game: () => Game | null) { this.game = game; }
 
   update(game: Game): void {
-    const { world, me } = game, t = world.towns.find(t => t.captor === me);
+    const { world, me } = game, t = world.outcome ? undefined : world.towns.find(t => t.captor === me);
     this.count(game);
     this.pacts(game);
     if ((t?.id ?? -1) !== this.town) this.ask(game, t);

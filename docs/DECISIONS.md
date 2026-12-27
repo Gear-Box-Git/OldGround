@@ -343,6 +343,14 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **N12. A list, a lesson and the card of the rivals share the right side of the screen, so they take turns.** Opening a list closes the rivals, and opening the rivals hides the lesson. While a list is open a lesson shows its name only. A lesson about a danger closes the card of the rivals. On a small screen a long list shows names and prices, and the tips have the rest.
 - **N13. When the place to click is out of view the lesson has a button "Show me",** and while something it asked for is being built it says to wait. Before, a newcomer who pressed whatever glowed called up four companies of miners.
 - **N14. Keth and Tamsi have lessons of their own,** for cutting a step, moving to fresh grass, wagons under attack, and a rival's town seen on the road. While a town of yours is on the road no other lesson comes, unless it is about a danger. Lessons that speak of guns and mounds leave towns on wagons out, because nothing lies under them.
+- **N15. A short way leads through the game** (`ui/path.ts`): the first match, one of your own, all seven ages, a fair rival, three rivals, a hard one. Each brings one new thing. The end of a match and the title offer the next with everything set up, and nobody has to take it. Who loses is offered another try, not something harder. The Chronicle joins this way when it is there.
+- **N16. The clear colours are a choice and not the usual ones,** because the painted ones suit the land better. Every pair stays apart for people who see no red, no green or no blue, and `tests/colours.test.ts` measures it. On the small map friends are round and enemies square, whatever the colours.
+- **N17. The whole game can be played without a mouse.** One key walks the buttons, one looks at the next smoke or enemy, and two click and right-click the middle of the view. When a pressed button is gone, the walk ends. Going on to the nearest button made the next Enter do what nobody asked for.
+- **N18. Less motion** lets the view jump and keeps the signs still. Until the player chooses, the game follows what the machine asks for. What happens on the land, such as walking and fireworks, still moves.
+- **N19. Escape takes one step out at a time:** what is open, then what is picked, then the pause.
+- **N20. Red on a card means that something is missing,** and the card says what in its last line. What it does stays readable.
+- **N21. While you choose the place for a town, rings show the ground to keep off** round what is rare. The new town is then picked, because what you build next is meant for it.
+- **N22. The key for idle companies picks one after the other.** Picking all of them at once sent guards marching off with the rest. With Shift it still picks all.
 
 ## The Chronicle
 

@@ -127,7 +127,7 @@ export interface Ways {
   view: { have: number; need: number; /** The age it waits for, or null when it is open to them. */ waits: Age | null };
 }
 export function waysOf(world: World, team: number): Ways {
-  const rivals = world.players.filter(p => p.alive && p.team !== team), held = rivals.filter(p => { const s = seatOf(world, p.id); return !s || world.players[s.owner].team === team; }).length;
+  const rivals = world.players.filter(p => p.team !== team), held = rivals.filter(p => { const s = seatOf(world, p.id); return !p.alive || !s || world.players[s.owner].team === team; }).length;
   const best = world.players.filter(p => p.team === team).map(p => capitalOf(world, p.id)).filter(t => t !== undefined).sort((a, b) => giftCount(b) - giftCount(a))[0];
   return {
     conquest: { have: held, need: rivals.length },

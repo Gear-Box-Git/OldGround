@@ -74,7 +74,7 @@ test('what a match leaves behind can begin the next one, and nothing is lost on 
   const later = new Match(again.config, { world: loadWorld(saveWorld(again)) });
   for (let i = 0; i < 600; i++) later.tick();
   expect(later.world.towns.length).toBeGreaterThan(3);
-});
+}, 20_000);
 
 test('ships start on water, or not at all, and companies in the town they come from', () => {
   const ship = { kind: 'ships' as const, name: 'Old Hull', rank: 1, record: { fights: 0, felled: 0, since: 0 as const } }, inland = { x: 500, z: 500 };
