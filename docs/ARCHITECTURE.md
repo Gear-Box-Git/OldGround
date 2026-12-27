@@ -65,6 +65,9 @@ Units are metres, seconds and people. +x is east, +z is south, and models face +
 ## Adding things
 
 - **A button for a town, an army, a road or the nation:** a function in a file of your own that returns `Offer`s, listed in `OFFERS` in `src/ui/offers.ts`. An offer gives an order, or starts a `Placement` that waits for a click on the land. The dock draws it, greys it out and gives the reason.
+- **A lesson:** an entry in `LESSONS` in `src/ui/lessons.ts`: when it first matters, when it is done, and what to point at. It appears in the book by itself.
+- **A people to choose:** its name in `OPEN_PEOPLES` in `src/ui/setup.ts`, once its ways are built. The setup and the book follow. The network lobby lists all four already.
+- **A key for an offer:** an action in `ui/keys.ts` and the offer's id in `OFFER_KEYS` in `ui/press.ts`.
 - **Something computer opponents do:** one file in `src/ai` with a function that takes a `Mind`, listed in `PARTS` in `ai/index.ts`.
 - **The land round the start of a people:** a function in `HOMES` in `src/sim/mapgen/homes.ts`.
 - **The look of a people's towns:** an `AgeStyle` in `FOLK_STYLES` in `src/render/models/town.ts`. Ages left out look like everyone else's.

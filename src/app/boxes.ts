@@ -49,10 +49,13 @@ function picks<T>(options: readonly [T, string, string][], now: () => T, choose:
 
 export function settingsBox(settings: Settings, changed: () => void): HTMLElement {
   const set = <K extends keyof Settings>(key: K) => (v: Settings[K]): void => { settings[key] = v; writeSettings(settings); changed(); };
+  const again = (): HTMLElement => { const b = button('Teach me everything again', () => { settings.learned = []; settings.lessons = true; writeSettings(settings); b.replaceWith(el('p', '', 'They all come again from the next match on.')); }, 'quiet'); return b; };
   const box = el('div', 'full how', el('div', 'card', el('h2', '', 'Settings'),
     el('h3', '', 'Picture'), picks(QUALITIES.map(q => [q, ...WORDS[q]] as [Quality, string, string]), () => settings.quality, set('quality')),
     el('h3', '', 'Size of words and buttons'), picks(TEXT_SIZES.map((t, i) => [t, ['Small', 'Usual', 'Large', 'Largest'][i], ''] as [number, string, string]), () => settings.text, set('text'), 'picks four'),
     el('h3', '', 'Moving the view'), picks([[true, 'Edges and keys', 'The view also moves when the mouse touches the edge'], [false, 'Keys only', 'The edge of the screen does nothing']], () => settings.edge, set('edge')),
+    el('h3', '', 'Lessons in a match'), picks([[true, 'When something is new', 'Each comes once, when it first matters'], [false, 'None', 'The book under How to play has them all']], () => settings.lessons, set('lessons')),
+    settings.learned.length > 0 && again(),
     el('div', 'row', button('Change keys', () => box.after(keysBox(settings))), DESKTOP && button('Show error reports', openReports), button('Close', () => box.remove()))));
   return box;
 }
@@ -80,26 +83,6 @@ function keysBox(settings: Settings): HTMLElement {
   // However the card is closed, stop listening.
   new MutationObserver((_, o) => { if (!box.isConnected) { off.abort(); o.disconnect(); } }).observe(document.getElementById('ui')!, { childList: true });
   fill();
-  return box;
-}
-
-export function howBox(): HTMLElement {
-  const pair = (a: Action, b: Action): string => `${keyOf(a)}, ${keyOf(b)}`;
-  const rows: [string, string][] = [
-    ['Left click or drag', 'Pick a town, a road or companies. Double-click picks every company of that kind'],
-    ['Right click', 'March, attack an enemy, or guard a friend. Drag to choose which way to face'],
-    ['Shift', 'Add to what is picked. With an order: do it after the others. With a building or company: put it at the end of the planned work'],
-    [keyOf('drop'), 'Drop the last order that waits'],
-    [`${keyOf('up')}${keyOf('left')}${keyOf('down')}${keyOf('right')}, arrows, edges`, `Move. The wheel goes closer. ${pair('spinLeft', 'spinRight')} turn`],
-    [`Hold ${keyOf('cut')}`, 'Cut the ground open'],
-    [keyOf('alarm'), 'Go to the last alarm'],
-    [pair('home', 'next'), 'Your capital, your next town'],
-    [pair('army', 'idle'), 'Every company, companies with nothing to do'],
-    ['Ctrl + 1 to 9', 'Name a group. 1 to 9 picks it, and again goes there'],
-    [`${keyOf('pause')}, Esc`, 'Pause'],
-  ];
-  const table = el('table'); for (const [k, v] of rows) table.append(el('tr', '', el('td', '', k), el('td', '', v)));
-  const box = el('div', 'full how', el('div', 'card', el('h2', '', 'How to play'), el('p', '', 'Build a town, bury it, and build a better one on top. Goods from other towns count only when carts bring them to your capital. Armies need bread from a road behind them. Send scholars down to what you buried, and keep one of the two ideas they find. Race for the landmarks, for only one nation can finish each. Send someone to an old mound and settle it, and everything buried there is yours. A lookout makes what it sees your land. Found a town near salt, amber, horses, dye or oil, and your people work it. Win by holding every rival capital, or by owning most of the land. Click Rivals at the top right to see how near everyone is, and to make pacts.'), table, el('div', 'row', button('Close', () => box.remove()))));
   return box;
 }
 

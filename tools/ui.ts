@@ -62,12 +62,19 @@ const SCENES: Record<string, Scene> = {
   settings: (_g, o) => { o.key('Escape'); [...document.querySelectorAll('button')].find(b => b.textContent === 'Settings')!.click(); },
   keys: () => { [...document.querySelectorAll('button')].find(b => b.textContent === 'Change keys')!.click(); },
   how: () => { document.querySelectorAll('.how').forEach(e => e.remove()); [...document.querySelectorAll('button')].find(b => b.textContent === 'How to play')!.click(); },
+  'how-keys': () => { [...document.querySelectorAll<HTMLElement>('.book .tabs button')].find(b => b.textContent === 'Keys')!.click(); },
+  'how-ages': () => { [...document.querySelectorAll<HTMLElement>('.book .tabs button')].find(b => b.textContent === 'Ages')!.click(); },
+  'how-companies': () => { [...document.querySelectorAll<HTMLElement>('.book .tabs button')].find(b => b.textContent === 'Companies')!.click(); },
+  'how-lessons': () => { [...document.querySelectorAll<HTMLElement>('.book .tabs button')].find(b => b.textContent === 'Lessons')!.click(); },
   end: g => { document.querySelectorAll('.full').forEach(e => e.remove()); const w = g.world, s = g.story, t = w.towns[0];
     t.layers = [{ age: 0, buried: [{ kind: 'granary' }, { kind: 'barracks' }, { kind: 'kiln' }] }, { age: 1, buried: [{ kind: 'market' }, { kind: 'well' }, { kind: 'shrine' }] }]; w.towns[1].layers = [t.layers[0]];
     for (let i = 0; i < 14; i++) s.tale.lines.push({ tick: i * 700, text: 'Orumai rose to the Road Age, on top of a granary, a barracks and a kiln', who: i % 2, weight: 5 });
     w.outcome = { how: 'conquest', team: 0, tick: 9000 }; g.ended([{ type: 'match-over', team: 0 }]); },
   title: (_g, o) => { o.title(); },
   'eight-rivals': (_g, o) => { const c = { map: 'two-rivers', length: 'whole', people: 'veyle', team: 0, rivals: [0, 0, 0, 1, 1, 1, 1].map(team => ({ people: 'any', difficulty: 'fair', team })) }; o.play(c, 5); const g = o.session; g.paused = true; g.skip(3); g.world.players[0].known = g.world.towns.map((t: any) => t.id); g.draw(0); if (!document.querySelector('.rivals:not(.hidden)')) (document.querySelector('[data-act=rivals]') as HTMLElement).click(); },
+  // The longest lesson, with the lists of the town open below it.
+  lesson: g => { document.querySelector<HTMLElement>('.rivals .shut')!.click(); const w = g.world, t = w.towns[0]; rich(g); w.tick = 5000; w.config.peoples = false; t.people = 60; t.age = 1; t.layers = [{ age: 0, buried: ['granary', 'barracks', 'kiln'].map(kind => ({ kind, broken: false, studied: false })) }]; g.select([t.id]); g.renderer.jump(t.x, t.z); g.menu = 'build'; },
+  'lesson-pact': g => { const w = g.world; w.players.forEach((p: any) => { p.team = p.id; }); w.tick += 2000; g.lessons.teacher.close(w.tick - 1000, true); for (const id of ['study', 'landmark', 'ruin', 'rare', 'lookout', 'sea-road', 'race']) g.lessons.teacher.learned.add(id); g.menu = 'none'; g.select([]); },
   'eight-end': (_g, o) => { const g = o.session, w = g.world; w.outcome = { how: 'conquest', team: 0, tick: 9000 }; g.ended([{ type: 'match-over', team: 0 }]); },
   title2: (_g, o) => { document.querySelectorAll('.full').forEach(e => e.remove()); o.title(); },
   setup: () => { [...document.querySelectorAll('button')].find(b => b.textContent === 'New match')!.click(); },

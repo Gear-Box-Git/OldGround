@@ -94,6 +94,7 @@ kbd { font: 700 15px/1 var(--text); padding: 3px 6px; border-radius: 3px; backgr
 
 /* Lessons */
 .guide { position: absolute; right: 28px; top: 132px; width: 336px; font-size: 18px; border-top: 6px solid var(--amber); } .guidehead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; } .guide h3 { font-size: 25px; } .guide .at { font-size: 15px; white-space: nowrap; color: var(--brick); font-weight: 700; }
+.guide.urgent { border-top-color: var(--red); }
 .guide .wait { font-weight: 700; color: var(--brick); } .guide .row { display: flex; gap: 8px; margin-top: 11px; } .guide .row button { padding: 5px 12px 6px; font-size: 15px; }
 .guide.fresh { animation: arrive 0.5s ease-out; } @keyframes arrive { from { transform: translateX(60px); opacity: 0; } }
 .point { animation: point 0.8s infinite alternate ease-in-out; } @keyframes point { from { box-shadow: var(--drop), 0 0 0 3px var(--amber); } to { box-shadow: var(--drop), 0 0 0 9px #f2b53cb0; } }
@@ -120,6 +121,11 @@ kbd { font: 700 15px/1 var(--text); padding: 3px 6px; border-radius: 3px; backgr
 .totals { width: 100%; margin-top: 12px; } .totals.many { font-size: 14px; border-spacing: 7px 3px; } .totals.many th { writing-mode: vertical-rl; transform: rotate(180deg); text-align: left; } .totals th, .totals td:not(:first-child) { text-align: right; }
 .storyback { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); }
 
+/* The book */
+.book > .card { width: 1120px; max-width: calc(100% - 28px); display: flex; flex-direction: column; } .book .tabs { display: flex; flex-wrap: wrap; gap: 7px; justify-content: center; margin-top: 10px; } .book .tabs button { padding: 6px 14px 7px; font-size: 17px; } .book .card > * { flex: none; }
+.book .page { display: grid; grid-template-columns: 1fr 1fr; gap: 0 34px; align-content: start; margin-top: 12px; height: 560px; flex: 0 1 auto; min-height: 0; overflow-y: auto; text-align: left; padding: 0 14px 6px 2px; } .book .page.one { grid-template-columns: 1.3fr 1fr; } .book .page:focus-visible { outline: 3px solid var(--teal); }
+.entry { border-top: 2px solid var(--tan); padding: 7px 0 11px; } .full .entry h3 { margin-top: 0; font-size: 22px; } .entry small { font: 700 15px/1.2 var(--text); color: var(--brick); margin-left: 10px; } .entry p { margin: 3px 0 0; font-size: 16px; line-height: 1.32; max-width: none; }
+
 .tight .goods { left: 92px; top: 16px; font-size: 18px; } .tight .goods span { padding: 0 11px; } .tight .soil { left: 16px; top: 16px; height: 280px; } .tight .age { right: 16px; top: 16px; font-size: 26px; } .tight .corner { right: 16px; top: 70px; } .tight .rares { right: 16px; top: 112px; }
 .tight .plans { left: 92px; top: 68px; width: min(270px, calc(50% - 300px)); min-width: 212px; padding: 6px 10px 8px !important; } .tight .plans .rows { max-height: 230px; }
 .tight .map { left: 16px; bottom: 16px; width: 196px; height: 156px; } .tight .groups { left: 16px; bottom: 182px; flex-flow: row wrap; max-width: 196px; } .tight .foot { left: 226px; right: 16px; bottom: 16px; gap: 7px; }
@@ -132,6 +138,7 @@ kbd { font: 700 15px/1 var(--text); padding: 3px 6px; border-radius: 3px; backgr
 .tight .guide { right: 16px; top: 108px; width: 290px; font-size: 16px; padding: 9px 14px; } .tight .guide h3 { font-size: 21px; } .tight .news { top: 68px; width: min(440px, calc(100% - 640px)); } .tight .news .card { font-size: 16px; padding: 5px 14px; }
 .tight .turnfoot { left: 16px; right: 16px; bottom: 16px; gap: 8px; } .tight .turnfoot .head { padding: 8px 16px; font-size: 17px; } .tight .turnrow, .tight .turnrow .cards { gap: 8px; } .tight .turnrow .choice { width: 158px; padding: 7px 11px; font-size: 15px; } .tight .turnrow .choice b { font-size: 19px; }
 .tight .full.setup > .card { padding: 12px 22px 14px; } .tight .setup .cols { gap: 0 24px; } .tight .setup h3 { margin-top: 7px; font-size: 20px; } .tight .setup .choice { font-size: 14px; line-height: 1.18; padding: 5px 11px 6px; } .tight .setup .choice b { font-size: 16px; } .tight .setup .land { grid-template-columns: 172px 1fr; } .tight .landview { height: 172px; } .tight .setup td { height: 36px; padding: 2px 7px 2px 0; } .tight .setup .row { margin-top: 10px; } .tight .setup .row button { padding: 10px 22px; } .tight .setup .sets { margin-top: 6px; } .tight .setup .sets button { padding: 4px 11px 5px; font-size: 15px; } .tight .setup .note { font-size: 15px; margin-top: 6px; }
+.tight .full.book > .card { padding: 10px 18px 12px; } .tight .book .tabs { margin-top: 5px; gap: 5px; } .tight .book .tabs button { padding: 4px 10px 5px; font-size: 15px; } .tight .book .page { margin-top: 7px; } .tight .book .row { margin-top: 8px; }
 .tight .full h1 { font-size: 84px; } .tight .full > .card { padding: 16px 22px; } .tight .endgrid { gap: 18px; }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: 0s !important; } }
 .notice { position: absolute; left: 50%; top: 150px; transform: translateX(-50%); display: flex; gap: 16px; align-items: center; border-top: 6px solid var(--red); }

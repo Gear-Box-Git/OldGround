@@ -13,6 +13,9 @@ export interface Settings {
   keys: unknown;
   /** The first match has been played or put aside, so the title offers a new match first. */
   taught: boolean;
+  /** Lessons come up in a match when something first matters (ui/lessons.ts), and those this player has had. */
+  lessons: boolean;
+  learned: string[];
   /** The last match that was set up. */
   choice: Choice;
 }
@@ -23,7 +26,7 @@ export function readSettings(): Settings {
   try { s = JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {}; } catch { /* Start afresh. */ }
   return {
     quality: QUALITIES.includes(s.quality as Quality) ? s.quality! : 'auto',
-    text: TEXT_SIZES.find(t => t === s.text) ?? 1, edge: s.edge !== false, keys: s.keys ?? null, taught: s.taught === true, choice: readChoice(s.choice),
+    text: TEXT_SIZES.find(t => t === s.text) ?? 1, edge: s.edge !== false, keys: s.keys ?? null, taught: s.taught === true, lessons: s.lessons !== false, learned: Array.isArray(s.learned) ? s.learned.filter(i => typeof i === 'string') : [], choice: readChoice(s.choice),
   };
 }
 export function writeSettings(s: Settings): void {
