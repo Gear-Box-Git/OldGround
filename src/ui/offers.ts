@@ -7,6 +7,7 @@ import { BALANCE } from '../sim/data/balance.ts';
 import type { CommandBody, Company, Road, Town } from '../sim/index.ts';
 import { price } from './actions.ts';
 import type { Game, Placement } from './panel.ts';
+import { belowOffers } from './tunnels.ts';
 
 /** What the player has picked: their own companies, a town, a road, or nothing at all, which means the nation. */
 export type Picked =
@@ -44,7 +45,7 @@ const camp: Offers = (_, on) => (on.type === 'army'
   ? [{ id: 'build-depot', label: 'Pitch a camp', about: `A camp near the front keeps bread for every company close to it. Costs ${price(BALANCE.depot.cost)}`, does: CAMP }] : []);
 
 /** In the order they stand on the screen. */
-const OFFERS: readonly Offers[] = [walls, camp];
+const OFFERS: readonly Offers[] = [belowOffers, walls, camp];
 
 export const offersFor = (game: Game, on: Picked): Offer[] => OFFERS.flatMap(o => o(game, on));
 export const isPlacement = (does: Offer['does']): does is Placement => typeof does === 'object' && 'body' in does;

@@ -26,6 +26,7 @@ interface Want { cost: Partial<Goods>; body: CommandBody }
 export function runNation(m: Mind): void {
   const { world, player, mine, capital, level } = m;
   const purse = { ...world.players[player].goods }, used = new Set<string>();
+  for (const g of GOODS) purse[g] = Math.max(0, purse[g] - (m.spent[g] ?? 0));
   /** Buys it, or puts its price aside so that nothing less important eats it. */
   const buy = (w: Want | null, keep = true): boolean => {
     if (!w) return false;

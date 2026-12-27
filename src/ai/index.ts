@@ -14,9 +14,10 @@ import { look, type Mind } from './mind.ts';
 import { runNation } from './nation.ts';
 import { runArmy } from './army.ts';
 import { runScouts } from './scouts.ts';
+import { runTunnels } from './tunnels.ts';
 
 /** What a computer sees to each time it thinks, in this order. An area adds a file of its own and a line here. The first to give a company an order keeps it: see `Mind`. */
-const PARTS: readonly ((m: Mind) => void)[] = [runNation, runArmy, runScouts];
+const PARTS: readonly ((m: Mind) => void)[] = [runTunnels, runNation, runArmy, runScouts];
 
 export interface Bot {
   readonly player: PlayerId;
@@ -37,7 +38,7 @@ export function createBot(player: PlayerId, difficulty: Difficulty): Bot {
       const out: CommandBody[] = [], now = lieOfTheLand(world);
       if (now !== lie) { spots.clear(); lie = now; }
       const mind: Mind = {
-        world, ctx, spots, player, level, who: characterOf(world, player), ...look(world, player),
+        world, ctx, spots, player, level, who: characterOf(world, player), ...look(world, player), spent: {},
         can: body => checkCommand(world, { ...body, player } as Command, ctx) === null,
         say(body) { if (!this.can(body)) return false; out.push(body); return true; },
       };

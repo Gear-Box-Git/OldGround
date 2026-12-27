@@ -4,7 +4,7 @@ import { unitOf } from '../sim/data/units.ts';
 import { allied } from '../sim/geometry.ts';
 import type { CommandBody } from '../sim/commands.ts';
 import type { SimContext } from '../sim/systems/system.ts';
-import type { Company, PlayerId, Town, World } from '../sim/types.ts';
+import type { Company, Goods, PlayerId, Town, World } from '../sim/types.ts';
 import { knownTowns, visibleCompanies } from '../sim/view.ts';
 import type { Character } from './characters.ts';
 import type { Level } from './levels.ts';
@@ -28,6 +28,8 @@ export interface Mind extends Sights {
   player: PlayerId;
   level: Level;
   who: Character;
+  /** Goods that orders of this thought have used up already. */
+  spent: Partial<Goods>;
   can(body: CommandBody): boolean;
   /** Gives an order if it is allowed, and tells whether it was. */
   say(body: CommandBody): boolean;

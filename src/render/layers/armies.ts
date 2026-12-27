@@ -31,6 +31,8 @@ const SIZE: Record<UnitKind, number> = { spears: 1.32, archers: 1.32, riders: 1.
 const GAP: Record<UnitKind, [number, number]> = { spears: [1.3, 1.6], archers: [1.45, 1.75], riders: [2.1, 3.7], siege: [4.4, 7], miners: [1.6, 1.8], ships: [9, 14], planes: [9, 9] };
 /** Seconds a man lies where he fell, and how many can lie there at once. */
 const LIE = 14, MOST_FALLEN = 320;
+/** Of a company that digs, this many are seen above ground. */
+const AT_THE_MOUTH = 6;
 
 /** Where man `i` stands in his company: metres to the right and to the front. */
 export function place(kind: UnitKind, frontage: number, men: number, i: number): [number, number] {
@@ -173,7 +175,7 @@ export class ArmyLayer implements Layer {
       const pace = Math.min(1, go / 2.2), stride = siege ? m[o + 3] : Math.sin(m[o + 3]) * (riders ? 0.62 : 0.72) * pace;
       const hop = siege ? 0 : Math.abs(Math.cos(m[o + 3])) * (riders ? 0.16 : 0.08) * pace, lean = siege ? 0 : broken ? 0.22 : riders ? Math.sin(m[o + 3] * 2) * 0.05 * pace : jab * 0.16 + pace * 0.05;
       // Men off screen keep their places, but are not drawn.
-      if (!onScreen) continue;
+      if (!onScreen || (c.state === 'digging' && i >= AT_THE_MOUTH)) continue;
       const mx = m[o], mz = m[o + 1], turn = m[o + 2];
       let tilt = lean;
       if (siege) { const sx = Math.sin(turn) * 2, sz = Math.cos(turn) * 2; tilt = -Math.atan2(groundAt(map, mx + sx, mz + sz) - groundAt(map, mx - sx, mz - sz), 4); }

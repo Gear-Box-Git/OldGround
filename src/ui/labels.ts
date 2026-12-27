@@ -2,7 +2,6 @@
 import { cellOf, findTown, plotPosition, WALL_RADIUS } from '../sim/geometry.ts';
 import { groundAt } from '../render/ground.ts';
 import { AGES } from '../sim/data/ages.ts';
-import { GIFTS } from '../sim/data/buildings.ts';
 import { isCutOff } from '../sim/systems/economy.ts';
 import { roadLoad } from '../sim/systems/roads.ts';
 import { CLAIM_TICKS } from '../sim/systems/finds.ts';
@@ -17,6 +16,7 @@ import type { Game, Panel } from './panel.ts';
 import { middle, pinTo } from './pins.ts';
 import { kindName } from './actions.ts';
 import { workName } from './plans.ts';
+import { roomTag } from './tunnels.ts';
 
 const SIDES = ['South', 'South-east', 'East', 'North-east', 'North', 'North-west', 'West', 'South-west'];
 /** Companies this near each other in the same trouble share one tag. Metres at a zoom of 150. */
@@ -31,7 +31,7 @@ export class LabelPanel implements Panel {
     const pin = (key: string, text: string, x: number, y: number, z: number, cls = ''): void => { pinTo(this.root, this.tags, used, game, key, text, x, y, z, cls); };
     if (game.cutTown !== null) {
       const t = findTown(world, game.cutTown);
-      if (t && cutReached(t)) t.layers.forEach((l, i) => l.buried.forEach((b, s) => { const p = roomPosition(t, i, s); pin(`room${i}.${s}`, b.broken ? `${GIFTS[b.kind].name}, lost` : GIFTS[b.kind].name, p.x, p.y + roomHeight(t, i) + 0.35, p.z, `room ${b.broken ? 'red' : 'dark'}`); }));
+      if (t && cutReached(t)) t.layers.forEach((l, i) => l.buried.forEach((_, s) => { const p = roomPosition(t, i, s), tag = roomTag(game, t, i, s); if (tag) pin(`room${i}.${s}`, tag.text, p.x, p.y + roomHeight(t, i) + 0.35, p.z, `room ${tag.cls}`); }));
     } else {
       for (const t of knownTowns(world, me)) {
         const rival = !ally(t.owner), y = groundAt(world.map, t.x, t.z) + [8, 13, 13, 13, 13, 13, 13][t.age], seen = canSee(world, me, t);
