@@ -39,7 +39,8 @@ export function runNation(m: Mind): void {
   };
 
   for (const t of mine) {
-    if (t.captor === player) m.say({ type: 'capture-choice', townId: t.id, choice: captureChoice(m, t) });
+    const choice = captureChoice(m, t);
+    if (t.captor === player && m.say({ type: 'capture-choice', townId: t.id, choice }) && choice !== 'keep') { m.mine = m.mine.filter(o => o !== t); continue; }
     const danger = powerOf(near(m.foes, t, 110)), guard = powerOf(near(m.army, t, 110));
     // Soldiers now are worth more than anything later.
     if (danger > guard) buy(muster(m, t, true));

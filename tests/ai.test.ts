@@ -29,11 +29,28 @@ describe('computer opponents', () => {
     expect(hashWorld(b.world)).toBe(hashWorld(a.world));
   }, 60_000);
 
+  it('carry nothing over from one thought to the next', () => {
+    const match = versus(21, ['fair', 'hard']), bots = (match as unknown as { bots: Map<number, ReturnType<typeof createBot>> }).bots;
+    let thoughts = 0;
+    // The first tick makes the bots.
+    run(match, 1);
+    for (const bot of bots.values()) {
+      const think = bot.think.bind(bot), level = match.world.config.players[bot.player].difficulty;
+      bot.think = (world, ctx) => {
+        const orders = think(world, ctx);
+        if (orders.length) { thoughts++; expect(createBot(bot.player, level).think(world, ctx)).toEqual(orders); }
+        return orders;
+      };
+    }
+    run(match, 17);
+    expect(thoughts).toBeGreaterThan(200);
+  }, 60_000);
+
   it('never repeat an order that cannot be carried out', () => {
     // On this map the straight line in front of one town ends at a cliff, where an army once stood still for minutes.
     let refused = 0;
     run(versus(103, ['hard', 'fair']), 18, events => { for (const e of events) if (e.type === 'rejected' && e.reason === 'There is no way there') refused++; });
-    expect(refused).toBeLessThan(40);
+    expect(refused).toBeLessThan(5);
   }, 60_000);
 
   it('bury for a plan, and not all the same one', () => {
@@ -54,9 +71,9 @@ describe('computer opponents', () => {
     run(match, 20, () => {
       for (const p of w.players) {
         expect(w.towns.filter(t => t.owner === p.id).length).toBeLessThanOrEqual(2);
-        expect(w.companies.filter(c => c.owner === p.id && c.state !== 'broken').length).toBeLessThanOrEqual(3);
+        expect(w.companies.filter(c => c.owner === p.id && c.state !== 'broken').length).toBeLessThanOrEqual(2);
       }
-      if (w.tick < 12 * 600) expect(w.companies.some(c => c.order.type === 'attack' && w.towns.some(t => t.id === (c.order as { targetId: number }).targetId))).toBe(false);
+      if (w.tick < 18 * 600) expect(w.companies.some(c => c.order.type === 'attack' && w.towns.some(t => t.id === (c.order as { targetId: number }).targetId))).toBe(false);
     });
   }, 60_000);
 

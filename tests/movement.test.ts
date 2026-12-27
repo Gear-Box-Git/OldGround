@@ -7,7 +7,7 @@ import { MARCH } from '../src/sim/data/march.ts';
 import { cellOf, WALL_RADIUS } from '../src/sim/geometry.ts';
 import { canStand, Finder, gates, WALL_PARTS } from '../src/sim/path.ts';
 import { addCompany, addRoad, addTown } from '../src/sim/spawn.ts';
-import type { Company, UnitKind } from '../src/sim/types.ts';
+import { Ground, type Company, type UnitKind } from '../src/sim/types.ts';
 import { Bench } from './helpers.ts';
 
 /** On seed 12 of Two Rivers the rivers run north to south, and a ford lies near (192, 258) between these two places. */
@@ -216,9 +216,13 @@ test('waiting orders are kept, up to a limit', () => {
   expect(out).toContainEqual(expect.objectContaining({ type: 'rejected', reason: expect.stringContaining('remember') }));
 });
 
-test('a road beside the south gate takes its place, so rock due south seals nobody in', () => {
-  const b = peace(new Bench(7)), t = b.town, a = (1 / WALL_PARTS) * Math.PI * 2;
+test('rock in front of every gate opens another one, so nobody is sealed in', () => {
+  const b = peace(new Bench(7)), t = b.town, { map } = b.world;
   t.age = 1; t.walls = Array(8).fill(300);
-  b.world.roads = [{ id: 9000, owner: 0, a: t.id, b: -1, line: [t.x, t.z, t.x + Math.sin(a) * 40, t.z + Math.cos(a) * 40], length: 40, lanes: 1, laneProgress: -1, laneFreeAt: [0], cutUntil: 0 }];
-  expect(gates(b.world, t)).toEqual([1]);
+  for (let x = t.x - 14; x <= t.x + 14; x += 2) for (let z = t.z + 29; z <= t.z + 40; z += 2) map.ground[cellOf(map, x, z)] = Ground.Water;
+  map.version++;
+  const open = gates(b.world, t), a = (open[open.length - 1] / WALL_PARTS) * Math.PI * 2, x = t.x + Math.sin(a) * 40, z = t.z + Math.cos(a) * 40;
+  expect(open.length).toBeGreaterThan(1);
+  const f = new Finder(b.world, b.ctx);
+  expect(f.alone(f.grid(0, 'spears', x, z), t.x, t.z, x, z).path).not.toBeNull();
 });

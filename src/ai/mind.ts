@@ -23,7 +23,7 @@ export interface Sights {
 export interface Mind extends Sights {
   world: World;
   ctx: SimContext;
-  /** Places worked out so far. Only a shortcut: they follow from the land. */
+  /** Places worked out so far. Only a shortcut: they are thrown away whenever the land, the walls or the roads change. */
   spots: Map<string, Spot>;
   player: PlayerId;
   level: Level;

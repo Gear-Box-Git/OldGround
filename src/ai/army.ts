@@ -5,8 +5,8 @@
 import { BALANCE } from '../sim/data/balance.ts';
 import { dist } from '../sim/core/dmath.ts';
 import { hash2 } from '../sim/core/rng.ts';
-import { alongLine, allied, cellOf, findCompany, inside, lineLength, moundFoot, TICKS_PER_SECOND } from '../sim/geometry.ts';
-import { canStand, findPath } from '../sim/path.ts';
+import { alongLine, allied, cellOf, cellX, cellZ, findCompany, inside, lineLength, moundFoot, TICKS_PER_SECOND } from '../sim/geometry.ts';
+import { canStand, Finder, findPath } from '../sim/path.ts';
 import { atHome } from '../sim/systems/supply.ts';
 import { conquestClock, seatOf } from '../sim/systems/victory.ts';
 import { gatesOpen } from '../sim/town.ts';
@@ -39,15 +39,26 @@ export function runArmy(m: Mind): void {
   advance(m, main, target);
 }
 
+/** Whether a company at rest can get there. One that is cut off waits, instead of being told the same in every thought. */
+function canGo(m: Mind, c: Company, to: Spot): boolean {
+  if (!resting(c)) return true;
+  const { world, ctx, player } = m, cell = (at: Spot): number => cellOf(world.map, at.x, at.z), key = `go ${c.kind === 'riders'} ${cell(c)} ${cell(to)}`, known = m.spots.get(key);
+  if (known) return known.x > 0;
+  const finder = new Finder(world, ctx), x = cellX(world.map, cell(to)), z = cellZ(world.map, cell(to));
+  const ok = finder.alone(finder.grid(player, c.kind, x, z), cellX(world.map, cell(c)), cellZ(world.map, cell(c)), x, z).path !== null;
+  m.spots.set(key, { x: ok ? 1 : -1, z: 0 });
+  return ok;
+}
 function move(m: Mind, list: readonly Company[], to: Spot, face: Spot): void {
+  list = list.filter(c => canGo(m, c, to));
   if (list.length) m.say({ type: 'move', companyIds: ids(list), x: to.x, z: to.z, fx: face.x - to.x, fz: face.z - to.z, queue: false });
 }
 function assault(m: Mind, list: readonly Company[], target: Town): void {
-  const group = list.filter(c => !attacks(c, target.id));
+  const group = list.filter(c => !attacks(c, target.id) && canGo(m, c, target));
   if (group.length) m.say({ type: 'attack', companyIds: ids(group), targetId: target.id, queue: false });
 }
 function guard(m: Mind, list: readonly Company[], t: Town): void {
-  const group = list.filter(c => !(c.order.type === 'guard' && c.order.targetId === t.id));
+  const group = list.filter(c => !(c.order.type === 'guard' && c.order.targetId === t.id) && canGo(m, c, t));
   if (group.length) m.say({ type: 'guard', companyIds: ids(group), targetId: t.id });
 }
 function goHome(m: Mind, list: readonly Company[]): void {
@@ -81,7 +92,7 @@ function refit(m: Mind): void {
 /** Three minutes to win a lost seat back come before everything else. */
 function winSeatBack(m: Mind): boolean {
   const { world } = m, clock = conquestClock(world), seat = seatOf(world, m.player);
-  if (!clock || clock.team === world.players[m.player].team || !seat || allied(world, seat.owner, m.player)) return false;
+  if (!m.level.returns || !clock || clock.team === world.players[m.player].team || !seat || allied(world, seat.owner, m.player)) return false;
   const free = m.army.filter(c => c.state !== 'fighting'), close = near(free, seat, 170);
   if (clock.ticksLeft < 70 * TICKS_PER_SECOND || powerOf(close) >= Math.max(2, powerOf(near(m.foes, seat, 60)))) assault(m, free, seat);
   else {
@@ -148,7 +159,7 @@ const camping = (m: Mind, target: Town): Spot => standBy(m, target, m.capital ??
 
 /** A place `far` metres from a town on the side of `side`, or further round when the land leaves no way there. */
 function standBy(m: Mind, town: Town, side: Spot, far: number, through: boolean): Spot {
-  const { world, ctx } = m, from = m.capital ?? m.mine[0], straight = towards(town, side, far), key = `${town.id} ${Math.round(straight.x)} ${Math.round(straight.z)} ${from.id}`, known = m.spots.get(key);
+  const { world, ctx } = m, from = m.capital ?? m.mine[0], aim = towards(town, side, far), straight = { x: Math.round(aim.x), z: Math.round(aim.z) }, key = `${town.id} ${straight.x} ${straight.z} ${far} ${through} ${from.id}`, known = m.spots.get(key);
   if (known) return known;
   const dx = straight.x - town.x, dz = straight.z - town.z;
   let best: Spot = town, shortest = Infinity;
@@ -166,7 +177,7 @@ function standBy(m: Mind, town: Town, side: Spot, far: number, through: boolean)
 
 /** Whether there is a way to a place from home. */
 function reachable(m: Mind, at: Spot): boolean {
-  const from = m.capital ?? m.mine[0], key = `${Math.round(at.x)} ${Math.round(at.z)} ${from.id}`, known = m.spots.get(key);
+  const from = m.capital ?? m.mine[0], key = `${at.x} ${at.z} ${from.id}`, known = m.spots.get(key);
   if (known) return known.x === at.x;
   const way = findPath(m.world, m.ctx, from.x, from.z, at.x, at.z, m.player);
   m.spots.set(key, way ? { x: at.x, z: at.z } : { x: -1, z: -1 });
@@ -186,7 +197,7 @@ function watchField(m: Mind, main: Company[], target: Town): void {
     if (!enemies.length || c.state === 'fighting' || c.kind === 'siege' || hunting(m, c) || (c.order.type === 'move' && c.queue.length)) continue;
     const prey = nearest(enemies, c)!;
     // Friends in a fight are joined at once. Those behind a shut wall are for later.
-    if ((dist(prey.x, prey.z, c.x, c.z) > 45 && !beside.some(f => f !== c && f.state === 'fighting')) || (!gatesOpen(target) && dist(prey.x, prey.z, target.x, target.z) < 32)) continue;
+    if ((dist(prey.x, prey.z, c.x, c.z) > 45 && !beside.some(f => f !== c && f.state === 'fighting')) || (!(canSeeTown(m, target) && gatesOpen(target)) && dist(prey.x, prey.z, target.x, target.z) < 32)) continue;
     const storms = attacks(c, target.id);
     strike(m, [c], prey, enemies);
     if (storms) m.say({ type: 'attack', companyIds: [c.id], targetId: target.id, queue: true });
@@ -201,8 +212,9 @@ function advance(m: Mind, main: Company[], target: Town): void {
   // What waits inside: the companies in sight and the people on the wall, or a guess.
   const garrison = Math.max(seen ? 0.5 : 2, powerOf(near(m.foes, target, 85))) * 1.25 + (seen ? target.people / 45 : 1);
   const need = Math.max(level.least, garrison * level.odds);
-  const front = main.filter(c => resting(c) && dist(c.x, c.z, camp.x, camp.z) < 60), coming = main.filter(c => goingTo(c, camp, 40)), storming = main.filter(c => attacks(c, target.id));
-  const early = m.world.tick < level.warFrom * 60 * TICKS_PER_SECOND, spare = main.length - Math.ceil(main.length * level.staysHome) - front.length - coming.length - storming.length;
+  const early = m.world.tick < level.warFrom * 60 * TICKS_PER_SECOND;
+  const front = early ? [] : main.filter(c => resting(c) && dist(c.x, c.z, camp.x, camp.z) < 60), coming = main.filter(c => goingTo(c, camp, 40)), storming = main.filter(c => attacks(c, target.id));
+  const spare = main.length - Math.ceil(main.length * level.staysHome) - front.length - coming.length - storming.length;
   // Whoever walks about at home can be called on too.
   const free = main.filter(c => fresh(c) && !front.includes(c) && (resting(c) || (isHome(m, c) && c.order.type === 'move' && !c.queue.length && c.state !== 'fighting' && !coming.includes(c))));
   const rest = free.slice(0, early ? 0 : Math.max(0, spare));
@@ -237,7 +249,7 @@ const unseenStarts = (m: Mind): Spot[] => m.world.map.starts.filter(s => sightAt
 /** One company looks where a rival could have started, for a war is won at the capitals. Returns who is on it. */
 function explore(m: Mind): Set<number> {
   const unseen = unseenStarts(m), home = m.capital ?? m.mine[0], on = new Set<number>();
-  if (!unseen.length) return on;
+  if (!unseen.length || m.world.tick < m.level.warFrom * 60 * TICKS_PER_SECOND) return on;
   // Near enough to see it, and on the second try as near as it takes.
   const views = unseen.flatMap(s => [towards(s, home, 45), towards(s, home, 12)]);
   let eyes = m.army.find(c => views.some(v => goingTo(c, v, 6)));
@@ -287,7 +299,7 @@ function raid(m: Mind, eyes: ReadonlySet<number>): Set<number> {
     // Work at one place for a minute, then at another. Lots are drawn for each place, so a danger at one changes nothing for the rest.
     const turn = Math.floor(world.tick / 700);
     let best: Spot | undefined, most = -1;
-    for (const t of m.marks) for (const s of t.worksites) if (dist(s.x, s.z, t.x, t.z) > 45 && powerOf(near(m.foes, s, 50)) < 0.5 && reachable(m, s)) {
+    for (const t of m.marks) for (const s of t.worksites) if (sightAt(world, m.player, s.x, s.z) > 0 && dist(s.x, s.z, t.x, t.z) > 45 && powerOf(near(m.foes, s, 50)) < 0.5 && reachable(m, s)) {
       const lot = hash2(turn, c.id, s.id);
       if (lot > most) { most = lot; best = s; }
     }

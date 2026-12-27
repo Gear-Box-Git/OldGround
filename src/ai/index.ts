@@ -20,13 +20,18 @@ export interface Bot {
   think(world: World, ctx: SimContext): CommandBody[];
 }
 
+/** Everything that a search for a way depends on. Ways found before are good for as long as this stays the same. */
+const lieOfTheLand = (w: World): string => [w.map.version, ...w.towns.map(t => `${t.id} ${t.owner} ${t.free} ${t.age} ${t.turning ? 1 : 0} ${t.walls.map(h => (h > 0 ? 1 : 0)).join('')}`), ...w.roads.map(r => `r${r.id}`)].join();
+
 export function createBot(player: PlayerId, difficulty: Difficulty): Bot {
   const level = LEVELS[difficulty], pause = Math.round(level.every * TICKS_PER_SECOND), spots: Mind['spots'] = new Map();
+  let lie = '';
   return {
     player,
     think(world, ctx) {
       if ((world.tick + player * 7) % pause !== 0 || world.outcome || !world.players[player].alive) return [];
-      const out: CommandBody[] = [];
+      const out: CommandBody[] = [], now = lieOfTheLand(world);
+      if (now !== lie) { spots.clear(); lie = now; }
       const mind: Mind = {
         world, ctx, spots, player, level, who: characterOf(world, player), ...look(world, player),
         can: body => checkCommand(world, { ...body, player } as Command, ctx) === null,
