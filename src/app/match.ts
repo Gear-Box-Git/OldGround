@@ -85,15 +85,16 @@ export class Match {
   }
 }
 
-/** Only a match on this machine can be saved. */
-export const canSave = (match: Match): boolean => match.turns instanceof LocalTurns;
+/** A match on this machine, or one that this machine hosts. */
+export const canSave = (match: Match): boolean => !!match.turns.pending;
 
 /** A match as text, with the orders that are on their way, and back again. */
 export function saveMatch(match: Match): string {
   const turns = match.turns;
-  if (!(turns instanceof LocalTurns)) throw new Error('Only a match on this machine can be saved');
+  if (!turns.pending) throw new Error('Only the host can save this match');
   match.settle();
-  return JSON.stringify({ version: 1, world: saveWorld(match.world), pending: turns.pending, recording: turns.recording });
+  // A host keeps no recording.
+  return JSON.stringify({ version: 1, world: saveWorld(match.world), pending: turns.pending, recording: turns instanceof LocalTurns ? turns.recording : { version: 1, turns: [] } });
 }
 /**
  * What turns a world of one version into one of the next, by the version it starts

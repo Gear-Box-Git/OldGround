@@ -11,7 +11,7 @@ import { canRead, loadMatch, saveMatch, type Match } from './match.ts';
 import { VERSION } from './version.ts';
 
 export interface View { x: number; z: number; zoom: number }
-export interface Screen { groups?: [number, number[]][]; guide?: { step: number; seen: Seen }; /** The player stopped the lessons of this match. */ untaught?: boolean; story?: Tale }
+export interface Screen { groups?: [number, number[]][]; guide?: { step: number; seen: Seen }; /** The player stopped the lessons of this match. */ untaught?: boolean; story?: Tale; /** A network match this machine hosted: who played each nation, '' for computers. */ together?: string[] }
 /** What the list shows, kept apart from the match so that listing stays quick. */
 export interface About {
   id: string;

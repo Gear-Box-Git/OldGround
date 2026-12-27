@@ -19,13 +19,14 @@ export interface TurnSource {
   /** Stops or resumes the match for everyone. Left out when this machine can simply stop its own clock. */
   pause?(on: boolean): void;
   close?(): void;
+  /** Orders given but not run yet. A save has to keep them. Left out when this machine cannot save the match. */
+  readonly pending?: readonly Command[];
 }
 
 /** Every command that ran, by tick. With the match's config, or `start` when it began from a save, that is the whole match. */
 export interface Recording { version: 1; /** A saved world, as text. */ start?: string; turns: { tick: number; commands: Command[] }[] }
 
 export class LocalTurns implements TurnSource {
-  /** Given but not run yet. A save must keep these too. */
   pending: Command[];
   readonly recording: Recording;
 
