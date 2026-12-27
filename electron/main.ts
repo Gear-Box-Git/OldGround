@@ -81,6 +81,7 @@ void app.whenReady().then(async () => {
   win.webContents.on('render-process-gone', (_e, d) => {
     errors.push(`The window died: ${d.reason}`);
     if (d.reason === 'clean-exit') return;
+    void wires.stop();
     writeReport(`Old Ground ${app.getVersion()}\nThe window died: ${d.reason}, code ${d.exitCode}\n\n${errors.slice(-20).join('\n')}\n`);
     // The match is on the disk, so open the title again, where it can go on. Not for ever, if it dies each time.
     if (!smoke && ++deaths <= 3) win.webContents.reload();
