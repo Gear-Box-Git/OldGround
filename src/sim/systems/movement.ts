@@ -194,7 +194,7 @@ function nearEnough(world: World, finder: Finder, c: Company): number {
   if (o.type !== 'attack') return 8;
   const town = findTown(world, o.targetId);
   // Archers wait for a wall to fall, out of reach of stones.
-  if (town) return unitOf(c).ranged > 0 && finder.shutAt(c.owner, town.x, town.z) ? TOWN_RADIUS + 14 : 12;
+  if (town) return unitOf(c).shy && finder.shutAt(c.owner, town.x, town.z) ? TOWN_RADIUS + 14 : 12;
   // Archers stop where they can shoot.
   const u = unitOf(c);
   return u.ranged > 0 ? u.reach * 0.85 : 5;

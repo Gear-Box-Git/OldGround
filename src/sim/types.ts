@@ -202,6 +202,8 @@ export interface Town {
   was?: PlayerId;
   /** Set while the captor chooses to keep, strip or free it. */
   captor: PlayerId | null;
+  /** The tick by which the captor has to choose, set at the capture. */
+  chooseBy?: number;
 }
 
 /** An empty mound. Settling it recovers the layers. */

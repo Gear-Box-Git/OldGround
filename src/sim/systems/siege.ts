@@ -68,7 +68,7 @@ export const siege: System = {
 
   run(world, ctx) {
     for (const t of [...world.towns]) {
-      if (t.captor !== null && world.tick >= choiceEnds(world, t)) decide(world, ctx, t, 'keep');
+      if (t.captor !== null && world.tick >= choiceEnds(t)) decide(world, ctx, t, 'keep');
       const shut = !gatesOpen(t), below: Company[] = [];
       const inside: Company[] = [];
       let defenders = Math.floor(t.people / S.townsfolk), throwers = Math.min(S.throwers, Math.floor(t.people));
@@ -76,7 +76,7 @@ export const siege: System = {
         if (c.state === 'mustering' || c.state === 'broken' || c.men <= 0) continue;
         const d = dist(c.x, c.z, t.x, t.z);
         if (d > TOWN_RADIUS + 14) continue;
-        if (allied(world, c.owner, t.owner)) { defenders += c.men; if (shut && d < TOWN_RADIUS && unitOf(c).reach === 0) throwers += c.men; continue; }
+        if (allied(world, c.owner, t.owner)) { defenders += c.men; if (shut && d < TOWN_RADIUS && !unitOf(c).shy) throwers += c.men; continue; }
         if (shut && d < TOWN_RADIUS + 10) below.push(c);
         if (!besieges(world, c, t)) continue;
         if (shut) { if (d < TOWN_RADIUS + 10 && c.state !== 'fighting') batter(world, ctx, t, c); }
@@ -108,7 +108,7 @@ export const siege: System = {
 export const resists = (world: World, by: number): number => seconds(Math.max(C.choose + 1, BALANCE.town.resists * boost(world, by, 'resist')));
 
 /** When a captured town is kept because nobody chose. */
-export const choiceEnds = (world: World, t: Town): number => t.resistsUntil - resists(world, t.owner) + seconds(C.choose);
+export const choiceEnds = (t: Town): number => t.chooseBy ?? t.resistsUntil;
 
 /** Sent against a town, or against a company that hides behind its walls. */
 function besieges(world: World, c: Company, t: Town): boolean {
@@ -162,7 +162,7 @@ function stopAtWalls(world: World, c: Company): void {
     const d = Math.sqrt(dx * dx + dz * dz);
     if (d >= WAIT || d < 0.01 || allied(world, c.owner, t.owner)) continue;
     const open = gatesOpen(t);
-    if (!open && unitOf(c).reach > 0 && besieges(world, c, t)) {
+    if (!open && unitOf(c).shy && besieges(world, c, t)) {
       // Twice the step they took forwards, so they walk back rather than jump.
       const back = Math.min(WAIT - d, (unitOf(c).speed * 2) / TICKS_PER_SECOND);
       c.x += (dx / d) * back; c.z += (dz / d) * back;
@@ -210,7 +210,7 @@ function capture(world: World, ctx: SimContext, t: Town, by: number): void {
   }
   if (!world.towns.some(o => o.owner === by && o.capital)) t.capital = true;
   // The captor has a while to choose. Someone with no other town can only keep it.
-  t.captor = t.capital ? null : by;
+  t.captor = t.capital ? null : by; t.chooseBy = world.tick + seconds(C.choose);
   for (const s of ALL) s.onCapture?.(world, ctx, t, from);
 }
 

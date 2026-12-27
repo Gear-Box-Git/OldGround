@@ -21,6 +21,7 @@ import { owned } from './towns.ts';
 import { lacks, NOT_YET, pay, priced, type SimContext, type System } from './system.ts';
 
 /** What a company costs this nation in a town of this age. */
+export const fullStrength = (world: World, player: number): boolean => world.companies.filter(c => c.owner === player && !c.scouts).length >= BALANCE.muster.most;
 export const musterCost = (world: World, player: number, kind: UnitKind, age: Age): Partial<Goods> => { const u = unitAt(kind, age); return priced(u.cost, boost(world, player, 'muster-cost') * (u.engine ? boost(world, player, 'fuel') : 1)); };
 
 type How = 'melee' | 'shoot' | 'meet';
@@ -44,7 +45,7 @@ export const combat: System = {
         if (countBuildings(t, u.from) === 0) return `Needs a ${u.from}`;
         if (homesIn(t) < u.men + 4) return `Needs ${u.men + 4} people at home. Build a house first`;
         if (t.people < u.men + 4) return `Needs ${u.men + 4} people at home`;
-        if (world.companies.filter(o => o.owner === c.player && !o.scouts).length >= BALANCE.muster.most) return `${BALANCE.muster.most} companies is the most`;
+        if (fullStrength(world, c.player)) return `${BALANCE.muster.most} companies is the most`;
         return lacks(world.players[c.player].goods, musterCost(world, c.player, c.kind, t.age));
       },
       run(world, c, ctx) {
@@ -91,7 +92,7 @@ export const combat: System = {
         else if (f.how === 'melee') {
           const s = clamp(f.d - B.stand, -0.05, u.speed * DT * 0.5);
           stepX[i] += (ex / l) * s; stepZ[i] += (ez / l) * s;
-        } else retreating = shelter[i] === 0 && giveGround(world, ctx, c, friends[c.owner], stepX, stepZ, i);
+        } else retreating = u.shy === true && shelter[i] === 0 && giveGround(world, ctx, c, friends[c.owner], stepX, stepZ, i);
       }
       if (f.how === 'meet') continue;
 
@@ -128,7 +129,7 @@ export const combat: System = {
       if (hurt[i] > 0) fell[i] = wound(c, hurt[i]);
       else if (!isHungry(c) && c.nerve < 100 && !held[i]) c.nerve = Math.min(100, c.nerve + B.nerve.rest * DT);
       c.nerve -= shaken[i] * width(c) * (1 - c.rank * B.nerve.rank) * loses[c.owner];
-      if (isHungry(c)) c.nerve -= (c.bread <= 0 ? B.nerve.starving : B.nerve.hungry) * DT;
+      if (isHungry(c)) c.nerve -= (c.bread <= 0 ? B.nerve.starving : B.nerve.hungry) * DT * loses[c.owner];
       if (c.state === 'broken') continue;
 
       tireOfCharging(c, f?.how === 'melee' && held[i]);
@@ -142,7 +143,7 @@ export const combat: System = {
       if (c.nerve <= 0 && c.men > 0) breaking.push(c);
     }
     for (let i = 0; i < n; i++) if (fell[i] > 0) credit(world, ctx, all[by[i]], fell[i]);
-    for (const c of breaking) breakCompany(world, ctx, c, friends[c.owner]);
+    for (const c of breaking) breakCompany(world, ctx, c, friends[c.owner], loses[c.owner]);
     reap(world, ctx);
   },
 };
@@ -187,7 +188,7 @@ function choose(world: World, ctx: SimContext, i: number, friend: boolean[], she
   const all = world.companies, c = all[i], u = unitOf(c), o = c.order;
   if (c.state === 'mustering' || c.state === 'broken' || c.state === 'digging' || c.men <= 0 || o.type === 'home') return null;
   const target = o.type === 'attack' ? o.targetId : 0, y = u.reach > 0 ? heightAt(world.map, c.x, c.z) : 0;
-  const meets = u.reach === 0 && u.siege < 0.5 && c.kind !== 'miners' && o.type !== 'move' && shelter[i] === 0 ? (o.type === 'guard' ? B.guardMeet : B.meet) : 0;
+  const meets = !u.shy && u.siege < 0.5 && c.kind !== 'miners' && o.type !== 'move' && shelter[i] === 0 ? (o.type === 'guard' ? B.guardMeet : B.meet) : 0;
   // A company sent after another is not drawn off by whoever it passes.
   const chasing = target > 0 && all.some(x => x.id === target);
   // Steps out only so far from its post, or from what it guards.
@@ -210,7 +211,7 @@ function choose(world: World, ctx: SimContext, i: number, friend: boolean[], she
       const s = d + (broken ? 60 : 0) - (e.id === target ? 100 : 0) - ((u.against[e.kind] ?? 1) > 1 ? 10 : 0) + (shelter[j] > 0 ? 15 : 0);
       if (s < shootScore) { shootScore = s; shoot = j; }
     } else if (meets > 0 && d < meetD && !broken && !walled && !chasing) {
-      const most = hunts && unitOf(e).reach > 0 && e.state === 'fighting' && sees(world, c.owner, e.x, e.z) ? B.hunt : meets;
+      const most = hunts && unitOf(e).shy && e.state === 'fighting' && sees(world, c.owner, e.x, e.z) ? B.hunt : meets;
       if (d < most && (!post || dist(post.x, post.z, e.x, e.z) < most + 4) && clearWay(world, ctx, c.x, c.z, e.x, e.z)) { meetD = d; meet = j; }
     }
   }
@@ -240,7 +241,7 @@ function giveGround(world: World, ctx: SimContext, c: Company, friend: boolean[]
   const G = B.giveGround;
   let near: Company | null = null, nd: number = G.near;
   for (const e of world.companies) {
-    if (friend[e.owner] || e.state === 'mustering' || e.state === 'broken' || unitOf(e).reach > 0 || unitOf(e).speed > unitOf(c).speed) continue;
+    if (friend[e.owner] || e.state === 'mustering' || e.state === 'broken' || unitOf(e).shy || unitOf(e).speed > unitOf(c).speed) continue;
     const d = dist(e.x, e.z, c.x, c.z);
     if (d < nd) { nd = d; near = e; }
   }
@@ -308,7 +309,7 @@ function tireOfCharging(c: Company, home: boolean): void {
 }
 
 /** The company runs for home. Friends who see it lose heart, and enemies gain it. */
-function breakCompany(world: World, ctx: SimContext, c: Company, friend: boolean[]): void {
+function breakCompany(world: World, ctx: SimContext, c: Company, friend: boolean[], loses: number): void {
   const safe = world.towns.some((t: Town) => t.owner === c.owner && giftLevel(t, 'shrine') > 0 && dist(c.x, c.z, t.x, t.z) < 60);
   if (safe) { c.nerve = 5; return; }
   c.state = 'broken'; c.order = { type: 'home' }; c.queue = []; c.path = []; c.charging = false; c.timer = 0;
@@ -318,7 +319,7 @@ function breakCompany(world: World, ctx: SimContext, c: Company, friend: boolean
     // Whoever was sent after it has done the job.
     if (f.order.type === 'attack' && f.order.targetId === c.id) { f.order = { type: 'hold' }; f.path = []; }
     if (dist(f.x, f.z, c.x, c.z) > B.nerve.near) continue;
-    if (f.owner === c.owner) f.nerve -= B.nerve.friendBreaks * (1 - f.rank * B.nerve.rank);
+    if (f.owner === c.owner) f.nerve -= B.nerve.friendBreaks * (1 - f.rank * B.nerve.rank) * loses;
     else if (!friend[f.owner] && f.nerve < 100) f.nerve = Math.min(100, f.nerve + B.nerve.enemyBreaks);
   }
 }

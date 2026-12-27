@@ -15,6 +15,7 @@ import { moundFoot, plotPosition, stepsOf } from '../src/sim/geometry.ts';
 import { musterCost } from '../src/sim/systems/combat.ts';
 import { buildCost, foundCost } from '../src/sim/systems/towns.ts';
 import { UNIT_KINDS, type Age } from '../src/sim/types.ts';
+import { addCompany } from '../src/sim/spawn.ts';
 import { Bench } from './helpers.ts';
 
 /** Promised by an idea, a landmark or a rare good, and waiting for the area that builds the thing it changes. Take a line away when the stat is read. */
@@ -70,6 +71,33 @@ test('a company is what its gear makes it, and every age has a form', () => {
   expect(unitOf(c).name).toBe('Rifles');
   b.town.age = 6; b.run(5);
   expect(unitOf(c).name, 'old soldiers keep old rifles until someone refits them').toBe('Rifles');
+});
+
+/** Puts a company somewhere, fed and ready to fight. */
+const place = (b: Bench, owner: number, kind: 'spears' | 'siege', gear: Age, x: number, z: number) => {
+  const c = addCompany(b.world, b.ctx, b.world.towns[owner], kind, false, 0);
+  return Object.assign(c, { gear, x, z, state: 'ready', timer: 0, path: [], bread: 1e6 });
+};
+
+test('guns of every age come up to a shut wall and break it', () => {
+  for (const gear of [2, 3, 4, 6] as const) {
+    const b = new Bench(5, { maxAge: 6 }), t = b.world.towns[1];
+    t.age = 3; t.walls = t.walls.length ? t.walls : Array(8).fill(550); t.walls.fill(550);
+    const crews = [-6, 0, 6].map(dx => place(b, 0, 'siege', gear, t.x + dx, t.z + 60));
+    b.run(600, { type: 'attack', player: 0, companyIds: crews.map(c => c.id), targetId: t.id, queue: false });
+    expect(Math.min(...t.walls), `gear ${gear}`).toBeLessThan(550);
+  }
+});
+
+test('at forty companies a planned one holds nothing up', () => {
+  const b = new Bench(4).build('barracks'), w = b.world;
+  b.town.people = 80;
+  for (let i = 0; i < 40; i++) place(b, 0, 'spears', 0, b.town.x, b.town.z + 40);
+  Object.assign(w.players[0].goods, { grain: 0, timber: BUILDINGS.house.cost.timber!, clay: 0, metal: 0 });
+  b.run(1, { type: 'plan', player: 0, now: false, work: { type: 'muster', townId: b.town.id, kind: 'spears', standing: false } });
+  b.run(1, { type: 'plan', player: 0, now: false, work: { type: 'build', townId: b.town.id, plot: 3, kind: 'house' } });
+  b.run(20);
+  expect(b.town.plots[3]?.kind).toBe('house');
 });
 
 test('what has no rules yet cannot be ordered, and says so', () => {

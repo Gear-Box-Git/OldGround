@@ -17,7 +17,7 @@ import { AGES } from '../data/ages.ts';
 import { GOODS, type BuildingKind, type Goods, type Plan, type PlayerId, type Town, type Work, type World } from '../types.ts';
 import { laneCost } from './roads.ts';
 import { ALL, every, lacks, newId, noGoods, NOT_YET, type SimContext, type System } from './system.ts';
-import { musterCost } from './combat.ts';
+import { fullStrength, musterCost } from './combat.ts';
 import { buildCost, foundCost, owned, siteProblem } from './towns.ts';
 
 /** More than this is no longer a plan that anyone can read. */
@@ -106,7 +106,7 @@ function lost(world: World, w: Work, player: PlayerId): boolean {
 function stuck(world: World, ctx: SimContext, w: Work, player: PlayerId): boolean {
   if (w.type === 'found-town') return siteProblem(world, ctx, player, w.x, w.z, OPEN) !== OPEN;
   const t = w.type === 'build' || w.type === 'muster' ? findTown(world, w.townId) : undefined;
-  return !!t && (w.type === 'build' ? t.plots[w.plot] !== null : w.type === 'muster' && !comes(world, t, UNITS[w.kind].from));
+  return !!t && (w.type === 'build' ? t.plots[w.plot] !== null : w.type === 'muster' && (fullStrength(world, player) || !comes(world, t, UNITS[w.kind].from)));
 }
 /** Stands in for what is short, so that siteProblem stops before it looks for a way. */
 const OPEN = 'open';

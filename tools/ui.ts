@@ -25,7 +25,7 @@ const SCENES: Record<string, Scene> = {
     for (let d = 1; d <= 4; d++) g.groups.set(d, w.companies.slice(d * 5, d * 5 + 5).map((c: any) => c.id)); g.select(w.companies.map((c: any) => c.id)); g.renderer.jump(t.x, t.z + 50); g.renderer.setZoom(170);
     for (const s of ['Enemies are near Orumai', 'A cart was lost on the road', 'Orumai is falling. Get soldiers into the square', 'Not enough timber']) g.tell(s, { bad: true, at: t }); },
   clear: g => { g.placing = null; const t = g.world.towns[0]; ['granary', 'barracks', 'kiln', 'market', 'well', 'shrine', 'house', 'house', 'stable', 'workshop'].forEach((kind, plot) => { t.plots[plot] = { kind, progress: 1, health: 300 }; }); g.select([t.id]); g.menu = 'clear'; },
-  captured: g => { g.menu = 'none'; const w = g.world, t = w.towns[1]; Object.assign(t, { owner: 0, captor: 0, capital: false, resistsUntil: w.tick + 1750 }); g.select([t.id]); },
+  captured: g => { g.menu = 'none'; const w = g.world, t = w.towns[1]; Object.assign(t, { owner: 0, captor: 0, capital: false, chooseBy: w.tick + 250, resistsUntil: w.tick + 1750 }); g.select([t.id]); },
   freed: g => { const t = g.world.towns[1]; Object.assign(t, { captor: null, free: true, resistsUntil: 0 }); g.select([t.id]); },
   conquest: g => { const w = g.world; w.towns[1].free = false; w.towns[1].captor = null; w.clocks = [{ how: 'conquest', team: 1, since: w.tick }]; },
   nation: g => { g.world.clocks = []; g.select([]); },

@@ -26,6 +26,8 @@ export interface UnitData {
   frontage: number;
   /** Nerve the enemy loses when this company charges home. */
   charge: number;
+  /** Shoots and keeps away: it gives ground to whoever comes close, and waits out of reach of stones while the gates are shut. Other shooters stand their ground and go up to the wall. */
+  shy?: boolean;
   /** It runs on fuel, so the `fuel` stat changes its price. */
   engine?: boolean;
   /** No rules yet: nobody can call it up. The area that builds it takes this away. */
@@ -35,7 +37,7 @@ export interface UnitData {
 /** Every kind as it first appears. Anything that knows a company or an age asks `unitOf` or `unitAt` below. */
 export const UNITS: Record<UnitKind, UnitData> = {
   spears: { moves: 'land', name: 'Spears', does: 'Hold ground and stop riders. Weak to archers.', from: 'barracks', age: 0, men: 20, cost: { timber: 30 }, speed: 3.6, health: 12, melee: 0.3, ranged: 0, reach: 0, against: { riders: 2 }, siege: 0.03, frontage: 7, charge: 8 },
-  archers: { moves: 'land', name: 'Archers', does: 'Best from high ground. Weak to riders.', from: 'barracks', age: 0, men: 20, cost: { timber: 50 }, speed: 3.8, health: 8, melee: 0.12, ranged: 0.2, reach: 45, against: { spears: 1.5, riders: 0.7 }, siege: 0.01, frontage: 10, charge: 0 },
+  archers: { shy: true, moves: 'land', name: 'Archers', does: 'Best from high ground. Weak to riders.', from: 'barracks', age: 0, men: 20, cost: { timber: 50 }, speed: 3.8, health: 8, melee: 0.12, ranged: 0.2, reach: 45, against: { spears: 1.5, riders: 0.7 }, siege: 0.01, frontage: 10, charge: 0 },
   riders: { moves: 'land', name: 'Riders', does: 'Raid farms and catch archers. Useless on a steep mound.', from: 'stable', age: 1, men: 12, cost: { grain: 60, metal: 15 }, speed: 7.5, health: 23, melee: 0.65, ranged: 0, reach: 0, against: { archers: 2.2, siege: 2 }, siege: 0.01, frontage: 4, charge: 18 },
   siege: { moves: 'land', name: 'Siege crews', does: 'Break walls. They need a guard at all times.', from: 'workshop', age: 1, men: 12, cost: { timber: 120, metal: 40 }, speed: 2.2, health: 10, melee: 0.12, ranged: 0, reach: 0, against: {}, siege: 0.9, frontage: 3, charge: 0 },
   miners: { soon: true, moves: 'land', name: 'Miners', does: 'Dig for buried layers, or dig to meet enemy miners.', from: 'workshop', age: 2, men: 10, cost: { timber: 60, metal: 30 }, speed: 3, health: 9, melee: 0.2, ranged: 0, reach: 0, against: {}, siege: 0.04, frontage: 5, charge: 0 },

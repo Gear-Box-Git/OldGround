@@ -41,7 +41,7 @@ export const STATS = {
   march: 'How fast companies march',
   turn: 'How fast companies wheel to face an enemy',
   power: 'Damage that companies do to other companies',
-  'nerve-loss': 'Nerve that companies lose',
+  'nerve-loss': 'Nerve that companies lose to fighting, stones, hunger and the sight of friends who run',
   learning: 'How fast companies earn rank',
   'company-sight': 'How far companies see',
   'air-range': 'How far aircraft fly from their airfield',
