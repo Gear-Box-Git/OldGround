@@ -19,7 +19,7 @@ export const victory: System = {
     for (const p of world.players) if (p.alive && !world.towns.some(t => t.owner === p.id && !t.free)) knockOut(world, ctx, p.id);
     const teams = new Set(world.players.filter(p => p.alive).map(p => p.team));
     if (teams.size === 0) win(world, ctx, 'last-standing', null);
-    else if (teams.size === 1 && new Set(world.players.map(p => p.team)).size > 1) win(world, ctx, 'conquest', [...teams][0]);
+    else if (teams.size === 1 && sidesOf(world) > 1) win(world, ctx, 'conquest', [...teams][0]);
     runClocks(world, ctx);
     const done = world.outcome ? undefined : clocksOf(world).find(c => c.ticksLeft === 0);
     if (done) win(world, ctx, done.how, done.team);
@@ -67,7 +67,7 @@ export function landShare(world: World, team: number): number {
  */
 export const viewOpens = (world: World): Age => (world.config.maxAge <= 2 && sidesOf(world) <= 2 ? 0 : world.config.maxAge < BALANCE.victory.longViewAge ? world.config.maxAge : BALANCE.victory.longViewAge);
 /** Sides that began the match. */
-function sidesOf(world: World): number { return new Set(world.players.map(p => p.team)).size; }
+function sidesOf(world: World): number { return new Set(world.players.filter(p => !p.role).map(p => p.team)).size; }
 const bySides = (world: World, shares: readonly number[]): number => shares[Math.min(sidesOf(world), shares.length - 1)];
 /** The share of the map that starts the Long view. It goes by the sides that began, so that nobody's fall moves the goal. */
 export const viewShare = (world: World): number => bySides(world, BALANCE.victory.longViewShare);

@@ -86,6 +86,13 @@ export interface Find {
 
 // ---------------------------------------------------------------- players
 
+/**
+ * A nation of the story that has no part in this match. 'aside': its towns stand there
+ * and live on at peace with everyone, take no orders, and nobody can harm them. 'away':
+ * nothing of it is on the land. Neither counts as a side or for any way to win.
+ */
+export type Role = 'aside' | 'away';
+
 export interface Player {
   id: PlayerId;
   name: string;
@@ -95,6 +102,9 @@ export interface Player {
   controller: 'human' | 'computer';
   /** Computer opponents only. */
   difficulty: Difficulty;
+  /** Not in this war (`MatchConfig.players`). Such a nation is never `alive`. */
+  role?: Role;
+  /** In this match, and not yet out of it. */
   alive: boolean;
   /** The capital's store: the only goods a player can spend. */
   goods: Goods;
@@ -453,11 +463,13 @@ export interface MatchConfig {
   scouts?: boolean;
   /** Each people plays in its own way (data/peoples.ts): rafts, harbours and so on. Left out, all four play alike, as in the first match and the lessons. */
   peoples?: boolean;
-  players: { name: string; people: PeopleKind; team: number; controller: 'human' | 'computer'; difficulty: Difficulty; setup?: Setup }[];
+  players: { name: string; people: PeopleKind; team: number; controller: 'human' | 'computer'; difficulty: Difficulty; /** Left out: it plays. For the campaign, so that a nation keeps its number and its colour in every match. */ role?: Role; setup?: Setup }[];
   /** The campaign's ruins, in place of those that the map would have. `was`: whose town it last was, if a player of this match. */
   ruins?: { name: string; x: number; z: number; layers: Layer[]; baseHeight?: number; was?: PlayerId | null }[];
   /** The campaign's land. Left out: a new one from `seed`, made for these players. `map` still says what kind it is. */
   land?: LandPlan;
+  /** Everyone knows this land from before: every town that stands at the start, and how the ground lies. */
+  mapped?: boolean;
   /** Pacts that hold from the first tick. */
   pacts?: Pick<Pact, 'a' | 'b' | 'kind'>[];
   /** Which match of which Chronicle this is, so that a save finds its way back to it. The rules never look at it. */
