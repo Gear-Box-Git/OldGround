@@ -68,8 +68,14 @@ export function landShare(world: World, team: number): number {
 export const viewOpens = (world: World): Age => (world.config.maxAge <= 2 && sidesOf(world) <= 2 ? 0 : world.config.maxAge < BALANCE.victory.longViewAge ? world.config.maxAge : BALANCE.victory.longViewAge);
 /** Sides that began the match. */
 function sidesOf(world: World): number { return new Set(world.players.filter(p => !p.role).map(p => p.team)).size; }
-const bySides = (world: World, shares: readonly number[]): number => shares[Math.min(sidesOf(world), shares.length - 1)];
-/** The share of the map that starts the Long view. It goes by the sides that began, so that nobody's fall moves the goal. */
+function bySides(world: World, shares: readonly number[]): number {
+  const share = shares[Math.min(sidesOf(world), shares.length - 1)], W = BALANCE.victory.longViewWar;
+  // Between nations that own half the land already nothing may be settled in the first minutes, and no war may go on for ever.
+  return world.config.chronicle ? Math.max(Math.min(share, W.least), share + W.more - Math.floor(world.tick / seconds(60)) * W.perMinute) : share;
+}
+/** In a Chronicle less than half the land can be enough, so there it also has to be more than anyone else's. */
+const leads = (world: World, team: number): boolean => !world.config.chronicle || teamsLeft(world).every(t => t === team || landShare(world, t) < landShare(world, team));
+/** The share of the map that starts the Long view. It goes by the sides that began, so that nobody's fall moves the goal. In a Chronicle it falls with time. */
 export const viewShare = (world: World): number => bySides(world, BALANCE.victory.longViewShare);
 /** The share that keeps it going once it runs. */
 export const viewKeeps = (world: World): number => bySides(world, BALANCE.victory.longViewKeeps);
@@ -83,7 +89,7 @@ const CLOSE: Record<Clock['how'], (world: World) => Close[]> = {
   conquest: world => { const team = conqueror(world); return team < 0 ? [] : [{ team }]; },
   // Each capital has a clock of its own, because the same eighteen gifts have to last the whole time.
   'deep-roots': world => world.players.filter(p => p.alive).map(p => capitalOf(world, p.id)).filter(isRooted).map(t => ({ team: world.players[t.owner].team, townId: t.id })),
-  'long-view': world => teamsLeft(world).filter(team => watches(world, team) && landShare(world, team) >= (world.clocks.some(c => c.how === 'long-view' && c.team === team) ? viewKeeps(world) : viewShare(world))).map(team => ({ team })),
+  'long-view': world => teamsLeft(world).filter(team => watches(world, team) && landShare(world, team) >= (world.clocks.some(c => c.how === 'long-view' && c.team === team) ? viewKeeps(world) : viewShare(world)) && leads(world, team)).map(team => ({ team })),
 };
 
 function runClocks(world: World, ctx: SimContext): void {

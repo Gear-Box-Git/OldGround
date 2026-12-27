@@ -24,9 +24,9 @@ export const wholeGifts = (layers: readonly Layer[]): number => layers.reduce((n
 /**
  * Brings a town up to an age. Each age it goes through on the way buries three of the
  * buildings that stand there, as a Turning does, and by lot where fewer than three stand.
- * Nobody looked after it, so one of the three is broken, as in every old mound.
+ * Where nobody looks after it one of the three breaks, as in every old mound.
  */
-export function raise(town: ChronicleTown, to: Age, rng: RngState): void {
+export function raise(town: ChronicleTown, to: Age, rng: RngState, kept = false): void {
   town.plots = [...town.plots ?? []];
   while (town.plots.length < PLOTS) town.plots.push(null);
   while (town.age < to) {
@@ -39,7 +39,7 @@ export function raise(town: ChronicleTown, to: Age, rng: RngState): void {
       const left = GIFT_KINDS.filter(k => !buried.some(b => b.kind === k));
       buried.push({ kind: left[randInt(rng, left.length)], broken: false, studied: false });
     }
-    buried[randInt(rng, buried.length)].broken = true;
+    if (!kept) buried[randInt(rng, buried.length)].broken = true;
     // Two buryings of one age share a layer.
     const same = town.layers.find(l => l.age === town.age);
     if (same) same.buried.push(...buried); else town.layers.push({ age: town.age, buried });

@@ -11,7 +11,7 @@ export interface Stage {
   /** Rivals that one march can lead against. */
   rivals: number;
   goods: Goods;
-  /** Towns that strangers have by the time you meet them. */
+  /** Towns that strangers have by the time you meet them, at least. They have as many as you lead, if that is more. */
   landed: number;
   /** Metres from the player's capital within which strangers land. */
   reach: number;
@@ -19,8 +19,9 @@ export interface Stage {
 
 /**
  * Each match opens in the age where the one before it could end, so a town goes
- * through its seven ages once in the whole story. The fourth has no new age: it is
- * the war of the Bell Age, and by then there is enough to fight over.
+ * through its seven ages once in the whole story. The fourth and the sixth have no
+ * new age: they are the wars of the Bell and the Engine Age, and by then there is
+ * enough to fight over. That leaves two Turnings for the last one, which is the longest.
  */
 export const STAGES: readonly Stage[] = [
   { opens: 0, ends: 1, towns: 1, companies: 0, rivals: 1, goods: { grain: 140, timber: 110, clay: 70, metal: 0 }, landed: 1, reach: 420 },
@@ -28,8 +29,8 @@ export const STAGES: readonly Stage[] = [
   { opens: 2, ends: 3, towns: 2, companies: 3, rivals: 2, goods: { grain: 320, timber: 280, clay: 200, metal: 120 }, landed: 1, reach: 420 },
   { opens: 3, ends: 3, towns: 3, companies: 4, rivals: 2, goods: { grain: 450, timber: 400, clay: 280, metal: 240 }, landed: 2, reach: 520 },
   { opens: 3, ends: 4, towns: 3, companies: 5, rivals: 2, goods: { grain: 600, timber: 500, clay: 350, metal: 320 }, landed: 2, reach: 520 },
-  { opens: 4, ends: 5, towns: 3, companies: 6, rivals: 2, goods: { grain: 900, timber: 800, clay: 550, metal: 550 }, landed: 2, reach: 700 },
-  { opens: 5, ends: 6, towns: 4, companies: 8, rivals: 3, goods: { grain: 1000, timber: 1000, clay: 700, metal: 700 }, landed: 3, reach: 2000 },
+  { opens: 4, ends: 4, towns: 3, companies: 6, rivals: 2, goods: { grain: 800, timber: 700, clay: 480, metal: 480 }, landed: 2, reach: 700 },
+  { opens: 4, ends: 6, towns: 4, companies: 8, rivals: 3, goods: { grain: 900, timber: 850, clay: 600, metal: 600 }, landed: 3, reach: 2000 },
 ];
 
 export const RULES = {
@@ -45,6 +46,8 @@ export const RULES = {
   betray: 5,
   /** Rivals to choose between that there should always be. */
   choices: 2,
+  /** Towns that a nation with fewer than the player founds between two matches, at most. */
+  settles: 2,
   /** Gifts that one layer keeps between two matches. One more than a Turning buries, so that a robbed gift can stand in for a lost one. */
   room: 4,
   /** Metres from a ruin within which a rival is after it too. */
