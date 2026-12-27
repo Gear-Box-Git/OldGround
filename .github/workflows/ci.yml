@@ -41,7 +41,7 @@ jobs:
         with: { name: "pictures-${{ matrix.part }}", path: shots/, if-no-files-found: ignore }
   # Every panel at eight window sizes, and a newcomer who clicks only what the first match points at.
   screens:
-    strategy: { fail-fast: false, matrix: { part: [1, 2] } }
+    strategy: { fail-fast: false, matrix: { part: [1, 2, 3, 4] } }
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -51,7 +51,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npx playwright install --with-deps chromium-headless-shell
-      - run: npm run ui -- --part=${{ matrix.part }}/2
+      - run: npm run ui -- --part=${{ matrix.part }}/4
       - run: npm run learn
         if: matrix.part == 1
       - uses: actions/upload-artifact@v7
@@ -68,6 +68,7 @@ jobs:
       - run: npm ci
       - run: npm run matches
       - run: npm run bench -- 40 --limit
+      - run: npm run bench -- 40 --late --limit
   windows:
     runs-on: windows-latest
     timeout-minutes: 30

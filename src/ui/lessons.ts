@@ -29,7 +29,7 @@ import { canCrack } from '../sim/systems/siege.ts';
 import { nextFork } from '../sim/systems/study.ts';
 import { lacks } from '../sim/systems/system.ts';
 import { nothingToDig } from '../sim/systems/tunnels.ts';
-import { ALL_GIFTS, landShare, viewOpens } from '../sim/systems/victory.ts';
+import { ALL_GIFTS, landShare, viewOpens, viewShare } from '../sim/systems/victory.ts';
 import { stepCost } from '../sim/systems/trek.ts';
 import { giftCount, pasture } from '../sim/town.ts';
 import { knowsTunnel } from '../sim/tunnel.ts';
@@ -97,6 +97,8 @@ const go = (s: Screen, t: Spot & { id?: number } | undefined): Spot | null => (t
 /** The way to a building: the list, then its card. */
 const building = (kind: string) => (s: Screen): string | null => (s.placing ? null : s.menu !== 'build' ? '[data-act=build]' : `[data-build=${kind}]`);
 const calling = (kind: string) => (s: Screen): string => (s.menu !== 'muster' ? '[data-act=muster]' : `[data-muster=${kind}]`);
+/** The land it takes to win by it. The more sides a match began with, the less. */
+export const viewShares = (): string => { const [, , two, three, four] = BALANCE.victory.longViewShare.map(n => `${Math.round(n * 100)}%`); return `${two} of the land in a match of two sides, ${three} with three, ${four} with four, and less with more,`; };
 const minutes = (s: number): string => `${s / 60} minutes`;
 
 const readable = ({ world, me }: Look, t: Town): boolean => t.people >= STUDY.least + STUDY.scholars && t.layers.some(l => l.buried.some(b => !b.broken && !b.studied && nextFork(world, me, b.kind)));
@@ -190,7 +192,7 @@ export const LESSONS: readonly Lesson[] = [
   // The others.
   { id: 'pacts', title: 'Talk to your rivals', text: () => `With more than one rival, you need not fight them all. Open Rivals at the top right. Trade brings a cart of what you lack every ${PACTS.every} seconds. Shared sight shows you what they see. An alliance opens gates. All three are peace. You promise to keep it for ${minutes(PACTS.promise)}. Break it sooner and they never trade with you again. The key is ${keyOf('rivals')}.`,
     when: ({ world, me }) => new Set(world.players.filter(p => p.alive).map(p => p.team)).size > 2 && world.players.some(p => p.alive && p.team !== world.players[me].team && hasMet(world, me, p.id) && !pactOf(world, me, p.id)), done: l => l.did.has('pact') || l.world.offers.some(o => o.from === l.me), point: s => (s.rivals ? '.rivals [data-pact=trade]' : '[data-act=rivals]') },
-  { id: 'ways', title: 'Ways to win', text: () => `Taking every rival capital is one way. In a match of seven ages there are two more. Deep roots: reach the ${AGES[6].name} with all eighteen gifts whole under your capital, and keep them whole for ${minutes(BALANCE.victory.deepRootsSeconds)}. Long view: in the ${AGES[6].name}, own ${Math.round(BALANCE.victory.longViewShare * 100)}% of the land for ${minutes(BALANCE.victory.longViewSeconds)}. Rivals at the top right shows how far everyone is.`, when: l => l.world.config.maxAge === 6 && ageOf(l) >= 2, done: l => l.did.has('rivals'), point: () => '[data-act=rivals]' },
+  { id: 'ways', title: 'Ways to win', text: () => `Taking every rival capital is one way. In a match of seven ages there are two more. Deep roots: reach the ${AGES[6].name} with all eighteen gifts whole under your capital, and keep them whole for ${minutes(BALANCE.victory.deepRootsSeconds)}. Long view: in the ${AGES[BALANCE.victory.longViewAge].name}, own ${viewShares()} for ${minutes(BALANCE.victory.longViewSeconds)}. Rivals at the top right shows how far everyone is.`, when: l => l.world.config.maxAge === 6 && ageOf(l) >= 2, done: l => l.did.has('rivals'), point: () => '[data-act=rivals]' },
 
   // The later ages.
   { id: 'refit', title: 'Give them new weapons', text: () => `A company called up in an older age still has its old weapons. Bring it home, pick it, and choose Refit. It costs half as much as a new one, takes ${LATER.refit.seconds} seconds, fills the gaps in its ranks, and it keeps its name and rank. The key is ${keyOf('refit')}.`, when: l => !!stale(l) && l.world.players[l.me].goods.metal >= 60, done: l => l.did.has('refitted') || l.world.companies.some(c => c.owner === l.me && c.refit !== undefined), spot: s => (troops(s).some(c => s.selected.has(c.id) && outdated(c, ageOf(s))) ? null : go(s, stale(s))), point: () => '[data-act=refit]' },
@@ -202,7 +204,7 @@ export const LESSONS: readonly Lesson[] = [
   { id: 'fly', title: 'Send them up', text: 'Pick your aircraft and right-click any place, or an enemy. They circle there, come back for fuel, and set out again by themselves until you give another order. Send them ahead of an army to see what waits, or at guns and ships.', when: l => troops(l).some(flies), done: l => troops(l).some(c => flies(c) && c.order.type !== 'hold'), spot: s => { const h = home(s), at = nearest(s, foes(s)) ?? h; return chosen(s, flies) ? h && at ? right({ x: h.x + (at === h ? 70 : (at.x - h.x) * 0.4), z: h.z + (at === h ? 0 : (at.z - h.z) * 0.4) }) : null : go(s, troops(s).find(flies)); } },
   { id: 'overhead', title: 'Aircraft overhead', text: 'Most soldiers cannot hit what flies. Machine guns, rocket teams, warships and aircraft of your own can. Take the last airfield they have, and all their aircraft are lost.', when: ({ world, me }) => visibleCompanies(world, me).some(c => aloft(c) && !atPeace(world, c.owner, me)) },
   { id: 'roots', title: 'Your roots are deep', text: () => `Nearly every gift of your capital is whole. Turn once more with three buildings, and keep all eighteen whole for ${minutes(BALANCE.victory.deepRootsSeconds)}, and you win. Everyone will be told, and they will come with miners and guns. Keep miners at home, and enough soldiers to meet the guns in the open. A town on wagons has neither to fear while it stays in camp, but it can be taken.`, when: l => { const h = home(l); return l.world.config.maxAge === 6 && !!h && h.age === 5 && giftCount(h) >= ALL_GIFTS - 3; } },
-  { id: 'view', title: 'Most of the land is yours', text: () => `You are near the Long view. Own ${Math.round(BALANCE.victory.longViewShare * 100)}% of the land for ${minutes(BALANCE.victory.longViewSeconds)} and you win. Lookouts at your border and new towns bring the rest. Guard them, for one burnt lookout can stop the count.`, when: l => ageOf(l) >= viewOpens(l.world) && l.world.config.maxAge > 2 && landShare(l.world, l.world.players[l.me].team) >= BALANCE.victory.longViewShare * 0.8 },
+  { id: 'view', title: 'Most of the land is yours', text: () => `You are near the Long view. Rivals at the top right shows how much land you need. Own it for ${minutes(BALANCE.victory.longViewSeconds)} and you win. Lookouts at your border and new towns bring the rest. Guard them, for one burnt lookout can stop the count.`, when: l => ageOf(l) >= viewOpens(l.world) && l.world.config.maxAge > 2 && landShare(l.world, l.world.players[l.me].team) >= viewShare(l.world) * 0.8 },
 ];
 export const lessonText = (l: Lesson): string => (typeof l.text === 'string' ? l.text : l.text());
 

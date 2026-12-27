@@ -106,5 +106,12 @@ export const BALANCE = {
   },
   sight: { town: 130, perLayer: 22, company: 60, eye: 2 },
   muster: { seconds: 12, /** Companies one nation can keep. */ most: 40 },
-  victory: { deepRootsSeconds: 480, longViewShare: 0.6, longViewSeconds: 240, longViewAge: 6, conquestSeconds: 120 },
+  victory: {
+    deepRootsSeconds: 480,
+    /** Share of the map for the Long view, by how many sides the match began with, from none to eight. The more sides, the less any of them can own. */
+    longViewShare: [1, 0.6, 0.6, 0.5, 0.4, 0.35, 0.32, 0.3, 0.28],
+    /** Share that keeps the countdown going. With many borders somebody always gains or loses a field, and that alone should not start it over. */
+    longViewKeeps: [1, 0.6, 0.6, 0.43, 0.33, 0.29, 0.26, 0.24, 0.22],
+    longViewSeconds: 240, longViewAge: 6, conquestSeconds: 120,
+  },
 } as const;

@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { BALANCE } from '../src/sim/data/balance.ts';
 import { loadWorld, makeContext, saveWorld, step } from '../src/sim/index.ts';
 import { addTown } from '../src/sim/spawn.ts';
-import { clocksOf, waysOf } from '../src/sim/systems/victory.ts';
+import { clocksOf, victory, viewShare, waysOf } from '../src/sim/systems/victory.ts';
 import { GIFT_KINDS, type Age } from '../src/sim/types.ts';
 import { Bench } from './helpers.ts';
 
@@ -48,14 +48,14 @@ test('the short match has no Deep roots to offer', () => {
 /** Towns enough to see most of the map. */
 function watched(): Bench {
   const b = new Bench(4), w = b.world, n = w.map.size * 4;
-  for (const [x, z] of [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75], [0.5, 0.5]]) if (waysOf(w, 0).view.have < V.longViewShare) { const t = addTown(w, 0, n * x, n * z, false, 20); t.layers = layers().slice(0, 4); b.run(20); }
+  for (const [x, z] of [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75], [0.5, 0.5]]) if (waysOf(w, 0).view.have < viewShare(w)) { const t = addTown(w, 0, n * x, n * z, false, 20); t.layers = layers().slice(0, 4); b.run(20); }
   b.run(30);
   return b;
 }
 
 test('Long view wins once it has been held, and losing a town stops it', () => {
   const b = watched(), w = b.world;
-  expect(waysOf(w, 0).view.have).toBeGreaterThan(V.longViewShare);
+  expect(waysOf(w, 0).view.have).toBeGreaterThan(viewShare(w));
   expect(how(b)).toEqual(['long-view']);
   b.run(V.longViewSeconds * 10 - 60); expect(w.outcome).toBeNull();
   b.run(60); expect(w.outcome).toMatchObject({ how: 'long-view', team: 0 });
@@ -63,6 +63,37 @@ test('Long view wins once it has been held, and losing a town stops it', () => {
   const c = watched();
   for (const t of c.world.towns.slice(3)) t.owner = 1;
   c.run(10); expect(c.world.clocks.filter(k => k.team === 0)).toEqual([]);
+});
+
+/** A match of so many sides, each on its own. */
+const sides = (n: number): Bench => new Bench(4, { players: Array.from({ length: n }, (_, team) => ({ name: `Side ${team}`, people: 'oru' as const, team, controller: 'computer' as const, difficulty: 'fair' as const })) });
+
+test('the more sides began, the less land the Long view asks for, and nobody\'s fall changes that', () => {
+  const need = (n: number): number => waysOf(sides(n).world, 0).view.need;
+  expect(need(2)).toBe(0.6);
+  expect(need(3)).toBeLessThan(need(2));
+  expect(need(4)).toBeLessThan(need(3));
+  const b = sides(4), before = viewShare(b.world);
+  b.world.players[3].alive = false;
+  expect(viewShare(b.world)).toBe(before);
+});
+
+test('with four sides a small loss of land does not start the Long view over', () => {
+  const V4 = V.longViewShare[4], K4 = V.longViewKeeps[4];
+  expect(K4).toBeLessThan(V4);
+  expect(V.longViewKeeps[2]).toBe(V.longViewShare[2]);
+  const b = sides(4), w = b.world;
+  /** Gives the first side this share of the land, and lets the referee look. */
+  const own = (share: number): number | undefined => {
+    for (let i = 0; i < w.land.length; i++) w.land[i] = i < share * w.land.length ? 1 : 0;
+    w.tick += 10 - (w.tick % 10); victory.run!(w, b.ctx);
+    return w.clocks[0]?.since;
+  };
+  const between = (V4 + K4) / 2, since = own(V4 + 0.01);
+  expect(since).toBeDefined();
+  expect(own(between)).toBe(since);
+  expect(own(K4 - 0.02)).toBeUndefined();
+  expect(own(between)).toBeUndefined();
 });
 
 test('in a match of seven ages the Long view opens with the Signal Age', () => {

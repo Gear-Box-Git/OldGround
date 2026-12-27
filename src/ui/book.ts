@@ -12,7 +12,7 @@ import { price } from './actions.ts';
 import { button, capital, el } from './dom.ts';
 import { buildingHint, unitHint } from './hints.ts';
 import { ACTIONS, keyOf, type Action } from './keys.ts';
-import { LESSONS, lessonText } from './lessons.ts';
+import { LESSONS, lessonText, viewShares } from './lessons.ts';
 import { OPEN_PEOPLES } from './setup.ts';
 
 const entry = (name: string, more: string, ...lines: (string | null)[]): HTMLElement => el('div', 'entry', el('h3', '', name, more ? el('small', '', more) : null), ...lines.filter(l => l).map(l => el('p', '', l)));
@@ -26,7 +26,7 @@ const basics = (): HTMLElement[] => [
   entry('Towns under attack', '', 'Townspeople throw stones from the wall. Siege crews and guns break it. Whoever stands in the square long enough takes the town, and then keeps it, strips it for its gifts or sets it free.'),
   entry('Below ground', '', 'Scholars read what you buried and bring back ideas. Miners dig under an enemy town and break its gifts. When you hear them under your own, dig to meet them.'),
   entry('Planned work', '', 'What you cannot pay for yet goes on the list at the left and starts by itself. Hold Shift to put work at the end of the list, or an order after the others.'),
-  entry('Ways to win', '', `Hold every rival’s first capital for ${BALANCE.victory.conquestSeconds / 60} minutes, or own ${Math.round(BALANCE.victory.longViewShare * 100)}% of the land for ${BALANCE.victory.longViewSeconds / 60}. In a match of seven ages that second way opens in the ${AGES[6].name}, and there is a third: keep all eighteen gifts whole under your capital for ${BALANCE.victory.deepRootsSeconds / 60} minutes.`),
+  entry('Ways to win', '', `Hold every rival’s first capital for ${BALANCE.victory.conquestSeconds / 60} minutes, or own ${viewShares()} for ${BALANCE.victory.longViewSeconds / 60}. In a match of seven ages that second way opens in the ${AGES[6].name}, and there is a third: keep all eighteen gifts whole under your capital for ${BALANCE.victory.deepRootsSeconds / 60} minutes.`),
 ];
 
 function controls(): HTMLElement[] {

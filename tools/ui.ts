@@ -110,8 +110,10 @@ const visit = async (name: string): Promise<void> => {
       (new Function('g', 'o', 'rich', `(${code[0]})(g, o)`) as any)(o.session, o, new Function('g', `(${code[1]})(g)`));
       o.session.paused = true; o.session.stop();
       if (!code[2]) { o.session.panels.forEach((p: any) => p.update?.(o.session)); return []; }
+      // These only bring the camera to rest, so they are drawn small: without a graphics card a frame in 4K takes seconds.
+      const { renderer } = o.session; renderer.gl.setPixelRatio(0.1);
       for (let i = 0; i < 8; i++) o.session.draw(0.12);
-      o.session.draw(0);
+      renderer.resize(innerWidth, innerHeight, devicePixelRatio); o.session.draw(0);
       const out: string[] = [], seen = (e: Element): DOMRect | null => {
         let r = e.getBoundingClientRect();
         // Of what lies in a list that scrolls, only the part in sight counts.
