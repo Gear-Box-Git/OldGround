@@ -31,9 +31,9 @@ import { TopPanel } from '../ui/top.ts';
 import { goBelow, TunnelPanel } from '../ui/tunnels.ts';
 import { TurningPanel } from '../ui/turning.ts';
 import { brokenBox, savesBox, settingsBox } from './boxes.ts';
-import { describeWith, report, watchErrors } from './crash.ts';
+import { describeWith, keepMatch, report, watchErrors } from './crash.ts';
 import { Input } from './input.ts';
-import { canSave, Match, quickMatch } from './match.ts';
+import { canSave, Match, quickMatch, saveMatch } from './match.ts';
 import { AUTOSAVE_TICKS, newRun, openSaves, problem, type About, type Run, type Saves, type Screen, type View } from './saves.ts';
 import { playTogether, type Company, type Stage } from './together.ts';
 import { showcase } from './showcase.ts';
@@ -66,6 +66,9 @@ interface SessionOptions {
   /** The others, in a network match. */
   company?: Company | null;
 }
+
+/** How far through the wait for a tick the work on it begins, 0 to 1. Orders given after that wait for the next one. */
+const EARLY = 0.4;
 
 class Session implements Game {
   readonly me: number;
@@ -154,6 +157,8 @@ class Session implements Game {
   /** Keeps the match as it is now. Resolves when it is on the disk. The copy is made at once, before another tick can change it. */
   async save(kind: About['kind']): Promise<void> {
     if (!saves) await shelf;
+    // A tick that is under way ends first, and is told and shown, because a save holds nothing of what is still to be told. It may be the last.
+    if (this.match.midway && !this.over && this.tick()) this.owed--;
     if (this.show || this.over || !canSave(this.match)) return;
     const { focus, zoom } = this.renderer, screen: Screen = { groups: [...this.groups], guide: this.guide && this.guide.state.step < STEPS.length ? this.guide.state : undefined, untaught: this.untaught || undefined, story: this.story.tale };
     await saves!.save(this.match, this.run, this.me, kind, { x: focus.x, z: focus.z, zoom }, screen);
@@ -180,11 +185,15 @@ class Session implements Game {
     report(e, 'playing');
     if (this.show) return;
     // Every run of this match counts: after going back, the older saves belong to an earlier run.
-    void shelf.then(s => s.saves.list()).catch(() => []).then(list => { if (session === this) ui.append(brokenBox(list.filter(a => a.root === this.run.root), a => void resume(a), title)); });
+    void shelf.then(s => s.saves.list()).catch(() => []).then(async list => {
+      const ours = list.filter(a => a.root === this.run.root), last = ours.find(a => !problem(a));
+      if (session === this) ui.append(brokenBox(ours, a => void resume(a), title));
+      if (last) keepMatch(saveMatch((await saves!.load(last)).match));
+    }).catch(e => report(e, 'keeping the match that broke'));
   }
 
   private view(dt: number, blend: number) {
-    return { world: this.world, me: this.me, dt, blend, selected: this.selected, hovered: this.hovered, cutTown: this.cutTown, burying: this.burying, marks: dt > 0 ? this.input?.marks(dt) ?? [] : [], camera: this.renderer.camera, focus: this.renderer.focus, zoom: this.renderer.zoom, time: 0 };
+    return { world: this.world, tick: this.match.shown, me: this.me, dt, blend, selected: this.selected, hovered: this.hovered, cutTown: this.cutTown, burying: this.burying, marks: dt > 0 ? this.input?.marks(dt) ?? [] : [], camera: this.renderer.camera, focus: this.renderer.focus, zoom: this.renderer.zoom, time: 0 };
   }
 
   private readonly frame = (now: number): void => {
@@ -194,7 +203,7 @@ class Session implements Game {
     const passed = (now - this.last) / 1000, dt = Math.min(0.1, passed), shared = !!this.match.turns.pause;
     this.last = now;
     // A match goes on for the others when you are out, so only its end stops the clock.
-    if (!this.paused && !this.world.outcome) {
+    if (!this.paused && (!this.world.outcome || this.match.midway)) {
       // Others wait for this machine in a network match, so a slow picture must not slow the match.
       this.owed += (shared ? Math.min(1, passed) : dt) * TICKS_PER_SECOND * this.speed;
       // In a network match, turns pile up here after a hiccup or on coming back. Run them quickly, not at the usual pace.
@@ -205,6 +214,9 @@ class Session implements Game {
     }
     // One bad frame must not end the match, so report it and try the next.
     try { this.draw(dt); } catch (e) { report(e, 'drawing'); }
+    // Alone, the next tick is worked out over the last part of the wait for it, after the picture has shown where the last one left everybody.
+    // In a network match another machine may ask for the whole world at any time.
+    if (!shared && !this.paused && this.owed >= EARLY && (!this.world.outcome || this.match.midway)) try { this.match.ahead((dt * TICKS_PER_SECOND * this.speed) / (1 - EARLY)); } catch (e) { this.fail(e); }
   };
 
   draw(dt: number): void {
@@ -384,4 +396,4 @@ const closing = async (): Promise<void> => { session?.stop(); session?.company?.
 title();
 
 // Handle for screenshots and smoke tests.
-Object.assign(window, { oldground: { play, learn, title, resume, shelf, closing, hash: () => hashWorld(session!.world), get session() { return session; } } });
+Object.assign(window, { oldground: { play, learn, title, resume, shelf, closing, hash: () => { session!.match.settle(); return hashWorld(session!.world); }, get session() { return session; } } });

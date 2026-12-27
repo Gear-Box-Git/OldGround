@@ -344,6 +344,14 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **N13. When the place to click is out of view the lesson has a button "Show me",** and while something it asked for is being built it says to wait. Before, a newcomer who pressed whatever glowed called up four companies of miners.
 - **N14. Keth and Tamsi have lessons of their own,** for cutting a step, moving to fresh grass, wagons under attack, and a rival's town seen on the road. While a town of yours is on the road no other lesson comes, unless it is about a danger. Lessons that speak of guns and mounds leave towns on wagons out, because nothing lies under them.
 
+## Speed
+
+- **A tick is worked out before it is due.** Alone, the match loop begins the next tick when 40% of the wait for it has gone by, and does a share of it in each picture (`Match.ahead`). A long tick then costs a little of several pictures and not all of one. The price is that an order given in the last 60 ms before a tick waits for the one after. Systems and bots are generators that yield where the screen may draw. The result does not depend on where a tick was broken off, and a save, a hash or the next tick finishes it first.
+- **Not in network matches.** There another machine may ask for the whole world at any time, so ticks run in one go.
+- **Layers draw the last whole tick.** Between two ticks `world.tick` is one ahead and companies may have moved already. A layer that remembers where something was reads it once for each `tickOf(view)`, or uses `Glide`.
+- **Asking whether there is a way is not finding one.** `hasPath` and `Finder.joined` compare which part of the land two places are in, which costs next to nothing. A search that fails goes through half the map.
+- **A failed search costs the size of the land it could reach.** Before, it was the number of steps it happened to take, up to 5% more. It must not depend on what is remembered, or an opened save would share out its searches differently.
+
 ## The Chronicle
 
 - **H1. One land, drawn once.** A Chronicle has a square kilometre with eight starting places, and all seven matches are played on it. So the river by your first town is the same river in the seventh match, and the map between matches shows the ground that you will fight on. Nations start at any of the places, or wherever their town stands by then.
