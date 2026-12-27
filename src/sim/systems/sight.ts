@@ -40,7 +40,8 @@ function raysFor(range: number): Rays {
 
 /** For each cell: the height that blocks the view, and the height of what may be seen there. */
 interface Relief { map: MapState; version: number; bare: Float64Array; tall: Float64Array }
-interface View { x: number; z: number; eye: number; range: number; clearTo: number; version: number; cells: Int32Array; d: Float64Array }
+/** From one cell a higher eye never sees less, so whatever two heights both see, every height between them sees too: `low` to `high`. */
+interface View { cell: number; low: number; high: number; range: number; clearTo: number; version: number; cells: Int32Array; d: Float64Array }
 interface Cache { relief: Relief; views: Map<number, View>; /** Nearest distance to each cell in the cast under way, and which cast that was. */ near: Float64Array; stamp: Int32Array; run: number; found: Int32Array }
 
 function relief(map: MapState): Relief {
@@ -60,7 +61,19 @@ function cacheFor(map: MapState, ctx: SimContext): Cache {
     const cells = map.size * map.size;
     ctx.cache.sight = c = { relief: relief(map), views: new Map(), near: new Float64Array(cells), stamp: new Int32Array(cells), run: 0, found: new Int32Array(cells) };
   }
-  if (c.relief.version !== map.version) c.relief = relief(map);
+  if (c.relief.version !== map.version) {
+    const old = c.relief, now = c.relief = relief(map), n = map.size;
+    let x0 = n, x1 = -1, z0 = n, z1 = -1;
+    for (let i = 0; i < n * n; i++) if (old.bare[i] !== now.bare[i] || old.tall[i] !== now.tall[i]) {
+      const x = i % n, z = (i - x) / n;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; z1 = z;
+    }
+    // Whoever looks nowhere near the change sees what they saw before.
+    for (const v of c.views.values()) {
+      const r = Math.ceil(v.range / CELL), x = v.cell % n, z = (v.cell - x) / n;
+      if (v.version === old.version && (x + r < x0 || x - r > x1 || z + r < z0 || z - r > z1)) v.version = map.version;
+    }
+  }
   return c;
 }
 
@@ -71,12 +84,13 @@ function cacheFor(map: MapState, ctx: SimContext): Cache {
  */
 export function viewFrom(map: MapState, ctx: SimContext, id: number, x: number, z: number, eye: number, range: number, clearTo = 0): View {
   const cache = cacheFor(map, ctx), had = cache.views.get(id);
-  if (had && had.x === x && had.z === z && had.eye === eye && had.range === range && had.clearTo === clearTo && had.version === map.version) return had;
-  const n = map.size, ox = Math.floor(x / CELL), oz = Math.floor(z / CELL), { near, stamp, found } = cache, { bare, tall } = cache.relief, run = ++cache.run;
+  const n = map.size, ox = Math.floor(x / CELL), oz = Math.floor(z / CELL), { near, stamp, found } = cache, { bare, tall } = cache.relief, home = oz * n + ox;
+  const same = had && had.cell === home && had.range === range && had.clearTo === clearTo && had.version === map.version;
+  if (same && eye >= had.low && eye <= had.high) return had;
+  const run = ++cache.run;
   let count = 0;
   if (ox >= 0 && oz >= 0 && ox < n && oz < n) {
     const { ends, dx, dz, d: far } = raysFor(range);
-    const home = oz * n + ox;
     stamp[home] = run; near[home] = 0; found[count++] = home;
     for (let r = 0, i = 0; r < ends.length; r++) {
       const end = ends[r];
@@ -94,9 +108,14 @@ export function viewFrom(map: MapState, ctx: SimContext, id: number, x: number, 
       i = end;
     }
   }
+  if (same && had.cells.length === count) {
+    let i = 0;
+    while (i < count && had.cells[i] === found[i] && had.d[i] === near[found[i]]) i++;
+    if (i === count) { had.low = Math.min(had.low, eye); had.high = Math.max(had.high, eye); return had; }
+  }
   const cells = found.slice(0, count), d = new Float64Array(count);
   for (let i = 0; i < count; i++) d[i] = near[cells[i]];
-  const view: View = { x, z, eye, range, clearTo, version: map.version, cells, d };
+  const view: View = { cell: home, low: eye, high: eye, range, clearTo, version: map.version, cells, d };
   cache.views.set(id, view);
   return view;
 }
@@ -115,16 +134,24 @@ const ofLookout = (map: MapState, ctx: SimContext, l: Lookout): View => viewFrom
 
 export const sight: System = {
   name: 'sight',
-  run(world, ctx) {
+  *run(world, ctx) {
     if (every(world, 20, 1) || world.tick === 1) drawLand(world, ctx) && ctx.events.push({ type: 'land-changed' });
-    for (const p of world.players) if (every(world, 5, p.id) || world.tick === 1) look(world, ctx, p.id);
+    yield;
+    for (const p of world.players) if (every(world, 5, p.id) || world.tick === 1) { look(world, ctx, p.id); yield; }
     if (every(world, 600)) forget(world, ctx);
   },
 };
 
+/** What was in view becomes known ground. A cell is 0, 1 or 2, so four of them can be done at once. */
+function dim(seen: Uint8Array): void {
+  const whole = seen.byteOffset % 4 === 0 ? seen.length >> 2 : 0, four = whole ? new Uint32Array(seen.buffer, seen.byteOffset, whole) : [];
+  for (let i = 0; i < whole; i++) { const v = four[i]; if (v & 0x02020202) four[i] = (v & 0x01010101) | ((v >>> 1) & 0x01010101); }
+  for (let i = whole * 4; i < seen.length; i++) if (seen[i] === 2) seen[i] = 1;
+}
+
 function look(world: World, ctx: SimContext, player: number): void {
   const map = world.map, seen = world.players[player].sight;
-  for (let i = 0; i < seen.length; i++) if (seen[i] === 2) seen[i] = 1;
+  dim(seen);
   const see = ({ cells }: View): void => { for (let i = 0; i < cells.length; i++) seen[cells[i]] = 2; };
   const ours = (owner: number): boolean => sharesSight(world, owner, player);
   const towns = boosts(world, 'town-sight'), eyes = boosts(world, 'company-sight');

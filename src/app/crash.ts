@@ -1,4 +1,4 @@
-/** Error reports. They stay on this machine: the desktop game writes files, the browser keeps the last few. Nothing is sent anywhere. */
+/** Error reports. They stay on this machine: the desktop game writes files, the browser keeps the last few. Nothing is sent unless the player does it. */
 import { VERSION } from './version.ts';
 
 const KEY = 'oldground.reports', KEPT = 5;
@@ -31,6 +31,19 @@ export function report(error: unknown, during: string): void {
 
 export function reports(): string[] {
   try { const r: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]'); return Array.isArray(r) ? r.filter(x => typeof x === 'string') : []; } catch { return []; }
+}
+/** Puts the last save of a match that broke beside its report. It plays the same way again, so it shows the fault to whoever looks for it. */
+export function keepMatch(text: string): void { if (DESKTOP) void fetch('/-/match', { method: 'POST', body: text }).catch(() => {}); }
+
+/** The page where a report can be sent, filled in. The player reads it there first and sends it, or does not. */
+export function sendUrl(text: string, desktop = DESKTOP): string {
+  const [game = 'Old Ground', during = ''] = text.split('\n'), asked = `What were you doing when it happened?\n\n\n${desktop ? 'If you can, drag the newest file ending in .match.gz into this box. It is in the folder that "Show error reports" opens in the settings.\n\n' : ''}`;
+  // Longer addresses are refused. Whole letters, because half of one cannot be put in an address.
+  const letters = [...text];
+  const address = (n: number): string => `https://github.com/Gear-Box-Git/OldGround/issues/new?title=${encodeURIComponent(`${game} stopped: ${during.replace('While: ', '')}`)}&body=${encodeURIComponent(`${asked}\`\`\`\n${letters.slice(0, n).join('')}\n\`\`\``)}`;
+  let n = 4000;
+  while (address(n).length > 7000) n -= 250;
+  return address(n);
 }
 export const openReports = (): void => { void fetch('/-/reports', { method: 'POST' }).catch(() => {}); };
 

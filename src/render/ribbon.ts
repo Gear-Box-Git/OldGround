@@ -18,10 +18,12 @@ export function resample(line: readonly number[], step: number, closed = false):
   }
   if (closed) pts.push(pts[0], pts[1]);
   const out: number[] = [pts[0], pts[1]];
-  for (let i = 0; i + 3 < pts.length; i += 2) {
-    const d = Math.hypot(pts[i + 2] - pts[i], pts[i + 3] - pts[i + 1]), n = Math.max(1, Math.round(d / step));
-    if (d < step * 0.3 && i + 5 < pts.length) continue;
-    for (let k = 1; k <= n; k++) out.push(pts[i] + ((pts[i + 2] - pts[i]) * k) / n, pts[i + 1] + ((pts[i + 3] - pts[i + 1]) * k) / n);
+  // Measured from the last point kept, not from the last one passed, or a curve of many short steps would become one straight cut.
+  for (let i = 2, x = pts[0], z = pts[1]; i + 1 < pts.length; i += 2) {
+    const dx = pts[i] - x, dz = pts[i + 1] - z, d = Math.hypot(dx, dz), n = Math.max(1, Math.round(d / step));
+    if (d < step * 0.3 && i + 3 < pts.length) continue;
+    for (let k = 1; k <= n; k++) out.push(x + (dx * k) / n, z + (dz * k) / n);
+    x = pts[i]; z = pts[i + 1];
   }
   return out;
 }
