@@ -89,9 +89,10 @@ describe('computer opponents', () => {
     expect(taken).toBeGreaterThan(0);
   }, 90_000);
 
-  it('begin a Turning although a raider hangs about, but not with an army at the gate', () => {
+  it('in a long match begin a Turning although a raider hangs about, but not with an army at the gate', () => {
     const turns = (raiders: number): boolean => {
       const { world, ctx } = versus(3, ['fair', 'fair']), t = world.towns[1], foe = world.towns[0];
+      world.config.maxAge = 6;
       Object.assign(world.players[1].goods, { grain: 900, timber: 900, clay: 900, metal: 900 });
       Object.assign(t, { age: 1, people: 38, walls: Array(WALL_SECTIONS).fill(AGES[1].wall) });
       GIFT_KINDS.forEach((kind, i) => { t.plots[i] = { kind, progress: 1, health: 300 }; });
@@ -106,8 +107,9 @@ describe('computer opponents', () => {
     expect(turns(6)).toBe(false);
   });
 
-  it('never go to war with riders alone', () => {
+  it('never go into a long war with riders alone', () => {
     const match = versus(5, ['fair', 'fair']), w = match.world;
+    w.config.maxAge = 6;
     run(match, 30, () => {
       if (w.tick % 600) return;
       for (const p of w.players) {

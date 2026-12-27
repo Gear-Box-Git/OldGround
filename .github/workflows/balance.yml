@@ -16,12 +16,12 @@ jobs:
     steps:
       - id: plan
         env: { KINDS: "${{ inputs.kinds }}", PARTS: "${{ inputs.parts }}", MESSAGE: "${{ github.event.head_commit.message }}" }
-        # A commit can name its sets: [balance long,four]. With @main or @commit behind it a set is played by the rules there, to compare with.
+        # A commit can name its sets: [balance long,four*6], here on six machines for the second. With @main or @commit behind it a set is played by the rules there, to compare with.
         run: |
           node -e '
-            const asked = process.env.KINDS || (/\[balance ([a-z0-9,@-]+)\]/.exec(process.env.MESSAGE) || [])[1] || "short,long,four,ruins,peoples";
-            const kinds = asked.split(","), parts = Number(process.env.PARTS || 3);
-            const jobs = kinds.flatMap(kind => Array.from({ length: parts }, (_, i) => ({ kind, part: i + 1, parts })));
+            const asked = process.env.KINDS || (/\[balance ([a-z0-9,@*-]+)\]/.exec(process.env.MESSAGE) || [])[1] || "short,long,four,ruins,peoples";
+            const sets = asked.split(",").map(s => s.split("*")), kinds = sets.map(s => s[0]);
+            const jobs = sets.flatMap(([kind, on]) => { const parts = Number(on || process.env.PARTS || 3); return Array.from({ length: parts }, (_, i) => ({ kind, part: i + 1, parts })); });
             require("fs").appendFileSync(process.env.GITHUB_OUTPUT, `jobs=${JSON.stringify(jobs)}\nkinds=${JSON.stringify(kinds)}\n`);'
   play:
     needs: plan

@@ -109,7 +109,7 @@ export const BALANCE = {
   victory: {
     deepRootsSeconds: 480,
     /** Share of the map for the Long view, by how many sides the match began with, from none to eight. The more sides, the less any of them can own. */
-    longViewShare: [1, 0.6, 0.6, 0.5, 0.4, 0.36, 0.33, 0.3, 0.3],
+    longViewShare: [1, 0.6, 0.6, 0.45, 0.35, 0.3, 0.28, 0.26, 0.25],
     longViewSeconds: 240, longViewAge: 6, conquestSeconds: 120,
   },
 } as const;
