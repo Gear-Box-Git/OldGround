@@ -12,9 +12,13 @@ import type { Age, BuildingKind, PeopleKind, Town, World } from '../../sim/types
 import { restAt } from '../ground.ts';
 import { Kit } from '../kit.ts';
 import { STUFF as S } from '../palette.ts';
+import { bell } from './ages/bell.ts';
 import { bronze } from './ages/bronze.ts';
+import { engine } from './ages/engine.ts';
+import { flight } from './ages/flight.ts';
 import { reed } from './ages/reed.ts';
 import { road } from './ages/road.ts';
+import { signal } from './ages/signal.ts';
 
 /** How one age builds. Everything stands on y = 0 and faces +z. */
 export interface AgeStyle {
@@ -31,14 +35,19 @@ export interface AgeStyle {
   tower: ((k: Kit) => void) | null;
   /** Fills a gap in the wall `width` long, with a way through the middle 3.5 m wide. */
   gate: ((k: Kit, width: number) => void) | null;
+  /** Height of the highest point of the hall, 12 if left out. It says how deep a town sinks and rises in a Turning. */
+  tall?: number;
+  /** Height of the wall, 6 if left out. A battered one is about half as high. */
+  wallHigh?: number;
+  /** What homes on the slope stand on. */
+  footing?: number;
 }
 
-/** Later ages borrow the newest style there is until the art area draws them. */
-export const STYLES: Record<Age, AgeStyle> = { 0: reed, 1: bronze, 2: road, 3: road, 4: road, 5: road, 6: road };
+export const STYLES: Record<Age, AgeStyle> = { 0: reed, 1: bronze, 2: road, 3: bell, 4: engine, 5: flight, 6: signal };
 /** Where a people builds in a way of its own. An age left out looks like everyone else's. */
 export const FOLK_STYLES: Partial<Record<PeopleKind, Partial<Record<Age, AgeStyle>>>> = {};
 /** Towns look like the people who live in them, whoever rules them now. */
-const styleOf = (folk: PeopleKind, age: Age): AgeStyle => FOLK_STYLES[folk]?.[age] ?? STYLES[age];
+export const styleOf = (folk: PeopleKind, age: Age): AgeStyle => FOLK_STYLES[folk]?.[age] ?? STYLES[age];
 
 /** How a building site is drawn, in steps, so the model is not made again every tick. */
 const STAGES = 4;
@@ -69,7 +78,7 @@ interface Site { x: number; z: number; ry: number; v: number; scale: number; ord
 
 /** Where homes stand, the first to be built first. It depends on the land and the roads, never on how many people there are, so homes stay put. */
 function sites(world: World, t: Town, ways: number[]): Site[] {
-  const out: Site[] = [], map = world.map, random = mulberry(t.id * 7919 + 13), reedy = t.age === 0, foot = moundFoot(stepsOf(t));
+  const out: Site[] = [], map = world.map, random = mulberry(t.id * 7919 + 13), reedy = t.age === 0, late = t.age > 3, foot = moundFoot(stepsOf(t));
   const lines = world.roads.filter(r => r.a === t.id || r.b === t.id).map(r => r.line);
   const ring = (r: number, gap: number, chance: number, scale: number, first: number, inward: boolean): void => {
     const n = Math.floor((r * Math.PI * 2) / gap), start = random();
@@ -84,7 +93,7 @@ function sites(world: World, t: Town, ways: number[]): Site[] {
   if (reedy) ring(24.3, 12.6, 1, 1.2, 0, true);
   else ring(23.7, 4.75, 1, 0.9, 0, true);
   // Outside the walls homes gather by the roads first, then all along the slope.
-  if (!reedy) for (let r = WALL_RADIUS + 5.6, i = 0; r < foot + 6; r += 5.4, i++) ring(r, 5.6, 0.74, 0.92, 100 + i * 7, false);
+  if (!reedy) for (let r = WALL_RADIUS + 5.6, i = 0; r < foot + 6; r += 5.4, i++) ring(r, late ? 5 : 5.6, late ? 0.88 : 0.74, 0.92, 100 + i * 7, false);
   return out.sort((a, b) => a.order - b.order);
 }
 
@@ -115,8 +124,9 @@ export function townModel(world: World, t: Town, fine = true, people = t.people)
 
   if (t.turning) {
     // The old hall is down, and the next one grows inside its scaffold.
-    k.ceiling = 1 + Math.floor(turned(t) * 6) * 1.6; part(k, { folk: t.folk, age: t.turning.to }, 'hall', (k, s) => s.hall(k)); k.ceiling = Infinity;
-    scaffold(k, 17.5, 13.5, 11);
+    const high = Math.min(23, Math.max(11, (styleOf(t.folk, t.turning.to).tall ?? 12) * 0.7));
+    k.ceiling = 1 + Math.floor(turned(t) * 6) * (high - 1.4) / 6; part(k, { folk: t.folk, age: t.turning.to }, 'hall', (k, s) => s.hall(k)); k.ceiling = Infinity;
+    scaffold(k, 17.5, 13.5, high);
   } else part(k, t, 'hall', (k, s) => s.hall(k));
 
   for (let i = 0; i < t.plots.length; i++) {
@@ -139,11 +149,11 @@ export function townModel(world: World, t: Town, fine = true, people = t.people)
   }
 
   const all = sites(world, t, ways), within = t.age === 0 ? 99 : all.filter(s => s.order < 100).length;
-  const homes = t.age === 0 ? Math.min(11, 5 + Math.floor(people / 4)) : Math.min(within, 12 + Math.floor(people * 0.8)) + Math.min(56, Math.floor(Math.max(0, people - 12) * 0.62));
+  const homes = t.age === 0 ? Math.min(11, 5 + Math.floor(people / 4)) : Math.min(within, 12 + Math.floor(people * 0.8)) + Math.min(t.age > 3 ? 92 : 56, Math.floor(Math.max(0, people - 12) * (t.age > 3 ? 0.9 : 0.62)));
   all.slice(0, homes).forEach(s => one(() => k.group({ x: s.x, y: y(s.x, s.z) - 0.2, z: s.z, ry: s.ry }, () => {
     home(k, t, s.v);
     // On the slope a home stands on a footing that reaches down to the ground in front of it.
-    if (s.order >= 100) k.box(4.4, 3.4, 3.7, t.age === 1 ? S.mudDark : S.stoneDark, { y: -3.35 });
+    if (s.order >= 100) k.box(4.4, 3.4, 3.7, style.footing ?? (t.age === 1 ? S.mudDark : S.stoneDark), { y: -3.35 });
   }, s.scale)));
 
   // Odds and ends around the square, between the ways out.
@@ -158,7 +168,7 @@ export function townModel(world: World, t: Town, fine = true, people = t.people)
     for (let i = 0; i < WALL_PARTS; i++) around(i, state => {
       if (state === 0) rubble(k, i, 9);
       else if (ways.includes(i)) part(k, t, 'gate', (k, s) => s.gate!(k, run + 0.3));
-      else if (state === 1) { const h = y(Math.sin((i / WALL_PARTS) * Math.PI * 2) * WALL_RADIUS, Math.cos((i / WALL_PARTS) * Math.PI * 2) * WALL_RADIUS); k.ceiling = h + 3.2 + (i % 3) * 0.9; part(k, t, 'wall', (k, s) => s.wall!(k, run + 0.3)); k.ceiling = Infinity; k.group({ z: 1.9 }, () => rubble(k, i, 4)); }
+      else if (state === 1) { const h = y(Math.sin((i / WALL_PARTS) * Math.PI * 2) * WALL_RADIUS, Math.cos((i / WALL_PARTS) * Math.PI * 2) * WALL_RADIUS); k.ceiling = h + (style.wallHigh ?? 6) * (0.45 + (i % 3) * 0.15); part(k, t, 'wall', (k, s) => s.wall!(k, run + 0.3)); k.ceiling = Infinity; k.group({ z: 1.9 }, () => rubble(k, i, 4)); }
       else part(k, t, 'wall', (k, s) => s.wall!(k, run + 0.3));
     }, 0.5);
     // Eight towers stand on the joints between runs, clear of the gates.
