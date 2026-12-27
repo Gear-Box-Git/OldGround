@@ -6,6 +6,7 @@ import { configFor, setupProblem } from '../src/ui/setup.ts';
 import { myTowns, stateOf } from '../src/ui/towns.ts';
 import { waysOf } from '../src/sim/systems/victory.ts';
 import { handsShort } from '../src/sim/town.ts';
+import { DIFFICULTIES } from '../src/sim/types.ts';
 import { Bench } from './helpers.ts';
 import { ahead } from '../src/ui/walk.ts';
 
@@ -19,19 +20,21 @@ test('the way through the game goes from the first match to the hardest rival, o
   expect(play({ won: false })).toBe('own');
   expect(play({})).toBe('whole');
   expect(play({ ages: 6 })).toBe('fair');
-  expect(play({ hardest: 'fair' })).toBe('chronicle');
+  expect(play({ hardest: 'calm' })).toBe('fair');
+  expect(play({ hardest: 'steady' })).toBe('chronicle');
   // A chapter counts even when it was lost, because the story goes on.
   expect(play({ chronicle: true, won: false })).toBe('many');
   expect(play({ hardest: 'fair', sides: 4 })).toBe('hard');
-  expect(play({ hardest: 'hard' })).toBeUndefined();
+  expect(play({ hardest: 'hard' })).toBe('hard');
+  expect(play({ hardest: 'fierce' })).toBeUndefined();
   expect(new Set(done).size).toBe(done.length);
 });
 
 test('every step can be started as it stands, and winning it is what passes it', () => {
   for (const s of STOPS) if (s.choice) {
     expect(setupProblem(s.choice)).toBeNull();
-    const c = configFor(s.choice, 5), order = ['easy', 'fair', 'hard'] as const;
-    const ended: Ended = { first: false, won: true, ages: c.maxAge, peoples: c.peoples === true, map: c.map, chronicle: false, sides: new Set(c.players.map(p => p.team)).size, hardest: order[Math.max(...c.players.slice(1).map(p => order.indexOf(p.difficulty)))] };
+    const c = configFor(s.choice, 5);
+    const ended: Ended = { first: false, won: true, ages: c.maxAge, peoples: c.peoples === true, map: c.map, chronicle: false, sides: new Set(c.players.map(p => p.team)).size, hardest: DIFFICULTIES[Math.max(...c.players.slice(1).map(p => DIFFICULTIES.indexOf(p.difficulty)))] };
     expect(s.is(ended), s.id).toBe(true);
   }
 });
