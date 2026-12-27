@@ -1,7 +1,8 @@
 /**
  * Opens every panel at several window sizes, checks that nothing sticks out or
- * covers something else, and takes pictures: npm run ui -- [size ...]. Needs npm
- * run build first.
+ * covers something else, and takes pictures: npm run ui -- [size ...] [scene ...].
+ * --part=1/4 does a share of the sizes. Scenes build on those before them, so all are
+ * played, but only the named ones are drawn and checked. Needs npm run build first.
  */
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
@@ -61,15 +62,34 @@ const SCENES: Record<string, Scene> = {
   settings: (_g, o) => { o.key('Escape'); [...document.querySelectorAll('button')].find(b => b.textContent === 'Settings')!.click(); },
   keys: () => { [...document.querySelectorAll('button')].find(b => b.textContent === 'Change keys')!.click(); },
   how: () => { document.querySelectorAll('.how').forEach(e => e.remove()); [...document.querySelectorAll('button')].find(b => b.textContent === 'How to play')!.click(); },
+  'how-keys': () => { [...document.querySelectorAll<HTMLElement>('.book .tabs button')].find(b => b.textContent === 'Keys')!.click(); },
+  'how-ages': () => { [...document.querySelectorAll<HTMLElement>('.book .tabs button')].find(b => b.textContent === 'Ages')!.click(); },
+  'how-companies': () => { [...document.querySelectorAll<HTMLElement>('.book .tabs button')].find(b => b.textContent === 'Companies')!.click(); },
+  'how-lessons': () => { [...document.querySelectorAll<HTMLElement>('.book .tabs button')].find(b => b.textContent === 'Lessons')!.click(); },
   end: g => { document.querySelectorAll('.full').forEach(e => e.remove()); const w = g.world, s = g.story, t = w.towns[0];
     t.layers = [{ age: 0, buried: [{ kind: 'granary' }, { kind: 'barracks' }, { kind: 'kiln' }] }, { age: 1, buried: [{ kind: 'market' }, { kind: 'well' }, { kind: 'shrine' }] }]; w.towns[1].layers = [t.layers[0]];
     for (let i = 0; i < 14; i++) s.tale.lines.push({ tick: i * 700, text: 'Orumai rose to the Road Age, on top of a granary, a barracks and a kiln', who: i % 2, weight: 5 });
     w.outcome = { how: 'conquest', team: 0, tick: 9000 }; g.ended([{ type: 'match-over', team: 0 }]); },
   title: (_g, o) => { o.title(); },
+  'eight-rivals': (_g, o) => { const c = { map: 'two-rivers', length: 'whole', people: 'veyle', team: 0, rivals: [0, 0, 0, 1, 1, 1, 1].map(team => ({ people: 'any', difficulty: 'fair', team })) }; o.play(c, 5); const g = o.session; g.paused = true; g.skip(3); g.world.players[0].known = g.world.towns.map((t: any) => t.id); g.draw(0); if (!document.querySelector('.rivals:not(.hidden)')) (document.querySelector('[data-act=rivals]') as HTMLElement).click(); },
+  // The longest lesson, and then with a list of the town open below it.
+  lesson: g => { document.querySelector<HTMLElement>('.rivals .shut')!.click(); const w = g.world, t = w.towns[0]; rich(g); w.tick = 5000; w.config.peoples = false; t.people = 60; t.age = 1; t.layers = [{ age: 0, buried: ['granary', 'barracks', 'kiln'].map(kind => ({ kind, broken: false, studied: false })) }]; g.select([t.id]); g.renderer.jump(t.x, t.z); g.menu = 'none'; },
+  'lesson-list': g => { g.menu = 'build'; },
+  'lesson-pact': g => { const w = g.world; w.players.forEach((p: any) => { p.team = p.id; }); w.tick += 2000; g.lessons.teacher.close(w.tick - 1000, true); for (const id of ['study', 'landmark', 'ruin', 'rare', 'lookout', 'sea-road', 'race']) g.lessons.teacher.learned.add(id); g.menu = 'none'; g.select([]); },
+  // The two peoples whose towns do something of their own, each with its lesson and its longest line in the bar.
+  'tamsi-lesson': (_g, o) => { o.play({ map: 'two-rivers', length: 'whole', people: 'tamsi', team: 0, rivals: [{ people: 'keth', difficulty: 'easy', team: 1 }] }, 5); const g = o.session, w = g.world, t = w.towns[0]; g.paused = true; g.skip(3); rich(g); t.people = 60; w.tick += 7000; g.lessons.teacher.learned.add('landmark'); g.select([t.id]); },
+  'tamsi-place': g => { (document.querySelector('[data-act=move-town]') as HTMLElement).click(); g.siteProblem = null; g.draw(0); },
+  'tamsi-road': g => { const t = g.world.towns[0]; g.placing = null; t.trek = { line: [t.x, t.z, t.x + 120, t.z], at: 20, robbed: 3, roads: [], from: { x: t.x, z: t.z, walls: t.walls } }; g.select([t.id]); },
+  'keth-lesson': (_g, o) => { o.play({ map: 'two-rivers', length: 'whole', people: 'keth', team: 0, rivals: [{ people: 'oru', difficulty: 'easy', team: 1 }] }, 5); const g = o.session, w = g.world, t = w.towns[0]; g.paused = true; g.skip(3); rich(g); t.people = 60; t.age = 1; w.tick += 2000; for (const id of ['landmark', 'ruin', 'rare']) g.lessons.teacher.learned.add(id); g.select([t.id]); },
+  'eight-end': (_g, o) => { const g = o.session, w = g.world; w.outcome = { how: 'conquest', team: 0, tick: 9000 }; g.ended([{ type: 'match-over', team: 0 }]); },
+  title2: (_g, o) => { document.querySelectorAll('.full').forEach(e => e.remove()); o.title(); },
   setup: () => { [...document.querySelectorAll('button')].find(b => b.textContent === 'New match')!.click(); },
+  'setup-full': () => { const press = (t: string) => [...document.querySelectorAll<HTMLButtonElement>('.setup button')].find(b => b.textContent!.startsWith(t))!.click(); for (let i = 0; i < 6; i++) press('Add a rival'); press('Two sides'); press('All hard'); press('Veyle'); press('Seven Ruins'); press('All seven ages'); },
 };
 
-const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(SIZES);
+const asked = process.argv.slice(2).filter(a => !a.startsWith('--')), only = asked.filter(a => a in SCENES), [part, parts] = (process.argv.find(a => a.startsWith('--part='))?.slice(7) ?? '1/1').split('/').map(Number);
+for (const a of asked) if (!(a in SIZES) && !(a in SCENES)) throw new Error(`No size or scene is called ${a}`);
+const names = asked.some(a => a in SIZES) ? asked.filter(a => a in SIZES) : Object.keys(SIZES).filter((_, i) => i % parts === part - 1);
 mkdirSync('shots/ui', { recursive: true });
 const server = await preview({ preview: { port: 4183, host: '127.0.0.1' }, logLevel: 'error' });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -85,13 +105,21 @@ const visit = async (name: string): Promise<void> => {
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate(() => { const o = (window as any).oldground; o.learn(); o.session.paused = true; o.session.skip(5); o.key = (code: string) => dispatchEvent(new KeyboardEvent('keydown', { code })); });
   for (const [scene, set] of Object.entries(SCENES)) {
-    const wrong = await page.evaluate(code => {
+    const drawn = !only.length || only.includes(scene), wrong = await page.evaluate(code => {
       const o = (window as any).oldground;
       (new Function('g', 'o', 'rich', `(${code[0]})(g, o)`) as any)(o.session, o, new Function('g', `(${code[1]})(g)`));
       o.session.paused = true; o.session.stop();
+      if (!code[2]) { o.session.panels.forEach((p: any) => p.update?.(o.session)); return []; }
+      // These only bring the camera to rest, so they are drawn small: without a graphics card a frame in 4K takes seconds.
+      const { renderer } = o.session; renderer.gl.setPixelRatio(0.1);
       for (let i = 0; i < 8; i++) o.session.draw(0.12);
-      o.session.draw(0);
-      const out: string[] = [], seen = (e: Element): DOMRect | null => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? r : null; };
+      renderer.resize(innerWidth, innerHeight, devicePixelRatio); o.session.draw(0);
+      const out: string[] = [], seen = (e: Element): DOMRect | null => {
+        let r = e.getBoundingClientRect();
+        // Of what lies in a list that scrolls, only the part in sight counts.
+        for (let p = e.parentElement; p && p.id !== 'ui'; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY)) { const c = p.getBoundingClientRect(), top = Math.max(r.top, c.top), left = Math.max(r.left, c.left); r = new DOMRect(left, top, Math.min(r.right, c.right) - left, Math.min(r.bottom, c.bottom) - top); }
+        return r.width > 0 && r.height > 0 ? r : null;
+      };
       const label = (e: Element): string => `${e.className || e.tagName} "${(e.textContent ?? '').slice(0, 24)}"`;
       const full = document.querySelector('.full'), parts = full ? [...document.querySelectorAll('.full:last-of-type > .card')] : [...document.querySelectorAll('.rivals, .rivals button, .offer button, .corner button, .goods, .age, .clock, .soil, .plans, .plans button, .map, .groups, .guide, .about, .act, .count, .choice, .turnfoot .head, .news .card')];
       const boxes = parts.flatMap(e => { const r = seen(e); return r ? [{ e, r }] : []; });
@@ -103,8 +131,11 @@ const visit = async (name: string): Promise<void> => {
         if (x > 2 && y > 2) out.push(`${label(a.e)} covers ${label(b.e)}`);
       }));
       return out;
-    }, [set.toString(), rich.toString()] as const);
+    }, [set.toString(), rich.toString(), drawn] as const);
+    if (!drawn) continue;
     for (const w of wrong) { bad++; console.log(`${name} ${scene}: ${w}`); }
+    // The picture of the land is made a moment later.
+    if (scene.startsWith('setup')) await page.waitForTimeout(900);
     await page.screenshot({ path: `shots/ui/${name}-${scene}.jpg`, quality: 80 });
   }
   await page.close(); console.log(name, 'done');

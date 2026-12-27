@@ -7,11 +7,14 @@ import { Sound } from '../audio/index.ts';
 import { Renderer } from '../render/index.ts';
 import { checkCommand, hashWorld, type Command, type CommandBody, type MatchConfig, type SimEvent } from '../sim/index.ts';
 import { TICKS_PER_SECOND } from '../sim/geometry.ts';
+import { bookBox } from '../ui/book.ts';
 import { DockPanel } from '../ui/dock.ts';
 import { button, el } from '../ui/dom.ts';
+import { FollowPanel } from '../ui/follow.ts';
 import { GroupPanel } from '../ui/groups.ts';
 import { GuidePanel, STEPS } from '../ui/guide.ts';
 import { actionFor, loadKeys, readLayout } from '../ui/keys.ts';
+import { LessonPanel } from '../ui/lessons.ts';
 import { LandPanel } from '../ui/land.ts';
 import { LabelPanel } from '../ui/labels.ts';
 import { MinimapPanel } from '../ui/minimap.ts';
@@ -27,7 +30,7 @@ import { TipPanel } from '../ui/tips.ts';
 import { TopPanel } from '../ui/top.ts';
 import { goBelow, TunnelPanel } from '../ui/tunnels.ts';
 import { TurningPanel } from '../ui/turning.ts';
-import { brokenBox, howBox, savesBox, settingsBox } from './boxes.ts';
+import { brokenBox, savesBox, settingsBox } from './boxes.ts';
 import { describeWith, report, watchErrors } from './crash.ts';
 import { Input } from './input.ts';
 import { canSave, Match, quickMatch } from './match.ts';
@@ -85,6 +88,8 @@ class Session implements Game {
   private readonly panels: Panel[] = [];
   private readonly news = new NewsPanel();
   private readonly guide: GuidePanel | null = null;
+  private readonly lessons: LessonPanel | null = null;
+  private readonly stopped: boolean = false;
   private last = performance.now();
   private owed = 0;
   private sinceUi = 1;
@@ -108,7 +113,14 @@ class Session implements Game {
       for (const [digit, ids] of screen?.groups ?? []) this.groups.set(digit, ids);
       const pace = { speed: () => this.speed, next: () => this.setSpeed(SPEEDS[(SPEEDS.indexOf(this.speed as 1) + 1) % SPEEDS.length]), stopped: () => match.turns.waiting?.() ?? null };
       if (guided || screen?.guide) this.guide = new GuidePanel(() => { settings.taught = true; writeSettings(settings); }, screen?.guide, at => this.news.ring(at));
-      this.panels = [new LabelPanel(), new LandPanel(), new TurningPanel(this), new TunnelPanel(this), new TopPanel(this, pace), new PlanPanel(), new MinimapPanel(this, this.news), new DockPanel(), new GroupPanel(), this.news, new RivalsPanel(), ...(this.guide ? [this.guide] : []), new TipPanel()];
+      this.stopped = screen?.untaught === true;
+      this.lessons = new LessonPanel({
+        on: () => settings.lessons && !this.untaught, learned: () => settings.learned,
+        keep: learned => { settings.learned = [...new Set([...settings.learned, ...learned])]; writeSettings(settings); }, off: () => { settings.lessons = false; writeSettings(settings); },
+        // The last two steps leave long waits.
+        guide: () => { const step = this.guide?.doing ?? null; return step === null ? null : step === 'army' || step === 'win' ? 'waits' : 'busy'; },
+      }, this);
+      this.panels = [new LabelPanel(), new LandPanel(), new TurningPanel(this), new TunnelPanel(this), new TopPanel(this, pace), new PlanPanel(), new MinimapPanel(this, this.news), new DockPanel(), new GroupPanel(), this.news, new RivalsPanel(), this.lessons, ...(this.guide ? [this.guide] : []), new FollowPanel(), new TipPanel()];
       for (const p of this.panels) ui.append(p.root);
       this.input = new Input(this, this.canvas, ui, { edge: () => settings.edge, goToAlarm: () => goBelow(this) || this.news.goToLast(this), faster: by => this.setSpeed(SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, SPEEDS.indexOf(this.speed as 1) + by))]) });
     }
@@ -119,6 +131,7 @@ class Session implements Game {
     requestAnimationFrame(this.frame);
   }
 
+  private get untaught(): boolean { return this.stopped || this.guide?.stopped === true; }
   get world() { return this.match.world; }
   get ctx() { return this.match.ctx; }
   private readonly fit = (): void => { fitUi(ui); this.renderer.resize(innerWidth, innerHeight, devicePixelRatio); };
@@ -141,7 +154,7 @@ class Session implements Game {
   async save(kind: About['kind']): Promise<void> {
     if (!saves) await shelf;
     if (this.show || this.over || !canSave(this.match)) return;
-    const { focus, zoom } = this.renderer, screen: Screen = { groups: [...this.groups], guide: this.guide && this.guide.state.step < STEPS.length ? this.guide.state : undefined, story: this.story.tale };
+    const { focus, zoom } = this.renderer, screen: Screen = { groups: [...this.groups], guide: this.guide && this.guide.state.step < STEPS.length ? this.guide.state : undefined, untaught: this.untaught || undefined, story: this.story.tale };
     await saves!.save(this.match, this.run, this.me, kind, { x: focus.x, z: focus.z, zoom }, screen);
   }
   autosave(): void { this.save('auto').catch(e => { report(e, 'saving'); if (!this.warned) { this.warned = true; warn('The game cannot save by itself just now. Your disk may be full.'); } }); }
@@ -202,7 +215,7 @@ class Session implements Game {
     const { focus, zoom, spin } = this.renderer;
     this.sound.frame(dt, { x: focus.x, z: focus.z, zoom, spin, cut: this.cutTown !== null }, this.paused);
     this.sinceUi += dt;
-    if (this.sinceUi > 0.1 || dt === 0) { this.sinceUi = 0; for (const p of this.panels) p.update?.(this); }
+    if (this.sinceUi > 0.1 || dt === 0) { this.sinceUi = 0; for (const p of this.panels) { if (p === this.guide) this.guide.quiet = this.lessons!.open; p.update?.(this); } }
     for (const p of this.panels) p.frame?.(this);
   }
 
@@ -314,7 +327,7 @@ async function openSavesBox(): Promise<void> {
 }
 const openSettings = (): void => { if (!document.querySelector('.how')) ui.append(settingsBox(settings, () => { setTextSize(settings.text); fitUi(ui); session?.renderer.setQuality(settings.quality); })); };
 const openSound = (): void => { const card = soundCard(() => card.remove()); ui.append(card); };
-const openSetup = (): void => ui.append(setupBox(settings.choice, play));
+const openSetup = (): void => ui.append(setupBox(settings.choice, (c, seed) => play(c, seed)));
 
 function title(): void {
   const config = quickMatch(7);
@@ -325,7 +338,7 @@ function title(): void {
   if (settings.taught) first.reverse();
   first[1].classList.add('quiet');
   first.push(button('Play together', () => playTogether(stage), 'quiet'));
-  const row = el('div', 'row', ...first), more = el('div', 'row', button('How to play', () => ui.append(howBox()), 'quiet'), button('Settings', openSettings, 'quiet'), button('Sound', openSound, 'quiet'));
+  const row = el('div', 'row', ...first), more = el('div', 'row', button('How to play', () => ui.append(bookBox()), 'quiet'), button('Settings', openSettings, 'quiet'), button('Sound', openSound, 'quiet'));
   ui.append(el('div', 'full menu', el('h1', '', 'Old Ground'), el('p', '', 'Build a town, bury it, and build a better one on top.'), row, more));
   // Only when there is something to open.
   void shelf.then(({ saves }) => saves.list()).then(list => {
@@ -358,7 +371,7 @@ function togglePause(): void {
   // A network match lives on every player's machine, so it cannot be kept by one.
   save.disabled = !canSave(s.match);
   const { company } = s, leave = button(company?.hosting && !s.world.outcome ? 'End the match for everyone' : 'Leave the match', () => { leave.disabled = true; void keepThen(() => { if (session === s) { close(); title(); } }).finally(() => { leave.disabled = false; }); }, 'quiet');
-  pauseCard = el('div', 'full', el('div', 'card', el('h2', '', company ? 'The match goes on' : 'Paused'), el('div', 'row', button('Go on', close), ...(company ? company.menu(close) : [save, button('Open a save', () => void openSavesBox())])), el('div', 'row', button('Settings', openSettings, 'quiet'), button('Sound', openSound, 'quiet'), button('How to play', () => ui.append(howBox()), 'quiet'), leave)));
+  pauseCard = el('div', 'full', el('div', 'card', el('h2', '', company ? 'The match goes on' : 'Paused'), el('div', 'row', button('Go on', close), ...(company ? company.menu(close) : [save, button('Open a save', () => void openSavesBox())])), el('div', 'row', button('Settings', openSettings, 'quiet'), button('Sound', openSound, 'quiet'), button('How to play', () => ui.append(bookBox()), 'quiet'), leave)));
   ui.append(pauseCard);
 }
 // You may be about to close the window or the lid. The desktop window also calls `closing` and waits for it.

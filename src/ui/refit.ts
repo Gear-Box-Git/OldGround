@@ -22,7 +22,7 @@ export const refit: Offers = (game, on) => {
 };
 
 const crackWith = (companyIds: number[]): Placement => ({
-  name: 'crack', size: 34, ask: 'Choose an enemy town to shell', ready: 'The guns will break what lies under this town. Click to begin',
+  name: 'crack', size: 34, ask: 'Choose an enemy town to shell', ready: 'The guns will break what lies under this town. Click to begin', none: 'Point at an enemy town. The small map shows those you have found',
   body(at, game) {
     const t = knownTowns(game.world, game.me).filter(t => t.owner !== game.me).sort((a, b) => dist(a.x, a.z, at.x, at.z) - dist(b.x, b.z, at.x, at.z))[0];
     return t && dist(t.x, t.z, at.x, at.z) < 60 ? { type: 'crack', companyIds, townId: t.id, queue: false } : null;

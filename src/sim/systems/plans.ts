@@ -79,7 +79,7 @@ function hopeless(world: World, w: Work, player: PlayerId, ctx: SimContext): str
       if (u.soon) return NOT_YET;
       if (w.standing && (t.turning?.to ?? t.age) < 3) return `Standing troops need the ${AGES[3].name}`;
       if ((t.turning?.to ?? t.age) < u.age) return `Needs the ${AGES[u.age].name}`;
-      return comes(world, t, u.from) || hasMounts(world, player, w.kind, t.turning?.to ?? t.age) ? null : `Needs a ${u.from}`;
+      return comes(world, t, u.from) || hasMounts(world, player, w.kind, t.turning?.to ?? t.age) ? null : `Needs ${u.from === 'airfield' ? 'an' : 'a'} ${u.from}`;
     }
     case 'add-lane': {
       const road = findRoad(world, w.roadId);

@@ -1,11 +1,24 @@
 /** The small map: land, borders, towns, armies and what the camera sees. */
 import { CELL, mapWidth } from '../sim/geometry.ts';
-import { Ground, RARES } from '../sim/types.ts';
+import { Ground, RARES, type MapState } from '../sim/types.ts';
 import { knownLookouts, knownTowns, landFor, knowsDeposit, knowsRuin, visibleCompanies } from '../sim/view.ts';
 import { TEAMS } from '../render/palette.ts';
 import { el } from './dom.ts';
 import type { NewsPanel } from './news.ts';
 import type { Game, Panel } from './panel.ts';
+
+const PAINT: Record<Ground, readonly [number, number, number]> = { [Ground.Grass]: [150, 160, 84], [Ground.Sand]: [150, 160, 84], [Ground.Water]: [76, 166, 178], [Ground.Forest]: [118, 138, 66], [Ground.Rock]: [160, 150, 122] };
+/** A land from above before anyone lives there, one pixel to a cell. Slopes that face north are lit, so that hills can be read. */
+export function paintLand(map: MapState): HTMLCanvasElement {
+  const n = map.size, w = n + 1, out = document.createElement('canvas'); out.width = out.height = n;
+  const g = out.getContext('2d')!, img = g.createImageData(n, n);
+  for (let i = 0; i < n * n; i++) {
+    const t = map.ground[i] as Ground, c = Math.floor(i / n) * w + (i % n), k = t === Ground.Water ? 1 : Math.max(0.6, Math.min(1.35, 1 + (map.height[c + w] - map.height[c] + map.height[c + 1] - map.height[c]) * 0.09));
+    PAINT[t].forEach((v, j) => { img.data[i * 4 + j] = v * k; }); img.data[i * 4 + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  return out;
+}
 
 export class MinimapPanel implements Panel {
   readonly root: HTMLElement;
@@ -33,9 +46,8 @@ export class MinimapPanel implements Panel {
     if (this.at++ % 3) return;
     const { world, me } = game, n = world.map.size, g = this.small.getContext('2d')!, img = g.createImageData(n, n), sight = world.players[me].sight, land = landFor(world, me);
     for (let i = 0; i < n * n; i++) {
-      let r = 150, v = 160, b = 84;
-      const t = world.map.ground[i], o = land[i];
-      if (t === Ground.Water) { r = 76; v = 166; b = 178; } else if (t === Ground.Forest) { r = 118; v = 138; b = 66; } else if (t === Ground.Rock) { r = 160; v = 150; b = 122; }
+      const t = world.map.ground[i] as Ground, o = land[i];
+      let [r, v, b] = PAINT[t];
       if (o && t !== Ground.Water && (o - 1 === me || sight[i])) { const c = TEAMS[o - 1].cloth; r = r * 0.35 + (c >> 16) * 0.65; v = v * 0.35 + ((c >> 8) & 255) * 0.65; b = b * 0.35 + (c & 255) * 0.65; }
       const k = sight[i] === 2 ? 1 : sight[i] === 1 ? 0.78 : 0.45;
       img.data[i * 4] = r * k; img.data[i * 4 + 1] = v * k; img.data[i * 4 + 2] = b * k; img.data[i * 4 + 3] = 255;

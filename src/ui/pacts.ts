@@ -52,27 +52,36 @@ export class RivalsPanel implements Panel {
   readonly root = el('div', 'card rivals hidden');
   private readonly rows = new Map<number, Row>();
   private readonly mine = el('div', 'ways');
+  private readonly friends = el('div');
   private readonly list = el('div', 'list');
   /** Whom we are about to break our word to, once we have been told what it costs. */
   private sure: number | null = null;
   /** Rivals who have been warned about, by side and way. */
   private readonly near = new Set<string>();
   private at = 0;
+  private was = false;
   private first = true;
 
   constructor() {
     open = false;
     const close = button('×', () => { open = false; }, 'shut'); close.setAttribute('aria-label', 'Close');
-    this.root.append(el('div', 'guidehead', el('h3', '', 'Ways to win'), close), this.mine, el('h3', 'second', 'Your rivals'), this.list);
+    this.root.append(el('div', 'guidehead', el('h3', '', 'Ways to win'), close), this.mine, this.friends, el('h3', 'second', 'Your rivals'), this.list);
   }
 
   update(game: Game): void {
     const { world, me } = game;
     if (this.at++ % 10 === 0) this.watch(game);
+    // The card and the lists of a town want the same place, so opening one closes the other.
+    if (open && game.menu !== 'none') { if (this.was) open = false; else game.menu = 'none'; }
+    this.was = open;
     const show = open && !world.outcome && !game.burying && world.players[me].alive;
     setClass(this.root, 'hidden', !show);
     if (!show) { this.sure = null; return; }
     this.ways(game);
+    // Those on your side come first. There is nothing to agree on with them.
+    const friends = world.players.filter(p => p.id !== me && p.team === world.players[me].team);
+    if (friends.length && !this.friends.children.length) this.friends.append(el('h3', 'second', 'Your side'), ...friends.map(p => { const e = el('div', 'rival', el('b', '', p.name), el('p')); e.style.borderColor = hex(TEAMS[p.id].cloth); return e; }));
+    friends.forEach((p, i) => { const home = world.towns.find(t => t.owner === p.id && t.capital); setText(this.friends.children[i + 1].lastElementChild as HTMLElement, !p.alive ? 'Out of the match' : home ? `${AGES[home.age].name}. You share gates, land, sight and bread` : 'Has lost the capital'); });
     for (const p of world.players) if (p.id !== me && p.team !== world.players[me].team) {
       let row = this.rows.get(p.id);
       if (!row) { row = this.row(game, p); this.rows.set(p.id, row); this.list.append(row.root); }

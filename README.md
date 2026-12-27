@@ -10,7 +10,7 @@ Windows may warn you that the publisher is unknown, because the game is not sign
 
 ## What is in this version
 
-This is an early build from stage 2 of three. You can play a match of three ages (Reed, Bronze and Road), or an unfinished one of all seven, against one to three computer opponents. Friends can play the three-age match over a network. [Test versions](https://github.com/Gear-Box-Git/OldGround/releases) hold the newest work, and 0.2.1 is the latest finished version.
+This is an early build from stage 2 of three. You can play a match of three ages (Reed, Bronze and Road), or one of all seven, against one to seven computer opponents, alone or in teams. Friends can play both over a network. [Test versions](https://github.com/Gear-Box-Git/OldGround/releases) hold the newest work, and 0.2.1 is the latest finished version.
 
 Working: gathering and growth, twelve building plots, burying and gifts, sight and borders, second towns, roads that fill up, companies with bread and nerve, flanking, walls and capture, the cutaway view, tunnels and counter-tunnels, scholars who learn from what you buried, a race for the landmarks, docks, trade ships, war boats and blockades, two peoples who live by the sea (Oru and Veyle), one that builds up a mountainside (Keth), one whose town rides in wagons (Tamsi), old mounds to settle, lookouts and rare goods, pacts, three ways to win, the armies, rails and aircraft of the later ages, sound, and music that gains an instrument with each age.
 
@@ -28,10 +28,13 @@ Not here yet: the campaign. [docs/PLAN.md](docs/PLAN.md) has the whole plan.
 | WASD, arrows or screen edge | Move the view. Wheel zooms, Q and E turn |
 | Hold Space | Cut the ground open |
 | F, H | Pick every company, go home |
+| U, M, K, Y, O | Study, landmark, ring the bell, refit, rivals |
 | Ctrl + 1 to 9, then 1 to 9 | Name a group, pick it |
 | P or Esc | Pause, save, open a save, settings |
 
 The game saves by itself every 15 seconds. *Go on* on the title screen picks up your last match, even after a crash.
+
+*Your first match* teaches the three-age game. After that, short lessons come up when something new first matters, and *How to play* holds everything to look up.
 
 Start with a kiln, a granary and a barracks. At 200 clay and 20 people, turn to the Bronze Age.
 
@@ -53,7 +56,7 @@ npm run check      # types and tests
 npm run match -- 3 # computer against computer, no screen
 npm run matches    # twelve whole computer matches, looking for trouble
 npm run try        # save, crash and recovery in a browser, after npm run build
-npm run ui         # every panel at eight window sizes, after npm run build
+npm run ui         # every panel at eight window sizes, after npm run build. Add names of sizes or scenes for a part
 npm run learn      # clicks through the lessons of the first match, after npm run build
 npm run frames     # what each part of a big battle's picture costs, after npm run build
 npm run shots      # pictures of set scenes, after npm run build

@@ -13,9 +13,11 @@ import type { GiftKind } from '../sim/types.ts';
 import { bodyAt, isShip, piersOf, quaysOf, sails, waysOf, type Quay } from '../sim/water.ts';
 import { groundAt } from '../render/ground.ts';
 import { price } from './actions.ts';
+import { follow, follows } from './follow.ts';
 import type { NewsPanel } from './news.ts';
 import type { Offer, Offers } from './offers.ts';
 import type { Game, Placement, Spot } from './panel.ts';
+import { middle } from './pins.ts';
 
 const knownPorts = ({ world, me }: Game): { x: number; z: number; quay: Quay }[] => knownTowns(world, me).filter(t => !atPeace(world, t.owner, me) && piersOf(world.map, t).length).map(t => ({ x: t.x, z: t.z, quay: quaysOf(world.map, t)[0] }));
 /** Ruins shown in the list of gifts, the nearest first. */
@@ -42,6 +44,8 @@ export const seaOffers: Offers = (game, on) => {
     };
     out.push({ id: 'blockade', label: 'Shut a port', about: `Lie before an enemy port. After ${SEA.blockade.after} seconds no ship goes in or out, until stronger ships drive yours away`, does: lie });
   }
+  const gift = on.type === 'nation' || on.type === 'town' ? world.carts.find(c => c.owner === me && c.cargo === 'gift') : undefined;
+  if (gift) out.push({ id: 'follow-gift', label: follows(gift.id) ? 'Stop following' : 'Follow the gift', about: 'Keeps the view on the gift that is on its way home, until you look elsewhere', does: () => follow(game, gift.id) });
   if (on.type !== 'town') return out;
   const { town } = on, home = homeOf(world, me);
   if (home && home !== town && !world.roads.some(r => r.way === 'sea' && r.a === town.id && r.b === home.id)) {
@@ -76,6 +80,11 @@ const portOf = (world: World, t: Town): Spot => { const [q] = quaysOf(world.map,
 export function seaNews(news: NewsPanel, game: Game, e: SimEvent): void {
   const { world, me } = game, bad = true;
   switch (e.type) {
+    case 'sea-road-opened': {
+      const r = world.roads.find(r => r.id === e.roadId), from = r && world.towns.find(t => t.id === r.a);
+      if (r && from && e.owner === me) news.say(game, `A sea road is open from ${from.name}. Its ships carry ${Math.round(roadCapacity(world, r))} goods a minute`, { at: middle(r.line), then: () => game.select([r.id]) });
+      break;
+    }
     case 'blockade': {
       const t = world.towns.find(t => t.id === e.townId); if (!t) break;
       const at = portOf(world, t);
@@ -90,7 +99,7 @@ export function seaNews(news: NewsPanel, game: Game, e: SimEvent): void {
     }
     case 'gift-bought': {
       const c = world.carts.find(c => c.id === e.cartId), at = c && { x: c.x, z: c.z };
-      if (e.by === me) news.say(game, 'The gift is dug out. It is on its way home', { at });
+      if (e.by === me) news.say(game, 'The gift is dug out, and on its way home. Click to follow it', { at, then: () => { if (!follows(e.cartId)) follow(game, e.cartId); } });
       else if (at && canSee(world, me, { owner: e.by, ...at })) news.say(game, `${world.players[e.by].name} carries off a gift${atPeace(world, e.by, me) ? '' : '. Stop it before it is home'}`, { at });
       break;
     }
@@ -107,18 +116,20 @@ export const lostGoods = (ship: boolean): { one: string; many: (n: number) => st
   (ship ? { one: 'Warships sank a trade ship of yours', many: n => `${n} of your trade ships were sunk` } : { one: 'A cart was lost on the road', many: n => `${n} carts were lost on the road` });
 
 /** Tags on ports that are shut and on bought gifts under way. */
-export function seaTags(game: Game, pin: (key: string, text: string, x: number, y: number, z: number, cls?: string) => void): void {
+export function seaTags(game: Game, pin: (key: string, text: string, x: number, y: number, z: number, cls?: string) => HTMLElement | null): void {
   const { world, me } = game, y = world.map.waterLevel;
   for (const t of knownTowns(world, me)) {
     const ours = allied(world, t.owner, me);
     if (t.blockade && piersOf(world.map, t).length && (ours || sightAt(world, me, portOf(world, t).x, portOf(world, t).z) === 2 || allied(world, t.blockade.by, me))) { const q = quaysOf(world.map, t)[0]; pin(`q${t.id}`, isShut(t) ? `Port shut by ${shutters(world, t)}` : 'Warships before the port', q.x, y + 7, q.z, ours ? 'red' : 'dark'); }
     if (ours) t.plots.forEach((b, i) => { if (!b || i < 12 || b.progress < 1 || b.health >= BUILDINGS[b.kind].health * 0.97) return; const p = plotPosition(t, i); pin(`b${t.id}.${i}`, `${BUILDINGS[b.kind].name} burning, ${Math.ceil((b.health / BUILDINGS[b.kind].health) * 100)}%`, p.x, y + 6, p.z, 'red'); });
   }
-  for (const c of world.carts) if (c.cargo === 'gift' && canSee(world, me, c)) pin(`k${c.id}`, c.owner === me ? `${c.gift ? GIFTS[c.gift.kind].name : 'A gift'}, on its way home` : allied(world, c.owner, me) ? 'An ally’s gift' : `A gift for ${atPeace(world, c.owner, me) ? world.players[c.owner].name : 'a rival'}`, c.x, Math.max(y, groundAt(world.map, c.x, c.z)) + 6, c.z, atPeace(world, c.owner, me) ? '' : 'red');
+  for (const c of world.carts) if (c.cargo === 'gift' && canSee(world, me, c)) { const tag = pin(`k${c.id}`, c.owner === me ? `${c.gift ? GIFTS[c.gift.kind].name : 'A gift'}, on its way home${follows(c.id) ? '' : '. Follow'}` : allied(world, c.owner, me) ? 'An ally’s gift' : `A gift for ${atPeace(world, c.owner, me) ? world.players[c.owner].name : 'a rival'}`, c.x, Math.max(y, groundAt(world.map, c.x, c.z)) + 6, c.z, atPeace(world, c.owner, me) ? '' : 'red');
+    if (tag && !tag.onclick && c.owner === me) tag.onclick = () => follow(game, c.id);
+  }
 }
 
 /** What a gift does for a town that has some of its kind already. `less` leaves out one that has just come. */
-const givesHere = (t: Town, kind: GiftKind, less: number): string => (giftLevel(t, kind) > less ? `You have one. ${GIFTS[kind].again}` : GIFTS[kind].gives);
+const givesHere = (t: Town, kind: GiftKind, less: number): string => (giftLevel(t, kind) > less ? `You have it already. ${GIFTS[kind].again}` : GIFTS[kind].gives);
 /** How strong the enemy before a port is, in companies. */
 function shutters(world: World, t: Town): string {
   const n = world.companies.filter(c => isShip(c) && c.state !== 'broken' && c.state !== 'mustering' && !atPeace(world, c.owner, t.owner) && quaysOf(world.map, t).some(q => dist(q.x, q.z, c.x, c.z) < SEA.blockade.reach)).length;

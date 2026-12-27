@@ -6,6 +6,7 @@ export const ACTIONS = {
   home: ['Your capital', 'KeyH'], next: ['Next town', 'Tab'], army: ['Pick every company', 'KeyF'], idle: ['Pick companies with nothing to do', 'KeyI'],
   build: ['Build', 'KeyB'], muster: ['Call up', 'KeyR'], turn: ['Turn to the next age', 'KeyT'], found: ['Found a town', 'KeyN'], lane: ['Add a lane', 'KeyL'],
   charge: ['Charge', 'KeyC'], halt: ['Halt', 'KeyX'], shape: ['Change formation', 'KeyV'], guard: ['Guard the carts', 'KeyG'], dismiss: ['Send home', 'KeyJ'], drop: ['Drop the last order', 'Backspace'],
+  study: ['Study', 'KeyU'], landmark: ['Landmark', 'KeyM'], bell: ['Ring the bell', 'KeyK'], refit: ['Refit', 'KeyY'], rivals: ['Rivals', 'KeyO'],
   pause: ['Pause', 'KeyP'], faster: ['Faster', 'Equal'], slower: ['Slower', 'Minus'],
 } as const satisfies Record<string, readonly [string, string]>;
 export type Action = keyof typeof ACTIONS;
@@ -23,6 +24,9 @@ export function loadKeys(saved: unknown): void {
   Object.assign(map, defaults());
   if (typeof saved !== 'object' || saved === null) return;
   for (const a of ALL) { const code = (saved as Record<string, unknown>)[a]; if (typeof code === 'string' && !FIXED.test(code)) map[a] = code; }
+  // Whoever chose keys before an action came along keeps them, and the new action takes one that is free.
+  const chosen = new Set(ALL.filter(a => typeof (saved as Record<string, unknown>)[a] === 'string').map(a => map[a]));
+  for (const a of ALL) if (typeof (saved as Record<string, unknown>)[a] !== 'string' && chosen.has(map[a])) { const free = Object.values(defaults()).find(k => !Object.values(map).includes(k)); if (free) map[a] = free; }
   // Two actions on one key would leave one of them dead.
   if (new Set(Object.values(map)).size !== ALL.length) Object.assign(map, defaults());
 }

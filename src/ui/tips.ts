@@ -16,6 +16,18 @@ function listen(): void {
   ui.addEventListener('pointerleave', () => { at = null; });
 }
 
+interface Box { x: number; y: number; w: number; h: number }
+const EDGE = 8, GAP = 10;
+/** Where the tip goes: above, below or beside what it explains, wherever it covers least of the other cards. Above wins a draw. */
+export function placeTip(of: Box, tip: { w: number; h: number }, screen: { w: number; h: number }, others: readonly Box[]): { x: number; y: number } {
+  const keep = (n: number, most: number): number => Math.max(EDGE, Math.min(most - EDGE, n)), x = keep(of.x + of.w / 2 - tip.w / 2, screen.w - tip.w), y = keep(of.y + of.h / 2 - tip.h / 2, screen.h - tip.h);
+  const spots = [{ x, y: of.y - tip.h - GAP }, { x, y: of.y + of.h + GAP }, { x: of.x + of.w + GAP, y }, { x: of.x - tip.w - GAP, y }].filter(s => s.x >= EDGE && s.y >= EDGE && s.x + tip.w <= screen.w - EDGE && s.y + tip.h <= screen.h - EDGE);
+  const over = (s: { x: number; y: number }): number => others.reduce((n, o) => n + Math.max(0, Math.min(s.x + tip.w, o.x + o.w) - Math.max(s.x, o.x)) * Math.max(0, Math.min(s.y + tip.h, o.y + o.h) - Math.max(s.y, o.y)), 0);
+  let best = spots[0] ?? { x, y: keep(of.y + of.h + GAP, screen.h - tip.h) }, least = over(best);
+  for (const s of spots.slice(1)) { const n = over(s); if (n < least - 1) { best = s; least = n; } }
+  return best;
+}
+
 export class TipPanel implements Panel {
   readonly root = el('div', 'tip hidden');
 
@@ -26,8 +38,9 @@ export class TipPanel implements Panel {
     this.root.classList.toggle('hidden', !t);
     if (!t) return;
     setText(this.root, t.text);
-    const k = scale(), r = t.at.getBoundingClientRect(), wide = this.root.offsetWidth, high = this.root.offsetHeight, above = r.top / k - high - 10;
-    this.root.style.left = `${Math.max(8, Math.min(innerWidth / k - wide - 8, (r.left + r.width / 2) / k - wide / 2))}px`;
-    this.root.style.top = `${above > 8 ? above : r.bottom / k + 10}px`;
+    const k = scale(), r = t.at.getBoundingClientRect(), screen = { w: innerWidth / k, h: innerHeight / k };
+    const others = [...document.querySelectorAll('#ui .card, #ui button, #ui .soil')].filter(e => !e.contains(t.at) && !t.at.contains(e)).map(e => e.getBoundingClientRect()).filter(b => b.width > 0).map(b => ({ x: b.left / k, y: b.top / k, w: b.width / k, h: b.height / k }));
+    const at2 = placeTip({ x: r.left / k, y: r.top / k, w: r.width / k, h: r.height / k }, { w: this.root.offsetWidth, h: this.root.offsetHeight }, screen, others);
+    this.root.style.left = `${at2.x}px`; this.root.style.top = `${at2.y}px`;
   }
 }

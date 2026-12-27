@@ -181,7 +181,7 @@ export function watch(l: Lesson): void {
 }
 
 /** In the open middle of the screen, between the panels. */
-function clear(game: Pick<Game, 'renderer' | 'world'>, t: Spot): boolean { const p = game.renderer.project(t.x, groundAt(game.world.map, t.x, t.z), t.z); return !!p && p.x > 0.1 && p.x < 0.75 && p.y > 0.24 && p.y < 0.72; }
+export function clear(game: Pick<Game, 'renderer' | 'world'>, t: Spot): boolean { const p = game.renderer.project(t.x, groundAt(game.world.map, t.x, t.z), t.z); return !!p && p.x > 0.1 && p.x < 0.75 && p.y > 0.24 && p.y < 0.72; }
 
 export class GuidePanel implements Panel {
   readonly root = el('div');
@@ -200,13 +200,20 @@ export class GuidePanel implements Panel {
   private open = false;
   private readonly ring: (at: Spot) => void;
   private readonly finished: () => void;
+  /** Another lesson has the card for now (ui/lessons.ts). */
+  quiet = false;
+  /** The player has had enough of lessons for this match. */
+  stopped = false;
 
   constructor(finished: () => void, state?: { step: number; seen: Seen }, ring: (at: Spot) => void = () => {}) {
     this.finished = finished; this.ring = ring;
     this.state = state ? { step: state.step, seen: { ...newSeen(), ...state.seen } } : { step: 0, seen: newSeen() };
-    this.card.append(el('div', 'row', button('Skip this', () => { this.state.step++; }, 'quiet'), button('Stop the lessons', () => { this.state.step = STEPS.length; }, 'quiet')));
+    this.card.append(el('div', 'row', button('Skip this', () => { this.state.step++; }, 'quiet'), button('Stop the lessons', () => { this.state.step = STEPS.length; this.stopped = true; }, 'quiet')));
     this.root.append(this.card);
   }
+
+  /** The step to do now. It is null when the first match has nothing more to teach. */
+  get doing(): string | null { return this.shown; }
 
   update(game: Game): void {
     const l: Lesson = { world: game.world, me: game.me, selected: game.selected, seen: this.state.seen }, r = game.renderer;
@@ -230,8 +237,9 @@ export class GuidePanel implements Panel {
       const c = s?.id === 'scouts' ? scouts(l.world, l.me) : undefined, f = c && nearestFind(l.world, c);
       if (c && f) { r.look((c.x + f.x) / 2, (c.z + f.z) / 2); r.zoomTo(170 + dist(c.x, c.z, f.x, f.z)); }
     }
-    setClass(this.card, 'hidden', !s);
+    setClass(this.card, 'hidden', !s || this.quiet);
     if (!s) return;
+    if (this.quiet) { this.point(null); return; }
     setText(this.title, s.title); setText(this.text, typeof s.text === 'string' ? s.text : s.text(l)); setText(this.at, `${this.state.step + 1} of ${STEPS.length}`);
     const foe = s.id === 'win' ? rival(l.world, l.me) : undefined, now = performance.now();
     if (foe && !knowsTown(l.world, l.me, foe) && now - this.rang > 6000) { this.rang = now; this.ring({ x: foe.x, z: foe.z }); }
@@ -246,7 +254,7 @@ export class GuidePanel implements Panel {
   private point(e: Element | null): void { if (e === this.pointed) return; this.pointed?.classList.remove('point'); e?.classList.add('point'); this.pointed = e; }
 
   frame(game: Game): void {
-    const used = new Set<string>(), s = current({ world: game.world, me: game.me, selected: game.selected, seen: this.state.seen }, this.state.step), spot = game.cutTown === null ? s?.spot?.(game) : null;
+    const used = new Set<string>(), s = current({ world: game.world, me: game.me, selected: game.selected, seen: this.state.seen }, this.state.step), spot = game.cutTown === null && !this.quiet ? s?.spot?.(game) : null;
     if (s && spot) pinTo(this.root, this.pins, used, game, 'here', s.id === 'win' ? 'Take this' : s.id === 'found' && game.placing ? 'A good place' : s.id === 'scouts' && !game.world.companies.includes(spot as Company) ? 'Right-click here' : 'Click here', spot.x, groundAt(game.world.map, spot.x, spot.z) + (game.world.towns.includes(spot as Town) ? 18 : 6), spot.z, 'here');
     for (const [k, e] of this.pins) if (!used.has(k)) { e.remove(); this.pins.delete(k); }
   }

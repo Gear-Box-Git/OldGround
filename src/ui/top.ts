@@ -26,6 +26,7 @@ export class TopPanel implements Panel {
   private readonly soil = el('button', 'soil');
   private readonly past: { tick: number; goods: Record<Good, number> }[] = [];
 
+  private readonly rivalsKey = el('kbd');
   private readonly pace: Pace;
 
   constructor(game: Game, pace: Pace) {
@@ -46,7 +47,7 @@ export class TopPanel implements Panel {
     this.soil.addEventListener('click', () => { if (!game.burying) game.cutTown = game.cutTown === null ? shownTown(game)?.id ?? null : null; this.soil.blur(); });
     this.clock.addEventListener('click', () => { pace.next(); this.clock.blur(); });
     tip(this.clock, () => pace.stopped() ?? `How long the match has run. Click to change its speed, or press ${keyOf('slower')} and ${keyOf('faster')}. ${keyOf('pause')} stops it`);
-    const rivals = tip(el('button', 'card', 'Rivals'), () => 'Who you are up against, what you can agree on with them, and how near anyone is to winning');
+    const rivals = tip(el('button', 'card', 'Rivals', this.rivalsKey), () => 'Who you are up against, what you can agree on with them, and how near anyone is to winning');
     rivals.dataset.act = 'rivals';
     rivals.addEventListener('click', () => { toggleRivals(); rivals.blur(); });
     this.root.append(this.soil, bar, this.age, el('div', 'corner', rivals, this.clock));
@@ -55,6 +56,7 @@ export class TopPanel implements Panel {
   private trend(g: Good): number | null { const a = this.past[0], b = this.past.at(-1); return a && b && b.tick - a.tick >= 200 ? ((b.goods[g] - a.goods[g]) / (b.tick - a.tick)) * 600 : null; }
 
   update(game: Game): void {
+    setText(this.rivalsKey, keyOf('rivals'));
     const { world, me } = game, goods = world.players[me].goods, mine = world.towns.filter(t => t.owner === me && !t.free);
     if (world.tick - (this.past.at(-1)?.tick ?? -EVERY) >= EVERY) { this.past.push({ tick: world.tick, goods: { ...goods } }); if (this.past.length > KEPT) this.past.shift(); }
     for (const g of GOODS) setText(this.values[g], number(goods[g]));
