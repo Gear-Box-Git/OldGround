@@ -13,7 +13,7 @@ export class Haze {
   private count = 0;
   readonly most: number;
 
-  constructor(most = 512) {
+  constructor(most = 512, /** Drawn in front of the cut too. */ uncut = false) {
     this.most = most;
     this.geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
     this.geo.setIndex([0, 1, 2, 0, 2, 3]);
@@ -36,7 +36,7 @@ export class Haze {
       fragmentShader: `
         uniform float uCut; varying vec2 vAt; varying vec4 vTint; varying float vSouth, vSeed;
         void main() {
-          if (vSouth > uCut) discard;
+          ${uncut ? '' : 'if (vSouth > uCut) discard;'}
           float r = length(vAt), a = atan(vAt.y, vAt.x);
           r *= 1.0 + 0.10 * sin(a * 3.0 + vSeed) + 0.06 * sin(a * 5.0 - vSeed * 2.0);
           float body = 1.0 - smoothstep(0.15, 0.95, r);

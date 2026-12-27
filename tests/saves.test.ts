@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { AUTOSAVE_TICKS, MemoryShelf, problem, Saves, spare, type About, type Run } from '../src/app/saves.ts';
+import { AUTOSAVE_TICKS, MemoryChronicles, MemoryShelf, problem, Saves, spare, upToDate, type About, type Run } from '../src/app/saves.ts';
+import { sampleChronicle } from '../src/campaign/sample.ts';
 import { reportText } from '../src/app/crash.ts';
 import { Governor, LEVELS } from '../src/render/quality.ts';
 import { hashWorld } from '../src/sim/index.ts';
@@ -67,6 +68,25 @@ test('trying an old save again and again never costs the end of the match', asyn
   const autos = (await saves.list()).filter(s => s.kind === 'auto');
   expect(autos.some(s => s.match === 'one' && s.tick === 1500)).toBe(true);
   expect(autos.length).toBeLessThan(8);
+});
+
+test('a match of a Chronicle waits, however many other matches are played meanwhile', async () => {
+  const { saves } = setUp(), a = botMatch(5);
+  a.world.config.chronicle = { id: 'tale', match: 3 };
+  for (let i = 0; i < 900; i++) { a.tick(); if (a.world.tick % AUTOSAVE_TICKS === 0) await saves.save(a, run('tale3'), 0, 'auto', view); }
+  delete a.world.config.chronicle;
+  for (let i = 0; i < 8; i++) await saves.save(a, run(`other${i}`), 0, 'auto', view);
+  const mine = (await saves.list()).filter(s => s.chronicle);
+  expect(mine.map(s => [s.tick, s.chronicle])).toEqual([[900, { id: 'tale', match: 3 }]]);
+  await saves.forgetChronicle('tale');
+  expect((await saves.list()).some(s => s.chronicle)).toBe(false);
+});
+
+test('a story that a later version wrote is left alone, and not shown', async () => {
+  const shelf = new MemoryChronicles(), c = sampleChronicle();
+  await shelf.put(c); await shelf.put({ ...c, id: 'later', version: c.version + 1 });
+  expect((await shelf.list()).map(s => s.id)).toEqual([c.id]);
+  expect(upToDate(c)).toEqual(c);
 });
 
 test('two windows on one match leave each other’s saves alone', async () => {

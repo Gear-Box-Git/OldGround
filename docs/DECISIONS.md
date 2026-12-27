@@ -75,6 +75,13 @@ What the design leaves open, what we chose and why. Add to the end. To change on
 31. **A rival's town out of sight stays as you last saw it.** Drawing its walls and houses as they are now would tell you what your scouts have not.
 32. **The fallen lie for 14 seconds, 320 at most.** Long enough to show where the line stood, short enough that a long war stays fast.
 
+- **V1. Grass, earth and leaves get their grain from one small repeating picture,** worked out when the game starts (`feltTexture` in `render/materials.ts`). It looks like the brushed felt of the concept pictures, and one look-up costs less than noise worked out for every pixel.
+- **V2. The land is drawn in squares of 128 metres,** and only those on screen or throwing a shadow there. A land for eight then costs little more than a land for two.
+- **V3. Each banner carries a sign for the trade of its company:** spear, bow, horseshoe, wheel, pick. Banners grow as the camera rises. A banner sinks and shakes as nerve goes, on both sides, so a line about to break can be seen. Rules and computers already knew this. Now players do too.
+- **V4. Five moments are made large** (`render/layers/moments.ts`): a finished Turning, a finished landmark, the last age, a fallen town and a broken gift. They follow events, change nothing, and show only what the player can see.
+- **V5. Birds are scenery.** Gulls circle over water and dark birds over woods, and only in sight, so they say nothing about land out of sight.
+- **V6. The title shows a town of the Bell Age cut open,** on the three towns it buried (`app/showcase.ts`). It is a real world without orders, so what the title promises is what the game draws.
+
 ## Battles and sieges
 
 These carry a letter, so that areas writing at the same time do not fight over numbers. The amounts are in `sim/data/battle.ts` and `units.ts`.
