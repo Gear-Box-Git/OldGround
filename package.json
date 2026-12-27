@@ -85,6 +85,12 @@
       "artifactName": "OldGround-${version}.exe"
     },
     "artifactName": "OldGround-${version}-windows.${ext}",
-    "compression": "normal"
+    "compression": "normal",
+    "extraFiles": [
+      {
+        "from": "dist/web/licences.txt",
+        "to": "LICENCES.txt"
+      }
+    ]
   }
 }

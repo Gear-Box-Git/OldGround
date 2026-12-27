@@ -2,7 +2,7 @@ import { describe, expect, it, test } from 'vitest';
 import { AUTOSAVE_TICKS, MemoryChronicles, MemoryShelf, problem, Saves, spare, upToDate, type About, type Run } from '../src/app/saves.ts';
 import { loadMatch, Match, quickMatch, saveMatch } from '../src/app/match.ts';
 import { sampleChronicle } from '../src/campaign/sample.ts';
-import { reportText } from '../src/app/crash.ts';
+import { reportText, sendUrl } from '../src/app/crash.ts';
 import { Governor, LEVELS } from '../src/render/quality.ts';
 import { hashWorld } from '../src/sim/index.ts';
 import { botMatch } from './helpers.ts';
@@ -197,4 +197,13 @@ describe('A tick worked out in pieces', () => {
     expect(a.tick()).not.toBeNull();
     expect(a.world.tick).toBe(301);
   });
+});
+
+test('a report can be sent as it is, however long it is', () => {
+  const url = new URL(sendUrl(reportText(new Error(`Bröken & "odd" #1 ${'é😀'.repeat(9000)}`), 'playing', { seed: 7, map: 'two-rivers' }), true));
+  expect(url.href.length).toBeLessThan(8000);
+  expect(url.origin + url.pathname).toBe('https://github.com/Gear-Box-Git/OldGround/issues/new');
+  expect(url.searchParams.get('title')).toMatch(/^Old Ground .* stopped: playing$/);
+  expect(url.searchParams.get('body')).toContain('seed: 7');
+  expect(url.searchParams.get('body')).toContain('.match.gz');
 });

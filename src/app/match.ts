@@ -95,10 +95,22 @@ export function saveMatch(match: Match): string {
   match.settle();
   return JSON.stringify({ version: 1, world: saveWorld(match.world), pending: turns.pending, recording: turns.recording });
 }
+/**
+ * What turns a world of one version into one of the next, by the version it starts
+ * from. Whoever raises WORLD_VERSION adds a line here and a save to tests/saves:
+ * since 0.3.0 nobody loses a match to an update.
+ */
+const UPDATES: Record<number, (world: World) => void> = {};
+/** Whether a saved world of this version can be opened. */
+export function canRead(version: number): boolean {
+  while (version < WORLD_VERSION && UPDATES[version]) version++;
+  return version === WORLD_VERSION;
+}
 export function loadMatch(text: string): Match {
   const s = JSON.parse(text) as { version: number; world: string; pending: Command[]; recording: Recording };
   const world = loadWorld(s.world);
-  if (s.version !== 1 || world.version !== WORLD_VERSION) throw new Error('This save is from another version of the game');
+  if (s.version !== 1 || !canRead(world.version)) throw new Error('This save is from another version of the game');
+  for (; world.version < WORLD_VERSION; world.version++) UPDATES[world.version](world);
   return new Match(world.config, { world, turns: new LocalTurns(s.pending, s.recording) });
 }
 

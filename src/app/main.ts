@@ -31,9 +31,9 @@ import { TopPanel } from '../ui/top.ts';
 import { goBelow, TunnelPanel } from '../ui/tunnels.ts';
 import { TurningPanel } from '../ui/turning.ts';
 import { brokenBox, savesBox, settingsBox } from './boxes.ts';
-import { describeWith, report, watchErrors } from './crash.ts';
+import { describeWith, keepMatch, report, watchErrors } from './crash.ts';
 import { Input } from './input.ts';
-import { canSave, Match, quickMatch } from './match.ts';
+import { canSave, Match, quickMatch, saveMatch } from './match.ts';
 import { AUTOSAVE_TICKS, newRun, openSaves, problem, type About, type Run, type Saves, type Screen, type View } from './saves.ts';
 import { playTogether, type Company, type Stage } from './together.ts';
 import { showcase } from './showcase.ts';
@@ -185,7 +185,11 @@ class Session implements Game {
     report(e, 'playing');
     if (this.show) return;
     // Every run of this match counts: after going back, the older saves belong to an earlier run.
-    void shelf.then(s => s.saves.list()).catch(() => []).then(list => { if (session === this) ui.append(brokenBox(list.filter(a => a.root === this.run.root), a => void resume(a), title)); });
+    void shelf.then(s => s.saves.list()).catch(() => []).then(async list => {
+      const ours = list.filter(a => a.root === this.run.root), last = ours.find(a => !problem(a));
+      if (session === this) ui.append(brokenBox(ours, a => void resume(a), title));
+      if (last) keepMatch(saveMatch((await saves!.load(last)).match));
+    }).catch(e => report(e, 'keeping the match that broke'));
   }
 
   private view(dt: number, blend: number) {
