@@ -112,6 +112,8 @@ export const BALANCE = {
     longViewShare: [1, 0.6, 0.6, 0.5, 0.4, 0.35, 0.32, 0.3, 0.28],
     /** Share that keeps the countdown going. With many borders somebody always gains or loses a field, and that alone should not start it over. */
     longViewKeeps: [1, 0.6, 0.6, 0.43, 0.33, 0.29, 0.26, 0.24, 0.22],
+    /** A war of a Chronicle begins with old borders, so there the share starts higher by this much. It falls with every minute, down to the least, and after so many minutes no age is asked for. */
+    longViewWar: { more: 0.2, perMinute: 0.01, least: 0.15, anyAge: 45 },
     longViewSeconds: 240, longViewAge: 6, conquestSeconds: 120,
   },
 } as const;

@@ -11,7 +11,7 @@ import { AGES } from '../sim/data/ages.ts';
 import { PEOPLES } from '../sim/data/peoples.ts';
 import { unitAt } from '../sim/data/units.ts';
 import type { Age, MatchConfig, PeopleKind, Setup, TownSetup, UnitKind, World } from '../sim/types.ts';
-import { heightAt } from '../sim/geometry.ts';
+import { heightAt, TOWN_SPACING } from '../sim/geometry.ts';
 import { learn, raise, settle, sort, wholeGifts } from './growth.ts';
 import { homeOf, landOf, placeOf, siteFor } from './land.ts';
 import { deal, kindOf, partsOf, seatOf, stands, townsOf, weight } from './marches.ts';
@@ -57,13 +57,15 @@ function found(c: Chronicle, n: NationId, at: { x: number; z: number }): Chronic
   const town: ChronicleTown = { id: c.nextId++, nation: n, capital: true, since: c.chapters.length + 1, name: freshName(c, [first]), x: at.x, z: at.z, age: 0, layers: [], people: 15 };
   delete nation.gone;
   c.towns.push(town);
-  if (stage.opens > 0) { raise(town, stage.opens, lots(c, 20 + n)); settle(town, nation.people); }
+  if (stage.opens > 0) { raise(town, stage.opens, lots(c, 20 + n), RULES.care); settle(town, nation.people); }
   return town;
 }
+/** One if an ally would march with the player, whose capital counts like a town of their own. */
+const withAlly = (c: Chronicle): number => Number(c.nations.some((n, i) => n.stance === 'ally' && stands(c, i)));
 /** Strangers: a first town where the march points, and from the middle of the story on some more round it. */
 function land(c: Chronicle, n: NationId, at: { x: number; z: number }): void {
-  const seat = found(c, n, at);
-  for (let i = 1; i < stageOf(c).landed; i++) another(c, seat, stageOf(c), lots(c, 40 + n * 8 + i));
+  const seat = found(c, n, at), stage = stageOf(c), mine = townsOf(c, 0).filter(t => !t.free).length + withAlly(c);
+  for (let i = 1; i < Math.max(stage.landed, Math.min(stage.towns + withAlly(c), mine)); i++) another(c, seat, stage, lots(c, 40 + n * 8 + i));
 }
 /** One more town for a nation, as near to its capital as there is room, or none. */
 function another(c: Chronicle, seat: ChronicleTown, stage: Stage, rng: RngState, since = c.chapters.length + 1): ChronicleTown | null {
@@ -83,7 +85,7 @@ function freshName(c: Chronicle, names: readonly string[]): string {
 
 // ---------------------------------------------------------------- one match
 
-/** The story at the moment when a match begins: strangers have landed, and everyone has chosen a side. */
+/** The story at the moment when a match begins: strangers have landed, and everyone has chosen a side. The strongest rival comes first. */
 function marched(c: Chronicle, march: March): { c: Chronicle; allies: NationId[]; rivals: NationId[] } {
   const now = structuredClone(c), kind = kindOf(march);
   for (const n of march.against) {
@@ -94,14 +96,21 @@ function marched(c: Chronicle, march: March): { c: Chronicle; allies: NationId[]
   const friends = now.nations.map((_, n) => n).filter(n => now.nations[n].stance === 'ally' && stands(now, n)).sort((a, b) => far(a) - far(b));
   // One friend at most. With two the war would be fought without you.
   const allies = kind === 'aid' ? [partsOf(march)[1]] : friends.slice(0, 1);
-  return { c: now, allies, rivals: [...march.against] };
+  return { c: now, allies, rivals: [...march.against].sort((a, b) => weight(now, b) - weight(now, a) || a - b) };
 }
 
 /** The towns of a nation that take orders in this match, the capital first. The others stand there and look after themselves. */
-function active(c: Chronicle, n: NationId, march: March, limit: number): ChronicleTown[] {
+function active(c: Chronicle, n: NationId, march: March, most: number): ChronicleTown[] {
   const own = townsOf(c, n).filter(t => !t.free), seat = own.find(t => t.capital)!, aim = kindOf(march) === 'retake' ? partsOf(march)[1] : -1;
   const far = (t: ChronicleTown): number => (t.id === aim ? -1 : dist(t.x, t.z, seat.x, seat.z) + dist(t.x, t.z, march.x, march.z) * 0.5);
-  return [seat, ...own.filter(t => t !== seat).sort((a, b) => far(a) - far(b)).slice(0, limit - 1)];
+  return [seat, ...own.filter(t => t !== seat).sort((a, b) => far(a) - far(b)).slice(0, most - 1)];
+}
+
+/** How many towns take orders. On the side with more nations only one leads all it can, and the others come with their capital alone. */
+function limit(stage: Stage, n: NationId, allies: readonly NationId[], rivals: readonly NationId[]): number {
+  const more = allies.includes(n) ? rivals.length <= allies.length : rivals.indexOf(n) > allies.length;
+  // Alone against you and an ally, a rival leads one town more.
+  return more ? 1 : stage.towns + Number(rivals.includes(n) && rivals.length <= allies.length);
 }
 
 const asSetup = ({ id: _i, nation: _n, capital: _c, since: _s, taken: _t, ...t }: ChronicleTown, free: boolean): TownSetup => { const { free: _f, ...rest } = structuredClone(t); return free ? { ...rest, free: true } : rest; };
@@ -128,9 +137,10 @@ function matchFor(chronicle: Chronicle, marchId: string): MatchConfig {
   const choice = chronicle.marches.findIndex(m => m.id === marchId), march = chronicle.marches[choice];
   if (!march) throw new Error('That march is not on offer');
   const { c, allies, rivals } = marched(chronicle, march), stage = stageOf(chronicle), ours = [0, ...allies];
-  const worth = (side: readonly NationId[]): number => side.reduce((s, n) => s + weight(c, n, stage.towns), 0);
+  const worth = (side: readonly NationId[]): number => side.reduce((s, n) => s + weight(c, n, limit(stage, n, allies, rivals)), 0);
   // Above 1 when we are the stronger side. Whoever is weaker has more companies and fuller stores.
-  const lead = clamp(worth(ours) / worth(rivals), 1 / RULES.help, RULES.help);
+  // Towns count for more than their number, because each of them feeds and builds for the whole war.
+  const odds = worth(ours) / worth(rivals), lead = clamp(odds * odds, 1 / RULES.help, RULES.help);
   const mine = c.veterans.slice(0, stage.companies), most = stage.companies, rank = mine.length ? mine.reduce((s, v) => s + v.rank, 0) / mine.length : 0;
   const armies = new Map<NationId, number>([[0, Math.max(mine.length, Math.round(most * clamp(1 / lead, 0.5, 1)))]]);
   for (const n of allies) armies.set(n, Math.round(most * 0.75));
@@ -139,7 +149,7 @@ function matchFor(chronicle: Chronicle, marchId: string): MatchConfig {
   const purse = (n: NationId): number => (ours.includes(n) ? Math.max(1, 1 / lead) : Math.max(1, lead)) * (ours.includes(n) ? 1 : clamp(ours.length / rivals.length, 1, 2));
 
   const setup = (n: NationId): Setup => {
-    const inWar = armies.has(n), all = townsOf(c, n), led = active(c, n, march, inWar ? stage.towns : 99), rest = all.filter(t => !led.includes(t)), order = [...led, ...rest], at = (id: number): number => order.findIndex(t => t.id === id);
+    const inWar = armies.has(n), all = townsOf(c, n), led = active(c, n, march, inWar ? limit(stage, n, allies, rivals) : 99), rest = all.filter(t => !led.includes(t)), order = [...led, ...rest], at = (id: number): number => order.findIndex(t => t.id === id);
     const s: Setup = {
       ideas: [...c.nations[n].ideas],
       capital: asSetup(led[0], false), towns: [...led.slice(1).map(t => asSetup(t, false)), ...rest.map(t => asSetup(t, true))],
@@ -188,7 +198,7 @@ function after(chronicle: Chronicle, world: World, now: number): Chronicle {
   const oldTown = new Map(c.towns.map(t => [t.name, t])), oldRuin = new Map(c.ruins.map(r => [r.name, r])), stage = stageOf(chronicle), next = STAGES[no];
 
   // Towns.
-  const led = new Set([0, ...allies, ...rivals].flatMap(n => active(c, n, march, stage.towns).map(t => t.id)));
+  const led = new Set([0, ...allies, ...rivals].flatMap(n => active(c, n, march, limit(stage, n, allies, rivals)).map(t => t.id)));
   const towns = left.towns.map(({ owner, capital, free, ...t }): ChronicleTown => {
     const was = oldTown.get(t.name), ruin = was ? undefined : oldRuin.get(t.name), id = was?.id ?? ruin?.id ?? c.nextId++;
     const moved = was && was.nation !== owner, out: ChronicleTown = { ...t, id, nation: owner, capital, since: was?.since ?? no };
@@ -233,6 +243,8 @@ function after(chronicle: Chronicle, world: World, now: number): Chronicle {
     tell(10, `${name(holder ?? rivals[0])} emptied ${seat.name} and went home. Your people came back to the mound${top ? `, but the newest ${top.kind} below it is broken` : ''}.`);
   }
   for (const t of towns) if (t.nation === 0) t.capital = t === seat;
+
+  apart(chronicle, towns, ruins);
 
   // Nations.
   const nations = c.nations.map((n, i) => ({ ...n, ideas: [...(world.players[i]?.ideas ?? n.ideas)] }));
@@ -282,22 +294,32 @@ function after(chronicle: Chronicle, world: World, now: number): Chronicle {
   return c2;
 }
 
+/** Wagons that were on the move when the match ended may have come to rest beside another town. They go on to the next good place. */
+function apart(c: Chronicle, towns: ChronicleTown[], ruins: readonly { x: number; z: number }[]): void {
+  const close = (a: ChronicleTown): boolean => [...towns.filter(t => t !== a), ...ruins].some(o => dist(a.x, a.z, o.x, o.z) < TOWN_SPACING - 1);
+  for (const t of [...towns].sort((a, b) => Number(a.capital) - Number(b.capital) || b.id - a.id)) {
+    if (!close(t)) continue;
+    const s = siteFor(landOf(c.land).map, t, 150, [...towns.filter(o => o !== t), ...ruins], null, false);
+    if (s) { t.x = s.x; t.z = s.z; delete t.baseHeight; }
+  }
+}
+
 /** The years until the next match: every town comes into the new age, rivals grow, and houses fill again. */
 function quietYears(c: Chronicle, next: Stage, rng: RngState, tell: (weight: number, text: string) => void): void {
-  const { map } = landOf(c.land), mine = townsOf(c, 0).filter(t => !t.free).length, wanted = Math.min(next.towns, Math.max(1, mine));
+  const { map } = landOf(c.land), mine = townsOf(c, 0).filter(t => !t.free).length, wanted = Math.min(next.towns, Math.max(1, mine)) + withAlly(c);
+  const theirs = Math.max(0, ...c.nations.map((n, i) => (n.stance === 'rival' ? townsOf(c, i).filter(t => !t.free).length : 0)));
   c.nations.forEach((n, i) => {
     const seat = seatOf(c, i);
     if (!seat) return;
-    // Nobody falls behind the player by much. A beaten rival has one more town by the next match, never a whole land.
+    // Nobody falls behind by much, neither a rival nor the player. Whoever was beaten has a town or two more by the next match, never a whole land.
     const own = townsOf(c, i).filter(t => !t.free);
-    if (i > 0 && own.length < wanted) {
-      const t = another(c, seat, next, rng, c.chapters.length + 2);
-      if (t) tell(3, `${n.name} founded ${t.name}.`);
-    }
+    const news: string[] = [];
+    for (let k = Math.min(RULES.settles, (i > 0 ? wanted : Math.min(next.towns, theirs)) - own.length); k > 0; k--) { const t = another(c, seat, next, rng, c.chapters.length + 2); if (t) news.push(t.name); }
+    if (news.length) tell(i > 0 ? 3 : 7, i > 0 ? `${n.name} founded ${listed(news)}.` : `In the quiet years your people founded ${listed(news)}.`);
     for (const t of townsOf(c, i)) {
       const to = (t === seat ? next.opens : Math.max(0, next.opens - 1)) as Age, was = t.age;
       sort(t);
-      if (t.age < to) raise(t, to, rng);
+      if (t.age < to) raise(t, to, rng, i > 0 && t === seat ? RULES.care : 0);
       if (t.baseHeight === undefined) t.baseHeight = Math.max(map.waterLevel + 2, heightAt(map, t.x, t.z));
       settle(t, t.folk ?? n.people);
       if (i === 0 && t === seat && t.age > was) tell(4, `In the quiet years ${t.name} came into the ${AGES[t.age].name}.`);
