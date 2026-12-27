@@ -35,7 +35,7 @@ jobs:
       - run: npm ci
       - run: npm run balance -- --set ${{ matrix.job.kind }} --part ${{ matrix.job.part }}/${{ matrix.job.parts }} --json part-${{ matrix.job.part }}.json
       - uses: actions/upload-artifact@v7
-        with: { name: "${{ matrix.job.kind }}-${{ matrix.job.part }}", path: "part-*.json", retention-days: 14 }
+        with: { name: "${{ matrix.job.kind }}.${{ matrix.job.part }}", path: "part-*.json", retention-days: 14 }
   add-up:
     needs: [plan, play]
     if: always() && needs.plan.result == 'success'
@@ -47,7 +47,7 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - uses: actions/download-artifact@v7
-        with: { pattern: "${{ matrix.kind }}-*", merge-multiple: true, path: parts }
+        with: { pattern: "${{ matrix.kind }}.*", merge-multiple: true, path: parts }
       - run: |
           npm run -s balance -- --set ${{ matrix.kind }} --read parts --json all.json | tee all.txt
           { echo '### ${{ matrix.kind }}'; echo '```'; cat all.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

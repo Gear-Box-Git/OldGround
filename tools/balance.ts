@@ -42,6 +42,8 @@ interface Report {
   folk: PeopleKind[]; ages: number[][];
   /** Every victory countdown: what for, whose team, and for how many minutes it ran. */
   clocks: { how: string; team: number; at: number; ran: number }[];
+  /** Seats play in two teams. */
+  teams: boolean;
   /** Minutes at which someone was knocked out, and what else happened: gifts broken, tunnels, pacts made, towns taken. */
   outs: number[]; broken: number; tunnels: number; pacts: number; taken: number;
   /** Share of the map each side owned at the end. */
@@ -54,7 +56,7 @@ interface Report {
   /** Each player's docks, war boats, bought gifts that came home, seconds of shut port, and trade ships sunk. */
   sea: { docks: number; boats: number; gifts: number; shut: number; sunk: number }[];
   /** Every idea that was chosen, and what became of landmarks: finished, lost to a faster rival, burnt. */
-  ideas: string[]; landmarks: { kind: string; end: 'done' | 'late' | 'burnt'; owner: number; at: number }[];
+  ideas: { idea: string; owner: number }[]; landmarks: { kind: string; end: 'done' | 'late' | 'burnt'; owner: number; at: number }[];
 }
 type Level = 'easy' | 'fair' | 'hard';
 interface Job { seed: number; minutes: number; map: MapKind; levels: Level[]; lots: boolean; ages: Age; peoples: PeopleKind[] | null; players: number; teams: boolean }
@@ -65,7 +67,7 @@ function play({ seed, minutes, map, levels, lots, ages, peoples, players, teams 
   const [a, b] = config.players;
   config.players = Array.from({ length: players }, (_, i) => ({ ...(i % 2 ? b : a), name: `Seat ${i + 1}`, team: teams ? i % 2 : i, controller: 'computer', difficulty: levels[i % levels.length], ...(peoples && { people: peoples[i] }) }));
   const match = new Match(config), w = match.world, seats = config.players, none = (): number[] => seats.map(() => -1), now = (): number => w.tick / 600;
-  const r: Report = { seed, length: minutes, winner: -1, how: 'no winner', bronze: none(), road: none(), second: none(), folk: seats.map(p => p.people), ages: seats.map(() => []), clocks: [], outs: [], broken: 0, tunnels: 0, pacts: 0, taken: 0, land: [], blood: -1, capitalFell: -1, comeback: null, gifts: seats.map(() => []), marks: [], cartsSent: 0, cartsLost: 0, lanes: 0, hungry: 0, full: 0, ideas: [], landmarks: [], sea: seats.map(() => ({ docks: 0, boats: 0, gifts: 0, shut: 0, sunk: 0 })) };
+  const r: Report = { seed, length: minutes, winner: -1, how: 'no winner', bronze: none(), road: none(), second: none(), folk: seats.map(p => p.people), ages: seats.map(() => []), clocks: [], teams, outs: [], broken: 0, tunnels: 0, pacts: 0, taken: 0, land: [], blood: -1, capitalFell: -1, comeback: null, gifts: seats.map(() => []), marks: [], cartsSent: 0, cartsLost: 0, lanes: 0, hungry: 0, full: 0, ideas: [], landmarks: [], sea: seats.map(() => ({ docks: 0, boats: 0, gifts: 0, shut: 0, sunk: 0 })) };
   let capitals = w.towns.map(t => t.id), firstLoser = -1, roadSeconds = 0, fullSeconds = 0;
   const first = [...capitals], turnings = seats.map(() => 0);
   while (w.tick < minutes * 600 && !w.outcome) {
@@ -98,7 +100,7 @@ function play({ seed, minutes, map, levels, lots, ages, peoples, players, teams 
       else if (e.type === 'player-out') r.outs.push(now());
       else if (e.type === 'victory-clock') { if (e.running) r.clocks.push({ how: e.how, team: e.team, at: now(), ran: -1 }); else { const c = r.clocks.findLast(c => c.how === e.how && c.team === e.team && c.ran < 0); if (c) c.ran = now() - c.at; } }
       else if (e.type === 'hungry') r.hungry++;
-      else if (e.type === 'idea-chosen') r.ideas.push(e.idea);
+      else if (e.type === 'idea-chosen') r.ideas.push({ idea: e.idea, owner: e.player });
       else if (e.type === 'landmark-finished') { const l = w.landmarks.find(l => l.id === e.landmarkId); if (l) r.landmarks.push({ kind: l.kind, end: 'done', owner: l.owner, at: now() }); }
       else if (e.type === 'landmark-lost') r.landmarks.push({ kind: e.kind, end: e.by === null ? 'burnt' : 'late', owner: e.owner, at: now() });
     }
@@ -160,10 +162,13 @@ function summary(all: Report[]): string {
   line('Winners\' first burials', GIFT_KINDS.map(k => `${k} ${percent(picks.filter(g => g.includes(k)).length, picks.length)}`).join(', '));
   const sides = all.flatMap(r => (r.winner < 0 ? [] : r.gifts.map((g, i) => ({ g, won: r.winner === i })))).filter(s => s.g.length);
   line('Wins with each buried', GIFT_KINDS.map(k => { const s = sides.filter(x => x.g.includes(k)); return `${k} ${s.length ? percent(s.filter(x => x.won).length, s.length) : '-'}`; }).join(', '));
-  line('Ideas', `${(mean(all.map(r => r.ideas.length))).toFixed(1)} a match`);
-  for (const [kind] of Object.entries(FORKS)) line(`  ${kind}`, openForks(kind as GiftKind).map(f => f.map(i => `${i} ${all.reduce((n, r) => n + r.ideas.filter(x => x === i).length, 0)}`).join(' or ')).join(', '));
+  // How often whoever had it won. The two sides of a fork should be close, whatever both are.
+  const won1 = (r: Report, seat: number): boolean => r.winner >= 0 && (r.teams ? seat % 2 : seat) === r.winner, rate = (list: boolean[]): string => (list.length ? `${percent(list.filter(Boolean).length, list.length)} of ${list.length}` : 'never');
+  line('Ideas, and wins with each', `${(mean(all.map(r => r.ideas.length))).toFixed(1)} a match`);
+  for (const [kind] of Object.entries(FORKS)) line(`  ${kind}`, openForks(kind as GiftKind).map(f => f.map(i => `${i} ${rate(all.flatMap(r => r.ideas.filter(x => x.idea === i).map(x => won1(r, x.owner))))}`).join(' or ')).join(', '));
   const marks = all.flatMap(r => r.landmarks);
   line('Landmarks', (['done', 'late', 'burnt'] as const).map(e => `${e} ${(marks.filter(l => l.end === e).length / all.length).toFixed(1)}`).join(', ') + ' a match');
+  line('  wins with each', [...new Set(marks.map(l => l.kind))].map(k => `${k} ${rate(all.flatMap(r => r.landmarks.filter(l => l.kind === k && l.end === 'done').map(l => won1(r, l.owner))))}`).join(', '));
   for (const e of ['done', 'late', 'burnt'] as const) line(`  ${e}`, count(marks.filter(l => l.end === e).map(l => l.kind)));
   const more = won.filter(r => r.folk.length === 2).map(r => ({ r, n: [0, 1].map(o => r.landmarks.filter(l => l.end === 'done' && l.owner === o).length) })).filter(x => x.n[0] !== x.n[1]);
   line('Wins with more landmarks', percent(more.filter(x => x.n[x.r.winner] > x.n[1 - x.r.winner]).length, more.length));

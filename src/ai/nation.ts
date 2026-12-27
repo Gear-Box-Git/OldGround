@@ -15,6 +15,8 @@ import { countBuildings, gatesOpen, hasMounts, homesIn, peopleOf } from '../sim/
 import { GIFT_KINDS, Ground, GOODS, type BuildingKind, type GiftKind, type Goods, type Town, type UnitKind } from '../sim/types.ts';
 import { sightAt } from '../sim/view.ts';
 import { ruinProblem, settleCost } from '../sim/systems/ruins.ts';
+import { seatOf } from '../sim/systems/victory.ts';
+import { severalLeft } from './rivals.ts';
 import { armyMix, burialPlan, type FieldKind } from './characters.ts';
 import { occupied, wantedRuin } from './land.ts';
 import { near, nearest, power, powerOf, type Mind, type Spot } from './mind.ts';
@@ -212,7 +214,11 @@ function muster(m: Mind, t: Town, urgent: boolean, only?: UnitKind[]): Want | nu
   // With full stores and no age left to reach, nobody is missed in the fields.
   const idle = (m.capital?.age ?? 0) >= m.world.config.maxAge && GOODS.every(g => m.world.players[m.player].goods[g] > 400);
   const stands = t.age >= 3 && mine.filter(c => c.standing).length < standingFor(m);
+  // Riders take the fewest people, so a town that war has emptied could always call up riders and nothing else. An army of riders takes no town, so each kind keeps to its share.
+  const field = (Object.keys(mix) as FieldKind[]), all = field.reduce((n, k) => n + count(k), 0), shares = field.reduce((n, k) => n + mix[k], 0);
+  const plenty = (k: UnitKind): boolean => !only && !urgent && k in mix && count(k) > (mix[k as FieldKind] / shares) * (all + 1) * 1.25 + 1;
   for (const kind of kinds) {
+    if (plenty(kind)) continue;
     const u = unitAt(kind, t.age);
     if (t.age < u.age || (countBuildings(t, u.from) === 0 && !hasMounts(world, m.player, kind, t.age)) || t.people < u.men + (urgent ? 4 : kind === 'siege' || t.age === 0 || idle ? 12 : 20) || homesIn(t) < u.men + 4 || t.people - u.men < stay || (!stands && peopleOf(world, t) - t.people + u.men > spare)) continue;
     return { cost: musterCost(world, m.player, kind, t.age, stands), body: { type: 'muster', townId: t.id, kind, standing: stands } };
@@ -222,7 +228,8 @@ function muster(m: Mind, t: Town, urgent: boolean, only?: UnitKind[]): Want | nu
 
 function captureChoice(m: Mind, t: Town): 'keep' | 'strip' | 'free' {
   if (t.capital || m.mine.length < BALANCE.town.max - 1) return 'keep';
-  return t.layers.length ? 'strip' : 'free';
+  // A ruin is settled again by whoever lost it, and then the war there begins anew. A free town keeps the place. Only a seat is worth more as a ruin, for then nobody can win it back.
+  return t.layers.length && (!severalLeft(m) || m.world.players.some(p => seatOf(m.world, p.id) === t)) ? 'strip' : 'free';
 }
 
 /** The best of some places by lot: pits in reach, trees near by, room for fields, and the enemy far off. */

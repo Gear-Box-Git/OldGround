@@ -29,6 +29,9 @@ function weigh(m: Mind, player: PlayerId): number {
 }
 const sideOf = (m: Mind, team: number): number => m.world.players.filter(p => p.alive && p.team === team).reduce((n, p) => n + weigh(m, p.id), 0);
 
+/** Whether there will still be a war after this one. */
+export const severalLeft = (m: Mind): boolean => new Set(m.world.players.filter(p => p.alive).map(p => p.team)).size > 2;
+
 export function runRivals(m: Mind): void {
   const { world, player } = m, me = world.players[player], rivals = world.players.filter(p => p.alive && p.team !== me.team);
   if (!rivals.length || !m.capital) return;

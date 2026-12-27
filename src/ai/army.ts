@@ -13,7 +13,7 @@ import { conquestClock, seatOf } from '../sim/systems/victory.ts';
 import { gatesOpen } from '../sim/town.ts';
 import type { Company, Town } from '../sim/types.ts';
 import { knownTowns, seesTown, sightAt, visibleCarts } from '../sim/view.ts';
-import { raceAgainst, toHold, type Race } from './rivals.ts';
+import { raceAgainst, severalLeft, toHold, type Race } from './rivals.ts';
 import { middleOf, near, nearest, power, powerOf, towards, type Mind, type Spot } from './mind.ts';
 
 /** Metres from an enemy town where an army draws up: too far for its soldiers to come out one by one, near enough for one rush. */
@@ -180,16 +180,18 @@ function defend(m: Mind, main: Company[]): Set<number> {
  * rivals the wars have to begin sooner, or the last of them would never be over.
  */
 const peaceUntil = (m: Mind, seat: boolean): number => Math.max(m.level.warFrom, (m.world.config.maxAge - 2) * (seat ? 9.5 + 2.5 * hash2(m.world.config.seed, m.player, 57) : 6) * (severalLeft(m) ? 0.75 : 1));
-const severalLeft = (m: Mind): boolean => new Set(m.world.players.filter(p => p.alive).map(p => p.team)).size > 2;
+
 
 /** The town worth most for the walk: seats, old layers, weak towns, and above all open gates. */
 function chooseTarget(m: Mind, from: Spot, race: Race | null): Town | undefined {
   const { world, player } = m;
   let best: Town | undefined, most = -Infinity;
+  // With several rivals there is always someone nearer. An army that crosses the whole map arrives hungry and in pieces.
+  const far = severalLeft(m) ? 30 : 60;
   const seats = world.players.filter(p => p.alive && !atPeace(world, p.id, player)).map(p => seatOf(world, p.id));
   for (const t of m.marks) {
     const seen = canSeeTown(m, t);
-    let score = -dist(t.x, t.z, from.x, from.z) / 60 + (seats.includes(t) ? world.config.maxAge > 2 && world.tick < peaceUntil(m, true) * 600 ? -6 : 4 : 0) + t.layers.length * 0.4 + (race?.keys.includes(t) ? 8 : 0);
+    let score = -dist(t.x, t.z, from.x, from.z) / far + (seats.includes(t) ? world.config.maxAge > 2 && world.tick < peaceUntil(m, true) * 600 ? -6 : 4 : 0) + t.layers.length * 0.4 + (race?.keys.includes(t) ? 8 : 0);
     if (seen) score += (t.turning ? 2 : 0) - powerOf(near(m.foes, t, 80)) * 0.4;
     // Stay with what has begun, or the army walks to and fro.
     // Working out where the camp would be takes long, so only for towns that someone is near or on the way to.
@@ -280,7 +282,7 @@ function advance(m: Mind, main: Company[], target: Town, race: Race | null): voi
 
   if (front.length) {
     const late = coming.filter(c => dist(c.x, c.z, camp.x, camp.z) < 130), group = [...front, ...late];
-    if ((open || rams(group) || rams(storming)) && (storming.length ? powerOf(front) + powerOf(storming) >= need * 0.8 : powerOf(group) >= need && (open || powerOf(late.filter(c => dist(c.x, c.z, camp.x, camp.z) > 60)) < 0.2))) { assault(m, open ? group : front, target); return; }
+    if ((open || rams(group) || rams(storming)) && (storming.length ? powerOf(front) + powerOf(storming) >= need * 0.8 : powerOf(front) >= need || (powerOf(group) >= need && (open || powerOf(late.filter(c => dist(c.x, c.z, camp.x, camp.z) > 60)) < 0.2)))) { assault(m, open ? group : front, target); return; }
     if (level.camps && !atHome(m.world, front[0]) && !m.world.depots.some(d => d.owner === m.player && dist(d.x, d.z, camp.x, camp.z) < 60)) m.say({ type: 'build-depot', x: Math.round(front[0].x), z: Math.round(front[0].z) });
   }
 
