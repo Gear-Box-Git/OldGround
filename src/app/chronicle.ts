@@ -1,6 +1,6 @@
 /** The Chronicle on the screen: which story is open, the map between two matches, and the way into a match and back. The rules are in src/campaign, the words and cards in ui/chronicle.ts, the picture in render/slab.ts. */
 import '../ui/chronicle.css';
-import { Sound } from '../audio/index.ts';
+import { playScreen, Sound } from '../audio/index.ts';
 import { pictureOf } from '../campaign/picture.ts';
 import { chronicleRules as rules } from '../campaign/rules.ts';
 import type { Chronicle } from '../campaign/types.ts';
@@ -50,6 +50,8 @@ class Desk {
     const canvas = el('canvas'); canvas.id = 'land'; document.getElementById('land')!.replaceWith(canvas);
     const { world, place } = pictureOf(c), slab = this.slab = new Slab(canvas, world);
     this.sound = new Sound(world, 0, true);
+    // As many instruments remember as the story has reached ages.
+    playScreen('chronicle', 1 + Math.max(0, ...world.towns.map(t => t.age)));
     slab.setQuality(table.settings.quality); slab.glides = !table.settings.still;
     const eye = {
       project: (x: number, z: number, up: number) => { const p = place(x, z); return slab.project(p.x, p.z, up); },
@@ -74,7 +76,7 @@ class Desk {
   draw(dt: number): void { this.slab.draw(dt); this.map.frame(); this.sound.frame(dt, { x: 0, z: 0, zoom: 520, spin: 0, cut: false }, false); }
   /** Stops drawing by itself. Tests draw by hand. */
   stop(): void { this.running = false; }
-  dispose(): void { this.stop(); removeEventListener('resize', this.fit); this.map.dispose(); this.sound.dispose(); this.slab.dispose(); }
+  dispose(): void { this.stop(); removeEventListener('resize', this.fit); this.map.dispose(); playScreen('title'); this.sound.dispose(); this.slab.dispose(); }
 }
 
 export class Chronicles {

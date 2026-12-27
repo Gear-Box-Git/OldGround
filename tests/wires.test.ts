@@ -16,7 +16,7 @@ function machine(port: number): { desktop: Desktop; wires: Wires } {
   let hear: Parameters<Bridge['listen']>[0] = () => {};
   const wires = new Wires(e => hear(e), port);
   open.push(wires);
-  const bridge: Bridge = { host: b => wires.host(b), join: a => wires.join(a), find: () => wires.find(300), describe: b => wires.describe(b), stop: () => void wires.stop(), send: (i, t) => wires.send(i, t), close: i => wires.close(i), listen: h => { hear = h; } };
+  const bridge: Bridge = { host: b => wires.host(b), open: () => wires.open(), join: a => wires.join(a), find: () => wires.find(300), describe: b => wires.describe(b), stop: () => void wires.stop(), send: (i, t) => wires.send(i, t), close: i => wires.close(i), listen: h => { hear = h; } };
   return { desktop: new Desktop(bridge), wires };
 }
 const until = async (what: () => boolean): Promise<void> => { for (let i = 0; i < 400 && !what(); i++) await new Promise(r => setTimeout(r, 10)); expect(what()).toBe(true); };

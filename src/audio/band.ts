@@ -1,12 +1,14 @@
 /** Plays the score: keeps a bar or so ahead of the clock, and fades an instrument out when its layer is lost. */
 import { BAND, samplesOf } from './instruments.ts';
 import { dice, RATE } from './dsp.ts';
-import type { Composer, Mood, Scene } from './score.ts';
+import { URGENT_MOODS, type Composer, type Mood, type Scene } from './score.ts';
 
 /** Seconds a bar is written before it is heard. Long enough for a slow frame, short enough to answer an attack. */
 const AHEAD = 0.6;
 /** The whole band against the rest of the game. */
 const TRIM = 0.45;
+/** Seconds that a fanfare or a gong at the end of a match has to itself. */
+const AFTER_THE_END = 5;
 
 interface Part { gain: GainNode; samples: Map<number, { buffer: AudioBuffer; loud: number }> }
 
@@ -48,8 +50,11 @@ export class Band {
     this.sounding = this.sounding.filter(s => s.ends > now);
     this.parts.forEach((p, i) => p.gain.gain.setTargetAtTime(scene?.players[i] ? 1 : 0, now, scene?.players[i] ? 0.05 : 0.7));
     if (!scene || !this.composer) { if (this.mood) { this.mood = null; this.hush(0.8); } return; }
-    // Nothing is written until every player who should be heard is ready.
-    if (scene.players.some((p, i) => p && this.parts[i].samples.size < samplesOf(BAND[i]).length)) return;
+    // Nothing is written until every player who should be heard is ready. The title begins with the flute alone, and the rest have time to come.
+    if (scene.players.some((p, i) => p && (i === 0 || scene.mood !== 'title') && !this.ready(i))) return;
+    const ended = scene.mood === 'victory' || scene.mood === 'defeat';
+    // An attack does not wait for the bar to end.
+    if (this.mood && scene.mood !== this.mood && URGENT_MOODS.includes(scene.mood)) { this.hush(0.2, now + 0.05); this.at = now + (ended ? AFTER_THE_END : 0.25); this.mood = scene.mood; }
     if (this.at < now) this.at = now + 0.05;
     while (this.at < now + AHEAD) {
       // Long notes of the old mood must not hang over the new one.
@@ -62,6 +67,9 @@ export class Band {
     }
   }
 
+  /** Has every note. With half of them it would play out of tune. */
+  private ready(who: number): boolean { return this.parts[who].samples.size >= samplesOf(BAND[who]).length; }
+
   private hush(seconds: number, from = this.ctx.currentTime): void {
     for (const s of this.sounding) if (s.ends > from) {
       // A note that has not begun must never begin: without its own level it would sound at full strength.
@@ -72,6 +80,7 @@ export class Band {
 
   private note(who: number, midi: number, at: number, long: number, loud: number): void {
     const { ctx } = this, part = this.parts[who], b = BAND[who];
+    if (!this.ready(who)) return;
     let near = -1;
     for (const m of part.samples.keys()) if (near < 0 || Math.abs(m - midi) < Math.abs(near - midi)) near = m;
     const s = part.samples.get(near);

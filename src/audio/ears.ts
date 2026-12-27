@@ -10,6 +10,7 @@ import { clamp, dist } from '../sim/core/dmath.ts';
 import { allied, capitalOf, CELL, cellOf, findCompany, findRoad, findTown, mapWidth, TICKS_PER_SECOND, TOWN_RADIUS } from '../sim/geometry.ts';
 import type { CommandBody, SimEvent, World } from '../sim/index.ts';
 import { Ground, type Company, type Town } from '../sim/types.ts';
+import { clocksOf } from '../sim/systems/victory.ts';
 import { canSee, sightAt } from '../sim/view.ts';
 import { gunsAt } from '../render/guns.ts';
 import type { Bed, Shot } from './sounds.ts';
@@ -34,13 +35,13 @@ export const MANNERS: Record<Shot, Manner> = {
   clash: big(-18, 3, 0.3), arrows: big(-17, 2, 0.4), sling: big(-14), muskets: big(-12, 2, 0.35), rifles: big(-13, 2, 0.35), machine: big(-14, 2, 0.4), tankgun: big(-10, 2, 0.4), rocket: big(-12, 2, 0.45), cannon: big(-8, 2, 0.4), blast: big(-11, 2, 0.5), bomb: big(-10, 2, 0.7), whistle: small(-19, 1, 6), stones: big(-18), wall: big(-12, 2, 0.35), breach: big(-6, 1, 0.8),
   rout: big(-14, 1, 0.9), cheer: big(-17, 1, 2), crash: big(-13, 1, 0.5),
   alarm: news(-8, 6), storming: news(-7, 6), raid: news(-11, 6), toll: news(-8, 4), clear: news(-12, 4), refit: news(-15), unpaid: news(-14, 12), hungry: news(-14, 8), routed: news(-12, 7), ready: news(-15), built: news(-17), founded: news(-14), lane: news(-18), full: news(-17, 10),
-  turning: news(-9), turned: news(-8), taken: news(-9), lost: news(-8), victory: news(-7), defeat: news(-7), dig: news(-8, 6), crack: news(-9), idea: news(-14), pact: news(-15), broken: news(-13), landmark: news(-11), honour: news(-19, 3),
+  turning: news(-9), turned: news(-8), taken: news(-9), lost: news(-8), victory: news(-7), defeat: news(-7), dig: news(-8, 6), below: news(-10, 5), cavein: news(-10), sealed: news(-12), shut: news(-10, 6), threat: news(-7, 6), promise: news(-10, 6), hurry: news(-9, 6), find: news(-15), crack: news(-9), idea: news(-14), pact: news(-15), broken: news(-13), landmark: news(-11), honour: news(-19, 3),
   click: hand(-25), march: hand(-20, 0.12), charge: hand(-16, 0.3), refuse: hand(-18, 0.25),
 };
 /** When two pieces of news arrive together, the first of these wins the ear. */
-const URGENT: readonly Shot[] = ['victory', 'defeat', 'lost', 'storming', 'alarm', 'toll', 'dig', 'crack', 'taken', 'turned', 'turning', 'raid', 'routed', 'hungry', 'unpaid', 'broken'];
+const URGENT: readonly Shot[] = ['victory', 'defeat', 'lost', 'storming', 'threat', 'alarm', 'toll', 'dig', 'hurry', 'below', 'cavein', 'crack', 'shut', 'taken', 'turned', 'turning', 'raid', 'routed', 'hungry', 'unpaid', 'broken', 'sealed', 'promise', 'landmark'];
 /** News still worth telling to someone who was in another window when it happened. */
-export const KEPT: readonly Shot[] = ['victory', 'defeat', 'lost', 'taken', 'crack', 'turned'];
+export const KEPT: readonly Shot[] = ['victory', 'defeat', 'lost', 'taken', 'crack', 'turned', 'threat'];
 /** At most this many single sounds start in one tick, news aside. */
 export const PER_TICK = 5;
 
@@ -76,8 +77,11 @@ export function gunfire(c: Pick<Company, 'kind' | 'gear'>): { shot: Shot; lands?
 /** Goes on wheels with a motor, or on tracks. */
 const motored = (c: Pick<Company, 'kind' | 'gear'>): boolean => (c.kind === 'riders' && c.gear > 4) || ((c.kind === 'siege' || c.kind === 'spears') && c.gear > 5) || (c.kind === 'ships' && c.gear > 3);
 
-/** 0 peace, 1 an enemy is near, 2 fighting. */
-export type Tension = 0 | 1 | 2;
+/** So many companies in it make a battle, wherever it is. */
+const MANY = 4;
+
+/** 0 peace, 1 an enemy is near, 2 fighting, 3 fighting over walls. */
+export type Tension = 0 | 1 | 2 | 3;
 
 export class Ears {
   /** What the music goes by. Fighting holds it up for a while after the last blow. */
@@ -89,12 +93,17 @@ export class Ears {
   private readonly guard = new Map<number, { rang: number; near: number; owed: { x: number; z: number } | null }>();
   private blows = -99;
   private near = -99;
+  /** When walls or a mound were last fought over, by you or against you. */
+  private walls = -99;
+  /** When each of your companies last fought. */
+  private readonly fought = new Map<number, number>();
+  private listener: Listener = { x: 0, z: 0, zoom: 150, spin: 0, cut: false };
   /** When each company last shot or was shot at. */
   private readonly fire = new Map<number, number>();
   /** Seconds of the match, which stand still in a pause. What is new goes by this; what overlaps goes by real time. */
   private get clock(): number { return this.world.tick / TICKS_PER_SECOND; }
-  /** The team whose victory clock is running. */
-  private races = '';
+  /** Every victory clock that runs, by name, with whose it is and how often its end has been called out. */
+  private readonly races = new Map<string, { ours: boolean; called: number }>();
   private ended = false;
   private roll: () => number;
 
@@ -114,6 +123,7 @@ export class Ears {
   /** Sounds for one tick. `now` is in seconds of real time, so a fast-forward does not pile sounds up. */
   hear(events: readonly SimEvent[], l: Listener, now: number): Cue[] {
     const { world, me } = this, found: Cue[] = [];
+    this.listener = l;
     const at = (shot: Shot, x: number, z: number, k = 1): void => {
       const size = MANNERS[shot].size === 'small' ? 'small' : 'big', p = carry(l, x, z, size), level = p.level * amp(MANNERS[shot].db) * k;
       if (level > 0.004) found.push({ shot, ...p, level, news: false });
@@ -135,14 +145,14 @@ export class Ears {
       case 'ruin-settled': town(e.townId, t => { if (this.mine(t.owner)) tell('founded', t.x, t.z); }); break;
       case 'lookout-built': if (this.mine(e.owner)) { const l = world.lookouts.find(l => l.id === e.lookoutId); tell('built', l?.x, l?.z); } break;
       case 'lookout-lost': if (seen(e.x, e.z) || this.mine(e.owner)) at('crash', e.x, e.z); if (this.mine(e.owner)) tell('raid', e.x, e.z); break;
-      case 'rare-gained': if (e.player === me) tell('idea'); break;
+      case 'rare-gained': if (e.player === me) tell('find'); break;
       case 'rare-lost': break;
       case 'depot-built': if (this.mine(e.owner)) { const d = world.depots.find(d => d.id === e.depotId); tell('built', d?.x, d?.z); } break;
       case 'depot-lost': if (seen(e.x, e.z) || this.mine(e.owner)) at('crash', e.x, e.z); if (this.mine(e.owner)) tell('raid', e.x, e.z); break;
       case 'mustered': { const c = findCompany(world, e.companyId); if (c && this.mine(c.owner)) tell('ready', c.x, c.z); break; }
       case 'volley': {
         const c = findCompany(world, e.companyId), foe = findCompany(world, e.targetId);
-        if (foe && this.mine(foe.owner) || c && this.mine(c.owner)) this.blows = this.clock;
+        for (const o of [c, foe]) if (o && this.mine(o.owner)) this.fought.set(o.id, this.clock);
         this.fire.set(e.companyId, this.clock); this.fire.set(e.targetId, this.clock);
         if (!c || !canSee(world, me, c)) break;
         const { shot, lands } = gunfire(c), many = 0.6 + Math.min(0.4, c.men / 50);
@@ -150,13 +160,13 @@ export class Ears {
         if (lands && foe && seen(foe.x, foe.z)) at(lands, foe.x, foe.z, many);
         break;
       }
-      case 'clash': { if (this.mine(findCompany(world, e.aId)?.owner ?? -1) || this.mine(findCompany(world, e.bId)?.owner ?? -1)) this.blows = this.clock; if (seen(e.x, e.z)) at('clash', e.x, e.z); break; }
+      case 'clash': { for (const id of [e.aId, e.bId]) if (this.mine(findCompany(world, id)?.owner ?? -1)) this.fought.set(id, this.clock); if (seen(e.x, e.z)) at('clash', e.x, e.z); break; }
       case 'broke': if (this.mine(e.owner)) tell('routed', e.x, e.z); if (seen(e.x, e.z)) { at('rout', e.x, e.z); if (!this.friend(e.owner)) at('cheer', e.x, e.z, 0.8); } break;
       case 'destroyed': if (this.mine(e.owner)) tell('routed', e.x, e.z); if (seen(e.x, e.z)) at('rout', e.x, e.z, 0.6); break;
       case 'hungry': if (this.mine(e.owner)) { const c = findCompany(world, e.companyId); tell('hungry', c?.x, c?.z); } break;
       case 'wall-hit': case 'breach': town(e.townId, t => {
         const w = wallPoint(t, e.section);
-        if (this.mine(t.owner)) { this.blows = this.clock; this.enemy(t.id, w.x, w.z, true); }
+        if (this.mine(t.owner)) { this.siege(); this.enemy(t.id, w.x, w.z, true); } else if (this.besieges(t)) this.siege();
         if (!seen(t.x, t.z)) return;
         at(e.type === 'breach' ? 'breach' : 'wall', w.x, w.z);
         // Guns are heard where they stand. A ram is only heard at the wall.
@@ -164,7 +174,8 @@ export class Ears {
       }); break;
       case 'mound-hit': town(e.townId, t => {
         const c = findCompany(world, e.companyId);
-        if (this.mine(t.owner)) { this.blows = this.clock; this.enemy(t.id, c?.x ?? t.x, c?.z ?? t.z, true); }
+        if (c && this.mine(c.owner) && this.besieges(t)) this.siege();
+        if (this.mine(t.owner)) { this.siege(); this.enemy(t.id, c?.x ?? t.x, c?.z ?? t.z, true); }
         if (c && canSee(world, me, c)) at(gunfire(c).shot, c.x, c.z);
         if (seen(t.x, t.z)) at('blast', t.x, t.z);
       }); break;
@@ -172,15 +183,19 @@ export class Ears {
       case 'refitted': { const c = findCompany(world, e.companyId); if (c && this.mine(c.owner)) tell('refit', c.x, c.z); break; }
       case 'unpaid': if (this.mine(e.owner)) { const c = findCompany(world, e.companyId); tell('unpaid', c?.x, c?.z); } break;
       case 'rails-laid': { const r = findRoad(world, e.roadId); if (r?.owner === me) { tell('lane'); at('whistle', r.line[0], r.line[1]); } break; }
-      case 'lookout-built': if (this.mine(e.owner)) tell('built'); break;
-      case 'lookout-lost': if (seen(e.x, e.z) || this.mine(e.owner)) at('crash', e.x, e.z); if (this.mine(e.owner)) tell('raid', e.x, e.z); break;
       case 'raft-lost': if (seen(e.x, e.z)) at('crash', e.x, e.z); town(e.townId, t => { if (this.mine(t.owner)) tell('raid', e.x, e.z); }); break;
-      case 'blockade': town(e.townId, t => { if (this.mine(t.owner) && e.shut) tell('raid', t.x, t.z); }); break;
-      case 'stones': town(e.townId, t => { if (seen(t.x, t.z)) { const c = findCompany(world, e.targetId); at('stones', c?.x ?? t.x, c?.z ?? t.z); } }); break;
-      case 'storming': town(e.townId, t => { if (this.mine(t.owner)) { this.blows = this.clock; tell('storming', t.x, t.z, t.id); } }); break;
+      case 'blockade': town(e.townId, t => { if (this.mine(t.owner)) tell(e.shut ? 'shut' : 'clear', t.x, t.z); }); break;
+      case 'stones': town(e.townId, t => { if (this.mine(t.owner) || this.besieges(t)) this.siege(); if (seen(t.x, t.z)) { const c = findCompany(world, e.targetId); at('stones', c?.x ?? t.x, c?.z ?? t.z); } }); break;
+      case 'storming': town(e.townId, t => { if (this.mine(e.by)) this.siege(); if (this.mine(t.owner)) { this.siege(); tell('storming', t.x, t.z, t.id); } }); break;
+      case 'cut-off': town(e.townId, t => { if (this.mine(t.owner)) tell('shut', t.x, t.z); }); break;
       case 'town-captured': town(e.townId, t => { if (this.mine(e.from)) tell('lost', t.x, t.z); else if (this.mine(e.by)) tell('taken', t.x, t.z); }); break;
       case 'ranked': { const c = findCompany(world, e.companyId); if (c && this.mine(c.owner)) tell('honour', c.x, c.z); break; }
       case 'tunnel-spotted': town(e.townId, t => { if (this.mine(t.owner)) tell('dig', t.x, t.z); }); break;
+      // Everything below ground is told, because nothing of it can be seen from above.
+      case 'tunnel-met': town(e.townId, t => { if (this.mine(t.owner) || [e.tunnelId, e.byId].some(id => this.mine(world.tunnels.find(n => n.id === id)?.owner ?? -1))) tell('below', t.x, t.z); }); break;
+      case 'tunnel-lost': town(e.townId, t => { if (this.mine(e.owner)) { if (e.by !== null) tell('cavein', t.x, t.z); } else if (this.mine(t.owner) && e.spotted) tell('sealed', t.x, t.z); }); break;
+      // Whoever sent them has lost them, and the town has the tunnel to fear again.
+      case 'counter-lost': town(e.townId, t => { if (this.mine(e.owner)) tell('cavein', t.x, t.z); else if (this.mine(t.owner)) tell('dig', t.x, t.z); }); break;
       case 'gift-lost': town(e.townId, t => { if (this.mine(t.owner) || this.mine(e.by)) tell('crack', t.x, t.z); }); break;
       case 'study-finished': if (e.player === me) tell('idea'); break;
       // Everyone hears of a landmark, because only one nation can have it.
@@ -188,19 +203,51 @@ export class Ears {
       case 'landmark-lost': if (this.mine(e.owner) && e.by !== me) tell('broken', e.x, e.z); break;
       case 'pact': if (this.mine(e.a) || this.mine(e.b)) tell(e.made ? 'pact' : 'broken'); break;
       case 'pact-offered': if (e.to === me) tell('pact'); break;
-      case 'found': if (this.mine(e.by)) tell('idea', e.x, e.z); break;
+      case 'pact-ending': if (e.to === me) tell('broken'); break;
+      case 'pact-refused': if (e.from === me) found.push({ shot: 'refuse', level: amp(MANNERS.refuse.db), pan: 0, far: 0, news: false }); break;
+      case 'wagon-robbed': town(e.townId, t => { if (this.mine(t.owner)) tell('raid', e.x, e.z); else if (this.mine(e.by)) tell('find', e.x, e.z); }); break;
+      case 'gift-homed': if (this.mine(e.by)) tell('find'); break;
+      case 'gift-landed': town(e.townId, t => { if (this.mine(t.owner)) tell('find', t.x, t.z); }); break;
+      case 'town-settled': town(e.townId, t => { if (this.mine(t.owner)) tell('founded', t.x, t.z); }); break;
+      case 'sea-road-opened': if (this.mine(e.owner)) tell('lane'); break;
+      case 'found': if (this.mine(e.by)) tell('find', e.x, e.z); break;
       case 'player-out': if (e.player === me) this.end(false, tell); break;
       case 'match-over': this.end(e.team !== null && e.team === world.players[me].team, tell); break;
       case 'terrain-changed': case 'land-changed': case 'capture-decided': break;
     }
-    // A victory clock has started: a bell when it runs against you.
-    const of = (c: World['clocks'][number]): string => `${c.how} ${c.team} ${c.since}`, races = world.clocks.map(of).join();
-    if (races !== this.races) { const fresh = world.clocks.find(c => !this.races.split(',').includes(of(c))); this.races = races; if (fresh) tell(fresh.team === world.players[me].team ? 'landmark' : 'storming'); }
+    this.clocks(tell);
     if (world.tick % 5 === 0) this.watch(tell);
     const chosen = this.choose(found, now);
     // Only an alarm that is really heard counts. One that found no room is still owed.
     for (const c of chosen) if (c.town !== undefined) { const g = this.guarding(c.town); g.rang = this.clock; g.owed = null; }
     return chosen;
+  }
+
+  /** Victory clocks: one starts, one is stopped, and the last minute and the last ten seconds of each. */
+  private clocks(tell: (shot: Shot) => void): void {
+    const { world } = this, left = new Map(clocksOf(world).map(c => [`${c.how} ${c.team} ${c.townId ?? ''} ${c.since}`, c]));
+    // The end of the match stops them all, and has a sound of its own.
+    if (world.outcome) return;
+    for (const [name, r] of this.races) if (!left.has(name)) { this.races.delete(name); tell(r.ours ? 'broken' : 'clear'); }
+    for (const [name, c] of left) {
+      const seconds = c.ticksLeft / TICKS_PER_SECOND, late = seconds <= 10 ? 2 : seconds <= 60 ? 1 : 0, r = this.races.get(name), ours = c.team === world.players[this.me].team;
+      if (!r) { this.races.set(name, { ours, called: late }); tell(ours ? 'promise' : 'threat'); } else if (late > r.called) { r.called = late; tell('hurry'); }
+    }
+  }
+  private siege(): void { this.blows = this.walls = this.clock; }
+  /** Whether you are at this town in strength, or watching, with orders to take it. */
+  private besieges(t: Town): boolean { const there = this.world.companies.filter(c => this.mine(c.owner) && c.order.type === 'attack' && c.order.targetId === t.id && dist(c.x, c.z, t.x, t.z) < 190).length; return there >= MANY || (there > 0 && this.watched(t.x, t.z)); }
+  /** On the screen, or not far off it. */
+  private watched(x: number, z: number): boolean { return dist(x, z, this.listener.x, this.listener.z) < 60 + this.listener.zoom * 0.6; }
+  /** Somewhere a company of yours is nearly always in some scuffle. It is war when it is by your town, before your eyes, or fought by many. */
+  private atWar(): boolean {
+    let many = 0;
+    for (const [id, t] of this.fought) {
+      const c = findCompany(this.world, id);
+      if (!c || this.clock - t > 5) { this.fought.delete(id); continue; }
+      if (++many >= MANY || this.watched(c.x, c.z) || this.world.towns.some(o => this.mine(o.owner) && dist(o.x, o.z, c.x, c.z) < 120)) return true;
+    }
+    return false;
   }
 
   private end(won: boolean, tell: (shot: Shot) => void): void { if (!this.ended) { this.ended = true; tell(won ? 'victory' : 'defeat'); } }
@@ -224,9 +271,12 @@ export class Ears {
         if (d < 85) this.enemy(t.id, c.x, c.z, false);
       }
     }
+    // Miners under a town are enemies near it, though nobody sees them.
+    for (const n of world.tunnels) if (!n.counter && n.spotted && !this.friend(n.owner) && this.mine(findTown(world, n.townId)?.owner ?? -1)) this.near = this.clock;
     for (const [id, g] of this.guard) if (g.owed) { if (this.clock - g.near > 8 || !this.mine(findTown(world, id)?.owner ?? -1)) g.owed = null; else tell('alarm', g.owed.x, g.owed.z, id); }
     for (const [id, t] of this.fire) if (this.clock - t > 5) this.fire.delete(id);
-    this.tension = this.clock - this.blows < 9 ? 2 : this.clock - this.near < 8 ? 1 : 0;
+    if (this.atWar()) this.blows = this.clock; else if (this.fought.size) this.near = this.clock;
+    this.tension = this.clock - this.walls < 14 ? 3 : this.clock - this.blows < 9 ? 2 : this.clock - this.near < 14 ? 1 : 0;
   }
 
   /** Keeps the news that matters most and the nearest few of the rest. */

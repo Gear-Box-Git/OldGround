@@ -44,7 +44,7 @@ export const BAND: readonly Instrument[] = [
     },
   },
   { // Bell Age: bells
-    low: 62, high: 86, step: 4, release: 1.6, db: -25, pan: -0.4, echo: 0.6,
+    low: 62, high: 86, step: 4, release: 1.6, db: -22.5, pan: -0.4, echo: 0.6,
     make: hz => new Tape(4).strike(0, bronze(hz, 0.8), 1, 0.002).finish(0.9, 0.4),
   },
   { // Engine Age: brass, which brightens as it is blown

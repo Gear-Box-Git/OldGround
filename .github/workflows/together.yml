@@ -1,0 +1,97 @@
+name: Together
+# Network matches between separate network stacks, when the network code or the rules change.
+on:
+  pull_request: { paths: [src/net/**, src/sim/**, src/ai/**, src/app/together.ts, src/app/match.ts, electron/**, tools/apart.*, tools/together.ts, .github/workflows/together.yml] }
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "together-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  # An hour of seven ages with eight players, and eight people for ten minutes. A router, lost packets, delay, a pulled cable and a sleeping computer.
+  apart:
+    strategy: { fail-fast: false, matrix: { match: ["3 4 60 5", "7 0 10 3"] } }
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y miniupnpd nftables
+      # It gives the packets their delay. Some kernels keep it in a package of its own.
+      - run: sudo modprobe sch_netem || { sudo apt-get install -y "linux-modules-extra-$(uname -r)" || sudo apt-get install -y linux-modules-extra-azure; sudo modprobe sch_netem; } || true
+      - run: sudo env "PATH=$PATH" tools/apart.sh ${{ matrix.match }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "apart ${{ strategy.job-index }}", path: shots/, if-no-files-found: ignore }
+  # The host runs on Windows, the guests on Linux beside it, each with a network and a processor clock of its own.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npx esbuild tools/apart.ts --bundle --platform=node --format=esm --outfile=apart.mjs "--banner:js=import{createRequire}from'module';const require=createRequire(import.meta.url);"
+      - name: Set up Linux
+        shell: pwsh
+        run: |
+          $env:WSL_UTF8 = 1
+          wsl --install Ubuntu-24.04 --no-launch --web-download
+          curl.exe -sSfLo node.tar.gz "https://nodejs.org/dist/$(node -v)/node-$(node -v)-linux-x64.tar.gz"
+          wsl -d Ubuntu-24.04 -u root -- bash -c "mkdir -p /opt/node && tar xzf node.tar.gz -C /opt/node --strip-components=1 && cp apart.mjs /root/ && uname -a && ip -4 addr show eth0 && /opt/node/bin/node -v"
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Play
+        shell: pwsh
+        run: |
+          $env:WSL_UTF8 = 1
+          # What a player agrees to when Windows asks.
+          New-NetFirewallRule -DisplayName "Old Ground" -Direction Inbound -Program (Get-Command node).Source -Action Allow | Out-Null
+          $router = (wsl -d Ubuntu-24.04 -u root -- bash -c "ip route show default" | Select-String "via (\S+)").Matches[0].Groups[1].Value
+          $names = "Bo", "Cy"
+          $guests = $names | ForEach-Object { Start-Process wsl -ArgumentList "-d Ubuntu-24.04 -u root -- bash -c `"sleep 8; /opt/node/bin/node /root/apart.mjs join $router $_`"" -PassThru -NoNewWindow -RedirectStandardOutput "$_.txt" }
+          node apart.mjs host 2 2 20 5
+          $code = $LASTEXITCODE
+          Get-Content Bo.txt, Cy.txt
+          exit $code
+  # Two copies of the real game through the real screens, on Linux and on Windows. The land stays undrawn: without a graphics card two of them take up to minutes for one picture.
+  screens-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: node node_modules/electron/install.js
+      - run: npm run build
+      - run: xvfb-run -a npm run together -- --blind
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: together-pictures-linux, path: shots/, if-no-files-found: ignore }
+  screens:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: node node_modules/electron/install.js
+      - run: npm run build
+      # Its words go to a file, because a window that stays behind would keep a pipe open, and this step with it.
+      - name: Play
+        shell: pwsh
+        run: |
+          mkdir shots -Force | Out-Null
+          $p = Start-Process node -ArgumentList "node_modules/tsx/dist/cli.mjs tools/together.ts --blind" -PassThru -NoNewWindow -RedirectStandardOutput shots/said.txt -RedirectStandardError shots/errors.txt
+          $null = $p.Handle
+          $done = $p.WaitForExit(12 * 60000)
+          Get-Content shots/said.txt, shots/errors.txt
+          Get-Process electron -ErrorAction SilentlyContinue | Format-Table Id, StartTime, CPU, Responding
+          Get-Process electron, node -ErrorAction SilentlyContinue | Stop-Process -Force
+          if (-not $done) { Write-Error "It did not end"; exit 1 }
+          exit $p.ExitCode
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: together-pictures, path: shots/, if-no-files-found: ignore }

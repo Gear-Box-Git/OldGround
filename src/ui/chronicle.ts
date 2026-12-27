@@ -152,6 +152,9 @@ export class ChronicleMap {
     const last = this.step === VISIT.length - 1;
     this.lesson = el('div', 'card guide lesson fresh', el('div', 'guidehead', el('h3', '', s.title), el('span', 'at', `${this.step + 1} of ${VISIT.length}`)), el('p', '', s.text),
       el('div', 'row', button(last ? 'Got it' : 'Next', () => { this.step++; this.teach(); }), last ? null : button('I know this', end, 'quiet')));
+    // Not over the place that the march leads to.
+    const to = this.c.marches.find(m => m.id === this.picked), p = to && this.eye.project(to.x, to.z, 0);
+    this.lesson.classList.toggle('left', !!p && p.x > 0.5);
     this.root.append(this.lesson); this.point(s.at);
   }
   private point(at: string | null): void { for (const e of this.root.querySelectorAll('.point')) e.classList.remove('point'); if (at) this.root.querySelector(at)?.classList.add('point'); }
