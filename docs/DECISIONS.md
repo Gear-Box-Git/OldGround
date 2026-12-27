@@ -237,7 +237,7 @@ These carry a letter, so that areas writing at the same time do not fight over n
 ## Keth and Tamsi
 
 - **R1. A Keth town stands on two steps, which are layers with nothing in them.** So height, sight, stones and tunnels need no second set of rules: miners can dig into the steps and find nothing there. Their home is raised on a shoulder of land with a mountain behind it, on any map.
-- **R2. The climb costs grain, and only grain.** A field gives 1.2% less for each metre it lies below the town, so about a tenth less at the start and more with every Turning. In return Keth hold nearly half as much land as anyone else from the first second.
+- **R2. The climb costs grain, and only grain.** A field gives 1.2% less for each metre it lies below the town, so about a tenth less at the start and more with every Turning. In return Keth hold about half as much land again as anyone else from the first second.
 - **R3. An old mound is an old mound, whoever settles it.** Keth get no steps there and Tamsi no wagons.
 - **R4. Fresh grass is the reason to move.** Fields of a new Tamsi camp give a quarter more, and after ten minutes on one spot a seventh less than those of others. Without it the best town would be one that never moves.
 - **R5. Moving is packing, a road and a camp.** Packing takes 12 seconds with the ring open, and cannot begin with an enemy within 75 metres. On the road nobody works, trains or builds. At the end the ring stands at half strength, new fields and pits are laid out, and the roads open after 15 seconds. The wagons can be sent elsewhere on the way. They go to any ground somebody has seen that no rival holds.
