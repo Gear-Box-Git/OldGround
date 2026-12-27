@@ -52,7 +52,7 @@ export function createWorld(config: MatchConfig): World {
   const cells = world.map.size * world.map.size;
   world.land = new Uint8Array(cells);
   world.players = config.players.map(({ setup, ...p }, id) => ({
-    ...p, id, alive: true, goods: { ...BALANCE.start.goods, ...setup?.goods }, rares: [...setup?.rares ?? []], ideas: [...setup?.ideas ?? []], pendingIdeas: [], plans: [],
+    ...p, id, alive: !p.role, goods: { ...BALANCE.start.goods, ...setup?.goods }, rares: [...setup?.rares ?? []], ideas: [...setup?.ideas ?? []], pendingIdeas: [], plans: [],
     sight: new Uint8Array(cells), known: [],
   }));
   for (const r of config.ruins ?? []) {
@@ -64,6 +64,7 @@ export function createWorld(config: MatchConfig): World {
   const ctx = makeContext();
   /** The capital of a nation, then the other towns that it brings. */
   const raise = (i: number): Town[] => {
+    if (config.players[i].role === 'away') return [];
     const s = world.map.starts[i], setup = config.players[i].setup, capital = standing(world, i, { ...setup?.capital, x: s.x, z: s.z }, true);
     if (capital.wagons) capital.seat = i;
     return [capital, ...(setup?.towns ?? []).map(t => standing(world, i, t, false))];
@@ -74,6 +75,7 @@ export function createWorld(config: MatchConfig): World {
   if (settled.length) { for (const t of world.towns) t.worksites = []; for (const t of world.towns) addWorksites(world, t); }
   config.players.forEach(({ setup }, i) => {
     const c = setup?.capital, towns = settled[i] ?? raise(i), town = towns[0];
+    if (!town) return;
     if (!c?.plots) for (const kind of waysOf(world, town)?.starts ?? []) {
       const quay = quaysOf(world.map, town)[0];
       if (kind !== 'dock' || quay) town.plots[plotNear(town, quay ?? town)] = { kind, progress: 1, health: BUILDINGS[kind].health };
@@ -89,8 +91,9 @@ export function createWorld(config: MatchConfig): World {
       const company = Object.assign(addCompany(world, ctx, home, v.kind, v.standing ?? false, v.rank), { name: v.name, record: { ...v.record } });
       if (v.gear !== undefined && v.gear !== home.age) { const { men, frontage } = unitAt(v.kind, v.gear); Object.assign(company, { gear: v.gear, men, maxMen: men, frontage }); }
     }
-    if (config.scouts) addScouts(world, ctx, town);
+    if (config.scouts && !world.players[i].role) addScouts(world, ctx, town);
   });
+  if (config.mapped) for (const p of world.players) { p.known = world.towns.map(t => t.id); p.sight.fill(1); }
   return world;
 }
 

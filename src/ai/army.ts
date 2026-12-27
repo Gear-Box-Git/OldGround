@@ -315,7 +315,7 @@ function advance(m: Mind, main: Company[], target: Town, race: Race | null): voi
 }
 
 /** Places where a rival could have started and that nobody has looked at. */
-const unseenStarts = (m: Mind): Spot[] => m.world.map.starts.filter(s => sightAt(m.world, m.player, s.x, s.z) === 0 && !knownTowns(m.world, m.player).some(t => dist(t.x, t.z, s.x, s.z) < 20));
+const unseenStarts = (m: Mind): Spot[] => m.world.map.starts.filter((s, i) => !m.world.players[i]?.role && sightAt(m.world, m.player, s.x, s.z) === 0 && !knownTowns(m.world, m.player).some(t => dist(t.x, t.z, s.x, s.z) < 20));
 
 /** One company looks where a rival could have started, for a war is won at the capitals. Returns who is on it. */
 function explore(m: Mind): Set<number> {
