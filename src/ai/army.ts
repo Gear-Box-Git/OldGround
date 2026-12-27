@@ -3,6 +3,7 @@
  * What a company is doing can be read from its order, so nothing is remembered.
  */
 import { BALANCE } from '../sim/data/balance.ts';
+import { unitOf } from '../sim/data/units.ts';
 import { dist } from '../sim/core/dmath.ts';
 import { hash2 } from '../sim/core/rng.ts';
 import { alongLine, allied, cellOf, cellX, cellZ, findCompany, inside, lineLength, moundFoot, TICKS_PER_SECOND, stepsOf } from '../sim/geometry.ts';
@@ -138,6 +139,13 @@ function defend(m: Mind, main: Company[]): Set<number> {
 
 // ---------------------------------------------------------------- abroad
 
+/**
+ * Minute before which a nation leaves a rival's towns alone, and another for the seat.
+ * In a match of seven ages nobody stakes everything on one siege while the first
+ * towns are still growing: raids come first, then towns, then capitals.
+ */
+const peaceUntil = (m: Mind, seat: boolean): number => Math.max(m.level.warFrom, (m.world.config.maxAge - 2) * (seat ? 10 : 6));
+
 /** The town worth most for the walk: seats, old layers, weak towns, and above all open gates. */
 function chooseTarget(m: Mind, from: Spot): Town | undefined {
   const { world, player } = m;
@@ -145,7 +153,7 @@ function chooseTarget(m: Mind, from: Spot): Town | undefined {
   const seats = world.players.filter(p => p.alive && !allied(world, p.id, player)).map(p => seatOf(world, p.id));
   for (const t of m.marks) {
     const seen = canSeeTown(m, t);
-    let score = -dist(t.x, t.z, from.x, from.z) / 60 + (seats.includes(t) ? 4 : 0) + t.layers.length * 0.4;
+    let score = -dist(t.x, t.z, from.x, from.z) / 60 + (seats.includes(t) ? m.world.tick < peaceUntil(m, true) * 600 ? -6 : 4 : 0) + t.layers.length * 0.4;
     if (seen) score += (t.turning ? 2 : 0) - powerOf(near(m.foes, t, 80)) * 0.4;
     // Stay with what has begun, or the army walks to and fro.
     // Working out where the camp would be takes long, so only for towns that someone is near or on the way to.
@@ -222,11 +230,11 @@ function watchField(m: Mind, main: Company[], target: Town): void {
 /** Gathers, marches out in a body, draws up near the enemy and storms. */
 function advance(m: Mind, main: Company[], target: Town): void {
   const { level } = m, seen = canSeeTown(m, target), open = target.walls.length === 0 || (seen && gatesOpen(target));
-  const camp = camping(m, target), rams = (list: readonly Company[]): boolean => list.some(c => c.kind === 'siege');
+  const camp = camping(m, target), rams = (list: readonly Company[]): boolean => list.some(c => unitOf(c).siege >= 0.5);
   // What waits inside: the companies in sight and the people on the wall, or a guess.
   const garrison = Math.max(seen ? 0.5 : 2, powerOf(near(m.foes, target, 85))) * 1.25 + (seen ? target.people / 45 : 1);
   const need = Math.max(level.least, garrison * level.odds);
-  const early = m.world.tick < level.warFrom * 60 * TICKS_PER_SECOND;
+  const early = m.world.tick < peaceUntil(m, seatOf(m.world, target.owner) === target || target.capital) * 60 * TICKS_PER_SECOND && !target.storm;
   const front = early ? [] : main.filter(c => resting(c) && dist(c.x, c.z, camp.x, camp.z) < 60), coming = main.filter(c => goingTo(c, camp, 40)), storming = main.filter(c => attacks(c, target.id));
   const spare = main.length - Math.ceil(main.length * level.staysHome) - front.length - coming.length - storming.length;
   // Whoever walks about at home can be called on too.

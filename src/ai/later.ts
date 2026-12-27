@@ -33,7 +33,7 @@ export function runLater(m: Mind): void {
 function bells(m: Mind): void {
   for (const t of m.mine) {
     if (t.age < 3) continue;
-    const danger = powerOf(near(m.foes, t, 60)), guard = powerOf(near(m.army, t, 90)), want = t.sheltering ? danger > guard * 0.7 : danger > 0.8 && danger > guard * (gatesOpen(t) ? 0.8 : 1.2);
+    const danger = powerOf(near(m.foes, t, t.sheltering ? 95 : 60)), guard = powerOf(near(m.army, t, 90)), want = t.sheltering ? danger > guard * 0.7 : danger > 0.8 && danger > guard * (gatesOpen(t) ? 0.8 : 1.2);
     if (want !== (t.sheltering ?? false)) m.say({ type: 'ring-bell', townId: t.id });
   }
 }
