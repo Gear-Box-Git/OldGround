@@ -50,6 +50,7 @@ jobs:
       - run: npm ci
       - run: npm run matches
       - run: npm run bench -- 40 --limit
+      - run: npm run bench -- 40 --late --limit
   windows:
     runs-on: windows-latest
     timeout-minutes: 30

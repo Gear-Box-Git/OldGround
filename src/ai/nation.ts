@@ -1,6 +1,7 @@
 /** Building, growing, burying, founding, roads and calling people up. */
 import { AGES } from '../sim/data/ages.ts';
 import { BALANCE } from '../sim/data/balance.ts';
+import { BATTLE } from '../sim/data/battle.ts';
 import { BUILDINGS } from '../sim/data/buildings.ts';
 import { unitAt, unitOf } from '../sim/data/units.ts';
 import { WAYS } from '../sim/data/ways.ts';
@@ -12,9 +13,11 @@ import { laneCost, railCost, roadLoad } from '../sim/systems/roads.ts';
 import { musterCost } from '../sim/systems/combat.ts';
 import { buildCost, foundCost, turningNeeds } from '../sim/systems/towns.ts';
 import { countBuildings, gatesOpen, hasMounts, homesIn, peopleOf } from '../sim/town.ts';
-import { GIFT_KINDS, Ground, GOODS, type BuildingKind, type GiftKind, type Goods, type Town, type UnitKind } from '../sim/types.ts';
+import { GIFT_KINDS, Ground, GOODS, type BuildingKind, type Company, type GiftKind, type Goods, type Town, type UnitKind } from '../sim/types.ts';
 import { sightAt } from '../sim/view.ts';
 import { ruinProblem, settleCost } from '../sim/systems/ruins.ts';
+import { seatOf } from '../sim/systems/victory.ts';
+import { isLong, severalLeft } from './rivals.ts';
 import { armyMix, burialPlan, type FieldKind } from './characters.ts';
 import { occupied, wantedRuin } from './land.ts';
 import { near, nearest, power, powerOf, type Mind, type Spot } from './mind.ts';
@@ -98,8 +101,8 @@ const roomForHouses = (t: Town): number => (t.capital ? t.plots.length - 6 - hav
 
 /** With stores that nobody uses up, hands are what is missing, and another town brings them. */
 export function townsWanted(m: Mind): number {
-  const goods = m.world.players[m.player].goods, idle = m.level.grows > 1 && GOODS.every(g => goods[g] > 500) ? 2 : 0;
-  return Math.min(m.level.towns, Math.max(1, m.who.towns + m.level.grows - 2)) + idle;
+  const goods = m.world.players[m.player].goods, least = m.level.grows > 1 ? Math.min(...GOODS.map(g => goods[g])) : 0;
+  return isLong(m) && least > 1200 ? BALANCE.town.max : Math.min(m.level.towns, Math.max(1, m.who.towns + m.level.grows - 2)) + (least > 500 ? 2 : 0);
 }
 
 function build(m: Mind, t: Town, kind: BuildingKind): Want | null {
@@ -132,13 +135,22 @@ function turn(m: Mind, t: Town, buy: (w: Want | null, keep?: boolean) => boolean
   }
   // What the plan needs is still going up.
   if (t.plots.some(p => p && isGift(p.kind) && p.progress < 1 && plan.includes(p.kind))) return;
-  if (powerOf(near(m.foes, t, 170)) > 0.3) return;
+  if (isLong(m) ? !canOpen(m, t) : powerOf(near(m.foes, t, 170)) > 0.3) return;
   const bury = t.plots.map((b, i) => ({ b, i })).filter(p => p.b && p.b.progress >= 1 && isGift(p.b.kind)).sort((x, y) => rank(plan, x.b!.kind) - rank(plan, y.b!.kind)).map(p => p.i);
   const chosen: number[] = [], left = [...plan];
   for (const i of bury) { const k = left.indexOf(t.plots[i]!.kind as GiftKind); if (k >= 0) { left.splice(k, 1); chosen.push(i); } }
   for (const i of bury) if (chosen.length < 3 && !chosen.includes(i)) chosen.push(i);
   const { reason } = turningNeeds(world, t), body: CommandBody = { type: 'turn', townId: t.id, bury: chosen.slice(0, 3) };
   if (!reason || short < 8) buy({ cost: a.cost, body });
+}
+/**
+ * Whether a town can open its gates with these enemies about. A raider or two always hang about in a war, and whoever
+ * waits for all of them to leave never gets out of the Bronze Age. So it counts as the square does (systems/siege.ts):
+ * attackers need twice the men of those at home. Some room is left for whoever is still out of sight.
+ */
+function canOpen(m: Mind, t: Town): boolean {
+  const men = (list: readonly Company[]): number => list.reduce((n, c) => n + c.men, 0), S = BATTLE.siege;
+  return men(near(m.foes, t, 170)) <= (men(near(m.army, t, 110)) + t.people / S.townsfolk) * S.odds * 0.7;
 }
 const rank = (plan: GiftKind[], k: BuildingKind): number => { const i = plan.indexOf(k as GiftKind); return i < 0 ? 9 : i; };
 
@@ -200,10 +212,16 @@ function muster(m: Mind, t: Town, urgent: boolean, only?: UnitKind[]): Want | nu
   const stay = urgent && gatesOpen(t) ? 0 : forTurning(m, t);
   // Whoever is away still has a home here, so nobody new comes. Too many away, and the town would never have the people for its next Turning.
   const spare = m.world.config.maxAge > 2 && t.capital && t.age > 0 && t.age < m.world.config.maxAge && !gatesOpen(t) ? homesIn(t) - AGES[t.age + 1].people - 4 : Infinity;
+  // With full stores and no age left to reach, nobody is missed in the fields.
+  const idle = isLong(m) && (m.capital?.age ?? 0) >= m.world.config.maxAge && GOODS.every(g => m.world.players[m.player].goods[g] > 400);
   const stands = t.age >= 3 && mine.filter(c => c.standing).length < standingFor(m);
+  // Riders take the fewest people, so a town that war has emptied could always call up riders and nothing else. An army of riders takes no town, so each kind keeps to its share.
+  const field = (Object.keys(mix) as FieldKind[]), all = field.reduce((n, k) => n + count(k), 0), shares = field.reduce((n, k) => n + mix[k], 0);
+  const plenty = (k: UnitKind): boolean => isLong(m) && !only && !urgent && k in mix && count(k) > (mix[k as FieldKind] / shares) * (all + 1) * 1.25 + 1;
   for (const kind of kinds) {
+    if (plenty(kind)) continue;
     const u = unitAt(kind, t.age);
-    if (t.age < u.age || (countBuildings(t, u.from) === 0 && !hasMounts(world, m.player, kind, t.age)) || t.people < u.men + (urgent ? 4 : kind === 'siege' || t.age === 0 ? 12 : 20) || homesIn(t) < u.men + 4 || t.people - u.men < stay || (!stands && peopleOf(world, t) - t.people + u.men > spare)) continue;
+    if (t.age < u.age || (countBuildings(t, u.from) === 0 && !hasMounts(world, m.player, kind, t.age)) || t.people < u.men + (urgent ? 4 : kind === 'siege' || t.age === 0 || idle ? 12 : 20) || homesIn(t) < u.men + 4 || t.people - u.men < stay || (!stands && peopleOf(world, t) - t.people + u.men > spare)) continue;
     return { cost: musterCost(world, m.player, kind, t.age, stands), body: { type: 'muster', townId: t.id, kind, standing: stands } };
   }
   return null;
@@ -211,7 +229,8 @@ function muster(m: Mind, t: Town, urgent: boolean, only?: UnitKind[]): Want | nu
 
 function captureChoice(m: Mind, t: Town): 'keep' | 'strip' | 'free' {
   if (t.capital || m.mine.length < BALANCE.town.max - 1) return 'keep';
-  return t.layers.length ? 'strip' : 'free';
+  // A ruin is settled again by whoever lost it, and then the war there begins anew. A free town keeps the place. Only a seat is worth more as a ruin, for then nobody can win it back.
+  return t.layers.length && (!severalLeft(m) || m.world.players.some(p => seatOf(m.world, p.id) === t)) ? 'strip' : 'free';
 }
 
 /** The best of some places by lot: pits in reach, trees near by, room for fields, and the enemy far off. */

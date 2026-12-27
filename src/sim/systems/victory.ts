@@ -65,6 +65,11 @@ export function landShare(world: World, team: number): number {
  * ages is short, so there it is open from the start. Otherwise one good quarter of an hour would settle a match of seven.
  */
 export const viewOpens = (world: World): Age => (world.config.maxAge <= 2 ? 0 : world.config.maxAge < BALANCE.victory.longViewAge ? world.config.maxAge : BALANCE.victory.longViewAge);
+const bySides = (world: World, shares: readonly number[]): number => shares[Math.min(new Set(world.players.map(p => p.team)).size, shares.length - 1)];
+/** The share of the map that starts the Long view. It goes by the sides that began, so that nobody's fall moves the goal. */
+export const viewShare = (world: World): number => bySides(world, BALANCE.victory.longViewShare);
+/** The share that keeps it going once it runs. */
+export const viewKeeps = (world: World): number => bySides(world, BALANCE.victory.longViewKeeps);
 /** Whether a side has come far enough to win by the Long view. */
 export const watches = (world: World, team: number): boolean => world.players.some(p => p.alive && p.team === team && (capitalOf(world, p.id)?.age ?? -1) >= viewOpens(world));
 const teamsLeft = (world: World): number[] => [...new Set(world.players.filter(p => p.alive).map(p => p.team))];
@@ -75,7 +80,7 @@ const CLOSE: Record<Clock['how'], (world: World) => Close[]> = {
   conquest: world => { const team = conqueror(world); return team < 0 ? [] : [{ team }]; },
   // Each capital has a clock of its own, because the same eighteen gifts have to last the whole time.
   'deep-roots': world => world.players.filter(p => p.alive).map(p => capitalOf(world, p.id)).filter(isRooted).map(t => ({ team: world.players[t.owner].team, townId: t.id })),
-  'long-view': world => teamsLeft(world).filter(team => watches(world, team) && landShare(world, team) >= BALANCE.victory.longViewShare).map(team => ({ team })),
+  'long-view': world => teamsLeft(world).filter(team => watches(world, team) && landShare(world, team) >= (world.clocks.some(c => c.how === 'long-view' && c.team === team) ? viewKeeps(world) : viewShare(world))).map(team => ({ team })),
 };
 
 function runClocks(world: World, ctx: SimContext): void {
@@ -124,7 +129,7 @@ export function waysOf(world: World, team: number): Ways {
   return {
     conquest: { have: held, need: rivals.length },
     roots: world.config.maxAge < LAST_AGE ? null : { have: Math.min(ALL_GIFTS, best ? giftCount(best) : 0), need: ALL_GIFTS, lastAge: best?.age === LAST_AGE },
-    view: { have: landShare(world, team), need: BALANCE.victory.longViewShare, waits: watches(world, team) ? null : viewOpens(world) },
+    view: { have: landShare(world, team), need: viewShare(world), waits: watches(world, team) ? null : viewOpens(world) },
   };
 }
 

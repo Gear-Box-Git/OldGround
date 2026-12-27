@@ -5,13 +5,13 @@ import { hash2 } from '../sim/core/rng.ts';
 import { allied, atPeace, cellOf, cellX, cellZ, heightAt, inside, TOWN_SPACING } from '../sim/geometry.ts';
 import { lookoutsAllowed } from '../sim/systems/lookouts.ts';
 import { settleCost } from '../sim/systems/ruins.ts';
-import { landShare, watches } from '../sim/systems/victory.ts';
+import { landShare, viewShare, watches } from '../sim/systems/victory.ts';
 import { GOODS, type Company, type Ruin } from '../sim/types.ts';
 import { knownLookouts, knowsRuin, visibleCompanies } from '../sim/view.ts';
 import { canGo } from './army.ts';
 import { near, nearest, power, powerOf, type Mind, type Spot } from './mind.ts';
 import { townsWanted } from './nation.ts';
-import { raceAgainst } from './rivals.ts';
+import { isLong, raceAgainst } from './rivals.ts';
 
 /** Where someone who is to hold a mound stands: on it, or on the way there. */
 export const holds = (c: Company, r: Ruin): boolean => (c.order.type === 'move' ? dist(c.order.march?.x ?? c.order.x, c.order.march?.z ?? c.order.z, r.x, r.z) < 8 : c.order.type === 'hold' && dist(c.x, c.z, r.x, r.z) < 16);
@@ -78,8 +78,8 @@ function ready(m: Mind): boolean {
 /** A tower on the best height near a town, one after another, when timber is not short. */
 function watch(m: Mind): void {
   const { world, player, mine } = m, cost = BALANCE.lookout.cost, goods = world.players[player].goods;
-  const have = world.lookouts.filter(l => l.owner === player), leads = nearLongView(m);
-  if (have.length >= (leads ? lookoutsAllowed(world, player) : Math.floor(mine.length * m.level.lookouts)) || have.some(l => l.progress < 1) || GOODS.some(g => goods[g] < (cost[g as 'timber'] ?? 0) * 3)) return;
+  const have = world.lookouts.filter(l => l.owner === player), leads = nearLongView(m), plenty = isLong(m) && goods.timber > cost.timber * 16;
+  if (have.length >= (leads || plenty ? lookoutsAllowed(world, player) : Math.floor(mine.length * m.level.lookouts)) || have.some(l => l.progress < 1) || GOODS.some(g => goods[g] < (cost[g as 'timber'] ?? 0) * 3)) return;
   if (leads) { reachOut(m); return; }
   let best: Spot | undefined, most = 5;
   for (let i = 0; i < 12; i++) {
@@ -93,13 +93,13 @@ function watch(m: Mind): void {
   if (best) m.say({ type: 'build-lookout', ...best });
 }
 
-/** From this share of the map on, a computer that leads builds its lookouts for the Long view. */
-const WITHIN_REACH = 0.5;
+/** From this part of the winning share on, a computer that leads builds its lookouts for the Long view, in a short match and in a long one. */
+const WITHIN_REACH = [0.83, 0.7];
 /** Metres round a lookout that count when a place for it is judged, and the share of them that has to be new. */
 const LOOKS = 80, NEW = 0.35;
 function nearLongView(m: Mind): boolean {
   const { world } = m, team = world.players[m.player].team, share = landShare(world, team);
-  return watches(world, team) && share >= WITHIN_REACH && !world.players.some(p => p.alive && p.team !== team && landShare(world, p.team) >= share);
+  return watches(world, team) && share >= viewShare(world) * WITHIN_REACH[isLong(m) ? 1 : 0] && !world.players.some(p => p.alive && p.team !== team && landShare(world, p.team) >= share);
 }
 /** A lookout where it would add the most land. It tries a few places each time, so it needs no list of them. */
 function reachOut(m: Mind): void {

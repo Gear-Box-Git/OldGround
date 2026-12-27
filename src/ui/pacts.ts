@@ -6,7 +6,7 @@ import { PACT_REASONS, PACTS } from '../sim/data/pacts.ts';
 import { pactOf, TICKS_PER_SECOND } from '../sim/geometry.ts';
 import type { CommandBody, SimEvent, World } from '../sim/index.ts';
 import { hasMet, isEarly, PACT_KINDS, promisedUntil, tradeLost, type PactKind } from '../sim/systems/pacts.ts';
-import { ALL_GIFTS, keysOf, viewOpens, waysOf, type Ways } from '../sim/systems/victory.ts';
+import { ALL_GIFTS, keysOf, viewKeeps, viewOpens, waysOf, type Ways } from '../sim/systems/victory.ts';
 import { giftCount } from '../sim/town.ts';
 import type { Clock, Player, Why } from '../sim/types.ts';
 import { button, clock, el, listed, setClass, setText, tip } from './dom.ts';
@@ -85,7 +85,7 @@ export class RivalsPanel implements Panel {
     const lines: [string, string, string, number][] = [
       ['Conquest', `${w.conquest.have} of ${w.conquest.need} rival capitals`, `Hold every rival’s first capital for ${V.conquestSeconds / 60} minutes`, w.conquest.have / Math.max(1, w.conquest.need)],
       ...(w.roots ? [['Deep roots', `${w.roots.have} of ${w.roots.need} gifts${w.roots.lastAge ? '' : `, then the ${AGES[6].name}`}`, `Reach the ${AGES[6].name} and keep all eighteen gifts under your capital whole for ${V.deepRootsSeconds / 60} minutes`, w.roots.have / w.roots.need] as [string, string, string, number]] : []),
-      ['Long view', `${Math.floor(w.view.have * 100)}% of the land, of ${Math.round(w.view.need * 100)}%${w.view.waits === null ? '' : `, then the ${AGES[w.view.waits].name}`}`, `${viewOpens(world) > 0 ? `Reach the ${AGES[viewOpens(world)].name} and own` : 'Own'} ${Math.round(w.view.need * 100)}% of the land for ${V.longViewSeconds / 60} minutes. You own what your towns and lookouts see, unless a rival’s town sees it better`, w.view.have / w.view.need],
+      ['Long view', `${Math.floor(w.view.have * 100)}% of the land, of ${Math.round(w.view.need * 100)}%${w.view.waits === null ? '' : `, then the ${AGES[w.view.waits].name}`}`, `${viewOpens(world) > 0 ? `Reach the ${AGES[viewOpens(world)].name} and own` : 'Own'} ${Math.round(w.view.need * 100)}% of the land for ${V.longViewSeconds / 60} minutes${viewKeeps(world) < w.view.need ? `. Once that runs, ${Math.round(viewKeeps(world) * 100)}% keeps it going` : ''}. You own what your towns and lookouts see, unless a rival’s town sees it better`, w.view.have / w.view.need],
     ];
     if (this.mine.children.length !== lines.length) this.mine.replaceChildren(...lines.map(([name, , about]) => tip(el('div', 'way', el('b', '', name), el('span'), el('div', 'bar', el('i'))), () => about)));
     lines.forEach(([, have, , part], i) => { const e = this.mine.children[i]; setText(e.children[1] as HTMLElement, have); (e.querySelector('i') as HTMLElement).style.width = `${Math.min(100, part * 100).toFixed(0)}%`; });
@@ -145,6 +145,9 @@ export class RivalsPanel implements Panel {
         // A match just opened has said this before.
         if (!this.first) game.tell(text, { then: () => { open = true; } });
       };
+      // The next age starts the countdown at once, so there has to be word of it before.
+      const waits = w.view.waits, soon = waits !== null && w.view.have >= w.view.need && world.towns.some(t => t.capital && t.age === waits - 1 && world.players[t.owner].team === team && world.players[me].known.includes(t.id));
+      tell('land', soon, `${name} owns ${Math.floor(w.view.have * 100)}% of the land. When they reach the ${AGES[waits ?? 6].name}, that starts a countdown to victory`);
       tell('view', w.view.waits === null && w.view.have >= w.view.need * 0.85, `${name} owns ${Math.floor(w.view.have * 100)}% of the land. At ${Math.round(w.view.need * 100)}% a countdown to victory starts`);
       const nearly = world.towns.some(t => t.capital && t.age === 5 && world.players[t.owner].team === team && world.players[me].known.includes(t.id) && giftCount(t) >= ALL_GIFTS - 3);
       if (w.roots) tell('roots', nearly, `${name} needs only one more Turning with every gift whole to begin the last countdown`);
