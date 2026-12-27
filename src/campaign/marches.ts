@@ -3,7 +3,7 @@ import { dist } from '../sim/core/dmath.ts';
 import { rand, type RngState } from '../sim/core/rng.ts';
 import { AGES } from '../sim/data/ages.ts';
 import { PEOPLES } from '../sim/data/peoples.ts';
-import { wholeGifts } from './growth.ts';
+import { buildings, wholeGifts } from './growth.ts';
 import { homeOf, landOf, siteFor, type Spot } from './land.ts';
 import { RULES, STAGES } from './stages.ts';
 import type { Chronicle, ChronicleTown, March, NationId } from './types.ts';
@@ -22,9 +22,9 @@ export const seatOf = (c: Chronicle, n: NationId): ChronicleTown | undefined => 
 export const stands = (c: Chronicle, n: NationId): boolean => seatOf(c, n) !== undefined;
 const ids = (c: Chronicle): NationId[] => c.nations.map((_, n) => n);
 
-/** How much a nation is worth in a war: towns, their ages and what lies under them. */
+/** How much a nation is worth in a war: towns, their ages, what stands in them and what lies under them, and what it has found out. */
 export const weight = (c: Chronicle, n: NationId, towns = 99): number =>
-  townsOf(c, n).filter(t => !t.free).sort((a, b) => Number(b.capital) - Number(a.capital) || b.layers.length - a.layers.length).slice(0, towns).reduce((s, t) => s + 1 + t.age * 0.5 + wholeGifts(t.layers) * 0.1, 0);
+  townsOf(c, n).filter(t => !t.free).sort((a, b) => Number(b.capital) - Number(a.capital) || b.layers.length - a.layers.length).slice(0, towns).reduce((s, t) => s + 1 + t.age * 0.5 + wholeGifts(t.layers) * 0.1 + buildings(t) * 0.06, c.nations[n].ideas.length * 0.2);
 
 /** Where strangers land: at the place that the land has for them, or else as near to the player as the match asks. */
 export function landing(c: Chronicle, n: NationId, others: readonly Spot[] = []): Spot | null {

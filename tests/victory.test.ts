@@ -128,3 +128,22 @@ test('a town founded while the clock runs is told to everyone too', () => {
   b.run(10);
   expect(w.players[1].known).toContain(t.id);
 });
+
+test('the longer a war of a Chronicle lasts, the less land settles it', () => {
+  const b = sides(2), w = b.world, W = V.longViewWar, need = (minutes: number): number => { w.tick = minutes * 600; return viewShare(w); };
+  expect(need(0)).toBe(0.6); expect(need(60)).toBe(0.6);
+  w.config.chronicle = { id: 'a', match: 4 };
+  expect(need(0)).toBeCloseTo(0.6 + W.more); expect(need(20)).toBeCloseTo(0.6 + W.more - 20 * W.perMinute); expect(need(200)).toBe(W.least);
+  // And at last the age no longer matters.
+  w.tick = 0; expect(waysOf(w, 0).view.waits).toBe(2); w.config.maxAge = 6;
+  expect(waysOf(w, 0).view.waits).toBe(6); w.tick = W.anyAge * 600; expect(waysOf(w, 0).view.waits).toBeNull();
+  w.config.maxAge = 2; w.tick = 200 * 600;
+  // Late in the war both sides may own enough. Then only the one with more can win.
+  w.towns[0].age = 2;
+  const own = (one: number, two: number): number[] => {
+    for (let i = 0; i < w.land.length; i++) w.land[i] = i < one * w.land.length ? 1 : i < (one + two) * w.land.length ? 2 : 0;
+    w.tick += 10; victory.run!(w, b.ctx);
+    return w.clocks.filter(c => c.how === 'long-view').map(c => c.team);
+  };
+  expect(own(0.5, 0.4)).toEqual([0]); expect(own(0.4, 0.5)).toEqual([1]); expect(own(W.least - 0.03, 0.05)).toEqual([]); expect(own(0.25, 0.25)).toEqual([]);
+});
