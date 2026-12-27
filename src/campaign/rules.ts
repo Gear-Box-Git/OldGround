@@ -57,7 +57,7 @@ function found(c: Chronicle, n: NationId, at: { x: number; z: number }): Chronic
   const town: ChronicleTown = { id: c.nextId++, nation: n, capital: true, since: c.chapters.length + 1, name: freshName(c, [first]), x: at.x, z: at.z, age: 0, layers: [], people: 15 };
   delete nation.gone;
   c.towns.push(town);
-  if (stage.opens > 0) { raise(town, stage.opens, lots(c, 20 + n), true); settle(town, nation.people); }
+  if (stage.opens > 0) { raise(town, stage.opens, lots(c, 20 + n), RULES.care); settle(town, nation.people); }
   return town;
 }
 /** Strangers: a first town where the march points, and from the middle of the story on some more round it. */
@@ -311,7 +311,7 @@ function quietYears(c: Chronicle, next: Stage, rng: RngState, tell: (weight: num
     for (const t of townsOf(c, i)) {
       const to = (t === seat ? next.opens : Math.max(0, next.opens - 1)) as Age, was = t.age;
       sort(t);
-      if (t.age < to) raise(t, to, rng, i > 0 && t === seat);
+      if (t.age < to) raise(t, to, rng, i > 0 && t === seat ? RULES.care : 0);
       if (t.baseHeight === undefined) t.baseHeight = Math.max(map.waterLevel + 2, heightAt(map, t.x, t.z));
       settle(t, t.folk ?? n.people);
       if (i === 0 && t === seat && t.age > was) tell(4, `In the quiet years ${t.name} came into the ${AGES[t.age].name}.`);
