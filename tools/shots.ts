@@ -33,6 +33,17 @@ const SCENES: Record<string, Scene> = {
   meet: g => { SCENES.mine(g); const w = g.world, t = w.towns[0], m = w.companies.find((c: any) => c.kind === 'miners'); w.companies.push({ ...structuredClone(m), id: w.nextId++, owner: 0, homeId: t.id, x: t.x + 20, z: t.z + 36, order: { type: 'counter-dig', tunnelId: w.tunnels[0].id }, state: 'ready' }); for (let i = 0; i < 400 && !(w.tunnels[1] && w.tunnels[0].progress + w.tunnels[1].progress > 0.93); i++) g.skip(1); },
   mouth: g => { SCENES.mine(g); const t = g.world.towns[0]; g.cutTown = null; g.select([]); g.renderer.jump(t.x + 36, t.z + 12); g.renderer.setZoom(110); },
   dig: g => { SCENES.mine(g); const w = g.world, [t, o] = w.towns; w.tunnels = []; t.owner = 1; o.owner = 0; w.companies = w.companies.filter((c: any) => c.kind === 'miners'); const m = w.companies[0]; Object.assign(m, { owner: 0, homeId: o.id, state: 'ready', order: { type: 'hold' } }); w.players[0].known = [t.id, o.id]; g.skip(2); g.select([m.id]); g.cutTown = t.id; },
+  // The moments a match is remembered for, a few seconds after each: `g.moment` is what happened, `g.after` how many seconds ago.
+  moment: g => { const r = g.renderer, draw = r.gl.render; g.draw(0.08); r.gl.render = () => {}; /* Only the last frame is worth drawing. */ for (let i = 0; i < 14; i++) g.draw(0.08);
+    r.events([g.moment], { world: g.world, me: 0, dt: 0, time: r.clock, blend: 1, selected: new Set(), hovered: null, marks: [], cutTown: g.cutTown, burying: null, camera: r.camera, focus: r.focus, zoom: r.zoom }); for (let i = 0; i < g.after * 25; i++) g.draw(0.04); r.gl.render = draw; g.still = true; },
+  'moment-turned': g => { SCENES.bronze(g); g.select([]); const t = g.world.towns[0]; g.moment = { type: 'turning-finished', townId: t.id, to: 1 }; g.after = 8.2; SCENES.moment(g); },
+  'moment-last': g => { SCENES.signal(g); const t = g.world.towns[0]; g.renderer.setZoom(190); g.moment = { type: 'turning-finished', townId: t.id, to: 6 }; g.after = 9.6; SCENES.moment(g); },
+  'moment-fallen': g => { SCENES.bronze(g); g.select([]); const t = g.world.towns[0]; t.owner = 1; g.world.players[0].sight.fill(2); g.moment = { type: 'town-captured', townId: t.id, from: 0, by: 1 }; g.after = 5; SCENES.moment(g); },
+  'moment-broken': g => { SCENES.cut(g); const t = g.world.towns[0]; for (let i = 0; i < 16; i++) g.draw(0.08); t.layers[1].buried[1].broken = true; g.moment = { type: 'gift-lost', townId: t.id, layer: 1, slot: 1, by: 1 }; g.after = 0.8; SCENES.moment(g); },
+  'moment-landmark': g => { SCENES.landmarks(g); const l = g.world.landmarks.at(-1); l.progress = 1; g.renderer.setZoom(120); g.renderer.jump(l.x, l.z); g.moment = { type: 'landmark-finished', landmarkId: l.id }; g.after = 2.6; SCENES.moment(g); },
+  // A land for eight, a kilometre wide: from as high as the camera goes, and close by.
+  wide: g => { g.skip(5); const w = g.world; w.players[0].sight.fill(2); g.select([]); g.renderer.jump(w.map.size * 2, w.map.size * 2); g.renderer.setZoom(520); },
+  near: g => { SCENES.bronze(g); g.select([]); g.renderer.setZoom(62); },
   // One capital through the later ages, on layers it really buried.
   age: g => { const w = g.world, t = w.towns[0], to = g.wanted ?? 3; w.config.maxAge = 6; w.players[1].controller = 'human';
     const rich = () => Object.assign(w.players[0].goods, { grain: 9000, timber: 9000, clay: 9000, metal: 9000 }), set = (kinds: string[]) => kinds.forEach((kind, i) => { t.plots[i] = { kind, progress: 1, health: 300 }; });
@@ -130,7 +141,7 @@ const SEEDS: Record<string, number> = { coast: 9 };
 const asked = process.argv.slice(2);
 /** `--part=2/3` takes every third picture, so that several machines can share the work. */
 const [part, parts] = asked.find(a => a.startsWith('--part='))?.slice(7).split('/').map(Number) ?? [1, 1];
-const some = asked.filter(a => !a.startsWith('--')), names = (some.length ? some : Object.keys(SCENES)).filter((_, i) => i % parts === part - 1);
+const some = asked.filter(a => !a.startsWith('--')), names = (some.length ? some : Object.keys(SCENES).filter(n => n !== 'moment')).filter((_, i) => i % parts === part - 1);
 mkdirSync('shots', { recursive: true });
 const server = await preview({ preview: { port: Number(process.env.PORT ?? 4179), host: '127.0.0.1' }, logLevel: 'error' });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -149,7 +160,7 @@ const take = async (name: string): Promise<void> => {
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate(({ code, table, title, map, seed }) => {
     const o = (window as any).oldground;
-    if (!title) { if (/^(oru|veyle|keth|tamsi)/.test(code)) o.play({ map: 'two-rivers', length: 'short', team: 0, rivals: [{ people: /^oru/.test(code) ? 'veyle' : 'oru', difficulty: 'easy', team: 1 }], people: /^[a-z]+/.exec(code)![0] }, 3); else o.play(seed, undefined, map); document.querySelector('.help')?.remove(); }
+    if (!title) { if (/^(oru|veyle|keth|tamsi)/.test(code)) o.play({ map: 'two-rivers', length: 'short', team: 0, rivals: [{ people: /^oru/.test(code) ? 'veyle' : 'oru', difficulty: 'easy', team: 1 }], people: /^[a-z]+/.exec(code)![0] }, 3); else if (code === 'wide') o.play({ map: 'two-rivers', length: 'whole', team: 0, people: 'oru', rivals: Array.from({ length: 7 }, (_, i) => ({ people: ['veyle', 'keth', 'tamsi', 'oru'][i % 4], difficulty: 'easy', team: i + 1 })) }, 5); else o.play(seed, undefined, map); document.querySelector('.help')?.remove(); }
     const g = o.session; g.paused = true;
     const SCENES: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(table)) SCENES[k] = new Function('SCENES', `return (${v})`)(SCENES);

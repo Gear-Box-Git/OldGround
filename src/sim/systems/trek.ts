@@ -11,7 +11,7 @@ import { PEOPLES } from '../data/peoples.ts';
 import { STEPS, TREK } from '../data/trek.ts';
 import { walks } from '../data/units.ts';
 import { alongLine, allied, atPeace, capitalOf, cellOf, findTown, heightAt, CELL, inside, lineLength, moundFoot, seconds, shapeMound, stepsOf, TICKS_PER_SECOND, TOWN_RADIUS } from '../geometry.ts';
-import { canStand, findPath } from '../path.ts';
+import { canStand, findPath, hasPath } from '../path.ts';
 import { addRoad, addWorksites, fullWalls } from '../spawn.ts';
 import { GOODS, Ground, type BuriedBuilding, type Company, type Goods, type PlayerId, type Town, type World } from '../types.ts';
 import { canSee, knowsTown, landFor, seesTown } from '../view.ts';
@@ -81,7 +81,7 @@ function campProblem(world: World, ctx: SimContext, t: Town, x: number, z: numbe
   if (!canStand(world, ctx, x, z)) return 'No wagon can stand there';
   if (t.capital) return null;
   const home = capitalOf(world, t.owner);
-  return home && !home.trek && !findPath(world, ctx, x, z, home.x, home.z, t.owner) ? 'No cart could reach the capital from there' : null;
+  return home && !home.trek && !hasPath(world, ctx, x, z, home.x, home.z, t.owner) ? 'No cart could reach the capital from there' : null;
 }
 
 /** The nearest place to a point where wagons can make camp, or null. */

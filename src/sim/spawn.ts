@@ -6,7 +6,7 @@ import { unitAt } from './data/units.ts';
 import { boost } from './effects.ts';
 import { clamp, dcos, dist, dsin, TAU } from './core/dmath.ts';
 import { alongLine, cellOf, cellX, cellZ, heightAt, inside, lineLength, moundFoot, PLOTS, shapeMound, stepsOf, WALL_SECTIONS } from './geometry.ts';
-import { canStand, findPath, findWater } from './path.ts';
+import { canStand, findPath, findWater, hasPath } from './path.ts';
 import { nearestWater, quaysOf, raftSpots, waysOf } from './water.ts';
 import { byLandmark } from './town.ts';
 import { newId, noGoods, type SimContext } from './systems/system.ts';
@@ -14,18 +14,30 @@ import { Ground, type Age, type Company, type Good, type PeopleKind, type Road, 
 
 export const fullWalls = (age: Age): number[] => (AGES[age].wall > 0 ? Array<number>(WALL_SECTIONS).fill(AGES[age].wall) : []);
 
-/** With `on`, the town stands on that old mound, and what is buried there is its own. The ruin itself has to be taken away by the caller. */
-export function addTown(world: World, owner: number, x: number, z: number, capital: boolean, people: number, folk: PeopleKind = world.players[owner].people, on?: Ruin): Town {
+/** Every name on the map is taken, and so is every name that a nation is about to bring. */
+function freshName(world: World, names: string[]): string | undefined {
+  const taken = new Set([...world.towns, ...world.ruins, ...world.config.players.flatMap(({ setup }) => [setup?.capital, ...(setup?.towns ?? [])])].map(o => o?.name));
+  for (const of of ['', 'New ', 'Upper ', 'Lower ', 'Far ', 'Little ']) for (const n of names) if (!taken.has(of + n)) return of + n;
+  return undefined;
+}
+
+/**
+ * With `on`, the town stands on that old mound, and what is buried there is its own. The ruin itself has to be taken away by the caller.
+ * With `as`, it stood before the match: on what ground, and whether on an old mound.
+ */
+export function addTown(world: World, owner: number, x: number, z: number, capital: boolean, people: number, folk: PeopleKind = world.players[owner].people, on?: Ruin, as?: { baseHeight?: number; mound?: boolean; steps?: number }): Town {
   const used = world.towns.filter(t => t.folk === folk).length, names = PEOPLES[folk].towns;
+  // On a land with a past, a name that still stands on the map is not given twice.
+  const fresh = world.config.land && freshName(world, names);
   const town: Town = {
-    id: newId(world), owner, folk, name: on?.name ?? names[used % names.length], x, z, baseHeight: on?.baseHeight ?? heightAt(world.map, x, z), capital, age: 0,
+    id: newId(world), owner, folk, name: on?.name ?? fresh ?? names[used % names.length], x, z, baseHeight: on?.baseHeight ?? as?.baseHeight ?? heightAt(world.map, x, z), capital, age: 0,
     layers: on?.layers ?? [], plots: Array(PLOTS).fill(null), worksites: [], people, priority: 'building',
     waiting: noGoods(), walls: [], repairs: 0, free: false, turning: null, resistsUntil: 0, storm: null, hungry: false, studies: [], captor: null,
   };
   // An old mound is what it is, whoever lives on it: no steps below it, and no wagons on it.
-  const ways = waysOf(world, town), rafts = ways?.rafts ?? 0;
-  if (ways?.steps && !on) town.steps = ways.steps;
-  if (ways?.wagons && !on) { town.wagons = true; town.camped = world.tick; }
+  const ways = waysOf(world, town), rafts = ways?.rafts ?? 0, old = on !== undefined || as?.mound === true;
+  if (ways?.steps && !old) town.steps = as?.steps ?? ways.steps;
+  if (ways?.wagons && !old) { town.wagons = true; town.camped = world.tick; }
   shapeMound(world.map, x, z, town.baseHeight, stepsOf(town));
   if (rafts > 0) { town.rafts = raftSpots(world.map, town, rafts); for (const _ of town.rafts) town.plots.push(null); }
   world.towns.push(town);
@@ -154,7 +166,7 @@ export function addCompany(world: World, ctx: SimContext, town: Town, kind: Unit
   let a = ((slot % 8) - 3.5) * 0.3, r = moundFoot(stepsOf(town)) + 4;
   if (!berth) for (let i = 0; i < 40; i++) {
     const ta = a + i * 0.7, tr = r + Math.floor(i / 9) * 7 - (i > 17 ? 16 : 0), x = town.x + dsin(ta) * tr, z = town.z + dcos(ta) * tr;
-    if (inside(world.map, x, z, 4) && canStand(world, ctx, x, z) && findPath(world, ctx, x, z, town.x, town.z, town.owner)) { a = ta; r = tr; break; }
+    if (inside(world.map, x, z, 4) && canStand(world, ctx, x, z) && hasPath(world, ctx, x, z, town.x, town.z, town.owner)) { a = ta; r = tr; break; }
   }
   const company: Company = {
     id: newId(world), owner: town.owner, kind, gear: town.age, name: `${NUMBERS[n % NUMBERS.length]} ${town.name} ${u.name}`, homeId: town.id, standing,
@@ -169,7 +181,7 @@ export function addCompany(world: World, ctx: SimContext, town: Town, kind: Unit
 }
 
 /** Where new boats lie: off a pier, clear of the boats already there, facing out. */
-function berthFor(world: World, town: Town): { x: number; z: number; fx: number; fz: number } | null {
+export function berthFor(world: World, town: Town): { x: number; z: number; fx: number; fz: number } | null {
   const quays = quaysOf(world.map, town);
   let best: { x: number; z: number; fx: number; fz: number } | null = null, most = -1;
   for (const q of quays) for (const out of [6, 14, 22]) for (const side of [0, 10, -10]) {

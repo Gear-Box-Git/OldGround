@@ -63,7 +63,7 @@ export class BorderLayer implements Layer {
 const known = (view: View, l: number[]): boolean => { for (let i = 0; i < l.length; i += 8) if (sightAt(view.world, view.me, l[i], l[i + 1]) > 0) return true; return false; };
 
 /** Closed outlines of a player's land, from a smoothed copy so single cells make no rags. */
-function outline(world: World, land: Uint8Array, player: number): number[][] {
+export function outline(world: World, land: Uint8Array, player: number): number[][] {
   const n = world.map.size, w = n + 2, f = new Float32Array(w * w);
   for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
     let sum = 0, k = 0;

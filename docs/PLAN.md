@@ -38,15 +38,7 @@ Paths are under `src` unless they start with `tools`, `tests`, `electron` or `.g
 
 ## Stage 2
 
-K, L and M of the first plan are now the ten areas below. The [foundations](ARCHITECTURE.md#how-stage-2-plugs-in) are on `main`: the types, commands, events and data that they share. What each still has to fill in:
-
-- **Below ground:** nobody can steal a gift. They can be read, and miners and heavy guns can break them.
-- **On the land:** done. Ruins, lookouts and rare goods.
-- **Peoples:** all four have their own way to play: Oru and Veyle by the sea, Keth up a mountainside, and Tamsi in wagons that move.
-- **Ages:** done. Four to seven have their own units, buildings, rules and looks.
-- **Water:** done. Docks, trade ships, war boats and blockades.
-- **Rivals:** done. Pacts and three ways to win.
-- **Setting up:** done. People, land, length, rivals, strengths and sides.
+K, L and M of the first plan are now the ten areas below. The [foundations](ARCHITECTURE.md#how-stage-2-plugs-in) are on `main`: the types, commands, events and data that they share. All ten are done and on `main`. The table stays for who knows which files.
 
 | # | Area | Owns | Starts | Issue |
 | --- | --- | --- | --- | --- |
@@ -84,3 +76,49 @@ Speed, saves, tests and releases (I) go on through the whole stage.
 - A player who knows the three-age match can play the whole game without reading anything outside it, in every window size we support. (2.9)
 - Over 200 matches no people wins more than 57% or fewer than 43%, all three ways to win happen, and testers finish matches wanting another. (2.10)
 - A seven-age match lasts 45 to 60 minutes, saves and loads at any point, and runs as fast as the short one.
+
+## Stage 3
+
+The game is all there on one machine. Now it gets its campaign, is played together, and becomes good enough to give to anyone. The [groundwork](ARCHITECTURE.md#how-stage-3-plugs-in) for the Chronicle is on `main`. The issues say what is in each area.
+
+| # | Area | Owns | Starts | Issue |
+| --- | --- | --- | --- | --- |
+| 3.1 | The Chronicle: rules and what carries over | `src/campaign`, `app/saves.ts`, `tools/chronicle.ts`, `tests/campaign.test.ts` | now | [#15](https://github.com/Gear-Box-Git/OldGround/issues/15) |
+| 3.2 | The Chronicle: map, story and flow | `app/chronicle.ts`, `ui/chronicle.ts`, `ui/chronicle-words.ts`, `ui/chronicle.css`, `render/slab.ts`, `campaign/picture.ts`, `tools/story.ts`, `tests/chronicle-map.test.ts`. In `app/main.ts` and `ui/story.ts` only the lines that lead in and out | now | [#76](https://github.com/Gear-Box-Git/OldGround/issues/76) |
+| 3.3 | Multiplayer between separate PCs | `src/net`, `app/together.ts`, `ui/together.css`, `electron/wires.ts`, `tools/together.ts`, the network tests | now | [#11](https://github.com/Gear-Box-Git/OldGround/issues/11) |
+| 3.4 | Music and sound | `src/audio`, `ui/sound.ts`, `tools/listen*`, `tests/{audio,music}.test.ts` | now | [#77](https://github.com/Gear-Box-Git/OldGround/issues/77) |
+| 3.5 | Opponents and balance | `src/ai`, all numbers in `sim/data`, `tools/{balance,match,matches}.ts` | now | [#4](https://github.com/Gear-Box-Git/OldGround/issues/4) |
+| 3.6 | How it looks | `src/render` except `slab.ts`, `tools/shots.ts` | now | [#6](https://github.com/Gear-Box-Git/OldGround/issues/6) |
+| 3.7 | The first hour, and one interface | `ui` except files other areas own, `app/{main,input,boxes,settings}.ts`, `index.html`, `tools/{ui,learn,try}.ts` | now | [#7](https://github.com/Gear-Box-Git/OldGround/issues/7) |
+| 3.8 | Speed, trust and release 1.0 | `app/{match,crash,version}.ts`, `electron` except `wires.ts`, `.github`, `tools/{bench,frames,soak}.ts`, `docs/releases` | now | [#10](https://github.com/Gear-Box-Git/OldGround/issues/10) |
+| 3.9 | Playing the whole game | nothing of its own. Faults are fixed where they are | after 3.1 to 3.7 | [#78](https://github.com/Gear-Box-Git/OldGround/issues/78) |
+
+**What waits for what**
+
+- 3.1 to 3.8 can go on side by side. 3.2 builds on a sample story until the rules of 3.1 are there, and the two meet at `ChronicleRules`.
+- The last part of 3.5, the balance of a Chronicle, waits for 3.1. The last part of 3.7, its lessons and its place in the title, waits for 3.2.
+- 3.9 starts when 3.1 to 3.7 are on `main`. The release of 1.0 in 3.8 waits for 3.9.
+- With fewer hands, start with 3.1, 3.2, 3.3 and 3.5. They hold the most that is unknown.
+
+**How the areas stay out of each other's way**
+
+- Everything said for stage 2 still holds. `types.ts` and the rest of the contract change only by a `contract:` pull request.
+- `app/main.ts` belongs to 3.7. 3.2 and 3.3 bring their screens in files of their own and add a line or two there.
+- The rules in `sim/systems` are nobody's own now. Whoever finds a fault there fixes it in a small pull request with a test.
+- Numbers in `sim/data` belong to 3.5. Who needs another number for a fix asks there, or says so in the pull request.
+- Raising `WORLD_VERSION` makes every saved match unreadable, and people have saves now. Do it only when there is no other way, together with 3.8, and add to `UPDATES` in `app/match.ts` what brings an older world up to date, or `tests/old-saves.test.ts` fails. It must never cost anyone a Chronicle.
+- A change that three-age or seven-age matches can feel comes with `npm run balance` before and after.
+
+**Stage 3 is done when**
+
+A new player can download the game, learn it, and play full matches and the campaign from start to finish without serious faults. In detail:
+
+- Computers play 20 Chronicles to the end without a fault, no match of the seven is decided before it begins, and by the seventh the map shows towns, ruins and veterans from most of the matches before it. (3.1)
+- A player who has finished the first match can start a Chronicle, understand the map without help, play all seven, close the game at any point and find everything as it was, in every window size we support. (3.2)
+- Eight players finish a match of seven ages in step on separate machines or the nearest thing we have, a match can be saved and gone on with, and somebody who has never opened a port knows what to do. (3.3)
+- Every sound has been checked and none clips or grates, each age and each mood of a match can be told apart by ear, and an hour of music does not repeat itself audibly. (3.4)
+- Each level beats the one below it in 65 to 85 of 100 matches, no pair of peoples is worse than 60 to 40, and testers who won on one level lose a close match on the next. (3.5)
+- The pictures of every age and people stand beside the concept pictures without looking like a different game, and a battle of 40 companies a side is no slower than before. (3.6)
+- A tester who has never seen the game wins the first match, then an easy one, and starts a third without asking anything, in every window size we support. (3.7)
+- A match of eight at seven ages holds 60 frames a second on an ordinary laptop, a night of matches ends without a fault, and 1.0 is out and was played on Windows before it was published. (3.8)
+- A whole Chronicle and ten full matches of different kinds are played from start to finish with no serious fault left open. (3.9)

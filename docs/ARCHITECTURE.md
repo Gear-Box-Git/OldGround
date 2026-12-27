@@ -34,6 +34,7 @@ These files are shared by every area. Change them only in a small pull request o
 - `src/sim/systems/system.ts`, `src/sim/geometry.ts`, `src/sim/index.ts`
 - `src/sim/effects.ts` and `src/sim/data/effects.ts`: how anything changes a number for one nation
 - `src/render/view.ts`, `src/ui/panel.ts`, `src/ui/offers.ts`, `src/net/turns.ts`
+- `src/campaign/types.ts`: the Chronicle between two matches, and `ChronicleRules`
 
 Adding a field, a command or an event is cheap. Changing what one means is not.
 
@@ -61,6 +62,25 @@ Units are metres, seconds and people. +x is east, +z is south, and models face +
 - **Victory countdowns.** Each way to win has one function in `victory.ts` that says which teams are close to it now. Starting, stopping, telling everyone and winning are the same for all.
 - **Friend, stranger or enemy.** Any pact is peace, but only an alliance shares gates, land and bread. Ask `atPeace` before anything that does harm: orders to attack, tunnels, fires, bombs. Ask `allied` before anything that friends share.
 - **Ages in a match.** `MatchConfig.maxAge` is 2 in the matches we ship and 6 in the whole game. `npm run match -- 1 60 6` and `npm run balance -- --ages 6` play all seven.
+
+## How stage 3 plugs in
+
+```
+ Chronicle ──matchFor──► MatchConfig ──createWorld──► world ──play──► world
+     ▲                   (land, ruins, players[].setup)                │
+     └──────────────────────── after ◄── Remains ◄──── remains ────────┘
+```
+
+- **A Chronicle is plain data and holds no world** (`src/campaign/types.ts`). It keeps towns, roads, ruins, veterans and chapters, so a story of seven evenings can outlive a version of the game that no longer opens old matches. It has a version of its own.
+- **One land for all seven matches.** `MatchConfig.land` is a seed and the people that each starting place is shaped for. Nothing else decides its hills, rivers and pits: not who plays, how many, for how many ages, nor what stands on it. Ask `landFor` for it to draw the map between matches. The land is made with old mounds in place. The first match can leave `ruins` out and use them. From then on the Chronicle keeps the list and hands it in.
+- **What stands before the match** comes through `Setup`: a capital anywhere on the land, more `towns` with their layers and buildings, `roads` and companies with their gear, and through `MatchConfig.ruins` and `pacts`. Give a town or a ruin its `baseHeight`, because it may stand where the land has a mound. A town settled on an old mound says so with `mound`.
+- **Nations without a part in a match** keep their seat, so a nation has one number and one colour through all seven. `role: 'aside'` leaves its towns standing, at peace with all and out of every count. `role: 'away'` leaves nothing of it. Both have `alive: false`, so whoever asks for `alive` need not know about them. `MatchConfig.mapped` says that everyone knows the land from before.
+- **What a match leaves** is read by `remains(world)`. It only reports. What of it counts, and what becomes of towns whose nation was not there, is for `ChronicleRules.after`.
+- **`ChronicleRules`** is where rules and screens meet. The screens can be built on `sampleChronicle()` before the rules are there.
+- **The map between matches** is drawn by `Slab` (`render/slab.ts`) from the world that `pictureOf` makes of a Chronicle. A town, ruin or road needs nothing more to be on it. Places on the map are shorter than on the land: ask `place`.
+- **`MatchConfig.chronicle`** says which match of which story a world is, so a save finds its way back. The rules of the match never read it.
+- **Chronicles are saved apart from matches**, in `DatabaseChronicles` (`app/saves.ts`). Clearing up automatic saves cannot reach them.
+- **A new strength for computers** is a word in `DIFFICULTIES` (`sim/types.ts`) and a row in `LEVELS`. The compiler shows what else has to know it.
 
 ## Adding things
 
@@ -91,5 +111,7 @@ What a player may know comes from `src/sim/view.ts`. Bots, renderer and interfac
 - `npm run maps -- [map] [players] [seeds]` draws maps from above into `shots/maps` and measures how far each start is from pits, rare goods, old mounds and rivals.
 - `npm run balance -- [matches]` plays many matches at once and reports length, winners, ages, roads and gifts. Run it before and after a change to numbers. `--set long` and the other sets in the file are what we judge the game by, and `[balance long,four]` in a commit message lets GitHub play them.
 - `npm run bench -- 40 --late` times a war of the last age with computers giving the orders.
+- `npm run story -- [size]` plays the Chronicle's screens from the first page to the last, closes the game on the way, and opens each at every window size.
+- `npm run night -- 40` plays whole matches of every kind, saves and opens each several times, and fails when a copy goes its own way or a world holds nonsense. `[night]` in a commit message on a branch plays 500 on GitHub, 100 of them on Windows.
 - Decisions the design leaves open are recorded in [DECISIONS.md](DECISIONS.md).
 - The design and its pictures live outside this repository. Threads of this project find copies of the pictures in the project's files under `concept/`.

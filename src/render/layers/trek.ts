@@ -11,7 +11,7 @@ import { wagon } from '../models/ages/heights.ts';
 import { figure, horse, soldier, worker } from '../models/figures.ts';
 import { TEAMS } from '../palette.ts';
 import { Pool } from '../pool.ts';
-import type { Layer, View } from '../view.ts';
+import { Glide, type Layer, type View } from '../view.ts';
 
 const { gap: GAP, file: FILE } = TREK;
 const p = { x: 0, z: 0 }, ahead = { x: 0, z: 0 };
@@ -22,6 +22,8 @@ export class TrekLayer implements Layer {
   private readonly horses: Pool;
   private readonly riders: Pool;
   private readonly people: Pool;
+
+  private readonly glide = new Glide();
 
   constructor() {
     const posed = { posed: true }, mat = landMaterial(posed), still = landMaterial();
@@ -37,12 +39,13 @@ export class TrekLayer implements Layer {
   }
 
   update(view: View): void {
-    const { world, me, blend, time } = view, all = [...Object.values(this.wagons), this.horses, this.riders, this.people];
+    const { world, me, time } = view, all = [...Object.values(this.wagons), this.horses, this.riders, this.people];
     for (const q of all) { q.begin(); q.lod(view.zoom > 230); }
+    this.glide.keep(id => world.towns.some(t => t.id === id && t.trek));
     for (const t of world.towns) {
       const k = t.trek;
       if (!k || k.at < 0) continue;
-      const cloth = TEAMS[t.owner].cloth, n = pairsOf(t), long = lineLength(k.line), rolls = k.robbed === 0, now = k.at + (rolls ? (blend - 1) * 0.26 : 0), beat = rolls ? time * 5 : 0;
+      const cloth = TEAMS[t.owner].cloth, n = pairsOf(t), long = lineLength(k.line), rolls = k.robbed === 0, now = this.glide.at(view, t.id, k.at), beat = rolls ? time * 5 : 0;
       const place = (back: number, side: number): { x: number; y: number; z: number; ry: number } | null => {
         // The town is where the middle of the column is. At the start they come out of the ring one after another, and at the end they close up.
         const at = Math.max(0.2, Math.min(long - 0.2, now - back));

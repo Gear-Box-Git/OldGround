@@ -7,6 +7,7 @@
  */
 import type { BufferGeometry } from 'three';
 import { Kit, TEAM } from '../kit.ts';
+import type { UnitKind } from '../../sim/types.ts';
 import { STUFF as S } from '../palette.ts';
 
 export const LOADS = ['hoe', 'axe', 'pick', 'sack', 'logs', 'clay', 'none'] as const;
@@ -98,8 +99,8 @@ export function soldier(kind: 'spears' | 'archers' | 'riders' | 'miners'): Buffe
 }
 
 /** Cloth starts at the pole and waves more towards its loose end, so it is cut into strips. */
-/** `standing` troops carry one with a gold bar across the top and a fringe. */
-export function banner(standing = false): BufferGeometry {
+/** `standing` troops carry one with a gold bar across the top and a fringe. `sign` is painted on it, and says from afar what marches under it. */
+export function banner(standing = false, sign: UnitKind | null = null): BufferGeometry {
   const k = new Kit(3), cuts = 6, wide = 1.75; k.vary = 0;
   k.drum(0.055, 0.045, 4.2, 6, S.wood).ball(0.11, S.gold, { y: 4.25 }, 1, 4);
   for (let i = 0; i < cuts; i++) {
@@ -107,6 +108,17 @@ export function banner(standing = false): BufferGeometry {
     k.cloth([[[a, 4.05, 0], [a, 3.0, 0], [b, 3.0, 0], [b, 4.05, 0]]], TEAM);
     if (standing) for (const y of [3.98, 2.86]) k.cloth([[[a, y + 0.14, 0], [a, y, 0], [b, y, 0], [b, y + 0.14, 0]]], S.gold);
   }
+  // A sign for the trade of the company, in linen on both sides of the cloth.
+  const at = wide * 0.5 + 0.05, bar = (x: number, y: number, x2: number, y2: number, thick = 0.11): void => {
+    const dx = x2 - x, dy = y2 - y, l = Math.hypot(dx, dy), ox = (-dy / l) * thick * 0.5, oy = (dx / l) * thick * 0.5;
+    for (const z of [-0.03, 0.03]) k.cloth([[[at + x + ox, 3.52 + y + oy, z], [at + x - ox, 3.52 + y - oy, z], [at + x2 - ox, 3.52 + y2 - oy, z], [at + x2 + ox, 3.52 + y2 + oy, z]]], S.linen);
+  };
+  const path = (points: [number, number][], thick?: number): void => points.slice(1).forEach(([x, y], i) => bar(points[i][0], points[i][1], x, y, thick));
+  if (sign === 'spears') { bar(0, -0.36, 0, 0.2); path([[-0.17, 0.1], [0, 0.38], [0.17, 0.1]], 0.13); }
+  else if (sign === 'archers') { path([[-0.12, -0.36], [0.14, -0.2], [0.22, 0], [0.14, 0.2], [-0.12, 0.36]]); bar(-0.12, -0.36, -0.12, 0.36, 0.05); bar(-0.38, 0, 0.42, 0, 0.09); }
+  else if (sign === 'riders') path([[-0.2, -0.34], [-0.3, 0.02], [-0.18, 0.28], [0, 0.36], [0.18, 0.28], [0.3, 0.02], [0.2, -0.34]], 0.14);
+  else if (sign === 'siege') { path([0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => [Math.sin(i * 0.785) * 0.33, Math.cos(i * 0.785) * 0.33])); bar(-0.3, 0, 0.3, 0, 0.08); bar(0, -0.3, 0, 0.3, 0.08); }
+  else if (sign === 'miners') { bar(0, -0.38, 0, 0.26); path([[-0.36, 0.08], [-0.16, 0.27], [0.16, 0.27], [0.36, 0.08]], 0.12); }
   return k.geometry();
 }
 

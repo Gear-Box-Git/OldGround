@@ -30,6 +30,8 @@ export interface Bot {
   readonly player: PlayerId;
   /** Called every tick. Most calls return nothing. */
   think(world: World, ctx: SimContext): CommandBody[];
+  /** The same in parts, so that the screen can draw in between. The world must not change until it is done. */
+  thoughts(world: World, ctx: SimContext): Generator<void, CommandBody[], void>;
 }
 
 /** Everything that a search for a way depends on. Ways found before are good for as long as this stays the same. */
@@ -40,7 +42,8 @@ export function createBot(player: PlayerId, difficulty: Difficulty): Bot {
   let lie = '';
   return {
     player,
-    think(world, ctx) {
+    think(world, ctx) { const t = this.thoughts(world, ctx); for (;;) { const p = t.next(); if (p.done) return p.value; } },
+    *thoughts(world, ctx) {
       if ((world.tick + player * 7) % pause !== 0 || world.outcome || !world.players[player].alive) return [];
       const out: CommandBody[] = [], now = lieOfTheLand(world);
       if (now !== lie) { spots.clear(); lie = now; }
@@ -49,7 +52,7 @@ export function createBot(player: PlayerId, difficulty: Difficulty): Bot {
         can: body => checkCommand(world, { ...body, player } as Command, ctx) === null,
         say(body) { if (!this.can(body)) return false; out.push(body); return true; },
       };
-      for (const part of PARTS) part(mind);
+      for (const part of PARTS) { part(mind); yield; }
       return out;
     },
   };
