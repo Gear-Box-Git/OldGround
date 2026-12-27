@@ -40,6 +40,9 @@ test('automatic saves stay few, and always reach back a while', () => {
   // Only the latest few matches keep theirs.
   for (const [i, m] of ['two', 'three', 'four'].entries()) { const now = row(m, 150, 20000 + i), gone = new Set(spare(kept, now)); kept = [...kept.filter(a => !gone.has(a.id)), now]; }
   expect(new Set(kept.filter(a => a.kind === 'auto').map(a => a.match))).toEqual(new Set(['two', 'three', 'four']));
+  // Another version's saves stay, for anyone who goes back to it.
+  const other = { ...row('older', 900, 1), world: 0 };
+  expect(spare([other, ...kept], row('five', 150, 30000))).not.toContain(other.id);
 });
 
 test('going back to an older save never overwrites what was played since', async () => {
