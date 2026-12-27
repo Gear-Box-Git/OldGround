@@ -39,7 +39,7 @@ export const severalLeft = (m: Mind): boolean => new Set(m.world.players.filter(
 export const isLong = (m: Mind): boolean => m.world.config.maxAge > 2 || severalLeft(m);
 
 /** TRIAL. */
-const OFF = 'b';
+const OFF = 'c';
 export const trial = (m: Mind, k: string): boolean => isLong(m) || !OFF.includes(k);
 
 export function runRivals(m: Mind): void {
