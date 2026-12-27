@@ -4,7 +4,7 @@ A real-time strategy game on a land that remembers every town you ever built on 
 
 Build a nation from reed huts, push your border, and lead companies that march on bread. Each new age is built on top of the last one: choose three buildings to bury, and they keep working for you from under the ground.
 
-**[Download 0.3.0 for Windows](https://github.com/Gear-Box-Git/OldGround/releases/tag/v0.3.0)**, the latest finished version: the `.exe` runs on its own, and the `.zip` holds the same game in a folder.
+**[Download 0.3.1 for Windows](https://github.com/Gear-Box-Git/OldGround/releases/tag/v0.3.1)**, the latest finished version: the `.exe` runs on its own, and the `.zip` holds the same game in a folder.
 
 Windows may warn you that the publisher is unknown, because the game is not signed. Choose *More info*, then *Run anyway*.
 
