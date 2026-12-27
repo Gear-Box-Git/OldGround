@@ -55,7 +55,7 @@ function mouthsFor(world: World, town: Town): number {
 /** An enemy company stands so near that nobody dares to work there. */
 export function isRaided(world: World, town: Town, s: { x: number; z: number }): boolean {
   for (const c of world.companies) {
-    if (c.owner === town.owner || c.state === 'broken' || c.state === 'mustering') continue;
+    if (c.owner === town.owner || c.scouts || c.state === 'broken' || c.state === 'mustering') continue;
     if (dist(c.x, c.z, s.x, s.z) < BALANCE.raidReach && !allied(world, c.owner, town.owner)) return true;
   }
   return false;

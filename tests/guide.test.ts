@@ -21,9 +21,12 @@ function follow(minutes: number, pause = 30): { times: Record<string, number>; m
     if (w.tick % pause || step >= STEPS.length) continue;
     const id = current(l, step)!.id, t = w.towns.find(t => t.owner === 0 && t.capital);
     if (!t) break;
-    const mine = w.companies.filter(c => c.owner === 0 && c.state !== 'broken' && c.state !== 'mustering'), companyIds = mine.map(c => c.id);
+    const mine = w.companies.filter(c => c.owner === 0 && !c.scouts && c.state !== 'broken' && c.state !== 'mustering'), companyIds = mine.map(c => c.id);
     const put = (kind: Extract<CommandBody, { type: 'build' }>['kind']): boolean => send({ type: 'build', townId: t.id, plot: t.plots.indexOf(null), kind });
     const call = (kind: UnitKind): boolean => send({ type: 'muster', townId: t.id, kind, standing: false });
+    // Told once, a player goes on to the next smoke, and sends the scouts home after the last.
+    const eyes = w.companies.find(c => c.owner === 0 && c.scouts && c.state === 'ready' && c.order.type === 'hold'), smoke = eyes && [...w.map.finds!].sort((a, b) => dist(a.x, a.z, eyes.x, eyes.z) - dist(b.x, b.z, eyes.x, eyes.z))[0];
+    if (eyes && (id === 'scouts' || times.scouts)) { if (!smoke) send({ type: 'send-home', companyIds: [eyes.id] }); else if (dist(smoke.x, smoke.z, eyes.x, eyes.z) > 12) send({ type: 'move', companyIds: [eyes.id], x: smoke.x, z: smoke.z, fx: 0, fz: 1, queue: false }); }
     if (id === 'look') l.seen.moved = true;
     else if (id === 'town') l.selected = new Set([t.id]);
     else if (id === 'cut') l.seen.cut = true;
@@ -42,7 +45,7 @@ function follow(minutes: number, pause = 30): { times: Record<string, number>; m
       const out = [...Array(60).keys()].map(i => ({ x: t.x + Math.sin(i + w.tick / 300) * (100 + i * 3), z: t.z + Math.cos(i + w.tick / 300) * (100 + i * 3) })).find(p => p.x > 20 && p.z > 20 && p.x < 490 && p.z < 490 && w.land[cellOf(w.map, p.x, p.z)] === 0 && w.map.ground[cellOf(w.map, p.x, p.z)] < 3);
       if (out && mine.every(c => c.order.type === 'hold' && dist(c.x, c.z, out.x, out.z) > 20)) send({ type: 'move', companyIds, ...out, fx: 1, fz: 0, queue: false });
     } else if (id === 'army' || id === 'win') {
-      const siege = w.companies.filter(c => c.owner === 0 && c.kind === 'siege').length, all = w.companies.filter(c => c.owner === 0).length;
+      const siege = w.companies.filter(c => c.owner === 0 && c.kind === 'siege').length, all = w.companies.filter(c => c.owner === 0 && !c.scouts).length;
       if (id === 'army' && mine.some(c => c.order.type === 'hold' && dist(c.x, c.z, t.x, t.z) > 60)) send({ type: 'move', companyIds, x: t.x, z: t.z + 45, fx: 0, fz: 1, queue: false });
       if (peopleOf(w, t) >= homesIn(t) && t.plots.every(p => !p || p.progress >= 1)) put('house');
       if (siege < 2) call('siege'); else if (all < 10) { if (!call('spears')) call('archers'); }

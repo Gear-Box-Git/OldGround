@@ -154,3 +154,9 @@ export function addCompany(world: World, ctx: SimContext, town: Town, kind: Unit
   world.companies.push(company);
   return company;
 }
+
+/** The handful that every nation starts with. They are nobody's farmers yet, so they need no homes until they come back. */
+export function addScouts(world: World, ctx: SimContext, town: Town): Company {
+  const { men, frontage } = BALANCE.scouts;
+  return Object.assign(addCompany(world, ctx, town, 'spears', true, 0), { name: `${town.name} Scouts`, scouts: true, men, maxMen: men, frontage });
+}

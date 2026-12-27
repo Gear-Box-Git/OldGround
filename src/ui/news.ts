@@ -63,7 +63,7 @@ export class NewsPanel implements Panel {
     }
     // Says so when enemies walk onto your land, at most every twenty seconds.
     if (world.tick - this.warned < 200) return;
-    const raider = visibleCompanies(world, me).find(c => world.players[c.owner].team !== team && c.state !== 'broken' && world.land[cellOf(world.map, c.x, c.z)] === me + 1);
+    const raider = visibleCompanies(world, me).find(c => world.players[c.owner].team !== team && c.state !== 'broken' && !c.scouts && world.land[cellOf(world.map, c.x, c.z)] === me + 1);
     if (!raider) return;
     this.warned = world.tick;
     const near = world.towns.filter(t => t.owner === me).sort((a, b) => dist(a.x, a.z, raider.x, raider.z) - dist(b.x, b.z, raider.x, raider.z))[0];
@@ -72,7 +72,7 @@ export class NewsPanel implements Panel {
 
   events(events: readonly SimEvent[], game: Game): void {
     const { world, me } = game, town = (id: number) => world.towns.find(t => t.id === id), ours = (id: number): boolean => town(id)?.owner === me;
-    const name = (id: number): string => town(id)?.name ?? 'A town', at = (id: number): Spot | undefined => town(id), bad = true;
+    const name = (id: number): string => town(id)?.name ?? 'A town', at = (id: number): Spot | undefined => town(id), team = (id: number): number => world.players[id].team, bad = true;
     for (const e of events) switch (e.type) {
       case 'rejected': if (e.player === me) this.say(game, e.reason, { bad }); break;
       case 'turning-finished': if (ours(e.townId)) this.say(game, `${name(e.townId)} has reached the ${AGES[e.to].name}`, { at: at(e.townId) }); break;
@@ -86,6 +86,13 @@ export class NewsPanel implements Panel {
       case 'capture-decided': {
         if (e.by === me) this.say(game, e.choice === 'keep' ? `You keep ${name(e.townId)}. Its people resist for a while` : e.choice === 'free' ? `${name(e.townId)} is free, and shares its sight with you` : 'The town is stripped. Its gifts are on their way home', { at: at(e.townId) });
         else if (e.choice === 'strip') { const r = world.ruins.find(r => r.id === e.ruinId); if (r && world.players[me].sight[cellOf(world.map, r.x, r.z)]) this.say(game, `${world.players[e.by].name} left ${r.name} in ruins`, { at: { x: r.x, z: r.z } }); }
+        break;
+      }
+      case 'found': {
+        const place = { at: { x: e.x, z: e.z } };
+        if (e.by === me) this.say(game, e.kind === 'family' ? `A family of ${e.amount} joins you` : `${e.amount} ${e.kind} found and carried to your store`, place);
+        if (e.by === me && !world.map.finds?.length && world.companies.some(c => c.owner === me && c.scouts)) this.say(game, 'That was the last smoke. Send your scouts home, and they join the workers', { then: () => game.select(world.companies.filter(c => c.owner === me && c.scouts).map(c => c.id)) });
+        else if (e.by !== me && world.players[e.by].team !== team(me)) this.say(game, 'A smoke has gone out. A rival was there first', place);
         break;
       }
       case 'depot-built': if (e.owner === me) { const d = world.depots.find(d => d.id === e.depotId); this.say(game, 'The camp is ready. Bread for the army waits there', { at: d && { x: d.x, z: d.z } }); } break;

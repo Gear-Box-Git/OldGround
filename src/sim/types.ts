@@ -55,10 +55,27 @@ export interface MapState {
   deposits: Deposit[];
   /** One start per player. */
   starts: { x: number; z: number }[];
+  /** What nobody has found yet. Only in matches with scouts. */
+  finds?: Find[];
 }
 
 /** Clay or metal in the ground, or a rare good. Timber comes from forest and grain from open grass. */
 export interface Deposit { id: EntityId; good: Good | Rare; x: number; z: number }
+
+/**
+ * Something worth walking to: a family that will join, or goods someone left. Its
+ * smoke is seen from everywhere, but what it is only by whoever has been in sight
+ * of it. The first to stand there alone for a while has it (systems/finds.ts).
+ */
+export interface Find {
+  id: EntityId;
+  kind: 'family' | Good;
+  /** People who join, or goods. */
+  amount: number;
+  x: number; z: number;
+  /** Who stands there now, and for how many ticks. */
+  claim: { by: PlayerId; ticks: number } | null;
+}
 
 // ---------------------------------------------------------------- players
 
@@ -237,6 +254,8 @@ export interface Company {
   /** Town its people came from, and go back to. */
   homeId: EntityId;
   standing: boolean;
+  /** A handful sent to look round. They live off the land, take no town and stop no work. */
+  scouts?: boolean;
   men: number;
   maxMen: number;
   /** Damage taken by the next man to fall, 0 to 1. */
@@ -302,6 +321,8 @@ export interface MatchConfig {
   map: MapKind;
   /** Last age anyone can reach. 2 makes the 20-minute match. */
   maxAge: Age;
+  /** Everyone starts with scouts, and there are finds on the land. */
+  scouts?: boolean;
   players: { name: string; people: PeopleKind; team: number; controller: 'human' | 'computer'; difficulty: 'easy' | 'fair' | 'hard'; setup?: Setup }[];
   /** Old mounds on the map: the campaign's ruins. */
   ruins?: { name: string; x: number; z: number; layers: Layer[] }[];

@@ -2,6 +2,7 @@
 import type { CommandType, Handler } from '../commands.ts';
 import { combat } from './combat.ts';
 import { economy } from './economy.ts';
+import { finds } from './finds.ts';
 import { landmarks } from './landmarks.ts';
 import { movement } from './movement.ts';
 import { pacts } from './pacts.ts';
@@ -15,7 +16,7 @@ import { towns } from './towns.ts';
 import { tunnels } from './tunnels.ts';
 import { victory } from './victory.ts';
 
-export const SYSTEMS: readonly System[] = [towns, economy, roads, supply, movement, combat, siege, tunnels, sight, study, landmarks, pacts, victory];
+export const SYSTEMS: readonly System[] = [towns, economy, roads, supply, movement, combat, siege, tunnels, sight, study, finds, landmarks, pacts, victory];
 
 ALL.push(...SYSTEMS);
 

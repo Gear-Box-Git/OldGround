@@ -138,7 +138,7 @@ function recruit(m: Mind, towns: Town[], buy: (w: Want | null, keep?: boolean) =
     if (buy(muster(m, t, false))) return;
   }
 }
-const armySize = (m: Mind): number => m.world.companies.filter(c => c.owner === m.player && c.state !== 'broken').length;
+const armySize = (m: Mind): number => m.world.companies.filter(c => c.owner === m.player && !c.scouts && c.state !== 'broken').length;
 /** How many companies the nation can feed and still work its fields. */
 function wantedArmy(m: Mind): number {
   let people = 0;
@@ -149,7 +149,7 @@ function wantedArmy(m: Mind): number {
 }
 
 function muster(m: Mind, t: Town, urgent: boolean): Want | null {
-  const { world } = m, mine = world.companies.filter(c => c.owner === m.player && c.state !== 'broken');
+  const { world } = m, mine = world.companies.filter(c => c.owner === m.player && !c.scouts && c.state !== 'broken');
   if (mine.length >= m.level.companies) return null;
   const mix = armyMix(m.who, m.foes, m.level.counters), kinds: UnitKind[] = [], count = (k: UnitKind): number => mine.filter(c => c.kind === k).length;
   // One crew for each 300 of wall they may meet, so a siege is over before help comes.

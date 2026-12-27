@@ -105,7 +105,7 @@ export const siege: System = {
 
 /** Sent against a town, or against a company that hides behind its walls. */
 function besieges(world: World, c: Company, t: Town): boolean {
-  if (c.order.type !== 'attack') return false;
+  if (c.order.type !== 'attack' || c.scouts) return false;
   if (c.order.targetId === t.id) return true;
   const e = findCompany(world, c.order.targetId);
   return e !== undefined && dist(e.x, e.z, t.x, t.z) < TOWN_RADIUS && allied(world, e.owner, t.owner);

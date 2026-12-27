@@ -71,7 +71,7 @@ export const supply: System = {
 
   run(world, ctx) {
     for (const c of world.companies) {
-      if (c.state === 'mustering') continue;
+      if (c.state === 'mustering' || c.scouts) continue;
       if (atHome(world, c)) { c.bread = Math.min(B.carried, c.bread + B.refill / TICKS_PER_SECOND); continue; }
       const before = c.bread, camp = campFor(world, c, D.feeds, 1, true);
       if (camp) {
