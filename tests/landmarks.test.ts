@@ -99,6 +99,12 @@ describe('landmarks', () => {
     expect(b.seen.find(e => e.type === 'landmark-lost')).toMatchObject({ owner: 0, by: null });
     expect(canStand(b.world, b.ctx, l.x, l.z)).toBe(true);
   });
+  it('is not held up by a handful of men', () => {
+    const b = bench(); b.run(100, raise(b, 'first-fire'));
+    const l = of(b.world, 0)!, was = l.progress, foe = put(b, 1, l.x + 16, l.z); foe.men = SITE.fewest - 1;
+    b.run(30);
+    expect(l.progress).toBeGreaterThan(was); expect(l.health).toBe(400);
+  });
   it('is not harmed by those it has peace with', () => {
     const b = bench(); b.run(100, raise(b, 'first-fire'));
     const l = of(b.world, 0)!; put(b, 1, l.x + 16, l.z);

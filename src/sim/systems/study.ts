@@ -67,6 +67,8 @@ export const study: System = {
       if (!t.studies.length) continue;
       // Miners who break in put an end to the reading.
       t.studies = t.studies.filter(s => { const b = buriedAt(t, s.layer, s.slot); return b !== undefined && !b.broken; });
+      // Nobody is left to read when hunger or war has emptied the town. The newest study goes first.
+      while (scholarsOf(t) > Math.floor(t.people)) t.studies.pop();
       const done = t.studies.filter(s => --s.ticksLeft <= 0);
       if (!done.length) continue;
       t.studies = t.studies.filter(s => s.ticksLeft > 0);

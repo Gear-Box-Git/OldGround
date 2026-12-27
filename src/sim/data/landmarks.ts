@@ -16,6 +16,8 @@ export const SITE = {
   level: 3.2,
   /** Enemy soldiers this near stop the work and tear at it. Damage each man does in a second. */
   burnFrom: 23, burn: 0.4,
+  /** A company needs this many men left to stop the work or do harm. */
+  fewest: 5,
   /** Share of its health that builders mend in a second once the enemy has gone. */
   mends: 0.005,
   /** Share of the price that comes back when somebody else finishes theirs first. */

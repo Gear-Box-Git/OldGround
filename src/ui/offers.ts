@@ -5,6 +5,7 @@
 import { AGES } from '../sim/data/ages.ts';
 import { BALANCE } from '../sim/data/balance.ts';
 import type { CommandBody, Company, Road, Town } from '../sim/index.ts';
+import type { Landmark } from '../sim/types.ts';
 import { price } from './actions.ts';
 import { landmarks } from './landmarks.ts';
 import type { Game, Placement } from './panel.ts';
@@ -18,6 +19,8 @@ export type Picked =
   /** Anyone else's town. */
   | { type: 'their-town'; town: Town }
   | { type: 'road'; road: Road }
+  /** Anyone's landmark. */
+  | { type: 'landmark'; landmark: Landmark }
   | { type: 'nation' };
 
 export interface Offer {
@@ -30,6 +33,14 @@ export interface Offer {
   does: CommandBody | Placement | (() => void);
   /** Stands above the bar as a card, with `about` in full view. */
   card?: boolean;
+  /** Said by the tip after `about`, when the card has no room for it. */
+  more?: string;
+  /** What it costs, on a line of its own. For cards. */
+  cost?: string;
+  /** Why it cannot be done now, which greys the card, for an offer whose click is not an order. It still answers a click. */
+  never?: string;
+  /** What it waits for. It can be planned until then. */
+  wait?: string;
   /** Draws a bar across the foot of the card, this full. From 0 to 1. */
   part?: number;
 }

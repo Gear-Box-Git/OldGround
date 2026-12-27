@@ -88,6 +88,12 @@ describe('study', () => {
     for (const [kind, forks] of Object.entries(FORKS)) { expect(openForks(kind as GiftKind).length, kind).toBeGreaterThan(0); expect(forks).toHaveLength(3); }
     for (const i of Object.keys(IDEAS) as IdeaKind[]) expect(otherOf(otherOf(i))).toBe(i);
   });
+  it('ends when nobody is left to read', () => {
+    const { b, t } = dig(['barracks', 'kiln']);
+    b.run(5, read(0, 0, t.id), read(0, 1, t.id)); expect(t.studies).toHaveLength(2);
+    t.people = 3; b.run(1); expect(t.studies.map(s => s.slot)).toEqual([0]);
+    t.people = 1; b.run(1); expect(t.studies).toHaveLength(0);
+  });
   it('plays on the same from a save made halfway', () => {
     const { b, t } = dig(['barracks', 'kiln']);
     b.run(TIME / 2, read(0, 0, t.id));

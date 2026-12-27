@@ -3,13 +3,13 @@
  * one at once. The first to finish keeps it, and the others get part of the price back.
  */
 import { AGES } from '../data/ages.ts';
-import { LANDMARKS, SITE } from '../data/landmarks.ts';
+import { LANDMARKS, SITE, type LandmarkKind } from '../data/landmarks.ts';
 import { isSoon } from '../data/soon.ts';
 import { dcos, dist, dsin, TAU } from '../core/dmath.ts';
 import { atPeace, capitalOf, cellOf, findTown, heightAt, inside, moundFoot, seconds, TICKS_PER_SECOND } from '../geometry.ts';
 import { canStand } from '../path.ts';
 import { byLandmark } from '../town.ts';
-import { GOODS, Ground, type Company, type Landmark, type PlayerId, type Town, type World } from '../types.ts';
+import { GOODS, Ground, type Company, type Goods, type Landmark, type PlayerId, type Town, type World } from '../types.ts';
 import { lacks, newId, NOT_YET, pay, type SimContext, type System } from './system.ts';
 import { owned } from './towns.ts';
 
@@ -34,7 +34,9 @@ export function landmarkSite(world: World, ctx: SimContext, town: Town, x: numbe
   if (!Number.isFinite(x) || !Number.isFinite(z) || !inside(map, x, z, R + 8)) return 'Too close to the edge of the land';
   if (far > SITE.reach) return `Too far from ${town.name}`;
   if (world.land[cellOf(map, x, z)] !== town.owner + 1) return 'You can only build on land your towns can see';
-  if ([...world.towns, ...world.ruins].some(t => dist(t.x, t.z, x, z) < landmarkGap(world) + R)) return 'Too close to a town. Leave its mound room to grow';
+  const crowds = (t: { x: number; z: number }): boolean => dist(t.x, t.z, x, z) < landmarkGap(world) + R;
+  if (world.towns.some(crowds)) return 'Too close to a town. Leave its mound room to grow';
+  if (world.ruins.some(crowds)) return 'Too close to an old mound';
   if (byLandmark(world, x, z, R + 6)) return 'Another landmark stands here';
   const y = heightAt(map, x, z);
   for (const r of [0, R * 0.5, R]) for (const [dx, dz] of AROUND) {
@@ -52,9 +54,16 @@ export function landmarkSite(world: World, ctx: SimContext, town: Town, x: numbe
   return null;
 }
 
+/** What comes back to a nation that was too late. */
+export function refund(kind: LandmarkKind): Partial<Goods> {
+  const cost: Partial<Goods> = LANDMARKS[kind].cost, back: Partial<Goods> = {};
+  for (const g of GOODS) if (cost[g]) back[g] = Math.floor(cost[g] * SITE.back);
+  return back;
+}
+
 /** The soldiers who are tearing at a landmark. */
 export const burners = (world: World, l: Landmark): Company[] =>
-  world.companies.filter(c => !c.scouts && c.state !== 'broken' && c.state !== 'mustering' && dist(c.x, c.z, l.x, l.z) < SITE.burnFrom && !atPeace(world, c.owner, l.owner));
+  world.companies.filter(c => !c.scouts && c.men >= SITE.fewest && c.state !== 'broken' && c.state !== 'mustering' && dist(c.x, c.z, l.x, l.z) < SITE.burnFrom && !atPeace(world, c.owner, l.owner));
 
 export const landmarks: System = {
   name: 'landmarks',
@@ -100,8 +109,8 @@ export const landmarks: System = {
       ctx.events.push({ type: 'landmark-finished', landmarkId: l.id });
       for (const o of world.landmarks) if (o !== l && o.kind === l.kind && !gone.has(o)) {
         gone.add(o); lose(ctx, o, l.owner);
-        const { cost } = LANDMARKS[o.kind], store = world.players[o.owner].goods;
-        for (const g of GOODS) store[g] += Math.floor((cost[g] ?? 0) * SITE.back);
+        const back = refund(o.kind), store = world.players[o.owner].goods;
+        for (const g of GOODS) store[g] += back[g] ?? 0;
       }
     }
     if (gone.size) drop(world, l => gone.has(l));
