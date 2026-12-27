@@ -186,3 +186,6 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **L6. Two lookouts for each town,** 45 metres apart. With more, the cheapest way to own the map would be to fill it with towers. Scouts cannot burn one, or the first scouts would end them all.
 - **L7. Everyone has the same first rare good, out of reach of the capital but in reach of a second town.** The others lie further in. Oil is left out where a match ends before the Engine Age, and amber where there are no pacts to buy.
 - **L8. In a match of two, the middle mound lies between two rivers** and has room for only two fields. It has the most gifts and the least bread.
+- **L9. A crew of four works a rare good, and more would add nothing.** They are taken first once a town has twelve people. The nation has the good while they work it and a road leads home, and for twenty seconds after, so a rider who gallops past takes nothing. A raid has to stay.
+- **L10. Everyone hears who settled a ruin,** as they do of a smoke. The others have to know that they must look elsewhere.
+- **L11. Lookouts keep clear of fields, pits and old mounds,** so a tower never stands in the way of what a town could work.
