@@ -5,7 +5,7 @@
  */
 import { cutReached, roomHeight, roomPosition } from '../render/layers/cutaway.ts';
 import { wayOf } from '../render/layers/tunnels.ts';
-import { groundAt } from '../render/ground.ts';
+import { groundAt, layersSeen } from '../render/ground.ts';
 import { dist } from '../sim/core/dmath.ts';
 import { GIFTS } from '../sim/data/buildings.ts';
 import { TUNNELS } from '../sim/data/tunnels.ts';
@@ -89,6 +89,9 @@ function plan(game: Game, tn: Tunnel): { why: string | null; about: string; run(
 }
 function answer(game: Game, tn: Tunnel): void { const p = plan(game, tn); if (p.why) game.tell(p.why, { bad: true }); else p.run(); }
 
+/** The buried layers that the player has seen, which is what the cut shows. */
+const seen = (game: Game, t: Town): Town['layers'] => t.layers.slice(0, layersSeen(game.world.map, t));
+
 /** Miners among what is picked. */
 const minersOf = (game: Game): Company[] => picked(game).filter(ready);
 /** Enemy towns you know of with something to dig for, the nearest to these miners first. */
@@ -167,7 +170,7 @@ export class TunnelPanel implements Panel {
     else if (mine) this.digging(game, t, mine);
     else {
       const m = minersOf(game)[0], speed = digSpeed(world, m, false), all = Math.ceil((mouthRing(t) - TUNNELS.room) / speed), heard = Math.min(all, Math.ceil(TUNNELS.hears / speed));
-      setText(this.title, `Dig under ${t.name}`); setText(this.text, `Choose what your miners break. It takes about ${secs(all)}, and the town hears the last ${heard}`);
+      setText(this.title, `Dig under ${t.name}`); setText(this.text, !seen(game, t).some(l => l.buried.some(b => !b.broken)) ? 'Nobody has seen what lies here now. Go closer first' : `Choose what your miners break. It takes about ${secs(all)}, and the town hears the last ${heard}`);
     }
   }
 
@@ -192,13 +195,13 @@ export class TunnelPanel implements Panel {
 
   /** One card for each kind of gift. The tags on the rooms choose an exact one. */
   private offerRooms(game: Game, t: Town): void {
-    const kinds = GIFT_KINDS.filter(k => t.layers.some(l => l.buried.some(b => b.kind === k && !b.broken))), key = `${t.id}|${kinds.join()}`;
+    const kinds = GIFT_KINDS.filter(k => seen(game, t).some(l => l.buried.some(b => b.kind === k && !b.broken))), key = `${t.id}|${kinds.join()}`;
     if (key === this.key) return;
     this.key = key; this.cards.replaceChildren();
     for (const kind of kinds) {
       const b = el('button', 'choice', el('b', '', GIFTS[kind].name), `Break it, and ${loss(t, kind, false)}`);
       b.dataset.dig = kind;
-      b.addEventListener('click', () => { const layer = t.layers.findIndex(l => l.buried.some(o => o.kind === kind && !o.broken)); if (layer >= 0) this.dig(game, t, layer, t.layers[layer].buried.findIndex(o => o.kind === kind && !o.broken)); b.blur(); });
+      b.addEventListener('click', () => { const layer = seen(game, t).findIndex(l => l.buried.some(o => o.kind === kind && !o.broken)); if (layer >= 0) this.dig(game, t, layer, t.layers[layer].buried.findIndex(o => o.kind === kind && !o.broken)); b.blur(); });
       this.cards.append(b);
     }
   }
@@ -231,7 +234,7 @@ export class TunnelPanel implements Panel {
     }
     if (t && cutReached(t)) {
       for (const tn of world.tunnels) if (!tn.counter && tn.townId === t.id && t.layers[tn.layer] && knowsTunnel(world, me, tn)) { const w = wayOf(world, t, tn), x = w.x.at(-1)! + w.side, z = roomPosition(t, tn.layer, tn.slot).z, own = allied(world, tn.owner, me); pin(`shaft${tn.id}`, own ? 'Your mine' : 'Enemy mine', x, groundAt(world.map, x, z) + 0.5, z, own ? '' : 'red'); }
-      if (choose) t.layers.forEach((l, i) => l.buried.forEach((b, s) => {
+      if (choose) seen(game, t).forEach((l, i) => l.buried.forEach((b, s) => {
         if (b.broken) return;
         const p = roomPosition(t, i, s), e = pin(`room${i}.${s}`, GIFTS[b.kind].name, p.x, p.y + roomHeight(t, i) + 0.35, p.z, 'room pick');
         if (e && !e.onclick) { e.classList.add('live'); e.onclick = () => this.dig(game, t, i, s); }

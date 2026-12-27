@@ -41,7 +41,9 @@ function answer(m: Mind, miners: Company[]): Company[] {
     if (c && takes(c) * 1.2 < left - 3 && m.say({ type: 'counter-dig', companyIds: [c.id], tunnelId: tn.id })) { miners = miners.filter(o => o !== c); continue; }
     // Those being called up go as soon as they are ready.
     if (coming > 0) { coming--; continue; }
-    if (t.owner === player && left > BALANCE.muster.seconds + 4) callUp(m, t);
+    // The town itself may have no workshop, but a neighbour's miners can still be in time.
+    const from = [...m.mine].sort((a, b) => dist(a.x, a.z, t.x, t.z) - dist(b.x, b.z, t.x, t.z)).find(o => countBuildings(o, 'workshop') > 0 && BALANCE.muster.seconds + 4 + (Math.max(0, dist(o.x, o.z, t.x, t.z) - mouthRing(t)) / unitAt('miners', o.age).speed) * 1.2 < left && m.can({ type: 'muster', townId: o.id, kind: 'miners', standing: false }));
+    if (from) callUp(m, from);
   }
   return miners;
 }

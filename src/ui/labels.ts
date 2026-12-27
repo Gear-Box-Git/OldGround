@@ -1,6 +1,6 @@
 /** Name tags pinned to the land: towns, buildings, roads and companies in trouble. */
 import { cellOf, findTown, plotPosition, WALL_RADIUS } from '../sim/geometry.ts';
-import { groundAt } from '../render/ground.ts';
+import { groundAt, layersSeen } from '../render/ground.ts';
 import { AGES } from '../sim/data/ages.ts';
 import { isCutOff } from '../sim/systems/economy.ts';
 import { roadLoad } from '../sim/systems/roads.ts';
@@ -31,7 +31,7 @@ export class LabelPanel implements Panel {
     const pin = (key: string, text: string, x: number, y: number, z: number, cls = ''): void => { pinTo(this.root, this.tags, used, game, key, text, x, y, z, cls); };
     if (game.cutTown !== null) {
       const t = findTown(world, game.cutTown);
-      if (t && cutReached(t)) t.layers.forEach((l, i) => l.buried.forEach((_, s) => { const p = roomPosition(t, i, s), tag = roomTag(game, t, i, s); if (tag) pin(`room${i}.${s}`, tag.text, p.x, p.y + roomHeight(t, i) + 0.35, p.z, `room ${tag.cls}`); }));
+      if (t && cutReached(t)) t.layers.slice(0, layersSeen(world.map, t)).forEach((l, i) => l.buried.forEach((_, s) => { const p = roomPosition(t, i, s), tag = roomTag(game, t, i, s); if (tag) pin(`room${i}.${s}`, tag.text, p.x, p.y + roomHeight(t, i) + 0.35, p.z, `room ${tag.cls}`); }));
     } else {
       for (const t of knownTowns(world, me)) {
         const rival = !ally(t.owner), y = groundAt(world.map, t.x, t.z) + [8, 13, 13, 13, 13, 13, 13][t.age], seen = canSee(world, me, t);

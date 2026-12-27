@@ -75,6 +75,7 @@ button.clock { position: absolute; right: 28px; top: 88px; font-weight: 700; fon
 
 /* Below ground */
 .below .head { width: 500px; text-align: left; } .below .act { max-width: 240px; } .below .cards { display: flex; flex-wrap: wrap-reverse; gap: 10px; justify-content: center; } .below .cards .choice { width: 194px; }
+.choices .choice[data-act^="meet"] { border-color: var(--red); }
 .tag.room.pick { padding: 3px 12px; font-size: 17px; background: var(--teal); color: #fff; }
 
 /* Lessons */

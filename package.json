@@ -25,6 +25,7 @@
     "together": "tsx tools/together.ts",
     "matches": "tsx tools/matches.ts",
     "try": "tsx tools/try.ts",
+    "below": "tsx tools/below.ts",
     "ui": "tsx tools/ui.ts",
     "learn": "tsx tools/learn.ts",
     "frames": "tsx tools/frames.ts",

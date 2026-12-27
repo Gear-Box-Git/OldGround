@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mapWidth, stepsOf } from '../sim/geometry.ts';
 import type { SimEvent, World } from '../sim/index.ts';
-import { sightAt } from '../sim/view.ts';
+import { seesTown, sightAt } from '../sim/view.ts';
 import { StillCuller } from './cull.ts';
 import { drawnHeight, groundAt } from './ground.ts';
 import { ArmyLayer } from './layers/armies.ts';
@@ -97,7 +97,9 @@ export class Renderer {
     const { world, me } = view, show: SimEvent[] = [], hidden: SimEvent[] = [];
     for (const e of [...this.unseen, ...events]) {
       const at = e.type === 'terrain-changed' ? e : e.type === 'town-founded' ? world.towns.find(t => t.id === e.townId) : undefined;
-      (at && sightAt(world, me, at.x, at.z) < 2 ? hidden : show).push(e);
+      // One side of a mound in sight is enough to see how high it is.
+      const town = at && world.towns.find(t => Math.hypot(t.x - at.x, t.z - at.z) < 1);
+      (at && sightAt(world, me, at.x, at.z) < 2 && !(town && seesTown(world, me, town)) ? hidden : show).push(e);
     }
     this.unseen = hidden;
     if (show.length) for (const l of this.layers) l.events?.(show, view);

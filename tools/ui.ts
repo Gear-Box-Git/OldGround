@@ -29,6 +29,15 @@ const SCENES: Record<string, Scene> = {
   freed: g => { const t = g.world.towns[1]; Object.assign(t, { captor: null, free: true, resistsUntil: 0 }); g.select([t.id]); },
   conquest: g => { const w = g.world; w.towns[1].free = false; w.towns[1].captor = null; w.clocks = [{ how: 'conquest', team: 1, since: w.tick }]; },
   nation: g => { g.world.clocks = []; g.select([]); },
+  // Below ground: the alarm while you look elsewhere, then in the cut, and the choice of what to dig for.
+  alarm: g => { const w = g.world, [t, e] = w.towns, rooms = (...kinds: string[]) => ({ age: 0, buried: kinds.map(kind => ({ kind, broken: false, studied: false })) }); Object.assign(e, { owner: 1, free: false, captor: null, resistsUntil: 0 }); w.players[0].known = [t.id, e.id]; w.companies = []; t.turning = null;
+    t.layers = [rooms('granary', 'barracks', 'kiln'), rooms('market', 'well', 'shrine')]; e.layers = structuredClone(t.layers);
+    const miners = { id: w.nextId++, owner: 1, kind: 'miners', gear: 2, name: 'Miners', homeId: e.id, standing: false, men: 10, maxMen: 10, wound: 0, nerve: 100, bread: 170, x: t.x + 50, z: t.z + 14, fx: -1, fz: 0, frontage: 5, order: { type: 'dig', townId: t.id, layer: 1, slot: 1 }, queue: [], path: [], state: 'digging', timer: 0, charging: false, rank: 0, record: { fights: 0, felled: 0, since: 0 } };
+    w.companies.push(miners, { ...structuredClone(miners), id: w.nextId++, owner: 0, homeId: t.id, x: e.x + 60, z: e.z, order: { type: 'hold' }, state: 'ready' });
+    w.tunnels = [{ id: w.nextId++, owner: 1, companyId: miners.id, townId: t.id, layer: 1, slot: 1, mouthX: miners.x, mouthZ: miners.z, progress: 0.6, counter: false, spotted: true }]; g.select([]); g.renderer.jump(t.x + 30, t.z); },
+  below: g => { g.cutTown = g.world.towns[0].id; },
+  dig: g => { const w = g.world; g.select([w.companies[1].id]); g.cutTown = w.towns[1].id; },
+  above: g => { g.world.tunnels = []; g.cutTown = null; g.select([]); },
   settings: (_g, o) => { o.key('Escape'); [...document.querySelectorAll('button')].find(b => b.textContent === 'Settings')!.click(); },
   keys: () => { [...document.querySelectorAll('button')].find(b => b.textContent === 'Change keys')!.click(); },
   how: () => { document.querySelectorAll('.how').forEach(e => e.remove()); [...document.querySelectorAll('button')].find(b => b.textContent === 'How to play')!.click(); },

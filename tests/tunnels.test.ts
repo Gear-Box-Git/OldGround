@@ -1,6 +1,8 @@
 /** The war below ground. */
 import { expect, test } from 'vitest';
 import { breakGift, nothingToDig, plotsAbove } from '../src/sim/systems/tunnels.ts';
+import { createBot } from '../src/ai/index.ts';
+import type { Difficulty } from '../src/ai/levels.ts';
 import { AGES } from '../src/sim/data/ages.ts';
 import { dist } from '../src/sim/core/dmath.ts';
 import { hashWorld, loadWorld, makeContext, saveWorld, step } from '../src/sim/index.ts';
@@ -8,6 +10,7 @@ import { shapeMound, WALL_SECTIONS } from '../src/sim/geometry.ts';
 import { addCompany } from '../src/sim/spawn.ts';
 import { giftLevel, homesIn } from '../src/sim/town.ts';
 import { canBreakGround, knowsTunnel, mouthRing, secondsToRoom } from '../src/sim/tunnel.ts';
+import type { Command } from '../src/sim/index.ts';
 import type { Company, GiftKind, UnitKind } from '../src/sim/types.ts';
 import { Bench } from './helpers.ts';
 
@@ -212,4 +215,30 @@ test('a save made in the middle of a fight below plays on the same', () => {
   for (let i = 0; i < 300; i++) { step(b.world, [], x); step(again, [], y); }
   expect(b.world.tunnels).toHaveLength(0);
   expect(hashWorld(again)).toBe(hashWorld(b.world));
+});
+
+/** Lets a computer think for one player. */
+function thinks(b: Siege, player: number, level: Difficulty, most: number, done: () => boolean): void {
+  const bot = createBot(player, level);
+  for (let i = 0; i < most && !done(); i++) b.run(1, ...bot.think(b.world, b.ctx).map(body => ({ ...body, player }) as Command));
+}
+
+test('a fair computer calls up miners when it hears digging, and an easy one does not', () => {
+  for (const [level, meets] of [['fair', 1], ['easy', 0]] as const) {
+    const b = new Siege(), c = b.dig();
+    // Guards at the mouth, so that nobody can simply chase the miners away.
+    for (let i = 0; i < 5; i++) b.put(0, 'spears', c.x - 8 + i * 6, c.z + 10);
+    thinks(b, 1, level, 3000, () => b.told('tunnel-met').length > 0 || b.told('gift-lost').length > 0);
+    expect(b.told('tunnel-met'), level).toHaveLength(meets);
+  }
+});
+
+test('a computer sends its miners below once its army stands before a town', () => {
+  const b = new Siege(), t = b.theirs, m = b.put(0, 'miners', b.town.x + 40, b.town.z);
+  thinks(b, 0, 'fair', 100, () => false);
+  expect(m.order.type, 'without an army they stay at home').toBe('guard');
+  t.people = 200;
+  for (let i = 0; i < 3; i++) b.put(0, 'spears', t.x - 100, t.z + 60 + i * 8);
+  thinks(b, 0, 'fair', 100, () => m.order.type === 'dig');
+  expect(m.order).toMatchObject({ type: 'dig', townId: t.id });
 });
