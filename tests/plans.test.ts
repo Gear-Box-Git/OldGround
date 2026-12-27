@@ -30,7 +30,7 @@ test('earlier plans get the goods first, and later ones live on what is left ove
   // The barracks saves up timber. The house would eat it, the well needs only clay.
   b.run(10, plan(house(b, 0, 'barracks')), plan(house(b, 1)), plan(house(b, 2, 'well')));
   expect(b.town.plots.slice(0, 3).map(p => p?.kind)).toEqual([undefined, undefined, 'well']);
-  expect(why(b)).toEqual(['Needs 10 more timber', 'Needs 50 more timber']);
+  expect(why(b)).toEqual(['Needs 10 more timber', 'Needs 50 more timber, with what stands above it']);
   b.run(10, { type: 'plan-first', player: 0, planId: plans(b)[1].id });
   expect(b.town.plots[1]?.kind).toBe('house'); expect(plans(b)).toHaveLength(1);
   b.run(10, { type: 'unplan', player: 0, planId: plans(b)[0].id });
@@ -42,7 +42,7 @@ test('a barracks and its first companies can be planned together', () => {
   expect(checkCommand(b.world, plan(spears(b)), b.ctx)).toBe('Needs a barracks');
   b.town.people = 24;
   b.run(6, plan(house(b, 1, 'barracks'))); b.run(6, plan(spears(b)), plan(spears(b)));
-  expect(why(b)).toEqual(['Needs a barracks', 'Waits for the company before it']);
+  expect(why(b)).toEqual(['Needs a barracks', 'Waits for the company above it']);
   b.world.players[0].goods.timber = 60;
   b.run(BUILDINGS.barracks.time * 10 + 10);
   expect(b.world.companies.filter(c => c.owner === 0)).toHaveLength(1); expect(plans(b)).toHaveLength(1);

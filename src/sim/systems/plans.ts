@@ -162,11 +162,11 @@ function goThrough(world: World, ctx: SimContext, player: PlayerId, start?: (p: 
     const w = plan.work, cost = workCost(world, w, player);
     let why: string | null;
     // Companies are called up in turn, or a small one would forever take the people a big one waits for.
-    if (w.type === 'muster' && calling.has(w.townId)) why = 'Waits for the company before it';
+    if (w.type === 'muster' && calling.has(w.townId)) why = 'Waits for the company above it';
     else {
       // With what the plans before it need on top: that is how much has to come in before it starts.
       for (const g of GOODS) total[g] = cost[g] ? cost[g] + held[g] : 0;
-      const own = lacks(goods, cost), all = lacks(goods, total);
+      const own = lacks(goods, cost), sum = lacks(goods, total), all = sum && sum !== own ? `${sum}, with what stands above it` : own;
       // Asking takes longest once the goods are there, so ask only when the answer counts.
       why = all && !own ? all : checkNow(world, w, player, ctx);
       if (why === own) why = all;

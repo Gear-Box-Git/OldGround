@@ -18,6 +18,7 @@ import { button, capital, el, number, setClass, setText } from './dom.ts';
 import { keyOf } from './keys.ts';
 import type { Game, Panel, Spot } from './panel.ts';
 import { middle, pinTo } from './pins.ts';
+import { scale } from './scale.ts';
 
 const BURIALS = 3;
 
@@ -275,7 +276,9 @@ export class GuidePanel implements Panel {
 
   frame(game: Game): void {
     const used = new Set<string>(), s = current({ world: game.world, me: game.me, selected: game.selected, seen: this.state.seen }, this.state.step), spot = game.cutTown === null && !this.quiet ? s?.spot?.(game) : null;
-    if (s && spot) pinTo(this.root, this.pins, used, game, 'here', s.id === 'win' ? (prize(game.world, game.me) ? 'Hold this' : 'Take this') : s.id === 'found' && game.placing ? 'A good place' : s.id === 'scouts' && !game.world.companies.includes(spot as Company) ? 'Right-click here' : 'Click here', spot.x, groundAt(game.world.map, spot.x, spot.z) + (game.world.towns.includes(spot as Town) ? 18 : 6), spot.z, game.world.towns.includes(spot as Town) ? 'here high' : 'here');
+    const tall = spot && game.world.towns.includes(spot as Town), y = spot ? groundAt(game.world.map, spot.x, spot.z) + (tall ? 18 : 6) : 0, p = spot && game.renderer.project(spot.x, y, spot.z);
+    // The sign must not lie over a card, least of all over a choice that has to be made in time.
+    if (s && spot && p && !covered(p) && !covered({ x: p.x, y: p.y - (tall ? 62 : 28) * scale() / innerHeight })) pinTo(this.root, this.pins, used, game, 'here', s.id === 'win' ? (prize(game.world, game.me) ? 'Hold this' : 'Take this') : s.id === 'found' && game.placing ? 'A good place' : s.id === 'scouts' && !game.world.companies.includes(spot as Company) ? 'Right-click here' : 'Click here', spot.x, y, spot.z, tall ? 'here high' : 'here');
     for (const [k, e] of this.pins) if (!used.has(k)) { e.remove(); this.pins.delete(k); }
   }
 }
