@@ -94,7 +94,8 @@ export const problem = (a: About): string | null => (a.world === WORLD_VERSION ?
 
 /** Automatic saves that are no longer needed once `now` is in. */
 export function spare(all: About[], now: About): string[] {
-  const autos = all.filter(a => a.kind === 'auto' && a.id !== now.id), mine = autos.filter(a => a.match === now.match);
+  // What another version saved is not ours to remove: someone may go back to that version to finish.
+  const autos = all.filter(a => a.kind === 'auto' && a.id !== now.id && a.world === now.world), mine = autos.filter(a => a.match === now.match);
   const past = mine.filter(a => a.tick < now.tick).sort((a, b) => a.tick - b.tick), keep = new Set<string>();
   for (const [from, to] of PAST) {
     const here = past.filter(a => now.tick - a.tick >= from && now.tick - a.tick < to);
