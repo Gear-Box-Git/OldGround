@@ -78,7 +78,7 @@ export function plotPosition(town: Pick<Town, 'x' | 'z' | 'rafts'>, plot: number
 }
 
 /** Eyes on the hall roof: what a town can see from. */
-export const townEyeHeight = (town: Town): number => town.baseHeight + moundHeight(town.wagons ? town.layers.length : stepsOf(town)) + 7;
+export const townEyeHeight = (town: Town): number => town.baseHeight + moundHeight(stepsOf(town)) + 7;
 
 // ---------------------------------------------------------------- lookups
 
