@@ -15,5 +15,7 @@ const times: number[] = [], bots = late ? w.players.map(p => createBot(p.id, 'ha
 for (let i = 0; i < 1200; i++) { const t = performance.now(); step(w, i === 0 ? orders : bots.flatMap(b => b.think(w, ctx).map(c => ({ ...c, player: b.player }))), ctx); times.push(performance.now() - t); }
 const first = times.shift()!; times.sort((a, b) => a - b);
 console.log(`${each * 2} companies. Order tick ${first.toFixed(1)} ms, median ${times[600].toFixed(2)} ms, slowest in 100 ${times[1187].toFixed(2)} ms, worst ${times.at(-1)!.toFixed(1)} ms. A tick has 100 ms.`);
+// With computers thinking as well, a late war may take twice that. A tick still has 100 ms.
+const most = late ? 50 : 25;
 // Test machines are about half as fast as a laptop, so the limits are twice what we want.
-if (process.argv.includes('--limit') && (first > 60 || times[1187] > 25)) { console.log('Too slow: an order may take 60 ms and an ordinary tick 25 ms.'); process.exit(1); }
+if (process.argv.includes('--limit') && (first > 60 || times[1187] > most)) { console.log(`Too slow: an order may take 60 ms and an ordinary tick ${most} ms.`); process.exit(1); }

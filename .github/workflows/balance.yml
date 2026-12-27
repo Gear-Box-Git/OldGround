@@ -53,12 +53,12 @@ jobs:
       - run: npm ci
       - uses: actions/download-artifact@v7
         with: { pattern: "${{ matrix.kind }}.*", merge-multiple: true, path: parts }
-      - run: |
-          kind='${{ matrix.kind }}'
+      - env: { kind: "${{ matrix.kind }}" }
+        run: |
           npm run -s balance -- --set "${kind%%@*}" --read parts --json all.json | tee all.txt
-          { echo '### ${{ matrix.kind }}'; echo '```'; cat all.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### $kind"; echo '```'; cat all.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           # As notices too, 25 lines each, so that the numbers can be read through the API.
           split -l 25 -d all.txt lines-
-          for f in lines-*; do echo "::notice title=${{ matrix.kind }} $f::$(sed 's/%/%25/g' "$f" | awk '{ printf "%s%%0A", $0 }')"; done
+          for f in lines-*; do echo "::notice title=$kind $f::$(sed 's/%/%25/g' "$f" | awk '{ printf "%s%%0A", $0 }')"; done
       - uses: actions/upload-artifact@v7
         with: { name: "sum-${{ matrix.kind }}", path: "all.*", retention-days: 30 }

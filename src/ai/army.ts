@@ -20,6 +20,8 @@ import { middleOf, near, nearest, power, powerOf, towards, type Mind, type Spot 
 const CAMP = 135;
 /** Seconds before a rival wins at which an army goes as it is, ready or not. */
 const LAST_CHANCE = 240;
+/** A garrison that is no garrison: some thirty people and no company. */
+const BARE = 1.4;
 const ids = (list: readonly Company[]): number[] => list.map(c => c.id);
 export const resting = (c: Company): boolean => (c.order.type === 'hold' || c.order.type === 'guard') && c.state !== 'fighting';
 export const fresh = (c: Company): boolean => c.bread > BALANCE.bread.carried * 0.6 && c.nerve > 70;
@@ -72,7 +74,7 @@ const BESET = 110;
 /** Whether whoever is at a town can stand up to the enemies about it. */
 const isSafe = (m: Mind, t: Town): boolean => { const danger = powerOf(near(m.foes, t, BESET)); return danger < 0.3 || danger < powerOf(near(m.army, t, BESET)) * 0.9; };
 /** Whether this computer knows to wait behind walls, and the match is long enough to pay for it. */
-const waits = (m: Mind): boolean => m.level.tidy && isLong(m);
+const waits = isLong;
 /** Towns to gather at. Where nobody has thought about it, or nowhere is safe, any will do. */
 const havens = (m: Mind): Town[] => { const safe = waits(m) ? m.mine.filter(t => isSafe(m, t)) : []; return safe.length ? safe : m.mine; };
 /** Where people of a town in danger wait for each other, or undefined when they have to stand where they are. The seat is held whatever happens. */
@@ -273,8 +275,11 @@ function advance(m: Mind, main: Company[], target: Town, race: Race | null): voi
   // What waits inside: the companies in sight and the people on the wall, or a guess.
   const garrison = Math.max(seen ? 0.5 : 2, powerOf(near(m.foes, target, 85))) * 1.25 + (seen ? target.people / 45 : 1);
   // With a countdown running against us, waiting for rams or better odds is in the end the same as losing.
-  const now = race !== null && race.clock.ticksLeft < LAST_CHANCE * TICKS_PER_SECOND, need = Math.max(level.least, garrison * level.odds) * (now ? 0.5 : 1);
-  const early = !race && m.world.tick < peaceUntil(m, seatOf(m.world, target.owner) === target || target.capital) * 60 * TICKS_PER_SECOND && !(m.world.config.maxAge > 2 && seen && target.storm);
+  // Everyone who would lose by it marches at the same time, so nobody needs to be strong enough alone.
+  const now = race !== null && race.clock.ticksLeft < LAST_CHANCE * TICKS_PER_SECOND, need = Math.max(level.least, garrison * level.odds) * (now ? 0.5 : 1) / (race && isLong(m) ? Math.min(3, race.hunters) : 1);
+  // Nobody waits in front of a capital with open gates and next to nobody in it, once the first towns have had their time.
+  const bare = isLong(m) && seen && open && garrison < BARE && m.world.tick > peaceUntil(m, true) * 0.6 * 60 * TICKS_PER_SECOND;
+  const early = !race && !bare && m.world.tick < peaceUntil(m, seatOf(m.world, target.owner) === target || target.capital) * 60 * TICKS_PER_SECOND && !(m.world.config.maxAge > 2 && seen && target.storm);
   const front = early ? [] : main.filter(c => resting(c) && dist(c.x, c.z, camp.x, camp.z) < 60), coming = main.filter(c => goingTo(c, camp, 40)), storming = main.filter(c => attacks(c, target.id));
   const spare = main.length - (race ? 0 : Math.ceil(main.length * level.staysHome)) - front.length - coming.length - storming.length;
   // Whoever walks about at home can be called on too.

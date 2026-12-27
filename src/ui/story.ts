@@ -97,7 +97,7 @@ export class Story {
 
 const begun = (w: World, e: { how: Clock['how']; team: number }, c: Clock | undefined): string => {
   const who = sideName(w, e.team), town = c && keysOf(w, c)[0]?.name;
-  return e.how === 'conquest' ? `${who} held every rival capital` : e.how === 'deep-roots' ? `${who} had all eighteen gifts whole${town ? ` under ${town}` : ''}` : `${who} saw most of the land from their towns`;
+  return e.how === 'conquest' ? `${who} held every rival capital` : e.how === 'deep-roots' ? `${who} had all eighteen gifts whole${town ? ` under ${town}` : ''}` : `${who} held the land it takes for the Long view`;
 };
 const STOPPED: Record<Clock['how'], string> = { conquest: 'lost hold of a rival capital', 'deep-roots': 'lost what Deep roots stood on', 'long-view': 'lost sight of too much of the land' };
 
@@ -109,8 +109,8 @@ export function ending(w: World, me: number): { title: string; text: string } {
   const won = o.team === w.players[me].team, who = sideName(w, o.team), standing = w.towns.some(t => t.owner === me);
   if (o.how === 'deep-roots') return won ? { title: 'Your roots hold', text: `Eighteen gifts lay whole under your capital, and nobody could break one. You won after ${at}. This is how it went.` }
     : { title: 'Their roots went deeper', text: `${who} kept all eighteen gifts whole to the end, and won after ${at}. This is how it went.` };
-  if (o.how === 'long-view') return won ? { title: 'The land lies open to you', text: `You kept most of the land in sight from your towns, and won after ${at}. This is how it went.` }
-    : { title: 'They saw further', text: `${who} kept most of the land in sight, and won after ${at}. This is how it went.` };
+  if (o.how === 'long-view') return won ? { title: 'The land lies open to you', text: `You held enough of the land for long enough, and won after ${at}. This is how it went.` }
+    : { title: 'They saw further', text: `${who} held enough of the land for long enough, and won after ${at}. This is how it went.` };
   return won ? { title: 'The land is yours', text: `You hold every rival capital after ${at}. This is how it went.` }
     : { title: standing ? 'The land is theirs' : 'Your towns are ruins now', text: `The land belongs to ${who} after ${at}. This is how it went.` };
 }

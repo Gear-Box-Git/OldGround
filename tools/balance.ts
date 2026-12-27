@@ -197,7 +197,7 @@ else {
   /** Pairs of two take turns until everyone has met everyone else on both seats. More players simply move round the table. */
   const pairs = folk && seats === 2 ? (folk.length === 2 ? [[folk[0], folk[1]], [folk[1], folk[0]]] : folk.flatMap(a => folk.filter(b => b !== a).map(b => [a, b]))) : null;
   const seated = (i: number): PeopleKind[] | null => (pairs ? pairs[i % pairs.length] : folk && Array.from({ length: seats }, (_, s) => folk[(s + i) % folk.length]));
-  const jobs: Job[] = Array.from({ length: count }, (_, i) => ({ seed: Number(o.from) + i, minutes, map: maps[i % maps.length], players: seats, teams: o.teams, levels: i % 2 ? [pair[1], pair[0]] : pair, lots: o.gifts, ages: Number(o.ages) as Age, peoples: seated(i), favour: o.favour ? { kind: openLandmarks()[(i >> 1) % openLandmarks().length], seat: i % 2 } : null })).filter((_, i) => i % parts === part - 1);
+  const jobs: Job[] = Array.from({ length: count }, (_, i) => ({ seed: Number(o.from) + i, minutes, map: maps[Math.floor(i / (pairs?.length ?? 1)) % maps.length], players: seats, teams: o.teams, levels: i % 2 ? [pair[1], pair[0]] : pair, lots: o.gifts, ages: Number(o.ages) as Age, peoples: seated(i), favour: o.favour ? { kind: openLandmarks()[(i >> 1) % openLandmarks().length], seat: i % 2 } : null })).filter((_, i) => i % parts === part - 1);
   const done: Report[] = [], began = performance.now();
   if (o.read) for (const f of readdirSync(o.read).filter(f => f.endsWith('.json'))) done.push(...(JSON.parse(readFileSync(join(o.read, f), 'utf8')) as Report[]));
   else await Promise.all(Array.from({ length: Math.min(jobs.length, availableParallelism()) }, () => new Promise<void>((resolve, reject) => {
@@ -213,9 +213,11 @@ else {
     const won = done.filter(r => r.winner >= 0);
     console.log(`${pair[0]} beats ${pair[1]}`.padEnd(26), percent(won.filter(r => r.winner === (r.seed - Number(o.from)) % 2).length, won.length));
   }
+  // Whoever comes to a late age is ahead already, so the wins of everyone who got there stand beside it.
+  const reached = (age: number): string => { const there = done.filter(r => r.winner >= 0).flatMap(r => r.ages.flatMap((a, seat) => (a.length >= age ? [seat === r.winner] : []))); return percent(there.filter(Boolean).length, there.length); };
   if (o.favour) for (const kind of openLandmarks()) {
     const had = done.filter(r => r.winner >= 0 && r.favour?.kind === kind && r.favour.had);
-    console.log(`  given ${kind}`.padEnd(26), `wins ${percent(had.filter(r => r.winner === r.favour!.seat).length, had.length)} of ${had.length}`);
+    console.log(`  given ${kind}`.padEnd(26), `wins ${percent(had.filter(r => r.winner === r.favour!.seat).length, had.length)} of ${had.length}, everyone of that age ${reached(LANDMARKS[kind].age)}`);
   }
   if (folk) for (const f of new Set(folk)) {
     // One seat of each match against another people. With more than two players a fair share of the wins is less than half.

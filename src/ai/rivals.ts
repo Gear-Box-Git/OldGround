@@ -35,9 +35,9 @@ export const severalLeft = (m: Mind): boolean => new Set(m.world.players.filter(
 /**
  * Whether the match gives a beaten nation the time to come back. A short match between two sides doesn't: whoever waits
  * behind the walls there only waits for the end, so it is better fought out in the field. What helps in long matches, such as
- * a Turning with raiders about or fewer riders, made the short ones slower: 57% of 120 ended in 15 to 25 minutes, not 75%.
+ * a Turning with raiders about or fewer riders, is known only to computers above easy, and it made the short ones slower: 57% of 120 ended in 15 to 25 minutes, not 75%.
  */
-export const isLong = (m: Mind): boolean => m.world.config.maxAge > 2 || severalLeft(m);
+export const isLong = (m: Mind): boolean => m.level.tidy && (m.world.config.maxAge > 2 || severalLeft(m));
 
 export function runRivals(m: Mind): void {
   const { world, player } = m, me = world.players[player], rivals = world.players.filter(p => p.alive && p.team !== me.team);
@@ -74,7 +74,8 @@ function opinion(m: Mind, rivals: readonly Player[], p: Player, kind: PactKind |
   const race = clocks.find(c => c.team !== world.players[player].team), leader = enemies.map(r => ({ r, by: sideOf(m, r.team) })).sort((a, b) => b.by - a.by || a.r.id - b.r.id)[0];
   if (race) return say(true, 'clock', world.players.find(q => q.alive && q.team === race.team)?.id ?? null);
   // Peace with the neighbour and war with someone across the map is no war at all: an army gets there hungry, in twos and threes.
-  if (inReach(m, p) && !enemies.some(r => inReach(m, r))) return say(false, 'enough');
+  // A pact that is running out counts as over, or two neighbours would get notice at once.
+  if (inReach(m, p) && !rivals.some(r => r !== p && (enemies.includes(r) || pactOf(world, player, r.id)?.ending) && inReach(m, r))) return say(false, 'enough');
   if (!keep && world.pacts.some(k => k.brokenBy === p.id && (k.a === player || k.b === player))) return amber ? say(true, 'amber') : say(false, 'broke');
   if (!keep && !pact && peaces(world, player) >= friendsWanted(rivals)) return say(false, 'enough');
   const danger = leader && leader.by > mine * STRONG && leader.by > theirs * 0.9 ? leader.r.id : null;
@@ -128,11 +129,11 @@ function ask(m: Mind, rivals: readonly Player[]): void {
 
 // ---------------------------------------------------------------- answering a countdown
 
-export interface Race { clock: Clock & { ticksLeft: number }; /** The towns it stands on. */ keys: Town[] }
+export interface Race { clock: Clock & { ticksLeft: number }; /** The towns it stands on. */ keys: Town[]; /** Nations that have to stop it, this one too. */ hunters: number }
 /** The countdown that ends first among those against us, or null. */
 export function raceAgainst(m: Mind): Race | null {
   const team = m.world.players[m.player].team, clock = clocksOf(m.world).filter(c => c.team !== team).sort((a, b) => a.ticksLeft - b.ticksLeft)[0];
-  return clock ? { clock, keys: keysOf(m.world, clock).filter(t => !atPeace(m.world, m.player, t.owner)) } : null;
+  return clock ? { clock, hunters: m.world.players.filter(p => p.alive && p.team !== clock.team).length, keys: keysOf(m.world, clock).filter(t => !atPeace(m.world, m.player, t.owner)) } : null;
 }
 /** Towns of our own that we only have to hold to win, or null when no clock runs for us. Conquest has rules of its own in army.ts. */
 export function toHold(m: Mind): Town[] | null {
