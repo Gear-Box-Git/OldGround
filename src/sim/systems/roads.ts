@@ -1,9 +1,12 @@
 /** Carts carry goods to the capital. A lane takes one cart at a time through its gate, so roads fill up. */
 import { BALANCE } from '../data/balance.ts';
+import { AGES } from '../data/ages.ts';
+import { LATER } from '../data/later.ts';
+import { walks } from '../data/units.ts';
 import { MARCH } from '../data/march.ts';
 import { WAYS } from '../data/ways.ts';
 import { boost, boosts } from '../effects.ts';
-import { alongLine, allied, findCompany, findRoad, findTown, heightAt, seconds, TICKS_PER_SECOND } from '../geometry.ts';
+import { alongLine, allied, capitalOf, findCompany, findRoad, findTown, heightAt, seconds, TICKS_PER_SECOND } from '../geometry.ts';
 import { dist } from '../core/dmath.ts';
 import { addRoad } from '../spawn.ts';
 import { countBuildings, giftLevel } from '../town.ts';
@@ -22,8 +25,16 @@ export function roadLoad(world: World, road: Road): number {
   for (const r of world.roads) if (r.a === road.a) lanes += r.lanes * cartLoad(world, r);
   return from && lanes > 0 ? Math.min(1, totalGoods(from.waiting) / (3 * lanes)) : 0;
 }
+/** Tracks that a road becomes: one for every two lanes. */
+export const tracksFor = (road: Road): number => Math.min(WAYS.rail.maxLanes, Math.ceil(road.lanes / 2));
+/** What a railway costs in place of a road, or one more track beside it. */
+export function railCost(world: World, road: Road, tracks = tracksFor(road)): Partial<Goods> {
+  const { cost } = LATER.rails, times = Math.max(0.75, road.length / 120) * tracks, whole = (n: number): number => Math.round((n * times) / 5) * 5;
+  return priced({ timber: whole(cost.timber), metal: whole(cost.metal) }, boost(world, road.owner, 'lane-cost'));
+}
 /** What the next lane costs. Long roads and wide roads cost more, so at some point a second town or road is the better buy. */
 export function laneCost(world: World, road: Road): Partial<Goods> {
+  if (road.way === 'rail') return railCost(world, road, 1);
   const times = Math.max(0.75, road.length / 120) * (0.5 + road.lanes * 0.5), whole = (n: number): number => Math.round((n * times) / 5) * 5;
   return priced({ timber: whole(R.laneCost.timber), clay: whole(R.laneCost.clay) }, boost(world, road.owner, 'lane-cost'));
 }
@@ -47,11 +58,24 @@ export const roads: System = {
       check(world, c) {
         const road = findRoad(world, c.roadId);
         if (!road || road.owner !== c.player) return 'That is not your road';
+        if (road.rails !== undefined) return 'Rails are being laid here';
         if (road.laneProgress >= 0) return 'A lane is being laid already';
         if (road.lanes >= WAYS[road.way].maxLanes) return 'This road is as wide as it can be';
         return lacks(world.players[c.player].goods, laneCost(world, road));
       },
       run(world, c) { const road = findRoad(world, c.roadId)!; pay(world.players[c.player].goods, laneCost(world, road)); road.laneProgress = 0; },
+    },
+    'lay-rails': {
+      check(world, c) {
+        const road = findRoad(world, c.roadId);
+        if (!road || road.owner !== c.player) return 'That is not your road';
+        if (road.way !== 'road') return road.way === 'rail' ? 'There are rails here already' : 'Rails need a road on land';
+        if (road.rails !== undefined) return 'Rails are being laid here';
+        if ((capitalOf(world, c.player)?.age ?? 0) < 4) return `Needs the ${AGES[4].name}`;
+        if (road.laneProgress >= 0) return 'Wait for the new lane to be finished';
+        return lacks(world.players[c.player].goods, railCost(world, road));
+      },
+      run(world, c) { const road = findRoad(world, c.roadId)!; pay(world.players[c.player].goods, railCost(world, road)); road.rails = 0; },
     },
     'build-road': {
       check(world, c) {
@@ -75,6 +99,13 @@ export const roads: System = {
         road.laneProgress += 1 / seconds(R.laneSeconds * boost(world, road.owner, 'lane-time'));
         if (road.laneProgress >= 1 - 1e-9) { road.laneProgress = -1; road.lanes++; road.laneFreeAt.push(world.tick); ctx.events.push({ type: 'lane-finished', roadId: road.id }); }
       }
+      if (road.rails !== undefined) {
+        road.rails += 1 / seconds(LATER.rails.seconds * boost(world, road.owner, 'lane-time'));
+        if (road.rails >= 1 - 1e-9) {
+          road.lanes = tracksFor(road); road.laneFreeAt = Array<number>(road.lanes).fill(world.tick); road.way = 'rail'; delete road.rails;
+          ctx.events.push({ type: 'rails-laid', roadId: road.id });
+        }
+      }
       const from = findTown(world, road.a), to = findTown(world, road.b);
       if (!from || !to || world.tick < road.cutUntil) continue;
       const waiting = totalGoods(from.waiting), { headway } = WAYS[road.way], size = cartLoad(world, road) * (countBuildings(from, 'market') > 0 ? 1.25 : 1);
@@ -86,7 +117,7 @@ export const roads: System = {
         road.laneFreeAt[lane] = world.tick + seconds(headway);
         world.carts.push({
           id: newId(world), owner: road.owner, cargo: 'goods', load, roadId: road.id, toId: to.id,
-          line: road.line, at: 0, health: R.cartHealth * boost(world, road.owner, 'cart-health'), x: from.x, z: from.z,
+          line: road.line, at: 0, health: R.cartHealth * (road.way === 'rail' ? LATER.rails.tough : 1) * boost(world, road.owner, 'cart-health'), x: from.x, z: from.z,
         });
         break;
       }
@@ -115,7 +146,7 @@ export const roads: System = {
       const arrived = alongLine(cart.line, cart.at, p);
       cart.x = p.x; cart.z = p.z;
       for (const e of world.companies) {
-        if (e.owner === cart.owner || e.scouts || e.state === 'broken' || dist(e.x, e.z, cart.x, cart.z) > 9 || allied(world, e.owner, cart.owner)) continue;
+        if (e.owner === cart.owner || !walks(e) || e.scouts || e.state === 'broken' || dist(e.x, e.z, cart.x, cart.z) > 9 || allied(world, e.owner, cart.owner)) continue;
         cart.health -= 60 / TICKS_PER_SECOND;
         if (cart.health <= 0) {
           gone = true;

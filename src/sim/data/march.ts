@@ -6,6 +6,8 @@ export const MARCH = {
   ground: { [Ground.Grass]: 1, [Ground.Forest]: 1.3, [Ground.Rock]: 1.25, [Ground.Sand]: 1.1, [Ground.Water]: 0 } as Record<Ground, number>,
   /** From the Road Age, everything on a road goes this much faster. */
   roadSpeed: 1.4,
+  /** And armies on their own rails, or a friend's, this much. */
+  railSpeed: 2.2,
   /** Steeper than this and nobody climbs it. Metres up for each metre forward. */
   cliff: 1.9,
   /** How much each metre up in the next two slows a company. Riders also pay `steep` for every metre past `steepFrom`. */

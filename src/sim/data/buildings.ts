@@ -23,8 +23,8 @@ export const BUILDINGS: Record<BuildingKind, BuildingData> = {
   stable: { name: 'Stable', does: 'Calls up riders', cost: { timber: 80, grain: 40 }, time: 25, age: 1, health: 350 },
   workshop: { name: 'Workshop', does: 'Calls up siege crews and miners', cost: { timber: 100, clay: 40 }, time: 30, age: 1, health: 350 },
   dock: { soon: true, name: 'Dock', does: 'Opens a sea road for trade ships', cost: { timber: 120 }, time: 30, age: 1, health: 350 },
-  factory: { soon: true, name: 'Factory', does: 'Everyone at work in this town makes a quarter more', cost: { clay: 150, metal: 150 }, time: 40, age: 4, health: 500 },
-  airfield: { soon: true, name: 'Airfield', does: 'Launches aircraft', cost: { clay: 200, metal: 300 }, time: 40, age: 5, health: 500 },
+  factory: { name: 'Factory', does: 'Everyone at work in this town makes a quarter more', cost: { clay: 150, metal: 150 }, time: 40, age: 4, health: 500 },
+  airfield: { name: 'Airfield', does: 'Home to two companies of aircraft', cost: { clay: 200, metal: 300 }, time: 40, age: 5, health: 500 },
 };
 
 export interface GiftData { name: string; gives: string; again: string }
