@@ -7,7 +7,7 @@ export const TREK = {
   /** A camp nearer than this to the last one is still on the same grass. */
   least: 60,
   /** The wagons draw together and stand while an enemy is this near. He takes a gift every so many seconds, unless he is fighting. */
-  reach: 16, robs: 30,
+  reach: 16, robs: 8,
   /** Share of the wall that stands when the ring closes again. Roads are open again after so many seconds. */
   ring: 0.5, roads: 15,
   /** What the fields give on fresh grass and on grass that is eaten down, and the seconds between the two. */
