@@ -31,6 +31,8 @@ const upon = (town: { x: number; z: number }, ruin: { x: number; z: number }, la
 export class TerrainLayer implements Layer {
   readonly root = new THREE.Group();
   private readonly geo = new THREE.BufferGeometry();
+  /** Shows the whole land in full colour, for the title. */
+  clear = false;
   private readonly squares: THREE.Mesh[] = [];
   private readonly n: number;
   private readonly sight: THREE.DataTexture;
@@ -254,7 +256,7 @@ export class TerrainLayer implements Layer {
     for (const m of moving) this.lift(m);
     // Fade between seen and unseen so sight sweeps over the land instead of popping.
     const now = view.world.players[view.me].sight, data = this.sight.image.data as Uint8Array, k = Math.min(1, view.dt * 4);
-    for (let i = 0; i < now.length; i++) { this.smooth[i] += (now[i] * 0.5 - this.smooth[i]) * (view.time < 0.5 ? 1 : k); data[i] = this.smooth[i] * 255; }
+    for (let i = 0; i < now.length; i++) { this.smooth[i] += ((this.clear ? 1 : now[i] * 0.5) - this.smooth[i]) * (view.time < 0.5 ? 1 : k); data[i] = this.smooth[i] * 255; }
     this.sight.needsUpdate = true;
     landUniforms.uTime.value = view.time;
   }

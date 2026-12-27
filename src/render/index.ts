@@ -13,6 +13,7 @@ import { FindLayer } from './layers/finds.ts';
 import { LandmarkLayer } from './layers/landmarks.ts';
 import { LookoutLayer } from './layers/lookouts.ts';
 import { MarkLayer } from './layers/marks.ts';
+import { MomentLayer } from './layers/moments.ts';
 import { NatureLayer } from './layers/nature.ts';
 import { RareLayer } from './layers/rares.ts';
 import { RoadLayer } from './layers/roads.ts';
@@ -39,6 +40,9 @@ export class Renderer {
   private readonly aim = { x: 0, z: 0, zoom: 150, spin: 0 };
   private readonly scene = new THREE.Scene();
   private readonly sun = new THREE.DirectionalLight(0xffe3bd, 2.75);
+  /** Set for the picture behind the title: the cut town from a place of its own, swaying a little. */
+  private portrait: { distance: number; pitch: number; /** How far below the hall's foot the middle of the picture lies. */ low: number; /** And how far to its side. */ aside: number } | null = null;
+  private readonly land: TerrainLayer;
   private readonly layers: Layer[];
   private readonly world: World;
   private readonly still: StillCuller;
@@ -65,7 +69,8 @@ export class Renderer {
     const nature = new NatureLayer(world);
     this.still = new StillCuller(nature.root);
     const armies = new ArmyLayer();
-    this.layers = [new TerrainLayer(world), nature, new RoadLayer(), new SeaLayer(), new WorkLayer(), new RuinLayer(), new LookoutLayer(), new RareLayer(), new FindLayer(), new TownLayer(), new TrekLayer(), new LandmarkLayer(), armies, new BorderLayer(), new MarkLayer(), new EffectLayer(armies), new CutawayLayer(), new ScholarLayer(), new TunnelLayer()];
+    this.land = new TerrainLayer(world);
+    this.layers = [this.land, nature, new RoadLayer(), new SeaLayer(), new WorkLayer(), new RuinLayer(), new LookoutLayer(), new RareLayer(), new FindLayer(), new TownLayer(), new TrekLayer(), new LandmarkLayer(), armies, new BorderLayer(), new MarkLayer(), new EffectLayer(armies), new MomentLayer(world), new CutawayLayer(), new ScholarLayer(), new TunnelLayer()];
     for (const l of this.layers) this.scene.add(l.root);
     const home = world.towns.find(t => t.owner === me && t.capital) ?? world.towns[0];
     this.jump(home.x, home.z);
@@ -81,6 +86,9 @@ export class Renderer {
   zoomTo(zoom: number): void { this.aim.zoom = Math.max(this.aim.zoom, zoom); }
   setZoom(zoom: number): void { this.aim.zoom = this.zoom = zoom; }
   turnBy(angle: number): void { this.aim.spin += angle; }
+
+  /** The whole land without fog, and the cut town as in a portrait. */
+  pose(portrait: { distance: number; pitch: number; low: number; aside: number }): void { this.portrait = portrait; this.land.clear = true; this.cut = 1; }
 
   resize(width: number, height: number, ratio: number): void {
     this.size = { width, height, ratio };
@@ -130,8 +138,15 @@ export class Renderer {
     const fx = town ? mix(this.focus.x, town.x) : this.focus.x, fz = town ? mix(this.focus.z, town.z + cutAhead(town) - 4) : this.focus.z;
     const dist = town ? mix(this.zoom, 90 + tall * 1.5) : this.zoom, pitch = mix(0.8 + Math.min(0.2, this.zoom / 2200), 0.5), spin = this.spin * (1 - c);
     const fy = town ? mix(groundAt(this.world.map, fx, fz), town.baseHeight + tall * 0.62) : groundAt(this.world.map, fx, fz);
+    const p = this.portrait;
+    if (p && town) {
+      const sway = 0.1 + Math.sin(this.clock * 0.07) * 0.16, x = town.x + p.aside, y = town.baseHeight + tall - p.low, z = town.z;
+      this.camera.position.set(x + Math.sin(sway) * Math.cos(p.pitch) * p.distance, y + Math.sin(p.pitch) * p.distance, z + Math.cos(sway) * Math.cos(p.pitch) * p.distance);
+      this.camera.lookAt(x, y, z);
+    } else {
     this.camera.position.set(fx + Math.sin(spin) * Math.cos(pitch) * dist, fy + Math.sin(pitch) * dist, fz + Math.cos(spin) * Math.cos(pitch) * dist);
     this.camera.lookAt(fx, fy, fz);
+    }
     this.camera.updateMatrixWorld();
 
     // Shadows cover what is on screen, moved in whole texels so they never crawl.
