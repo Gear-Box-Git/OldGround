@@ -40,25 +40,27 @@ export function runArmy(m: Mind): void {
 }
 
 /** Whether a company at rest can get there. One that is cut off waits, instead of being told the same in every thought. */
-function canGo(m: Mind, c: Company, to: Spot): boolean {
+function canGo(m: Mind, c: Company, to: Spot, group: number): boolean {
   if (!resting(c)) return true;
   const { world, ctx, player } = m, cell = (at: Spot): number => cellOf(world.map, at.x, at.z), key = `go ${c.kind === 'riders'} ${cell(c)} ${cell(to)}`, known = m.spots.get(key);
   if (known) return known.x > 0;
   const finder = new Finder(world, ctx), x = cellX(world.map, cell(to)), z = cellZ(world.map, cell(to));
-  const ok = finder.alone(finder.grid(player, c.kind, x, z), cellX(world.map, cell(c)), cellZ(world.map, cell(c)), x, z).path !== null;
+  const grid = finder.grid(player, c.kind, x, z), cx = cellX(world.map, cell(c)), cz = cellZ(world.map, cell(c));
+  // A group shares one search that spreads out from the goal. It costs more than one company's own search, and less than several.
+  const ok = (group > 3 ? finder.shared(grid, cx, cz, x, z, x, z) : finder.alone(grid, cx, cz, x, z)).path !== null;
   m.spots.set(key, { x: ok ? 1 : -1, z: 0 });
   return ok;
 }
 function move(m: Mind, list: readonly Company[], to: Spot, face: Spot): void {
-  list = list.filter(c => canGo(m, c, to));
+  list = list.filter(c => canGo(m, c, to, list.length));
   if (list.length) m.say({ type: 'move', companyIds: ids(list), x: to.x, z: to.z, fx: face.x - to.x, fz: face.z - to.z, queue: false });
 }
 function assault(m: Mind, list: readonly Company[], target: Town): void {
-  const group = list.filter(c => !attacks(c, target.id) && canGo(m, c, target));
+  const group = list.filter(c => !attacks(c, target.id) && canGo(m, c, target, list.length));
   if (group.length) m.say({ type: 'attack', companyIds: ids(group), targetId: target.id, queue: false });
 }
 function guard(m: Mind, list: readonly Company[], t: Town): void {
-  const group = list.filter(c => !(c.order.type === 'guard' && c.order.targetId === t.id) && canGo(m, c, t));
+  const group = list.filter(c => !(c.order.type === 'guard' && c.order.targetId === t.id) && canGo(m, c, t, list.length));
   if (group.length) m.say({ type: 'guard', companyIds: ids(group), targetId: t.id });
 }
 function goHome(m: Mind, list: readonly Company[]): void {
@@ -146,8 +148,12 @@ function chooseTarget(m: Mind, from: Spot): Town | undefined {
     let score = -dist(t.x, t.z, from.x, from.z) / 60 + (seats.includes(t) ? 4 : 0) + t.layers.length * 0.4;
     if (seen) score += (t.turning ? 2 : 0) - powerOf(near(m.foes, t, 80)) * 0.4;
     // Stay with what has begun, or the army walks to and fro.
-    const camp = camping(m, t);
-    if (m.army.some(c => attacks(c, t.id) || goingTo(c, camp, 20) || (resting(c) && dist(c.x, c.z, camp.x, camp.z) < 40))) score += 2;
+    // Working out where the camp would be takes long, so only for towns that someone is near or on the way to.
+    const about = m.army.filter(c => attacks(c, t.id) || goingTo(c, t, CAMP + 21) || (resting(c) && dist(c.x, c.z, t.x, t.z) < CAMP + 41));
+    if (about.length) {
+      const camp = camping(m, t);
+      if (about.some(c => attacks(c, t.id) || goingTo(c, camp, 20) || (resting(c) && dist(c.x, c.z, camp.x, camp.z) < 40))) score += 2;
+    }
     if (score > most) { most = score; best = t; }
   }
   return best;
@@ -162,13 +168,21 @@ function standBy(m: Mind, town: Town, side: Spot, far: number, through: boolean)
   const { world, ctx } = m, from = m.capital ?? m.mine[0], aim = towards(town, side, far), straight = { x: Math.round(aim.x), z: Math.round(aim.z) }, key = `${town.id} ${straight.x} ${straight.z} ${far} ${through} ${from.id}`, known = m.spots.get(key);
   if (known) return known;
   const dx = straight.x - town.x, dz = straight.z - town.z;
+  // One search spreading out from each end answers for every place tried, which a search for each would not do in time.
+  const finder = new Finder(world, ctx), walk = (end: Spot, at: Spot): number => {
+    const { path } = finder.shared(finder.grid(m.player, 'spears', end.x, end.z, true), at.x, at.z, end.x, end.z, end.x, end.z);
+    return path ? lineLength([at.x, at.z, ...path]) : Infinity;
+  };
   let best: Spot = town, shortest = Infinity;
   for (const turn of [0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6, 2.3, -2.3, 3.1]) {
     const c = Math.cos(turn), s = Math.sin(turn), spot = { x: town.x + dx * c - dz * s, z: town.z + dx * s + dz * c };
     if (!inside(world.map, spot.x, spot.z, 14) || !canStand(world, ctx, spot.x, spot.z)) continue;
-    const there = findPath(world, ctx, from.x, from.z, spot.x, spot.z, m.player), on = there && findPath(world, ctx, spot.x, spot.z, town.x, town.z, m.player);
-    if (!there || !on) continue;
-    const long = through ? lineLength([from.x, from.z, ...there]) + lineLength([spot.x, spot.z, ...on]) * 1.5 : lineLength([spot.x, spot.z, ...on]) + Math.abs(turn) * far;
+    // No way is shorter than a straight line, so most places need no look.
+    const least = through ? dist(from.x, from.z, spot.x, spot.z) + dist(spot.x, spot.z, town.x, town.z) * 1.5 : dist(spot.x, spot.z, town.x, town.z) + Math.abs(turn) * far;
+    if (least >= shortest * 0.93) continue;
+    const there = walk(from, spot), on = there < Infinity ? walk(town, spot) : Infinity;
+    if (on === Infinity) continue;
+    const long = through ? there + on * 1.5 : on + Math.abs(turn) * far;
     if (long < shortest * 0.93) { shortest = long; best = spot; }
   }
   m.spots.set(key, best);
@@ -298,11 +312,10 @@ function raid(m: Mind, eyes: ReadonlySet<number>): Set<number> {
     if (under) continue;
     // Work at one place for a minute, then at another. Lots are drawn for each place, so a danger at one changes nothing for the rest.
     const turn = Math.floor(world.tick / 700);
-    let best: Spot | undefined, most = -1;
-    for (const t of m.marks) for (const s of t.worksites) if (sightAt(world, m.player, s.x, s.z) > 0 && dist(s.x, s.z, t.x, t.z) > 45 && powerOf(near(m.foes, s, 50)) < 0.5 && reachable(m, s)) {
-      const lot = hash2(turn, c.id, s.id);
-      if (lot > most) { most = lot; best = s; }
-    }
+    const places = m.marks.flatMap(t => t.worksites.filter(s => sightAt(world, m.player, s.x, s.z) > 0 && dist(s.x, s.z, t.x, t.z) > 45 && powerOf(near(m.foes, s, 50)) < 0.5))
+      .map(s => ({ s, lot: hash2(turn, c.id, s.id) })).sort((a, b) => b.lot - a.lot);
+    // Best first, so that a way is looked for only until one is found.
+    const best = places.find(p => reachable(m, p.s))?.s;
     if (best && dist(best.x, best.z, c.x, c.z) > 14 && !goingTo(c, best, 10)) move(m, [c], best, best);
   }
   return on;
