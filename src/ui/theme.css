@@ -113,7 +113,9 @@ kbd { font: 700 15px/1 var(--text); padding: 3px 6px; border-radius: 3px; backgr
 .tight .map { left: 16px; bottom: 16px; width: 196px; height: 156px; } .tight .groups { left: 16px; bottom: 182px; flex-flow: row wrap; max-width: 196px; } .tight .foot { left: 226px; right: 16px; bottom: 16px; gap: 7px; }
 .tight .about { flex-basis: 300px; min-width: 260px; padding: 8px 14px; font-size: 17px; min-height: 70px; } .tight h2 { font-size: 23px; } .tight .dock { gap: 7px; } .tight .act { padding: 9px 13px; font-size: 17px; } .tight .dock .count { min-width: 90px; padding: 7px 10px; font-size: 16px; } .tight .dock .count b { font-size: 20px; }
 .tight .choices { gap: 6px; } .tight .choices .choice { width: 190px; padding: 5px 10px; font-size: 14px; line-height: 1.15; } .tight .choices .choice b { font-size: 16px; } .tight .choices .choice.small { min-width: 110px; }
-.tight .rivals { right: 16px; top: 108px; width: 310px; font-size: 15px; padding: 8px 13px 10px !important; max-height: calc(100% - 200px); } #ui.tight:has(.guide:not(.hidden)) .rivals { right: 314px; }
+.tight .rivals { right: 16px; top: 108px; width: 300px; font-size: 15px; padding: 8px 13px 10px !important; max-height: calc(100% - 200px); }
+/* On a small screen the lesson waits while this is open, or together they would lie over the news. */
+#ui.tight:has(.guide:not(.hidden)) .rivals { right: 16px; } #ui.tight:has(.rivals:not(.hidden)) .guide { display: none; }
 .tight .guide { right: 16px; top: 108px; width: 290px; font-size: 16px; padding: 9px 14px; } .tight .guide h3 { font-size: 21px; } .tight .news { top: 68px; width: min(440px, calc(100% - 640px)); } .tight .news .card { font-size: 16px; padding: 5px 14px; }
 .tight .turnfoot { left: 16px; right: 16px; bottom: 16px; gap: 8px; } .tight .turnfoot .head { padding: 8px 16px; font-size: 17px; } .tight .turnrow, .tight .turnrow .cards { gap: 8px; } .tight .turnrow .choice { width: 158px; padding: 7px 11px; font-size: 15px; } .tight .turnrow .choice b { font-size: 19px; }
 .tight .full h1 { font-size: 84px; } .tight .full > .card { padding: 16px 22px; } .tight .endgrid { gap: 18px; }
