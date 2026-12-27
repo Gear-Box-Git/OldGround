@@ -1,4 +1,6 @@
 /** Name tags pinned to the land: towns, buildings, roads and companies in trouble. */
+import { onRaft } from '../sim/water.ts';
+import { plannedPlots } from '../sim/systems/plans.ts';
 import { allied, atPeace, cellOf, findTown, plotPosition, WALL_RADIUS } from '../sim/geometry.ts';
 import { groundAt, layersSeen } from '../render/ground.ts';
 import { AGES } from '../sim/data/ages.ts';
@@ -39,7 +41,7 @@ export class LabelPanel implements Panel {
 
   frame(game: Game): void {
     const { world, me, renderer } = game, used = new Set<string>(), ally = (owner: number): boolean => allied(world, owner, me), calm = (owner: number): boolean => atPeace(world, owner, me);
-    const pin = (key: string, text: string, x: number, y: number, z: number, cls = ''): void => { pinTo(this.root, this.tags, used, game, key, text, x, y, z, cls); };
+    const pin = (key: string, text: string, x: number, y: number, z: number, cls = ''): HTMLElement | null => pinTo(this.root, this.tags, used, game, key, text, x, y, z, cls);
     if (game.cutTown !== null) {
       const t = findTown(world, game.cutTown);
       if (t && cutReached(t)) t.layers.slice(0, layersSeen(world.map, t)).forEach((l, i) => l.buried.forEach((_, s) => { const p = roomPosition(t, i, s), tag = roomTag(game, t, i, s); if (tag) pin(`room${i}.${s}`, tag.text, p.x, p.y + roomHeight(t, i) + 0.35, p.z, `room ${tag.cls}`); }));
@@ -85,6 +87,9 @@ export class LabelPanel implements Panel {
         const at = work.type === 'found-town' || work.type === 'build-lookout' || work.type === 'build-landmark' ? work : work.type === 'settle-ruin' ? findRuin(world, work.ruinId) : t && work.type === 'build' ? plotPosition(t, work.plot) : null;
         if (at) pin(`p${id}`, `${workName(world, work)}, planned`, at.x, groundAt(world.map, at.x, at.z) + 2, at.z, 'plan');
       }
+      // Houses hide the rings round free plots, so each has a sign too.
+      const hand = typeof game.placing === 'object' && game.placing && 'build' in game.placing ? findTown(world, game.placing.townId) : undefined;
+      if (hand) { const taken = plannedPlots(world, hand); hand.plots.forEach((b, i) => { if (b || taken.includes(i)) return; const p = plotPosition(hand, i); pin(`+${i}`, onRaft(i) ? '+ raft' : '+', p.x, Math.max(world.map.waterLevel, groundAt(world.map, p.x, p.z)), p.z, 'free'); }); }
       // Numbers only when there is an order to the orders.
       const way = stops(game);
       if (way.some(s => s.step > 0)) way.forEach((s, i) => pin(`o${i}`, `${s.step + 1}${s.what === 'march' ? '' : `, ${s.what}`}`, s.x, groundAt(world.map, s.x, s.z) + 1, s.z, 'num'));

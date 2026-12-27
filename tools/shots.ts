@@ -149,7 +149,7 @@ const take = async (name: string): Promise<void> => {
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate(({ code, table, title, map, seed }) => {
     const o = (window as any).oldground;
-    if (!title) { if (/^(oru|veyle|keth|tamsi)/.test(code)) o.play({ map: 'two-rivers', difficulty: 'easy', rivals: 1, people: /^[a-z]+/.exec(code)![0] }, 3); else o.play(seed, undefined, map); document.querySelector('.help')?.remove(); }
+    if (!title) { if (/^(oru|veyle|keth|tamsi)/.test(code)) o.play({ map: 'two-rivers', length: 'short', team: 0, rivals: [{ people: /^oru/.test(code) ? 'veyle' : 'oru', difficulty: 'easy', team: 1 }], people: /^[a-z]+/.exec(code)![0] }, 3); else o.play(seed, undefined, map); document.querySelector('.help')?.remove(); }
     const g = o.session; g.paused = true;
     const SCENES: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(table)) SCENES[k] = new Function('SCENES', `return (${v})`)(SCENES);

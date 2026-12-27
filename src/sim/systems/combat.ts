@@ -45,7 +45,7 @@ export const combat: System = {
         if (u.soon) return NOT_YET;
         if (c.standing && t.age < 3) return `Standing troops need the ${AGES[3].name}`;
         if (t.age < u.age) return `Needs the ${AGES[u.age].name}`;
-        if (countBuildings(t, u.from) === 0 && !hasMounts(world, c.player, c.kind, t.age)) return `Needs a ${u.from}`;
+        if (countBuildings(t, u.from) === 0 && !hasMounts(world, c.player, c.kind, t.age)) return `Needs ${u.from === 'airfield' ? 'an' : 'a'} ${u.from}`;
         if (flies(c) && hangarFull(world, t)) return `An airfield holds ${LATER.air.wings} companies. Build another`;
         if (homesIn(t) < u.men + 4) return `Needs ${u.men + 4} people at home. Build a house first`;
         if (t.people < u.men + 4) return `Needs ${u.men + 4} people at home`;

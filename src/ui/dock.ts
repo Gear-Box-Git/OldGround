@@ -8,20 +8,23 @@ import { musterCost } from '../sim/systems/combat.ts';
 import { sparePlot } from '../sim/systems/plans.ts';
 import { roadCapacity, roadLoad } from '../sim/systems/roads.ts';
 import { buildCost, turningNeeds } from '../sim/systems/towns.ts';
+import { ALL_GIFTS } from '../sim/systems/victory.ts';
 import { giftCount, homesIn, peopleOf, turned } from '../sim/town.ts';
-import { GIFT_KINDS, GOODS, UNIT_KINDS, type BuildingKind, type Company, type GiftKind, type Priority, type Road, type Town, type Work } from '../sim/types.ts';
+import { GOODS, UNIT_KINDS, type BuildingKind, type Company, type Priority, type Road, type Town, type Work } from '../sim/types.ts';
 import type { CommandBody } from '../sim/index.ts';
 import { act, arrange, deed, isWork, kindDoes, kindName, noPlot, NOT_YET, price, prospect, setShape, SHAPES, shapeOf } from './actions.ts';
 import { secondsToChoose } from './decide.ts';
 import { capital, count, el, number, setClass, setText, tip } from './dom.ts';
+import { buildingHint, isGift, unitHint } from './hints.ts';
 import { keyOf, keys, type Action } from './keys.ts';
+import { OFFER_KEYS, take } from './press.ts';
+import { allied } from '../sim/geometry.ts';
 import { landmarkAbout } from './landmarks.ts';
 import { isPlacement, offersFor, type Offer, type Picked } from './offers.ts';
 import { groundText, trekText } from './trek.ts';
 import { dockText, merchantText, seaRoadText } from './sea.ts';
 import type { Game, Panel } from './panel.ts';
 
-const isGift = (kind: string): kind is GiftKind => (GIFT_KINDS as readonly string[]).includes(kind);
 /** "One buried layer, three gifts". */
 const under = (t: Town): string => { const l = t.layers.length, g = giftCount(t); if (t.wagons) return l ? `${capital(count(g))} gift${g === 1 ? '' : 's'} on its wagons` : 'No gifts on its wagons yet'; return `${capital(count(l))} buried layer${l === 1 ? '' : 's'}, ${count(g)} gift${g === 1 ? '' : 's'}`; };
 export const BURIALS = 3;
@@ -43,10 +46,12 @@ export class DockPanel implements Panel {
   private readonly bar = el('div', 'bar', this.fill);
   private readonly dock = el('div', 'dock', el('div', 'card about', this.title, this.text, this.needs, this.bar));
   private readonly choices = el('div', 'choices');
+  /** Everything else that can be done, in small buttons between the cards and the bar. */
+  private readonly strip = el('div', 'strip');
   private key = '';
   private live: (() => void)[] = [];
 
-  constructor() { this.root.append(this.choices, this.dock); }
+  constructor() { this.root.append(this.choices, this.strip, this.dock); }
 
   update(game: Game): void {
     const { world, me, selected } = game;
@@ -65,7 +70,7 @@ export class DockPanel implements Panel {
 
   private rebuild(game: Game, companies: Company[], town: Town | undefined, mine: boolean, road: Road | undefined, on: Picked): void {
     this.live = [];
-    this.choices.replaceChildren();
+    this.choices.replaceChildren(); this.strip.replaceChildren();
     while (this.dock.children.length > 1) this.dock.lastChild!.remove();
     setClass(this.dock, 'hidden', false); setClass(this.bar, 'hidden', true); setClass(this.needs, 'hidden', true);
     if (game.placing) { this.placing(game); for (const o of this.offers(game, on)) this.offer(game, on, o); return; }
@@ -73,11 +78,13 @@ export class DockPanel implements Panel {
     else if (town && town.captor === game.me) this.captured(game, town);
     else if (town?.free && mine) this.say(`${town.name}, a free town`, 'It looks after itself, takes no orders and sends no goods. You see what it sees');
     else if (town && mine) this.town(game, town);
-    else if (town) this.say(town.name, `${AGES[town.age].name}. ${under(town)}. The oldest town is always the best prize`);
+    else if (town) this.say(`${town.name}, ${allied(game.world, town.owner, game.me) ? 'a friend’s town' : `town of ${game.world.players[town.owner].name}`}`, `${AGES[town.age].name}. ${under(town)}. ${allied(game.world, town.owner, game.me) ? 'Its gates are open to you, and your soldiers eat there' : 'The oldest town is always the best prize'}`);
     else if (road) this.road(game, road);
     else if (on.type === 'landmark') this.landmark(game, on.landmark.id);
     else this.nation(game);
     for (const o of this.offers(game, on)) this.offer(game, on, o);
+    // A long list shows only names and prices on a small screen. The rest is in the tips.
+    setClass(this.choices, 'many', this.choices.children.length > 7);
   }
 
   /** What the areas offer for what is picked, without whatever has no rules yet. */
@@ -92,18 +99,12 @@ export class DockPanel implements Panel {
     // What it says and costs can change while the button stands there.
     const now = (): Offer | undefined => offersFor(game, on).find(o => o.id === id), order = typeof does === 'function' || isPlacement(does) ? null : does;
     const prevents = (o = now()): string | null => (!order ? o?.never ?? null : isWork(order) ? prospect(game, order).never : game.why(order));
-    const small = el('span'), fill = el('i'), b = card ? el('button', 'choice', el('b', '', label), cost && el('em', '', cost), small, part !== undefined && el('div', 'bar', fill)) : el('button', 'act', label);
+    const small = el('span'), fill = el('i'), b = card ? el('button', 'choice', el('b', '', label), cost && el('em', '', cost), small, part !== undefined && el('div', 'bar', fill)) : el('button', 'act', label, OFFER_KEYS[id] && el('kbd', '', keyOf(OFFER_KEYS[id])));
     b.dataset.act = id;
-    b.addEventListener('click', e => {
-      if (typeof does === 'function') does();
-      else if (isPlacement(does)) game.placing = does;
-      else if (isWork(does)) arrange(game, does, e.shiftKey);
-      else { const why = game.why(does); if (why) game.tell(why, { bad: true }); else game.send(does); }
-      b.blur();
-    });
+    b.addEventListener('click', e => { const o = now(); if (o) take(game, o, e.shiftKey); b.blur(); });
     const say = (): string => { const o = now(), why = prevents(o); return [o?.about ?? about, o?.more, why ?? (order && isWork(order) ? prospect(game, order).wait : null)].filter(Boolean).join('. '); };
     tip(b, say);
-    (card ? this.choices : this.dock).append(b);
+    (card ? this.choices : this.strip).append(b);
     this.live.push(() => {
       const o = now(), why = prevents(o), wait = why ? undefined : o?.wait;
       setClass(b, 'off', why !== null); setClass(b, 'wait', wait !== undefined);
@@ -114,10 +115,10 @@ export class DockPanel implements Panel {
 
   private say(title: string, text: string): void { setText(this.title, title); setText(this.text, text); }
   private progress(part: number): void { const w = `${(Math.min(1, Math.max(0, part)) * 100).toFixed(1)}%`; if (this.fill.style.width !== w) this.fill.style.width = w; }
-  private count(n: () => number, label: string, about: string, click?: () => void): void {
-    const b = el('b'), card = click ? el('button', 'card count', b, label) : el('div', 'card count', b, label);
+  private count(n: () => number, label: string, about: string, click?: () => void, one = label): void {
+    const b = el('b'), name = el('span', '', label), card = click ? el('button', 'card count', b, name) : el('div', 'card count', b, name);
     if (click) card.addEventListener('click', () => { click(); card.blur(); });
-    tip(card, () => about); this.dock.append(card); this.live.push(() => setText(b, number(n())));
+    tip(card, () => about); this.dock.append(card); this.live.push(() => { const k = n(); setText(b, number(k)); setText(name, k === 1 ? one : label); });
   }
 
   /** A button for an action, with its key. Greyed out it still answers, and says what is missing. */
@@ -143,11 +144,12 @@ export class DockPanel implements Panel {
   }
 
   /** A card for work that a store pays for. What cannot start yet can still be planned. */
-  private work(game: Game, name: string, about: string, body: () => Work, run: (later: boolean) => void, mark: [string, string], stop: () => string | null = () => null): void {
+  private work(game: Game, name: string, about: string, hint: string, body: () => Work, run: (later: boolean) => void, mark: [string, string], stop: () => string | null = () => null): void {
     const small = el('span'), b = el('button', 'choice', el('b', '', name), small);
     b.dataset[mark[0]] = mark[1];
     b.addEventListener('click', e => { const why = stop() ?? prospect(game, body()).never; if (why) game.tell(why, { bad: true }); else run(e.shiftKey); b.blur(); });
-    tip(b, () => about);
+    // While it cannot start, the card gives the reason, so what it does stands here.
+    tip(b, () => `${b.classList.contains('off') || b.classList.contains('wait') || !small.getClientRects().length ? `${about}\n` : ''}${hint}`);
     this.choices.append(b);
     this.live.push(() => { const full = stop(), { never: no, wait } = full ? { never: full, wait: null } : prospect(game, body()); setClass(b, 'off', no !== null); setClass(b, 'wait', wait !== null); setText(small, no ?? (wait ? `${wait}. Click to plan it` : about)); });
   }
@@ -156,7 +158,7 @@ export class DockPanel implements Panel {
     const p = game.placing!;
     if (p === 'town') this.live.push(() => this.say('Choose where the new town will stand', `${game.siteProblem ?? (game.siteWaits ? `This is a good place. ${game.siteWaits}. Click to plan the town` : 'This is a good place. Click to found the town')}. Right-click to stop`));
     else if ('body' in p) this.live.push(() => this.say(p.ask, `${game.siteProblem ?? (game.siteWaits ? `This is a good place. ${game.siteWaits}. Click to plan it` : typeof p.ready === 'string' ? p.ready : p.ready())}. Right-click to stop`));
-    else this.live.push(() => this.say(`Choose a plot for the ${BUILDINGS[p.build].name.toLowerCase()}`, 'Click a glowing plot, or press Enter for the nearest one. Hold Shift to plan several. Right-click to stop'));
+    else this.live.push(() => this.say(`Choose a plot for the ${BUILDINGS[p.build].name.toLowerCase()}`, 'Click a plot marked +, or press Enter for the nearest one. Hold Shift to plan several. Right-click to stop'));
   }
 
   private nation(game: Game): void {
@@ -168,10 +170,10 @@ export class DockPanel implements Panel {
     });
     const sites = (good: string) => () => towns().reduce((n, t) => n + t.worksites.filter(s => s.good === good && s.workers > 0).length, 0);
     this.count(() => towns().reduce((n, t) => n + t.people, 0), 'Workers', 'People at home, at work in the fields, woods and pits');
-    this.count(sites('grain'), 'Farms', 'Fields with someone at work');
-    this.count(() => sites('clay')() + sites('metal')(), 'Pits', 'Clay and metal pits with someone at work');
-    this.count(() => world.carts.filter(c => c.owner === me).length, 'Carts', 'Carts on the road. Goods count only when they reach the capital');
-    this.count(() => world.companies.filter(c => c.owner === me).length, 'Companies', 'Click to pick all of them', () => game.select(world.companies.filter(c => c.owner === me && c.state !== 'broken').map(c => c.id)));
+    this.count(sites('grain'), 'Farms', 'Fields with someone at work', undefined, 'Farm');
+    this.count(() => sites('clay')() + sites('metal')(), 'Pits', 'Clay and metal pits with someone at work', undefined, 'Pit');
+    this.count(() => world.carts.filter(c => c.owner === me).length, 'Carts', 'Carts on the road. Goods count only when they reach the capital', undefined, 'Cart');
+    this.count(() => world.companies.filter(c => c.owner === me).length, 'Companies', 'Click to pick all of them', () => game.select(world.companies.filter(c => c.owner === me && c.state !== 'broken').map(c => c.id)), 'Company');
   }
 
   private town(game: Game, t: Town): void {
@@ -189,7 +191,7 @@ export class DockPanel implements Panel {
         this.say(`${t.name}, ${AGES[t.age].name}`, live.length ? `${people}. ${number(wait)} goods wait for a cart. ${live.length > 1 ? 'Its roads carry' : 'The road carries'} ${number(live.reduce((n, r) => n + roadCapacity(world, r), 0))} a minute${load >= 0.95 ? (live.length > 1 ? ' and are full' : ' and is full') : ''}` : `${people}. No road to the capital, so nothing arrives`);
         this.progress(load); return;
       }
-      if (t.age >= world.config.maxAge) { this.say(`${t.name}, ${AGES[t.age].name}`, `${people}. ${capital(count(giftCount(t)))} gifts ${t.wagons ? 'on the wagons' : 'below'}. Take every rival capital to win`); this.progress(1); return; }
+      if (t.age >= world.config.maxAge) { this.say(`${t.name}, ${AGES[t.age].name}`, `${people}. ${capital(count(giftCount(t)))} gifts ${t.wagons ? 'on the wagons' : 'below'}. ${game.world.config.maxAge === 6 && giftCount(t) >= ALL_GIFTS ? 'Keep them whole, and you win by Deep roots' : 'Rivals shows every way to win'}`); this.progress(1); return; }
       const need = turningNeeds(world, t), all = turningParts(game, t);
       this.say(AGES[need.to].name, need.reason ? `${people}. The next age needs:` : `${people}. Everything is ready. Choose Turn`);
       setClass(this.needs, 'hidden', need.reason === null);
@@ -210,16 +212,16 @@ export class DockPanel implements Panel {
     // With the ground open, the cards are about what lies in it.
     if (game.menu === 'none' && game.cutTown !== t.id) for (const [p, name, about] of [['food', 'Food first', 'More people farm'], ['building', 'Building first', 'More people cut timber and dig clay'], ['war', 'War first', 'More people dig metal']] as [Priority, string, string][]) {
       const b = el('button', `choice small${t.priority === p ? ' on' : ''}`, el('b', '', name)); b.dataset.first = p; tip(b, () => about);
-      b.addEventListener('click', () => { game.send({ type: 'set-priority', townId: t.id, priority: p }); b.blur(); }); this.choices.append(b);
+      b.addEventListener('click', () => { game.send({ type: 'set-priority', townId: t.id, priority: p }); b.blur(); }); this.strip.append(b);
     }
     if (game.menu === 'build') for (const [kind, b] of Object.entries(BUILDINGS) as [BuildingKind, (typeof BUILDINGS)[BuildingKind]][]) {
       if (b.soon || b.age > t.age + 1 || b.age > world.config.maxAge) continue;
       const gift = isGift(kind) ? ` ${t.wagons ? 'On a wagon' : 'Buried'}: ${GIFTS[kind].gives.toLowerCase()}` : '';
-      this.work(game, `${b.name}, ${price(buildCost(world, t.owner, kind))}`, `${b.does}.${kind === 'dock' ? dockText(world, t) : gift}`, () => ({ type: 'build', townId: t.id, plot: sparePlot(world, t), kind }),
+      this.work(game, `${b.name}, ${price(buildCost(world, t.owner, kind))}`, `${b.does}.${kind === 'dock' ? dockText(world, t) : gift}`, buildingHint(kind), () => ({ type: 'build', townId: t.id, plot: sparePlot(world, t), kind }),
         () => { game.placing = { build: kind, townId: t.id }; game.renderer.look(t.x, t.z); }, ['build', kind], () => noPlot(game, t));
     }
     if (game.menu === 'build' && t.plots.some(p => p)) {
-      const b = el('button', 'choice', el('b', '', 'Pull down'), 'Clears a plot for something else. You get nothing back');
+      const b = el('button', 'choice', el('b', '', 'Pull down'), el('span', '', 'Clears a plot for something else. You get nothing back'));
       b.dataset.build = 'clear'; b.addEventListener('click', () => { game.menu = 'clear'; }); this.choices.append(b);
     }
     if (game.menu === 'clear') for (const [kind, b] of Object.entries(BUILDINGS) as [BuildingKind, (typeof BUILDINGS)[BuildingKind]][]) {
@@ -231,7 +233,7 @@ export class DockPanel implements Panel {
     if (game.menu === 'muster') for (const kind of UNIT_KINDS) {
       const u = unitAt(kind, t.age), body: Work = { type: 'muster', townId: t.id, kind, standing };
       if (u.soon || u.age > world.config.maxAge) continue;
-      this.work(game, `${standing ? `Standing ${u.name.toLowerCase()}` : u.name}, ${price(musterCost(world, t.owner, kind, t.age, standing))}`, `${u.men} people. ${u.does}`, () => body, later => { arrange(game, body, later); }, ['muster', kind]);
+      this.work(game, `${standing ? `Standing ${u.name.toLowerCase()}` : u.name}, ${price(musterCost(world, t.owner, kind, t.age, standing))}`, `${u.men} people. ${u.does}`, unitHint(kind, t.age, world.config.maxAge), () => body, later => { arrange(game, body, later); }, ['muster', kind]);
     }
   }
 
@@ -280,16 +282,16 @@ export class DockPanel implements Panel {
     });
     // A company with old gear counts apart from one with new.
     for (const name of new Set([...companies].sort((a, b) => UNIT_KINDS.indexOf(a.kind) - UNIT_KINDS.indexOf(b.kind) || a.gear - b.gear).map(c => kindName(c)))) {
-      const these = (): Company[] => now().filter(c => kindName(c) === name);
-      this.count(() => these().reduce((n, c) => n + c.men, 0), name, `${kindDoes(companies.find(c => kindName(c) === name)!)} Click to pick only these`, () => game.select(these().map(c => c.id)));
+      const first = companies.find(c => kindName(c) === name)!, these = (): Company[] => now().filter(c => kindName(c) === name);
+      this.count(() => these().reduce((n, c) => n + c.men, 0), name, `${kindDoes(first)}${first.scouts ? '' : `\n${unitHint(first.kind, first.gear, game.world.config.maxAge)}`}\nClick to pick only these`, () => game.select(these().map(c => c.id)));
     }
     for (const a of ['charge', 'guard'] as const) this.act(game, a);
     // Aircraft have no ranks to form.
     if (!companies.every(flies)) SHAPES.forEach((s, i) => {
       const b = el('button', 'choice small', el('b', '', s.name)); b.dataset.shape = String(i); tip(b, () => s.about);
-      b.addEventListener('click', () => { setShape(game, now(), i); b.blur(); }); this.choices.append(b);
+      b.addEventListener('click', () => { setShape(game, now(), i); b.blur(); }); this.strip.append(b);
       this.live.push(() => { const c = now(); setClass(b, 'on', c.length > 0 && c.every(x => shapeOf(x) === i)); });
     });
-    this.act(game, 'halt', this.choices); this.act(game, 'dismiss', this.choices); this.act(game, 'drop', this.choices);
+    this.act(game, 'halt', this.strip); this.act(game, 'dismiss', this.strip); this.act(game, 'drop', this.strip);
   }
 }

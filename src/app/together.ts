@@ -37,8 +37,7 @@ export interface Company {
 
 /** Two copies can play together only when they run the same rules. */
 const BUILD = `${VERSION}/${WORLD_VERSION}`;
-/** The full match joins the list when all seven ages can be played. */
-const LENGTHS: { age: Age; name: string }[] = [{ age: 2, name: 'Short, three ages' }];
+const LENGTHS: { age: Age; name: string }[] = [{ age: 2, name: 'Short, three ages' }, { age: 6, name: 'Whole, all seven ages' }];
 const LEVELS = { easy: 'Easy', fair: 'Fair', hard: 'Hard' } as const;
 const SEAT_KEY = 'oldground.seat', NAME_KEY = 'oldground.name', RETURN_MS = 3 * 3600_000;
 
@@ -236,7 +235,7 @@ class Party implements Company {
   private setup(room: Room): HTMLElement {
     const { host } = this;
     return el('div', 'line', el('b', '', 'Map'), choice('Map', OPEN_MAPS.map(m => [m, MAPS[m].name] as const), room.map, host && (map => host.setMatch({ map }))),
-      el('b', '', 'Length'), LENGTHS.length > 1 ? choice('Length', LENGTHS.map(l => [l.age, l.name] as const), room.maxAge, host && (maxAge => host.setMatch({ maxAge }))) : el('span', '', LENGTHS[0].name));
+      el('b', '', 'Length'), choice('Length', LENGTHS.map(l => [l.age, l.name] as const), room.maxAge, host && (maxAge => host.setMatch({ maxAge }))));
   }
 
   private table(room: Room): HTMLElement {
