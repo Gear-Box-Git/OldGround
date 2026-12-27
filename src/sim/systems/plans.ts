@@ -6,6 +6,7 @@
  * top. What a plan still needs is set aside, so work further down starts only
  * with what is left over, and never eats what an earlier plan is saving for.
  */
+import { hasMounts } from '../town.ts';
 import { BALANCE } from '../data/balance.ts';
 import { BUILDINGS } from '../data/buildings.ts';
 import { LANDMARKS } from '../data/landmarks.ts';
@@ -13,10 +14,10 @@ import { UNITS } from '../data/units.ts';
 import { WAYS } from '../data/ways.ts';
 import { dist } from '../core/dmath.ts';
 import type { Handler, CommandType } from '../commands.ts';
-import { findRoad, findTown, TOWN_SPACING } from '../geometry.ts';
+import { capitalOf, findRoad, findTown, TOWN_SPACING } from '../geometry.ts';
 import { AGES } from '../data/ages.ts';
 import { GOODS, type BuildingKind, type Goods, type Plan, type PlayerId, type Town, type Work, type World } from '../types.ts';
-import { laneCost } from './roads.ts';
+import { laneCost, railCost } from './roads.ts';
 import { lookoutProblem, lookoutsAllowed } from './lookouts.ts';
 import { findRuin, ruinProblem, settleCost } from './ruins.ts';
 import { ALL, every, lacks, newId, noGoods, NOT_YET, type SimContext, type System } from './system.ts';
@@ -32,9 +33,9 @@ const EVERY = 5;
 export function workCost(world: World, w: Work, player: PlayerId): Partial<Goods> {
   switch (w.type) {
     case 'build': return buildCost(world, player, w.kind);
-    case 'muster': return musterCost(world, player, w.kind, findTown(world, w.townId)?.age ?? 0);
+    case 'muster': return musterCost(world, player, w.kind, findTown(world, w.townId)?.age ?? 0, w.standing);
     case 'add-lane': { const road = findRoad(world, w.roadId); return road ? laneCost(world, road) : {}; }
-    case 'lay-rails': return {};
+    case 'lay-rails': { const road = findRoad(world, w.roadId); return road ? railCost(world, road) : {}; }
     case 'build-road': return BALANCE.roads.newRoadCost;
     case 'found-town': return foundCost(world, player);
     case 'settle-ruin': return settleCost(world, player);
@@ -74,9 +75,9 @@ function hopeless(world: World, w: Work, player: PlayerId, ctx: SimContext): str
       if (bad) return bad;
       const t = findTown(world, w.townId)!, u = UNITS[w.kind];
       if (u.soon) return NOT_YET;
-      if (w.standing) return checkNow(world, w, player, ctx) ?? 'Standing troops cannot be planned';
+      if (w.standing && (t.turning?.to ?? t.age) < 3) return `Standing troops need the ${AGES[3].name}`;
       if ((t.turning?.to ?? t.age) < u.age) return `Needs the ${AGES[u.age].name}`;
-      return comes(world, t, u.from) ? null : `Needs a ${u.from}`;
+      return comes(world, t, u.from) || hasMounts(world, player, w.kind, t.turning?.to ?? t.age) ? null : `Needs a ${u.from}`;
     }
     case 'add-lane': {
       const road = findRoad(world, w.roadId);
@@ -84,7 +85,11 @@ function hopeless(world: World, w: Work, player: PlayerId, ctx: SimContext): str
       const lanes = road.lanes + (road.laneProgress >= 0 ? 1 : 0) + plans.filter(p => p.work.type === 'add-lane' && p.work.roadId === road.id).length;
       return lanes >= WAYS[road.way].maxLanes ? 'This road is as wide as it can be' : null;
     }
-    case 'lay-rails': return checkNow(world, w, player, ctx);
+    case 'lay-rails': {
+      if (plans.some(p => p.work.type === 'lay-rails' && p.work.roadId === w.roadId)) return 'Rails are planned here already';
+      const road = findRoad(world, w.roadId), why = checkNow(world, w, player, ctx);
+      return why === lacks(world.players[player].goods, workCost(world, w, player)) || (road?.way === 'road' && road.owner === player && road.laneProgress >= 0 && (capitalOf(world, player)?.age ?? 0) >= 4) ? null : why;
+    }
     case 'build-road': {
       if (plans.some(p => sameRoad(p.work, w))) return 'That road is planned already';
       const why = checkNow(world, w, player, ctx);
@@ -140,7 +145,7 @@ function stuck(world: World, ctx: SimContext, w: Work, player: PlayerId): boolea
   if (w.type === 'build-lookout') return lookoutProblem(world, ctx, player, w.x, w.z) !== null;
   if (w.type === 'build-landmark') { const why = checkNow(world, w, player, ctx); return why !== null && why !== lacks(world.players[player].goods, workCost(world, w, player)); }
   const t = w.type === 'build' || w.type === 'muster' ? findTown(world, w.townId) : undefined;
-  return !!t && (w.type === 'build' ? t.plots[w.plot] !== null : w.type === 'muster' && (fullStrength(world, player) || !comes(world, t, UNITS[w.kind].from)));
+  return !!t && (w.type === 'build' ? t.plots[w.plot] !== null : w.type === 'muster' && (fullStrength(world, player) || !(comes(world, t, UNITS[w.kind].from) || hasMounts(world, player, w.kind, t.age))));
 }
 /** Stands in for what is short, so that siteProblem stops before it looks for a way. */
 const OPEN = 'open';

@@ -36,6 +36,9 @@ export interface Level {
   staysHome: number;
   /** Metres from home within which its scouts look for finds. */
   roams: number;
+  /** Old mounds it settles over and above the towns it wants, and lookouts it keeps for each town. */
+  mounds: number;
+  lookouts: number;
   /** Comes back for a capital it has lost while the conquest clock runs. */
   returns: boolean;
   /** Pairs of scholars it keeps below at once. */
@@ -51,7 +54,7 @@ export interface Level {
 }
 
 export const LEVELS: Record<Difficulty, Level> = {
-  easy: { sally: 45, every: 8, armed: 0.3, odds: 0.8, flee: 0.2, least: 1.8, saves: false, raiders: 0, camps: false, counters: false, flanks: false, grows: 1, towns: 2, companies: 2, houses: 1, lingers: 22, warFrom: 18, staysHome: 0.34, roams: 170, returns: false, scholars: 1, thrift: 0.8, torches: false, tidy: false, digs: false },
-  fair: { sally: 95, every: 3, armed: 0.8, odds: 1, flee: 0.5, least: 5.5, saves: true, raiders: 1, camps: false, counters: false, flanks: false, grows: 2, towns: 4, companies: 40, houses: 8, lingers: 0, warFrom: 0, staysHome: 0, roams: 330, returns: true, scholars: 2, thrift: 0.5, torches: true, tidy: true, digs: true },
-  hard: { sally: 95, every: 2, armed: 0.8, odds: 1.1, flee: 0.6, least: 5.5, saves: true, raiders: 2, camps: true, counters: true, flanks: true, grows: 3, towns: 4, companies: 40, houses: 8, lingers: 0, warFrom: 0, staysHome: 0, roams: 600, returns: true, scholars: 4, thrift: 0.35, torches: true, tidy: true, digs: true },
+  easy: { sally: 45, every: 8, armed: 0.3, odds: 0.8, flee: 0.2, least: 1.8, saves: false, raiders: 0, camps: false, counters: false, flanks: false, grows: 1, towns: 2, companies: 2, houses: 1, lingers: 22, warFrom: 18, staysHome: 0.34, roams: 170, mounds: 0, lookouts: 0, returns: false, scholars: 1, thrift: 0.8, torches: false, tidy: false, digs: false },
+  fair: { sally: 95, every: 3, armed: 0.8, odds: 1, flee: 0.5, least: 5.5, saves: true, raiders: 1, camps: false, counters: false, flanks: false, grows: 2, towns: 4, companies: 40, houses: 8, lingers: 0, warFrom: 0, staysHome: 0, roams: 330, mounds: 1, lookouts: 0.5, returns: true, scholars: 2, thrift: 0.5, torches: true, tidy: true, digs: true },
+  hard: { sally: 95, every: 2, armed: 0.8, odds: 1.1, flee: 0.6, least: 5.5, saves: true, raiders: 2, camps: true, counters: true, flanks: true, grows: 3, towns: 4, companies: 40, houses: 8, lingers: 0, warFrom: 0, staysHome: 0, roams: 600, mounds: 2, lookouts: 1, returns: true, scholars: 4, thrift: 0.35, torches: true, tidy: true, digs: true },
 };

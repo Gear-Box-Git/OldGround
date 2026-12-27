@@ -64,6 +64,16 @@ const SCENES: Record<string, Scene> = {
   nation: g => { SCENES.bronze(g); const w = g.world, t = w.towns[0]; Object.assign(w.players[0].goods, { grain: 900, timber: 900, clay: 900, metal: 300 });
     g.skip(30); let made = 0; for (let i = 0; i < 60 && made < 2; i++) { const a = i * 0.7, body = { type: 'found-town', fromId: t.id, x: Math.round(t.x + Math.sin(a) * 125), z: Math.round(t.z + Math.cos(a) * 125) }; if (!g.why(body)) { g.send(body); g.skip(1); made++; } }
     for (const o of w.towns) if (o.owner === 0) o.people = Math.max(o.people, 30); g.skip(900); g.select([]); g.renderer.setZoom(330); },
+  // An old mound with a company on it, a second one settled, lookouts and every rare good beside each other.
+  ruins: g => { const w = g.world, t = w.towns[0], r = [...w.ruins].sort((a: any, b: any) => Math.hypot(a.x - t.x, a.z - t.z) - Math.hypot(b.x - t.x, b.z - t.z))[g.wanted ?? 0]; w.players[1].controller = 'human'; t.people = 40; Object.assign(w.players[0].goods, { grain: 900, timber: 900, clay: 900, metal: 300 });
+    ['barracks', 'house', 'house'].forEach((kind, i) => { t.plots[i] = { kind, progress: 1, health: 300 }; }); g.send({ type: 'muster', townId: t.id, kind: 'spears', standing: false }); g.skip(3); const s = w.companies[0]; Object.assign(s, { x: r.x + 4, z: r.z + 6, state: 'ready', timer: 0, path: [] }); s.order = { type: 'hold' }; g.skip(12); g.select([s.id]); g.renderer.jump(r.x, r.z); g.renderer.setZoom(150); },
+  settled: g => { g.wanted = 1; SCENES.ruins(g); const w = g.world, r = [...w.ruins].sort((a: any, b: any) => Math.hypot(a.x - w.towns[0].x, a.z - w.towns[0].z) - Math.hypot(b.x - w.towns[0].x, b.z - w.towns[0].z))[1]; g.send({ type: 'settle-ruin', fromId: w.towns[0].id, ruinId: r.id }); g.skip(3); w.towns.at(-1).people = 26; g.skip(60); g.select([]); g.renderer.jump(r.x, r.z); g.renderer.setZoom(190); },
+  rares: g => { const w = g.world, t = w.towns[0], d = w.map.deposits, side = w.map.size * 2 > t.x ? 1 : -1; w.players[1].controller = 'human';
+    ['salt', 'amber', 'horses', 'dye', 'oil'].forEach((good, i) => d.push({ id: 9000 + i, good, x: t.x + side * (44 + (i % 3) * 24), z: t.z - 14 + Math.floor(i / 3) * 26 }));
+    t.worksites.push({ id: 9100, good: 'salt', x: t.x + side * 44, z: t.z - 14, workers: 0, maxWorkers: 4 }); t.people = 30; g.skip(30); g.renderer.jump(t.x + side * 66, t.z); g.renderer.setZoom(115); },
+  lookouts: g => { const w = g.world, t = w.towns[0]; w.players[1].controller = 'human'; Object.assign(w.players[0].goods, { timber: 900 }); g.skip(2);
+    const spots: any[] = []; for (let i = 0; i < 90 && spots.length < 2; i++) { const a = i * 0.7, body = { type: 'build-lookout', x: Math.round(t.x + Math.sin(a) * 62), z: Math.round(t.z + Math.cos(a) * 62) }; if (!g.why(body)) { g.send(body); g.skip(spots.length ? 80 : 160); spots.push(body); } }
+    w.lookouts[0].health = 80; g.renderer.jump((spots[0].x + spots[1].x + t.x) / 3, (spots[0].z + spots[1].z + t.z) / 3); g.renderer.setZoom(150); },
   // Scholars in three rooms at once, and the choice their work leads to.
   study: g => { SCENES.cut(g); const w = g.world, t = w.towns[0]; t.people = 90; for (const [layer, slot] of [[0, 1], [1, 0], [1, 2]]) g.send({ type: 'study', townId: t.id, layer, slot }); g.skip(880); w.players[0].pendingIdeas = [{ townId: t.id, options: ['drill', 'muster'] }]; g.select([t.id]); g.cutTown = t.id; g.skip(1); },
   // A landmark most of the way up, a finished one, and a rival's.
@@ -77,6 +87,8 @@ const SCENES: Record<string, Scene> = {
     for (const dx of [-7, 7]) w.companies.push({ id: w.nextId++, owner: 1, kind: 'spears', gear: 1, name: 'Raiders', homeId: w.towns[1].id, standing: false, men: 20, maxMen: 20, wound: 0, nerve: 100, bread: 170, x: l.x + dx, z: l.z + 18, fx: 0, fz: -1, frontage: 7, order: { type: 'hold' }, queue: [], path: [], state: 'ready', timer: 0, charging: false, rank: 0, record: { fights: 0, felled: 0, since: 0 } });
     g.skip(3); g.renderer.setZoom(130); },
 };
+/** Scenes that are played on another map than Two Rivers. */
+const ON: Record<string, string> = { ruins: 'seven-ruins', settled: 'seven-ruins' };
 
 /** Scenes on other land than the usual. */
 const SEEDS: Record<string, number> = { coast: 9 };
@@ -97,9 +109,9 @@ const take = async (name: string): Promise<void> => {
   await page.goto('http://127.0.0.1:4179/', { timeout: 90_000 });
   await page.waitForFunction(() => (window as any).oldground?.session);
   await page.evaluate(() => document.fonts.ready);
-  await page.evaluate(({ code, table, title, seed }) => {
+  await page.evaluate(({ code, table, title, map, seed }) => {
     const o = (window as any).oldground;
-    if (!title) { o.play(seed); document.querySelector('.help')?.remove(); }
+    if (!title) { o.play(seed, map); document.querySelector('.help')?.remove(); }
     const g = o.session; g.paused = true;
     const SCENES: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(table)) SCENES[k] = new Function('SCENES', `return (${v})`)(SCENES);
@@ -111,7 +123,7 @@ const take = async (name: string): Promise<void> => {
     g.stop();
     // Without a graphics card, drawing on would leave no time to take the picture.
     g.stop();
-  }, { code: name, title: name === 'title', seed: SEEDS[name] ?? 7, table: Object.fromEntries(Object.entries(SCENES).map(([k, v]) => [k, v.toString()])) });
+  }, { code: name, title: name === 'title', map: ON[name], seed: SEEDS[name] ?? 7, table: Object.fromEntries(Object.entries(SCENES).map(([k, v]) => [k, v.toString()])) });
   await page.screenshot({ path: `shots/${name}.png`, timeout: 90_000 });
   const s = await page.evaluate(() => (window as any).oldground.session.renderer.stats());
   console.log(`shots/${name}.png`, s);

@@ -3,14 +3,19 @@ import { TAU, dist } from '../core/dmath.ts';
 import { BATTLE } from '../data/battle.ts';
 import { AGES } from '../data/ages.ts';
 import { BALANCE } from '../data/balance.ts';
-import { unitOf } from '../data/units.ts';
+import { LATER } from '../data/later.ts';
+import { flies, unitOf, walks } from '../data/units.ts';
 import { boost } from '../effects.ts';
-import { allied, capitalOf, findCompany, findTown, moundFoot, seconds, stepsOf, TICKS_PER_SECOND, TOWN_RADIUS, WALL_SECTIONS } from '../geometry.ts';
+import { allied, atPeace, capitalOf, findCompany, findTown, moundFoot, seconds, stepsOf, TICKS_PER_SECOND, TOWN_RADIUS, WALL_RADIUS, WALL_SECTIONS } from '../geometry.ts';
 import { gatesOpen, nearestTown } from '../town.ts';
+import { canSee } from '../view.ts';
 import type { Company, Goods, Town, World } from '../types.ts';
+import { aloft } from './air.ts';
 import { wound } from './combat.ts';
+import { give } from './movement.ts';
 import { ALL, every, lacks, newId, noGoods, pay, type SimContext, type System } from './system.ts';
 import { owned } from './towns.ts';
+import { breakGift, nothingToDig } from './tunnels.ts';
 
 const S = BATTLE.siege, C = BATTLE.capture;
 
@@ -36,9 +41,19 @@ const FOOT = TOWN_RADIUS + 5, WAIT = TOWN_RADIUS + 13;
 
 /** What mending all of a town's walls costs. */
 export const repairCost = (t: Town): Partial<Goods> => ({ clay: Math.ceil((missing(t) - t.repairs) / S.perClay) });
+
+/** Metres from the middle of a town at which a company with guns can still hit its walls, or 0 for one that has to come up to them. Tanks break walls too, but from close by, because they mean to go in. */
+export const gunReach = (c: Company): number => { const u = unitOf(c); return u.reach > 0 && u.siege >= 0.5 && (c.kind === 'siege' || c.kind === 'ships') ? WALL_RADIUS + u.reach : 0; };
+/** Guns heavy enough to break what lies under a town. */
+export const canCrack = (c: Company): boolean => unitOf(c).cracks === true;
+const STRIKES = TOWN_RADIUS + 10;
+
 const missing = (t: Town): number => t.walls.reduce((n, h) => n + AGES[t.age].wall - h, 0);
 const enemyNear = (world: World, t: Town): boolean =>
-  world.companies.some(c => !c.scouts && c.state !== 'broken' && c.state !== 'mustering' && dist(c.x, c.z, t.x, t.z) < S.enemyNear && !allied(world, c.owner, t.owner));
+  enemyWithin(world, t, S.enemyNear);
+/** With `seen`, only those that the town's owner can see, so that nobody learns from it what the fog hides. */
+const enemyWithin = (world: World, t: Town, metres: number, seen = false): boolean =>
+  world.companies.some(c => walks(c) && !c.scouts && c.state !== 'broken' && c.state !== 'mustering' && dist(c.x, c.z, t.x, t.z) < metres && !atPeace(world, c.owner, t.owner) && (!seen || canSee(world, t.owner, c)));
 
 export const siege: System = {
   name: 'siege',
@@ -56,6 +71,20 @@ export const siege: System = {
       },
       run(world, c) { const t = findTown(world, c.townId)!; pay(world.players[c.player].goods, repairCost(t)); t.repairs = missing(t); },
     },
+    'ring-bell': {
+      check: (world, c) => owned(world, c.townId, c.player) ?? (findTown(world, c.townId)!.age < 3 ? `Needs the ${AGES[3].name}` : null),
+      run(world, c, ctx) { const t = findTown(world, c.townId)!; bell(ctx, t, !t.sheltering); },
+    },
+    crack: {
+      check(world, c) {
+        const t = findTown(world, c.townId), guns = world.companies.filter(g => g.owner === c.player && c.companyIds.includes(g.id) && g.state !== 'broken');
+        if (!guns.length) return 'No company can take that order';
+        if (!guns.some(canCrack)) return 'Only heavy guns can crack a mound';
+        if (!t) return 'The target is gone';
+        return allied(world, t.owner, c.player) ? 'That is a friend' : atPeace(world, t.owner, c.player) ? 'You have a pact with them. End it first' : nothingToDig(t);
+      },
+      run(world, c) { for (const g of world.companies) if (g.owner === c.player && c.companyIds.includes(g.id) && g.state !== 'broken' && canCrack(g)) give(world, g, { type: 'attack', targetId: c.townId, mound: true }, c.queue); },
+    },
     'capture-choice': {
       check(world, c) {
         const t = findTown(world, c.townId);
@@ -71,16 +100,20 @@ export const siege: System = {
       if (t.captor !== null && world.tick >= choiceEnds(t)) decide(world, ctx, t, 'keep');
       const shut = !gatesOpen(t), below: Company[] = [];
       const inside: Company[] = [];
-      let defenders = Math.floor(t.people / S.townsfolk), throwers = Math.min(S.throwers, Math.floor(t.people));
+      let defenders = Math.floor(t.people / (t.sheltering ? LATER.bell.townsfolk : S.townsfolk)), throwers = Math.min(t.sheltering ? LATER.bell.throwers : S.throwers, Math.floor(t.people)), shelled = false;
       for (const c of world.companies) {
         if (c.state === 'mustering' || c.state === 'broken' || c.men <= 0) continue;
         const d = dist(c.x, c.z, t.x, t.z);
-        if (d > TOWN_RADIUS + 14) continue;
-        if (allied(world, c.owner, t.owner)) { defenders += c.men; if (shut && d < TOWN_RADIUS && !unitOf(c).shy) throwers += c.men; continue; }
-        if (shut && d < TOWN_RADIUS + 10) below.push(c);
+        const strikes = Math.max(STRIKES, gunReach(c));
+        if (d > strikes + 4 || (flies(c) && !aloft(c))) continue;
+        if (allied(world, c.owner, t.owner)) { if (d > TOWN_RADIUS + 14 || !walks(c)) continue; defenders += c.men; if (shut && d < TOWN_RADIUS && !unitOf(c).shy) throwers += c.men; continue; }
+        // Someone we have a pact with stands by and does nothing, for us or against us.
+        if (atPeace(world, c.owner, t.owner)) continue;
+        if (shut && d < TOWN_RADIUS + 10 && walks(c)) below.push(c);
         if (!besieges(world, c, t)) continue;
-        if (shut) { if (d < TOWN_RADIUS + 10 && c.state !== 'fighting') batter(world, ctx, t, c); }
-        else if (d < TOWN_RADIUS - 6) inside.push(c);
+        if (c.order.type === 'attack' && c.order.mound) { if (d < strikes && c.state !== 'fighting' && canCrack(c)) { shelled = true; shell(world, ctx, t, c); } continue; }
+        if (shut) { if (d < strikes && c.state !== 'fighting') batter(world, ctx, t, c); }
+        else if (d < TOWN_RADIUS - 6 && walks(c)) inside.push(c);
       }
       for (const c of below) {
         const damage = (throwers * S.stones * boost(world, t.owner, 'stones') * (c.kind === 'siege' ? S.roof : 1)) / below.length / TICKS_PER_SECOND;
@@ -97,11 +130,17 @@ export const siege: System = {
         if (++t.storm.ticks >= STORM_TICKS) capture(world, ctx, t, by);
       } else if (t.storm && --t.storm.ticks <= 0) t.storm = null;
 
+      if (t.crack && !shelled) { t.crack -= (LATER.crack.heals * boost(world, t.owner, 'mend')) / TICKS_PER_SECOND; if (t.crack <= 0) delete t.crack; }
+      if (t.sheltering) {
+        t.calm = enemyWithin(world, t, LATER.bell.near, true) ? 0 : (t.calm ?? 0) + 1;
+        if (t.calm >= seconds(LATER.bell.calm)) bell(ctx, t, false);
+      }
       if (t.repairs > 0 && !t.turning && !enemyNear(world, t)) mend(t, boost(world, t.owner, 'mend'));
     }
-    for (const c of world.companies) if (c.state !== 'broken' && c.state !== 'mustering') stopAtWalls(world, c);
+    for (const c of world.companies) if (walks(c) && c.state !== 'broken' && c.state !== 'mustering') stopAtWalls(world, c);
   },
   onTurned(_world, _ctx, t) { t.repairs = 0; },
+  onCapture(_world, _ctx, t) { delete t.crack; delete t.calm; },
 };
 
 /** Ticks that a town resists its new owner. Never less than the time to choose what becomes of it. */
@@ -133,11 +172,31 @@ function strongest(world: World, t: Town, inside: Company[], defenders: number):
   return best;
 }
 
+function bell(ctx: SimContext, t: Town, ringing: boolean): void {
+  t.sheltering = ringing;
+  if (ringing) t.calm = 0; else delete t.calm;
+  ctx.events.push({ type: 'bell', townId: t.id, ringing });
+}
+
+/** Heavy guns hit the mound. What lies newest is nearest the top, and goes first. */
+function shell(world: World, ctx: SimContext, t: Town, c: Company): void {
+  let layer = t.layers.length - 1;
+  while (layer >= 0 && t.layers[layer].buried.every(b => b.broken)) layer--;
+  if (layer < 0 || t.wagons) { c.order = { type: 'hold' }; c.path = []; return; }
+  t.crack = (t.crack ?? 0) + (c.men * unitOf(c).siege * boost(world, c.owner, 'siege')) / TICKS_PER_SECOND;
+  if (every(world, 10, c.id)) ctx.events.push({ type: 'mound-hit', townId: t.id, companyId: c.id, share: Math.min(1, t.crack / LATER.crack.gift) });
+  if (t.crack < LATER.crack.gift) return;
+  breakGift(world, ctx, t, layer, t.layers[layer].buried.findIndex(b => !b.broken), c.owner);
+  t.crack = 0;
+}
+
 /** Strikes the wall in front, or the section beside it when that is weaker. */
 function batter(world: World, ctx: SimContext, t: Town, c: Company): void {
   const at = sectionFacing(t, c.x, c.z);
   let s = at;
-  for (const side of [(at + 1) % WALL_SECTIONS, (at + WALL_SECTIONS - 1) % WALL_SECTIONS]) if (t.walls[side] < t.walls[s]) s = side;
+  // Whoever circles above sees where the wall is weakest.
+  if (flies(c)) { for (let i = 0; i < WALL_SECTIONS; i++) if (t.walls[i] < t.walls[s]) s = i; }
+  else for (const side of [(at + 1) % WALL_SECTIONS, (at + WALL_SECTIONS - 1) % WALL_SECTIONS]) if (t.walls[side] < t.walls[s]) s = side;
   if (t.walls[s] <= 0) return;
   t.walls[s] = Math.max(0, t.walls[s] - (c.men * unitOf(c).siege * boost(world, c.owner, 'siege') * boost(world, t.owner, 'wall-damage')) / TICKS_PER_SECOND);
   if (every(world, 10, c.id)) ctx.events.push({ type: 'wall-hit', townId: t.id, section: s, health: t.walls[s] });
@@ -240,7 +299,7 @@ function decide(world: World, ctx: SimContext, t: Town, choice: 'keep' | 'strip'
       else for (const g of ['grain', 'timber', 'clay', 'metal'] as const) world.players[by].goods[g] += C.giftWorth;
     }
     ruinId = newId(world);
-    world.ruins.push({ id: ruinId, name: t.name, was: t.was ?? null, x: t.x, z: t.z, baseHeight: t.baseHeight, layers: t.layers });
+    world.ruins.push({ id: ruinId, name: t.name, was: t.was ?? null, x: t.x, z: t.z, baseHeight: t.baseHeight, layers: t.layers, until: world.tick + resists(world, by) });
     world.towns = world.towns.filter(o => o !== t);
     // Half its people come along. The rest are gone.
     const refuge = nearestTown(world, by, t.x, t.z);

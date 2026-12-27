@@ -4,8 +4,7 @@ import type { MapKind, MatchConfig } from '../sim/types.ts';
 import { button, el, setClass } from './dom.ts';
 
 export interface Choice { map: MapKind; difficulty: MatchConfig['players'][number]['difficulty']; rivals: number }
-/** Seven Ruins waits for its ruins, in stage 2. */
-export const OPEN_MAPS: readonly MapKind[] = ['two-rivers', 'broken-ridge'];
+export const OPEN_MAPS: readonly MapKind[] = ['two-rivers', 'broken-ridge', 'seven-ruins'];
 export const FIRST_CHOICE: Choice = { map: 'two-rivers', difficulty: 'easy', rivals: 1 };
 
 const NAMES = [['Vess', 'veyle'], ['Kethra', 'keth'], ['Tamsin', 'tamsi']] as const;

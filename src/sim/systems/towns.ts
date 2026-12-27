@@ -1,4 +1,6 @@
 /** Building, growth, burying and founding. */
+import { RARES_DATA } from '../data/rares.ts';
+import { knowsDeposit } from '../view.ts';
 import { AGES } from '../data/ages.ts';
 import { BALANCE } from '../data/balance.ts';
 import { BUILDINGS } from '../data/buildings.ts';
@@ -8,7 +10,7 @@ import { cellOf, findTown, inside, moundFoot, seconds, shapeMound, stepsOf, TICK
 import { findPath } from '../path.ts';
 import { addRoad, addTown, fullWalls } from '../spawn.ts';
 import { byLandmark, countBuildings, giftLevel, homesIn, peopleOf } from '../town.ts';
-import { GIFT_KINDS, Ground, type Age, type BuildingKind, type GiftKind, type Goods, type Town, type World } from '../types.ts';
+import { GIFT_KINDS, Ground, type Age, type BuildingKind, type GiftKind, type Goods, type Rare, type Town, type World } from '../types.ts';
 import { landmarkGap } from './landmarks.ts';
 import { ALL, lacks, NOT_YET, pay, priced, type SimContext, type System } from './system.ts';
 
@@ -48,6 +50,9 @@ export function siteProblem(world: World, ctx: SimContext, player: number, x: nu
   if (world.land[cellOf(world.map, x, z)] !== player + 1) return 'You can only settle land your towns can see';
   if (world.map.ground[cellOf(world.map, x, z)] === Ground.Water) return 'Too wet to settle';
   if (world.towns.some(t => dist(t.x, t.z, x, z) < TOWN_SPACING)) return 'Too close to another town';
+  // Only what they know of. Anything else would give its place away.
+  const under = world.map.deposits.find(d => d.good in RARES_DATA && dist(d.x, d.z, x, z) < BALANCE.rares.clear && knowsDeposit(world, player, d));
+  if (under) return `The town would cover the ${RARES_DATA[under.good as Rare].name.toLowerCase()} there. Stand a little further off, and your people can work it`;
   if (byLandmark(world, x, z, landmarkGap(world))) return 'Too close to a landmark';
   if (world.ruins.some(r => dist(r.x, r.z, x, z) < TOWN_SPACING)) return 'Too close to an old mound. Settle that instead';
   // What is short comes before the search for a way, which takes longest.

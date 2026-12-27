@@ -149,7 +149,7 @@ export type SimEvent =
   | { type: 'unpaid'; companyId: EntityId; owner: PlayerId }
   | { type: 'victory-clock'; how: Clock['how']; team: number; running: boolean }
   /** Signed, or over. `by` signed it last or ended it, and is null when one side is out of the match. */
-  | { type: 'pact'; a: PlayerId; b: PlayerId; kind: 'trade' | 'sight' | 'ally'; made: boolean; by: PlayerId | null; early: boolean }
+  | { type: 'pact'; a: PlayerId; b: PlayerId; kind: 'trade' | 'sight' | 'ally'; made: boolean; by: PlayerId | null; early: boolean; why: Why | null }
   /** Someone has given notice, and it ends at the tick `at`. */
   | { type: 'pact-ending'; by: PlayerId; to: PlayerId; kind: 'trade' | 'sight' | 'ally'; at: number; early: boolean; why: Why | null }
   | { type: 'player-out'; player: PlayerId }

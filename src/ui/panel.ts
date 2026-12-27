@@ -13,6 +13,8 @@ export interface Placement {
   ask: string;
   /** What to say when the spot will do. */
   ready: string;
+  /** What to say when the mouse is over nothing that would do. */
+  none?: string;
   /** Places that would do, shown on the land while the player looks for one. */
   spots?: readonly Spot[];
   /** The order a click there would give, or null when the spot means nothing. */
@@ -36,6 +38,8 @@ export interface Game {
   cutTown: number | null;
   /** The list open above the selected town's buttons. */
   menu: 'none' | 'build' | 'muster' | 'clear' | 'landmark' | 'old-landmarks' | 'read';
+  /** The list to call people up offers standing troops, not farmers. */
+  standing: boolean;
   /** Set while the next click on the land places something. */
   placing: 'town' | Placement | { build: BuildingKind; townId: number } | null;
   /** The Turning being prepared: which town, and the plots chosen for burial so far. */

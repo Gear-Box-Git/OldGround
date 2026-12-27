@@ -1,7 +1,7 @@
 /** The small map: land, borders, towns, armies and what the camera sees. */
 import { CELL, mapWidth } from '../sim/geometry.ts';
-import { Ground } from '../sim/types.ts';
-import { knownTowns, visibleCompanies } from '../sim/view.ts';
+import { Ground, RARES } from '../sim/types.ts';
+import { canSee, knownTowns, knowsDeposit, knowsRuin, visibleCompanies } from '../sim/view.ts';
 import { TEAMS } from '../render/palette.ts';
 import { el } from './dom.ts';
 import type { NewsPanel } from './news.ts';
@@ -45,6 +45,10 @@ export class MinimapPanel implements Panel {
     c.fillStyle = '#5e6239'; c.fillRect(0, 0, 480, 376);
     c.drawImage(this.small, f.x, f.y, 376, 376);
     const hex = (h: number): string => '#' + h.toString(16).padStart(6, '0');
+    // Old mounds are hollow rings, rare goods gold diamonds, lookouts small towers.
+    for (const r of world.ruins) if (knowsRuin(world, me, r)) { c.beginPath(); c.arc(f.x + r.x * f.k, r.z * f.k, 9, 0, 7); c.fillStyle = '#cbb894'; c.fill(); c.lineWidth = 4; c.strokeStyle = '#2b1a12'; c.stroke(); }
+    for (const d of world.map.deposits) if ((RARES as readonly string[]).includes(d.good) && knowsDeposit(world, me, d)) for (const [size, paint] of [[8.5, '#4a2c12'], [6, '#f0b63a']] as const) { const x = f.x + d.x * f.k, y = d.z * f.k; c.fillStyle = paint; c.beginPath(); c.moveTo(x, y - size); c.lineTo(x + size, y); c.lineTo(x, y + size); c.lineTo(x - size, y); c.fill(); }
+    for (const l of world.lookouts) if (canSee(world, me, l)) for (const [size, paint] of [[9, '#f7edd6'], [6, hex(TEAMS[l.owner].cloth)]] as const) { const x = f.x + l.x * f.k, y = l.z * f.k; c.fillStyle = paint; c.beginPath(); c.moveTo(x, y - size); c.lineTo(x + size * 0.8, y + size * 0.8); c.lineTo(x - size * 0.8, y + size * 0.8); c.fill(); }
     for (const t of knownTowns(world, me)) { c.fillStyle = '#f7edd6'; c.fillRect(f.x + t.x * f.k - 9, t.z * f.k - 9, 18, 18); c.fillStyle = hex(TEAMS[t.owner].cloth); c.fillRect(f.x + t.x * f.k - 6, t.z * f.k - 6, 12, 12); }
     // Landmarks are three-cornered, hollow while they rise.
     for (const l of world.landmarks) { const x = f.x + l.x * f.k, y = l.z * f.k; c.beginPath(); c.moveTo(x, y - 11); c.lineTo(x + 10, y + 8); c.lineTo(x - 10, y + 8); c.closePath(); c.fillStyle = l.progress < 1 ? '#f7edd6' : hex(TEAMS[l.owner].cloth); c.fill(); c.strokeStyle = l.progress < 1 ? hex(TEAMS[l.owner].cloth) : '#f7edd6'; c.lineWidth = 3; c.stroke(); }

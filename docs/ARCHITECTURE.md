@@ -56,6 +56,8 @@ Units are metres, seconds and people. +x is east, +z is south, and models face +
 - **What does not work yet.** Units and buildings with `soon: true` are left out of the interface and refused by the rules. A command without a handler answers `NOT_YET`, and the interface hides its button. Finish the rules, take the flag away, and it appears.
 - **How a town stands.** `folk` is the people who built it and never changes. Ask `stepsOf(town)` how high it stands, not `layers.length`: a town on wagons has layers and no height. Ask `plotPosition` where a plot is, because rafts lie on the water.
 - **How goods travel.** A `Road` has a `way`: road, sea or rail. Its load, speed and gaps are in `data/ways.ts`, and `cartLoad`, `roadCapacity` and `laneCost` in `roads.ts` answer for all three.
+- **Whatever flies is not on the ground.** Aircraft are companies, but they stand in no line, hold no land and storm no town. Ask `walks(company)` before anything that a body on the ground does: blocking, supply, capture, fires, finds. Ask `aloft(company)` in `systems/air.ts` whether one can be hit or can see. Their bread is their fuel.
+- **Numbers of the later ages** stand in `data/later.ts`: the bell, pay, refits, factories, rails, guns against a mound, and aircraft.
 - **Victory countdowns.** Each way to win has one function in `victory.ts` that says which teams are close to it now. Starting, stopping, telling everyone and winning are the same for all.
 - **Friend, stranger or enemy.** Any pact is peace, but only an alliance shares gates, land and bread. Ask `atPeace` before anything that does harm: orders to attack, tunnels, fires, bombs. Ask `allied` before anything that friends share.
 - **Ages in a match.** `MatchConfig.maxAge` is 2 in the matches we ship and 6 in the whole game. `npm run match -- 1 60 6` and `npm run balance -- --ages 6` play all seven.
@@ -82,6 +84,7 @@ What a player may know comes from `src/sim/view.ts`. Bots, renderer and interfac
 - Branch from `main`, keep pull requests small, and squash when merging. `main` must always play.
 - `npm run check` before every push. `npm run build && npm run shots`, then look at the pictures, before any change people can see.
 - `npm run match -- <seed> [minutes] [last age]` shows how a whole match goes in about ten seconds.
+- `npm run maps -- [map] [players] [seeds]` draws maps from above into `shots/maps` and measures how far each start is from pits, rare goods, old mounds and rivals.
 - `npm run balance -- [matches]` plays many matches at once and reports length, winners, ages, roads and gifts. Run it before and after a change to numbers.
 - Decisions the design leaves open are recorded in [DECISIONS.md](DECISIONS.md).
 - The design and its pictures live outside this repository. Threads of this project find copies of the pictures in the project's files under `concept/`.

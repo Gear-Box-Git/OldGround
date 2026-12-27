@@ -1,6 +1,7 @@
 /** Smoke on the land: families who will join, and goods that someone left behind. Whoever gets there first has it. */
 import { BALANCE } from '../data/balance.ts';
 import { dist } from '../core/dmath.ts';
+import { walks } from '../data/units.ts';
 import { allied, seconds } from '../geometry.ts';
 import { nearestTown } from '../town.ts';
 import type { Find, World } from '../types.ts';
@@ -14,7 +15,7 @@ function claimant(world: World, f: Find): number | null {
   // A town that stands beside it takes it in, whoever else is about.
   const town = nearestOf(world.towns.filter(t => !t.free && t.captor === null), f, F.town);
   if (town) return town.owner;
-  const there = world.companies.filter(c => c.state !== 'broken' && c.state !== 'mustering' && dist(c.x, c.z, f.x, f.z) < F.reach).map(c => c.owner);
+  const there = world.companies.filter(c => walks(c) && c.state !== 'broken' && c.state !== 'mustering' && dist(c.x, c.z, f.x, f.z) < F.reach).map(c => c.owner);
   if (!there.length || there.some(o => !allied(world, o, there[0]))) return null;
   // Among allies, whoever began goes on.
   return f.claim && there.includes(f.claim.by) ? f.claim.by : there[0];
