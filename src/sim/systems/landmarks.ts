@@ -5,6 +5,7 @@
 import { AGES } from '../data/ages.ts';
 import { LANDMARKS, SITE, type LandmarkKind } from '../data/landmarks.ts';
 import { isSoon } from '../data/soon.ts';
+import { walks } from '../data/units.ts';
 import { dcos, dist, dsin, TAU } from '../core/dmath.ts';
 import { atPeace, capitalOf, cellOf, findTown, heightAt, inside, moundFoot, seconds, TICKS_PER_SECOND } from '../geometry.ts';
 import { canStand } from '../path.ts';
@@ -63,7 +64,7 @@ export function refund(kind: LandmarkKind): Partial<Goods> {
 
 /** The soldiers who are tearing at a landmark. */
 export const burners = (world: World, l: Landmark): Company[] =>
-  world.companies.filter(c => !c.scouts && c.men >= SITE.fewest && c.state !== 'broken' && c.state !== 'mustering' && dist(c.x, c.z, l.x, l.z) < SITE.burnFrom && !atPeace(world, c.owner, l.owner));
+  world.companies.filter(c => walks(c) && !c.scouts && c.men >= SITE.fewest && c.state !== 'broken' && c.state !== 'mustering' && dist(c.x, c.z, l.x, l.z) < SITE.burnFrom && !atPeace(world, c.owner, l.owner));
 
 export const landmarks: System = {
   name: 'landmarks',

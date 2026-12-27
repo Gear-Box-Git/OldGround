@@ -1,4 +1,5 @@
 /** Old mounds on the land. Whoever settles one has everything that is still whole below. */
+import { walks } from '../data/units.ts';
 import { BALANCE } from '../data/balance.ts';
 import { dist } from '../core/dmath.ts';
 import { boost } from '../effects.ts';
@@ -19,7 +20,7 @@ export const findRuin = (world: World, id: number): Ruin | undefined => world.ru
 export function ruinProblem(world: World, ctx: SimContext, player: PlayerId, r: Ruin, short: string | null = null): string | null {
   if (world.towns.filter(t => t.owner === player && !t.free).length >= BALANCE.town.max) return 'A nation holds six towns at most';
   // Presence comes before all else, or the answer would tell of rivals and borders that nobody has seen.
-  const o = world.land[cellOf(world.map, r.x, r.z)] - 1, there = world.companies.filter(c => c.state !== 'broken' && c.state !== 'mustering' && dist(c.x, c.z, r.x, r.z) < R.reach);
+  const o = world.land[cellOf(world.map, r.x, r.z)] - 1, there = world.companies.filter(c => walks(c) && c.state !== 'broken' && c.state !== 'mustering' && dist(c.x, c.z, r.x, r.z) < R.reach);
   if (o !== player && !there.some(c => c.owner === player)) return world.companies.some(c => c.owner === player && c.scouts) ? 'Send scouts or a company there first' : 'Send a company there first';
   if (o >= 0 && !allied(world, o, player)) return `It lies in the land of ${world.players[o].name}`;
   if (world.towns.some(t => dist(t.x, t.z, r.x, r.z) < TOWN_SPACING - 1)) return 'Too close to another town';

@@ -9,20 +9,22 @@ import { clamp, dist, len } from '../core/dmath.ts';
 import { AGES } from '../data/ages.ts';
 import { BALANCE } from '../data/balance.ts';
 import { BATTLE as B } from '../data/battle.ts';
-import { unitAt, unitOf } from '../data/units.ts';
+import { LATER } from '../data/later.ts';
+import { flies, unitAt, unitOf } from '../data/units.ts';
 import { boost, boosts } from '../effects.ts';
 import { allied, atPeace, cellOf, findCart, findCompany, findTown, heightAt, inside, seconds, TICKS_PER_SECOND, TOWN_RADIUS } from '../geometry.ts';
 import { canStand } from '../path.ts';
 import { addCompany } from '../spawn.ts';
-import { hasMounts, countBuildings, gatesOpen, giftLevel, homesIn } from '../town.ts';
+import { hasMounts, countBuildings, gatesOpen, giftLevel, homesIn, peopleOf } from '../town.ts';
 import type { Age, Company, Goods, Town, UnitKind, World } from '../types.ts';
+import { aloft, hangarFull } from './air.ts';
 import { isHungry } from './supply.ts';
 import { owned } from './towns.ts';
 import { lacks, NOT_YET, pay, priced, type SimContext, type System } from './system.ts';
 
-/** What a company costs this nation in a town of this age. */
 export const fullStrength = (world: World, player: number): boolean => world.companies.filter(c => c.owner === player && !c.scouts).length >= BALANCE.muster.most;
-export const musterCost = (world: World, player: number, kind: UnitKind, age: Age): Partial<Goods> => { const u = unitAt(kind, age); return priced(u.cost, boost(world, player, 'muster-cost') * (u.engine ? boost(world, player, 'fuel') : 1)); };
+/** What a company costs this nation in a town of this age. */
+export const musterCost = (world: World, player: number, kind: UnitKind, age: Age, standing = false): Partial<Goods> => { const u = unitAt(kind, age); return priced(u.cost, boost(world, player, 'muster-cost') * (u.engine ? boost(world, player, 'fuel') : 1) * (standing ? LATER.standing.dear : 1)); };
 
 type How = 'melee' | 'shoot' | 'meet';
 /** What a company does about an enemy this tick. `at` is the enemy's place in world.companies. */
@@ -40,19 +42,20 @@ export const combat: System = {
         if (bad || !t) return bad;
         if (!u) return 'Nobody knows that trade';
         if (u.soon) return NOT_YET;
-        if (c.standing) return t.age < 3 ? `Standing troops need the ${AGES[3].name}` : 'Standing troops are not ready yet';
+        if (c.standing && t.age < 3) return `Standing troops need the ${AGES[3].name}`;
         if (t.age < u.age) return `Needs the ${AGES[u.age].name}`;
         if (countBuildings(t, u.from) === 0 && !hasMounts(world, c.player, c.kind, t.age)) return `Needs a ${u.from}`;
+        if (flies(c) && hangarFull(world, t)) return `An airfield holds ${LATER.air.wings} companies. Build another`;
         if (homesIn(t) < u.men + 4) return `Needs ${u.men + 4} people at home. Build a house first`;
         if (t.people < u.men + 4) return `Needs ${u.men + 4} people at home`;
         if (fullStrength(world, c.player)) return `${BALANCE.muster.most} companies is the most`;
-        return lacks(world.players[c.player].goods, musterCost(world, c.player, c.kind, t.age));
+        return lacks(world.players[c.player].goods, musterCost(world, c.player, c.kind, t.age, c.standing));
       },
       run(world, c, ctx) {
         const t = findTown(world, c.townId)!, u = unitAt(c.kind, t.age);
-        pay(world.players[c.player].goods, musterCost(world, c.player, c.kind, t.age));
+        pay(world.players[c.player].goods, musterCost(world, c.player, c.kind, t.age, c.standing));
         t.people -= u.men;
-        const company = addCompany(world, ctx, t, c.kind, c.standing, Math.min(3, giftLevel(t, 'barracks')));
+        const company = addCompany(world, ctx, t, c.kind, c.standing, Math.min(3, giftLevel(t, 'barracks') + (c.standing ? LATER.standing.rank : 0)));
         company.state = 'mustering'; company.timer = seconds(BALANCE.muster.seconds * boost(world, c.player, 'muster-time'));
         if (countBuildings(t, 'shrine') > 0) company.nerve = 115;
       },
@@ -63,7 +66,11 @@ export const combat: System = {
     const all = world.companies, n = all.length;
     for (const c of all) {
       if (c.state !== 'mustering') continue;
-      if (--c.timer <= 0) { c.state = 'ready'; c.timer = 0; ctx.events.push({ type: 'mustered', companyId: c.id }); }
+      if (--c.timer > 0) continue;
+      c.state = 'ready'; c.timer = 0;
+      if (c.refit === undefined) { ctx.events.push({ type: 'mustered', companyId: c.id }); continue; }
+      c.gear = c.refit; delete c.refit;
+      ctx.events.push({ type: 'refitted', companyId: c.id, gear: c.gear });
     }
     if (n === 0) return;
 
@@ -83,7 +90,8 @@ export const combat: System = {
     const stepX = new Float64Array(n), stepZ = new Float64Array(n);
     for (let i = 0; i < n; i++) {
       const c = all[i], f = fights[i], u = unitOf(c);
-      if (!f || (!held[i] && all[f.at].state !== 'broken')) continue;
+      // Nobody has to stand still to shoot at aircraft, and they never stand still themselves.
+      if (!f || (!held[i] && all[f.at].state !== 'broken' && !flies(c) && !flies(all[f.at]))) continue;
       const e = all[f.at], eu = unitOf(e), j = f.at, ex = e.x - c.x, ez = e.z - c.z, l = f.d > 0.01 ? f.d : 1;
 
       let retreating = false;
@@ -108,7 +116,7 @@ export const combat: System = {
       if (close && c.charging) {
         if (c.timer <= -seconds(B.charge.runUp)) {
           c.timer = seconds(B.charge.seconds);
-          if (c.kind === 'riders' && e.kind === 'spears' && side === 0) shaken[i] += B.charge.onSpears;
+          if (c.kind === 'riders' && !u.engine && e.kind === 'spears' && side === 0) shaken[i] += B.charge.onSpears;
           else shaken[j] += u.charge * B.flank[side];
         }
         if (c.timer > 0) power *= B.charge.power;
@@ -140,7 +148,8 @@ export const combat: System = {
         if (c.state !== 'fighting') { c.state = 'fighting'; c.record.fights++; }
         c.path = [];
       } else if (c.state === 'fighting') c.state = 'ready';
-      if (c.nerve <= 0 && c.men > 0) breaking.push(c);
+      // Shaken aircraft turn for home by themselves (air.ts).
+      if (c.nerve <= 0 && c.men > 0) { if (flies(c)) c.nerve = 1; else breaking.push(c); }
     }
     for (let i = 0; i < n; i++) if (fell[i] > 0) credit(world, ctx, all[by[i]], fell[i]);
     for (const c of breaking) breakCompany(world, ctx, c, friends[c.owner], loses[c.owner]);
@@ -186,27 +195,32 @@ const sees = (world: World, player: number, x: number, z: number): boolean => wo
 /** The enemy a company deals with this tick: one it can strike, else one it can shoot, else one it should go and meet. */
 function choose(world: World, ctx: SimContext, i: number, friend: boolean[], shelter: number[]): Fight | null {
   const all = world.companies, c = all[i], u = unitOf(c), o = c.order;
-  if (c.state === 'mustering' || c.state === 'broken' || c.state === 'digging' || c.men <= 0 || o.type === 'home') return null;
+  if (c.state === 'mustering' || c.state === 'broken' || c.state === 'digging' || c.men <= 0 || o.type === 'home' || (flies(c) && !aloft(c))) return null;
   const target = o.type === 'attack' ? o.targetId : 0, y = u.reach > 0 ? heightAt(world.map, c.x, c.z) : 0;
-  const meets = !u.shy && u.siege < 0.5 && c.kind !== 'miners' && o.type !== 'move' && shelter[i] === 0 ? (o.type === 'guard' ? B.guardMeet : B.meet) : 0;
+  const meets = !u.shy && !flies(c) && c.kind !== 'siege' && c.kind !== 'miners' && o.type !== 'move' && shelter[i] === 0 ? (o.type === 'guard' ? B.guardMeet : B.meet) : 0;
   // A company sent after another is not drawn off by whoever it passes.
   const chasing = target > 0 && all.some(x => x.id === target);
   // Steps out only so far from its post, or from what it guards.
   const ward = o.type === 'guard' ? findCompany(world, o.targetId) ?? findTown(world, o.targetId) ?? findCart(world, o.targetId) : undefined;
   const post = ward ?? c.post, hunts = meets > 0 && c.kind === 'riders' && o.type === 'hold';
   const far = Math.max(B.contact, hunts ? B.hunt : meets, u.reach > 0 ? u.reach + B.highReachMax : 0);
+  // Guns sent against a town leave its soldiers to others while there is a wall or a mound to hit.
+  const town = c.kind === 'siege' && target > 0 ? findTown(world, target) : undefined, shells = town !== undefined && ((o.type === 'attack' && o.mound === true) || !gatesOpen(town));
   let strike = -1, strikeScore = Infinity, shoot = -1, shootScore = Infinity, meet = -1, meetD = Infinity;
   for (let j = 0; j < all.length; j++) {
     const e = all[j];
     if (friend[e.owner] || e.state === 'mustering' || e.men <= 0) continue;
+    // Only some weapons reach the sky, and nothing on an airfield can be got at but the airfield.
+    if (flies(e) && (!aloft(e) || !u.against.planes)) continue;
     const dx = e.x - c.x, dz = e.z - c.z;
     if (dx > far || dx < -far || dz > far || dz < -far) continue;
     const d = len(dx, dz), broken = e.state === 'broken', walled = shelter[i] !== shelter[j];
-    if (d < B.contact && !walled) {
+    if (d < B.contact && !walled && !flies(c) && !flies(e)) {
       // Keep to the enemy in front, leave the broken alone, and prefer the one we were sent for.
       const s = d + (broken ? 30 : 0) - (e.id === target ? 6 : 0) + (c.fx * dx + c.fz * dz < 0 ? 5 : 0);
       if (s < strikeScore) { strikeScore = s; strike = j; }
     } else if (u.reach > 0) {
+      if (shells) continue;
       if (d > u.reach + clamp((y - heightAt(world.map, e.x, e.z)) * B.highReach, -10, B.highReachMax) || (d > B.blind && !sees(world, c.owner, e.x, e.z))) continue;
       const s = d + (broken ? 60 : 0) - (e.id === target ? 100 : 0) - ((u.against[e.kind] ?? 1) > 1 ? 10 : 0) + (shelter[j] > 0 ? 15 : 0);
       if (s < shootScore) { shootScore = s; shoot = j; }
@@ -226,7 +240,8 @@ function choose(world: World, ctx: SimContext, i: number, friend: boolean[], she
  */
 function isHeld(c: Company, all: Company[], f: Fight | null, met: number): boolean {
   if (c.state === 'mustering' || c.state === 'broken' || c.state === 'digging' || c.men <= 0 || c.order.type === 'home') return false;
-  const own = f && all[f.at].state !== 'broken' ? f : null;
+  if (flies(c)) return false;
+  const own = f && all[f.at].state !== 'broken' && !flies(all[f.at]) ? f : null;
   if (c.order.type === 'move') {
     const e = own?.how === 'melee' ? all[own.at] : met >= 0 ? all[met] : null;
     if (!e) return false;
@@ -241,7 +256,7 @@ function giveGround(world: World, ctx: SimContext, c: Company, friend: boolean[]
   const G = B.giveGround;
   let near: Company | null = null, nd: number = G.near;
   for (const e of world.companies) {
-    if (friend[e.owner] || e.state === 'mustering' || e.state === 'broken' || unitOf(e).shy || unitOf(e).speed > unitOf(c).speed) continue;
+    if (friend[e.owner] || e.state === 'mustering' || e.state === 'broken' || flies(e) || unitOf(e).shy || unitOf(e).speed > unitOf(c).speed) continue;
     const d = dist(e.x, e.z, c.x, c.z);
     if (d < nd) { nd = d; near = e; }
   }
@@ -290,7 +305,7 @@ function aimCharge(world: World, c: Company, friend: boolean[]): void {
   if (c.order.type !== 'hold' || c.state === 'broken') return;
   let best: Company | null = null, bd: number = B.charge.look;
   for (const e of world.companies) {
-    if (friend[e.owner] || e.state === 'mustering' || e.state === 'broken') continue;
+    if (friend[e.owner] || e.state === 'mustering' || e.state === 'broken' || flies(e)) continue;
     const d = dist(e.x, e.z, c.x, c.z);
     if (d < bd && sees(world, c.owner, e.x, e.z)) { bd = d; best = e; }
   }
@@ -330,7 +345,8 @@ function reap(world: World, ctx: SimContext): void {
   for (const c of world.companies) {
     if (c.men <= 0) { gone = true; ctx.events.push({ type: 'destroyed', companyId: c.id, owner: c.owner, x: c.x, z: c.z }); continue; }
     if (c.order.type !== 'home') continue;
-    for (const t of world.towns) if (t.owner === c.owner && !t.free && dist(t.x, t.z, c.x, c.z) < 34) { t.people += c.men; c.men = 0; gone = true; break; }
+    // Others have moved into the homes of standing troops. Whoever finds no room moves on.
+    for (const t of world.towns) if (t.owner === c.owner && !t.free && dist(t.x, t.z, c.x, c.z) < 34) { t.people += c.standing && !c.scouts ? Math.min(c.men, Math.max(0, homesIn(t) - peopleOf(world, t))) : c.men; c.men = 0; gone = true; break; }
   }
   if (gone) world.companies = world.companies.filter(c => c.men > 0);
 }

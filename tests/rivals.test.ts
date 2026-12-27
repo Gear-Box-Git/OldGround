@@ -41,6 +41,7 @@ test('a computer with an army marches on a capital that is winning by Deep roots
 
 test('computers burn the lookouts that a Long view stands on', () => {
   const m = against(1), w = m.world, home = w.towns.find(t => t.owner === 0)!, foe = w.towns.find(t => t.owner === 1)!;
+  home.age = 6; // The Long view opens with it.
   arm(w, 1, 8);
   const at = { x: home.x + (foe.x - home.x) * 0.5, z: home.z + (foe.z - home.z) * 0.5 };
   w.lookouts.push({ id: w.nextId++, owner: 0, ...at, progress: 1, health: 150 });

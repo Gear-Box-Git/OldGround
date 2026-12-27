@@ -1,4 +1,5 @@
 /** Cheap towers. What one sees belongs to its nation, until somebody burns it. */
+import { walks } from '../data/units.ts';
 import { BALANCE } from '../data/balance.ts';
 import { dist } from '../core/dmath.ts';
 import { allied, atPeace, cellOf, inside, moundFoot, seconds, TICKS_PER_SECOND } from '../geometry.ts';
@@ -18,7 +19,7 @@ export function lookoutProblem(world: World, ctx: SimContext, player: PlayerId, 
   if (!Number.isFinite(x) || !Number.isFinite(z) || !inside(world.map, x, z, 8)) return 'Too close to the edge of the land';
   const o = world.land[cellOf(world.map, x, z)] - 1;
   // This comes first, or the answers below would tell what lies in land that nobody has seen. Scouts carry no tools, so they cannot claim the whole land in the first minutes.
-  if (o !== player && !world.companies.some(c => c.owner === player && !c.scouts && c.state !== 'broken' && c.state !== 'mustering' && dist(c.x, c.z, x, z) < L.reach)) return 'Outside your land a company must be there to build it';
+  if (o !== player && !world.companies.some(c => c.owner === player && !c.scouts && walks(c) && c.state !== 'broken' && c.state !== 'mustering' && dist(c.x, c.z, x, z) < L.reach)) return 'Outside your land a company must be there to build it';
   if (sightAt(world, player, x, z) === 0) return 'Nobody has seen that spot yet';
   if (!canStand(world, ctx, x, z)) return 'A lookout needs dry ground that people can climb';
   if (o >= 0 && !allied(world, o, player)) return `That is the land of ${world.players[o].name}`;
@@ -53,7 +54,7 @@ export const lookouts: System = {
       }
       let burning = false;
       for (const e of world.companies) {
-        if (e.owner === l.owner || e.scouts || e.state === 'broken' || e.state === 'mustering' || e.state === 'fighting' || dist(e.x, e.z, l.x, l.z) > 12 || atPeace(world, e.owner, l.owner)) continue;
+        if (e.owner === l.owner || e.scouts || !walks(e) || e.state === 'broken' || e.state === 'mustering' || e.state === 'fighting' || dist(e.x, e.z, l.x, l.z) > 12 || atPeace(world, e.owner, l.owner)) continue;
         burning = true;
         l.health -= (e.men * L.burn) / TICKS_PER_SECOND;
         if (l.health > 0) continue;

@@ -38,6 +38,8 @@ export interface Game {
   cutTown: number | null;
   /** The list open above the selected town's buttons. */
   menu: 'none' | 'build' | 'muster' | 'clear' | 'landmark' | 'old-landmarks' | 'read';
+  /** The list to call people up offers standing troops, not farmers. */
+  standing: boolean;
   /** Set while the next click on the land places something. */
   placing: 'town' | Placement | { build: BuildingKind; townId: number } | null;
   /** The Turning being prepared: which town, and the plots chosen for burial so far. */

@@ -43,8 +43,8 @@ K, L and M of the first plan are now the ten areas below. The [foundations](ARCH
 - **Below ground:** no tunnels. Gifts work and can be read, but nobody can steal them.
 - **On the land:** amber is on the map, but there are no pacts to buy with it yet.
 - **Peoples:** four names with one way to play.
-- **Ages:** four to seven have costs and names, but no units, buildings, rules or looks of their own.
-- **Water and air:** no docks, ships, sea roads, railways or aircraft.
+- **Ages:** done. Four to seven have their own units, buildings, rules and looks.
+- **Water:** no docks, ships or sea roads.
 - **Rivals:** no pacts, and conquest is the only way to win.
 - **Setting up:** always three ages. People, ages and teams cannot be chosen.
 
