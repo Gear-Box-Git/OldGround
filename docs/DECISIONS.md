@@ -171,11 +171,11 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **V2. Walls get lower from the Flight Age.** The pictures of the last two ages show none, but the rules keep walls to the end. They are drawn as a low bulwark, then as a barrier with a fence, so that breaches can still be read and the city shows over them.
 - **V3. Halls are drawn far taller than they count,** up to 48 metres for the Broadcast Tower. What a town sees still comes from the rules. The name of a town hangs higher to keep the hall in view.
 - **V4. Rows of windows and floors of glass are drawn by the shader or as single sheets,** so a city of towers costs no more triangles than a Road Age town.
+
 ## Below ground
 
 - **T1. What a town on wagons carries cannot be dug for.** A Tamsi town has no mound, so miners find nothing under it and guns have nothing to crack. Its gifts are lost or taken on the road instead. This goes by the town and not by its owner: a mounded town the Tamsi capture can be dug under, and so can anything else that stands on its layers, the steps of the Keth included. Tamsi miners dig under other towns like anyone's.
 - **T2. A broken room does the same harm whoever breaks it.** Miners and heavy guns both call `breakGift`: the gift is lost, scholars reading there come up, and the two buildings above it crack. A cracked building stands empty until it has put itself up again, more than half from the start. That is felt at once, heals by itself and needs no button.
-<<<<<<< HEAD
 - **T3. A tunnel is slow, and heard for the second half.** Miners start within 14 metres of the foot of the mound. Digging takes about a hundred seconds to a room under two layers, and longer under a taller mound. The town hears them 20 metres from the room, about 45 seconds before they are in. Calling up miners takes 12 seconds, and they dig half as fast again under their own town, so whoever has a workshop and answers within ten seconds or so is in time. With no workshop near, there are still the men at the mouth to drive away. Powder makes digging faster and louder.
 - **T4. The mouth is on the surface, and so is its weakness.** The company stays there in plain sight, and its tunnel is gone when it breaks, dies or is ordered away. Anyone who can see the fresh soil knows of the tunnel before it is heard, so scouts and sallies matter.
 - **T5. One tunnel for each nation under each town, and one company in it.** Three at once could not be followed, let alone answered. When a group is told to dig, the nearest miners go and the rest carry on.
@@ -184,7 +184,7 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **T8. Nobody digs under water.** Attackers have to cross a river before they break ground. Defenders are inside the ring already.
 - **T9. The alarm stays until it is answered or over.** A card on the bar counts the seconds down whatever is picked, and the alarm key goes to a tunnel before any other alarm. When no miners are free, "Dig to meet them" calls some up and sends them below as soon as they are ready, so it is one click either way.
 - **T10. Fair and hard computers dig and answer, easy ones do neither.** They follow the same rules as a player: miners go below only where the army has drawn up, and a computer without a workshop near the town cannot answer.
-=======
+- **T11. The cut shows a rival's mound as it was last seen.** Layers added since then are missing from it, and nobody can dig for what they have not seen. One side of a mound in sight is enough to see all of it.
 
 ## Old mounds, lookouts and rare goods
 
@@ -196,4 +196,3 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **L6. Two lookouts for each town,** 45 metres apart. With more, the cheapest way to own the map would be to fill it with towers. Scouts cannot burn one, or the first scouts would end them all.
 - **L7. Everyone has the same first rare good, out of reach of the capital but in reach of a second town.** The others lie further in. Oil is left out where a match ends before the Engine Age, and amber where there are no pacts to buy.
 - **L8. In a match of two, the middle mound lies between two rivers** and has room for only two fields. It has the most gifts and the least bread.
->>>>>>> origin/main
