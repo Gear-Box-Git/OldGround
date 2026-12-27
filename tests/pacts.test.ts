@@ -133,3 +133,14 @@ test('a reason has to be one that everyone knows', () => {
   expect(b.world.offers).toEqual([]);
   expect(quickMatch(1).players).toHaveLength(2);
 });
+
+test('soldiers at peace leave each other’s lookouts alone', () => {
+  const b = three(), w = b.world, t = w.towns[1], at = { x: t.x + 60, z: t.z };
+  const c = addCompany(w, b.ctx, w.towns[0], 'spears', true, 0);
+  w.lookouts.push({ id: w.nextId++, owner: 1, ...at, progress: 1, health: 150 });
+  sign(b, 'trade');
+  Object.assign(c, at); b.run(50);
+  expect(w.lookouts[0].health).toBe(150);
+  w.pacts = []; Object.assign(c, at); b.run(20);
+  expect(w.lookouts[0]?.health ?? 0).toBeLessThan(150);
+});

@@ -11,7 +11,7 @@ import { atPeace, cellOf, cellX, cellZ, inside, pactOf, seconds } from '../sim/g
 import { hasMet, isEarly, PACT_KINDS, tradeLost, type PactKind } from '../sim/systems/pacts.ts';
 import { lookoutsAllowed } from '../sim/systems/lookouts.ts';
 import { clocksOf, keysOf, landShare } from '../sim/systems/victory.ts';
-import type { Clock, Player, PlayerId, Town, Why } from '../sim/types.ts';
+import type { Clock, Player, PlayerId, Town, Why, World } from '../sim/types.ts';
 import { knownTowns } from '../sim/view.ts';
 import { near, powerOf, type Mind } from './mind.ts';
 
@@ -23,10 +23,10 @@ const STRONG = 1.35, TOO_STRONG = 1.6;
 /** The Wolf turns on a friend once it is this many times as strong. */
 const PREY = 1.2;
 
-/** What a nation is worth: its towns that we know, their ages and what lies below them. One never seen has at least a town. */
+/** What a nation is worth: its towns that we know, their ages and what lies below them. One never seen has at least a town, and one just taken may be a ruin in a moment. */
 function weigh(m: Mind, player: PlayerId): number {
   let sum = 0;
-  for (const t of knownTowns(m.world, player === m.player ? player : m.player)) if (t.owner === player && !t.free) sum += 1 + t.age * 0.6 + t.layers.length * 0.3;
+  for (const t of knownTowns(m.world, player === m.player ? player : m.player)) if (t.owner === player && !t.free && t.captor === null) sum += 1 + t.age * 0.6 + t.layers.length * 0.3;
   return Math.max(1.6, sum);
 }
 const sideOf = (m: Mind, team: number): number => m.world.players.filter(p => p.alive && p.team === team).reduce((n, p) => n + weigh(m, p.id), 0);
@@ -50,6 +50,11 @@ export function runRivals(m: Mind): void {
   ask(m, rivals);
 }
 
+/** With how many others a nation is at peace. Everyone is told of every pact. */
+const peaces = (world: World, player: PlayerId): number => world.players.filter(p => p.alive && p.id !== player && p.team !== world.players[player].team && atPeace(world, player, p.id)).length;
+/** A pact with half of the others and war with the rest. With more, a match of four stood still for an hour. */
+const friendsWanted = (rivals: readonly Player[]): number => Math.floor(rivals.length / 2);
+
 /** What we think of a pact with somebody. `kind` is what is on the table, or null for the pact that we have already. */
 function opinion(m: Mind, rivals: readonly Player[], p: Player, kind: PactKind | null): Opinion {
   const { world, player } = m, keep = kind === null, clocks = clocksOf(world), pact = pactOf(world, player, p.id), amber = p.rares.includes('amber');
@@ -62,10 +67,11 @@ function opinion(m: Mind, rivals: readonly Player[], p: Player, kind: PactKind |
   const race = clocks.find(c => c.team !== world.players[player].team), leader = enemies.map(r => ({ r, by: sideOf(m, r.team) })).sort((a, b) => b.by - a.by || a.r.id - b.r.id)[0];
   if (race) return say(true, 'clock', world.players.find(q => q.alive && q.team === race.team)?.id ?? null);
   if (!keep && world.pacts.some(k => k.brokenBy === p.id && (k.a === player || k.b === player))) return amber ? say(true, 'amber') : say(false, 'broke');
+  if (!keep && !pact && peaces(world, player) >= friendsWanted(rivals)) return say(false, 'enough');
   const danger = leader && leader.by > mine * STRONG && leader.by > theirs * 0.9 ? leader.r.id : null;
   if (!keep && kind === 'trade') {
     const foes = m.foes.filter(c => c.owner === p.id), here = m.mine.some(t => powerOf(near(foes, t, 150)) > Math.max(1, powerOf(near(m.army, t, 150))));
-    if (here) return say(true, 'war');
+    if (here && theirs <= mine * TOO_STRONG) return say(true, 'war');
     if (m.army.some(c => c.order.type === 'attack' && world.towns.some(t => c.order.type === 'attack' && t.id === c.order.targetId && t.owner === p.id)) && !amber) return say(false, 'spoils');
   }
   if (theirs > mine * (keep ? TOO_STRONG : STRONG) && danger === null) return amber ? say(true, 'amber') : say(false, 'strong');
@@ -94,6 +100,8 @@ function ask(m: Mind, rivals: readonly Player[]): void {
     if (!hasMet(world, player, p.id) || (!race && hash2(world.config.seed + spell, player * 8 + p.id, 5) > m.who.talks)) continue;
     const pact = pactOf(world, player, p.id), next = PACT_KINDS[(pact ? PACT_KINDS.indexOf(pact.kind) : tradeLost(world, player, p.id) ? 0 : -1) + 1];
     if (!next) continue;
+    // Somebody who has friends enough would only say no.
+    if (!race && !pact && peaces(world, p.id) >= friendsWanted(rivals)) continue;
     const { yes, why } = opinion(m, rivals, p, next);
     // Beginners are asked only for what helps them against somebody else.
     if (!yes || (m.level.every > 4 && why.reason !== 'clock' && why.reason !== 'war')) continue;

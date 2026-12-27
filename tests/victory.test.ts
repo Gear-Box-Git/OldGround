@@ -72,3 +72,10 @@ test('a countdown goes on the same after a save', () => {
   b.run(100);
   expect(clocksOf(again)).toEqual(clocksOf(b.world));
 });
+
+test('a town founded while the clock runs is told to everyone too', () => {
+  const b = watched(), w = b.world, n = w.map.size * 4;
+  const t = addTown(w, 0, n * 0.4, n * 0.6, false, 20);
+  b.run(10);
+  expect(w.players[1].known).toContain(t.id);
+});

@@ -7,9 +7,11 @@
  * orders its companies carry, so a loaded save plays on exactly as before.
  */
 import { TICKS_PER_SECOND } from '../sim/geometry.ts';
+import { noGoods } from '../sim/systems/system.ts';
 import { checkCommand, type Command, type CommandBody, type PlayerId, type SimContext, type World } from '../sim/index.ts';
 import { characterOf } from './characters.ts';
 import { LEVELS, type Difficulty } from './levels.ts';
+import { runLearning } from './learning.ts';
 import { look, type Mind } from './mind.ts';
 import { runNation } from './nation.ts';
 import { runArmy } from './army.ts';
@@ -17,7 +19,7 @@ import { runRivals } from './rivals.ts';
 import { runScouts } from './scouts.ts';
 
 /** What a computer sees to each time it thinks, in this order. An area adds a file of its own and a line here. The first to give a company an order keeps it: see `Mind`. */
-const PARTS: readonly ((m: Mind) => void)[] = [runNation, runRivals, runArmy, runScouts];
+const PARTS: readonly ((m: Mind) => void)[] = [runLearning, runNation, runRivals, runArmy, runScouts];
 
 export interface Bot {
   readonly player: PlayerId;
@@ -38,7 +40,7 @@ export function createBot(player: PlayerId, difficulty: Difficulty): Bot {
       const out: CommandBody[] = [], now = lieOfTheLand(world);
       if (now !== lie) { spots.clear(); lie = now; }
       const mind: Mind = {
-        world, ctx, spots, player, level, who: characterOf(world, player), ...look(world, player),
+        world, ctx, spots, player, level, spent: noGoods(), who: characterOf(world, player), ...look(world, player),
         can: body => checkCommand(world, { ...body, player } as Command, ctx) === null,
         say(body) { if (!this.can(body)) return false; out.push(body); return true; },
       };

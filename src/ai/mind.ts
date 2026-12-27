@@ -4,7 +4,7 @@ import { unitOf } from '../sim/data/units.ts';
 import { atPeace } from '../sim/geometry.ts';
 import type { CommandBody } from '../sim/commands.ts';
 import type { SimContext } from '../sim/systems/system.ts';
-import type { Company, PlayerId, Town, World } from '../sim/types.ts';
+import type { Company, Goods, PlayerId, Town, World } from '../sim/types.ts';
 import { knownTowns, visibleCompanies } from '../sim/view.ts';
 import type { Character } from './characters.ts';
 import type { Level } from './levels.ts';
@@ -25,6 +25,8 @@ export interface Mind extends Sights {
   ctx: SimContext;
   /** Places worked out so far. Only a shortcut: they are thrown away whenever the land, the walls or the roads change. */
   spots: Map<string, Spot>;
+  /** Goods that a part has spent in this thought. The world does not show it yet. */
+  spent: Goods;
   player: PlayerId;
   level: Level;
   who: Character;

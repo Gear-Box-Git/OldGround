@@ -76,9 +76,9 @@ function runClocks(world: World, ctx: SimContext): void {
   // With nobody left to stop it there is nothing to count down.
   world.clocks = teamsLeft(world).length < 2 ? [] : (Object.keys(CLOSE) as Clock['how'][]).flatMap(how => CLOSE[how](world).map(c => had.find(o => o.how === how && o.team === c.team && o.townId === c.townId) ?? { how, ...c, since: world.tick }));
   for (const c of had) if (!world.clocks.includes(c)) ctx.events.push({ type: 'victory-clock', how: c.how, team: c.team, running: false });
-  for (const c of world.clocks) if (!had.includes(c)) {
-    ctx.events.push({ type: 'victory-clock', how: c.how, team: c.team, running: true });
-    // Everyone is told where, or nobody could stop it.
+  for (const c of world.clocks) {
+    if (!had.includes(c)) ctx.events.push({ type: 'victory-clock', how: c.how, team: c.team, running: true });
+    // Everyone is told where, or nobody could stop it. A town founded later counts as well.
     for (const t of keysOf(world, c)) for (const p of world.players) if (!p.known.includes(t.id)) p.known.push(t.id);
   }
 }

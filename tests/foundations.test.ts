@@ -10,6 +10,7 @@ import { LANDMARKS, type LandmarkKind } from '../src/sim/data/landmarks.ts';
 import { PEOPLES } from '../src/sim/data/peoples.ts';
 import { RARES_DATA } from '../src/sim/data/rares.ts';
 import { FORMS, unitAt, unitOf, UNITS } from '../src/sim/data/units.ts';
+import { isSoon } from '../src/sim/data/soon.ts';
 import { boost } from '../src/sim/effects.ts';
 import { moundFoot, plotPosition, stepsOf } from '../src/sim/geometry.ts';
 import { musterCost } from '../src/sim/systems/combat.ts';
@@ -19,7 +20,7 @@ import { addCompany } from '../src/sim/spawn.ts';
 import { Bench } from './helpers.ts';
 
 /** Promised by an idea, a landmark or a rare good, and waiting for the area that builds the thing it changes. Take a line away when the stat is read. */
-const WAITING: readonly Stat[] = ['study-time', 'air-range', 'dig', 'listen'];
+const WAITING: readonly Stat[] = ['air-range', 'dig', 'listen'];
 
 const code = (dir: string): string => readdirSync(dir, { withFileTypes: true }).map(f => (f.isDirectory() ? code(`${dir}/${f.name}`) : readFileSync(`${dir}/${f.name}`, 'utf8'))).join('\n');
 
@@ -30,6 +31,10 @@ test('every promise that an idea, a landmark or a people makes is kept by some r
   const all = Object.keys(STATS) as Stat[];
   expect(all.filter(s => !read(s) && !WAITING.includes(s))).toEqual([]);
   expect(WAITING.filter(read), 'no longer waiting').toEqual([]);
+});
+
+test('nothing is offered in the game before the rule it changes is there', () => {
+  for (const [name, d] of [...Object.entries(IDEAS), ...Object.entries(LANDMARKS)]) if (Object.keys(d.effects).some(s => WAITING.includes(s as Stat))) expect(isSoon(d), name).toBe(true);
 });
 
 test('every idea has one place in the forks, and each landmark age has three', () => {
