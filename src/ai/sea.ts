@@ -8,7 +8,7 @@ import { SEA } from '../sim/data/sea.ts';
 import { unitAt } from '../sim/data/units.ts';
 import { dist } from '../sim/core/dmath.ts';
 import { hash2 } from '../sim/core/rng.ts';
-import { allied, inside, PLOTS } from '../sim/geometry.ts';
+import { atPeace, inside, PLOTS } from '../sim/geometry.ts';
 import type { CommandBody } from '../sim/commands.ts';
 import { musterCost } from '../sim/systems/combat.ts';
 import { roadLoad } from '../sim/systems/roads.ts';
@@ -26,7 +26,7 @@ export function runSea(m: Mind): void {
   const { world, player, mine } = m, home = m.capital;
   if (!home || !mine.some(t => quaysOf(world.map, t).length)) return;
   const fleet = world.companies.filter(c => c.owner === player && isShip(c) && c.state !== 'broken' && c.order.type !== 'home'), ready = fleet.filter(c => c.state !== 'mustering');
-  const foes = visibleCompanies(world, player).filter(c => isShip(c) && !allied(world, c.owner, player) && c.state !== 'broken' && c.state !== 'mustering');
+  const foes = visibleCompanies(world, player).filter(c => isShip(c) && !atPeace(world, c.owner, player) && c.state !== 'broken' && c.state !== 'mustering');
   const ports = mine.filter(t => piersOf(world.map, t).length).flatMap(t => quaysOf(world.map, t)[0] ?? []), threat = foes.filter(f => ports.some(q => dist(q.x, q.z, f.x, f.z) < ALARM));
 
   trade(m, home);

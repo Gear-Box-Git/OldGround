@@ -5,7 +5,7 @@ import { SITE } from '../../sim/data/landmarks.ts';
 import { CELL, moundFoot, stepsOf } from '../../sim/geometry.ts';
 import type { SimEvent, World } from '../../sim/index.ts';
 import { RARES_DATA } from '../../sim/data/rares.ts';
-import { canSee, knowsDeposit, sightAt } from '../../sim/view.ts';
+import { knownLookouts, knowsDeposit, sightAt } from '../../sim/view.ts';
 import { Ground } from '../../sim/types.ts';
 import { airstrip, STRIP, type Airstrip } from '../airstrip.ts';
 import { groundAt } from '../ground.ts';
@@ -62,8 +62,8 @@ export class NatureLayer implements Layer {
     let cleared = false;
     for (const t of this.world.towns) if (sightAt(this.world, view.me, t.x, t.z) === 2) { const s = airstrip(this.world, t); if ((this.strips.get(t.id) ?? null) !== s) { this.strips.set(t.id, s); cleared = true; } }
     // A new road clears the trees in its way, and so does a lookout. What nobody has seen leaves the woods as they are, or the gap would tell of it.
-    const { map, lookouts, roads } = this.world, had = this.open.length;
-    for (const l of lookouts) if (!this.open.some(o => o.id === l.id) && canSee(this.world, view.me, l)) this.open.push({ id: l.id, x: l.x, z: l.z, r: 5 });
+    const { map, roads } = this.world, had = this.open.length;
+    for (const l of knownLookouts(this.world, view.me)) if (!this.open.some(o => o.id === l.id)) this.open.push({ id: l.id, x: l.x, z: l.z, r: 5 });
     for (const d of map.deposits) if (d.good in RARES_DATA && !this.open.some(o => o.id === d.id) && knowsDeposit(this.world, view.me, d)) this.open.push({ id: d.id, x: d.x, z: d.z, r: 10 });
     if (this.roads !== roads.length || this.open.length !== had || cleared) { this.roads = roads.length; this.plant(); }
     for (const p of [...this.trees, ...this.rocks, ...Object.values(this.others)]) p.show(view.camera);

@@ -7,8 +7,10 @@ import { IDEAS } from '../sim/data/ideas.ts';
 import { dist } from '../sim/core/dmath.ts';
 import { peopleOf } from '../sim/town.ts';
 import type { SimEvent, World } from '../sim/index.ts';
-import type { Company, Town } from '../sim/types.ts';
+import { keysOf } from '../sim/systems/victory.ts';
+import type { Clock, Company, Town } from '../sim/types.ts';
 import { landmarkName } from './landmarks.ts';
+import { pactName, sideName } from './pacts.ts';
 import { button, capital, clock, count, el, listed, number } from './dom.ts';
 
 export interface Line { tick: number; text: string; /** Whose doing it was, for the colour. */ who: number | null; weight: number }
@@ -51,6 +53,17 @@ export class Story {
         f.to = w.tick; f.lost[e.owner]++;
         break;
       }
+      case 'pact': {
+        if (e.made) this.add(w, `${name(e.a)} and ${name(e.b)} agreed on ${pactName(e.kind)}`, e.by, e.kind === 'ally' ? 7 : 4);
+        else if (e.by !== null) this.add(w, e.early ? `${name(e.by)} broke their word to ${name(e.a === e.by ? e.b : e.a)}` : `${name(e.by)} ended the peace with ${name(e.a === e.by ? e.b : e.a)}`, e.by, e.early ? 8 : 4);
+        break;
+      }
+      case 'victory-clock': {
+        const c = w.clocks.find(c => c.how === e.how && c.team === e.team), who = w.players.find(p => p.team === e.team)?.id ?? null;
+        // A clock that stops because the match is over is told by the ending itself.
+        if (e.running || !w.outcome) this.add(w, e.running ? begun(w, e, c) : `${sideName(w, e.team)} ${STOPPED[e.how]}`, who, e.running ? 8 : 9);
+        break;
+      }
       case 'idea-chosen': this.add(w, `${name(e.player)} learned ${IDEAS[e.idea].name} from what lay buried`, e.player, 1); break;
       case 'landmark-finished': { const l = w.landmarks.find(l => l.id === e.landmarkId); if (l) this.add(w, `${name(l.owner)} finished ${landmarkName(l.kind)}`, l.owner, 5); break; }
       case 'landmark-lost': if (e.by === null) this.add(w, `${name(e.owner)} lost ${landmarkName(e.kind)}`, e.owner, 6); else if (e.by !== e.owner) this.add(w, `${name(e.owner)} came too late with ${landmarkName(e.kind)}`, e.owner, 4); break;
@@ -80,6 +93,26 @@ export class Story {
   }
 }
 
+const begun = (w: World, e: { how: Clock['how']; team: number }, c: Clock | undefined): string => {
+  const who = sideName(w, e.team), town = c && keysOf(w, c)[0]?.name;
+  return e.how === 'conquest' ? `${who} held every rival capital` : e.how === 'deep-roots' ? `${who} had all eighteen gifts whole${town ? ` under ${town}` : ''}` : `${who} saw most of the land from their towns`;
+};
+const STOPPED: Record<Clock['how'], string> = { conquest: 'lost hold of a rival capital', 'deep-roots': 'lost what Deep roots stood on', 'long-view': 'lost sight of too much of the land' };
+
+/** How the match ended: the title and a sentence, for whoever won and for everyone else. */
+export function ending(w: World, me: number): { title: string; text: string } {
+  const o = w.outcome, at = clock(w.tick);
+  if (!o) return { title: 'Your towns are ruins now', text: 'You have no town left, and someone else will build on top of yours. This is how it went.' };
+  if (o.team === null) return { title: 'Nobody is left', text: `The land is empty after ${at}. This is how it went.` };
+  const won = o.team === w.players[me].team, who = sideName(w, o.team), standing = w.towns.some(t => t.owner === me);
+  if (o.how === 'deep-roots') return won ? { title: 'Your roots hold', text: `Eighteen gifts lay whole under your capital, and nobody could break one. You won after ${at}. This is how it went.` }
+    : { title: 'Their roots went deeper', text: `${who} kept all eighteen gifts whole to the end, and won after ${at}. This is how it went.` };
+  if (o.how === 'long-view') return won ? { title: 'The land lies open to you', text: `You kept most of the land in sight from your towns, and won after ${at}. This is how it went.` }
+    : { title: 'They saw further', text: `${who} kept most of the land in sight, and won after ${at}. This is how it went.` };
+  return won ? { title: 'The land is yours', text: `You hold every rival capital after ${at}. This is how it went.` }
+    : { title: standing ? 'The land is theirs' : 'Your towns are ruins now', text: `The land belongs to ${who} after ${at}. This is how it went.` };
+}
+
 const hex = (h: number): string => '#' + h.toString(16).padStart(6, '0');
 
 /** A town as a column of what lies under it. */
@@ -91,14 +124,13 @@ function column(t: Town, w: World): HTMLElement {
 }
 
 export function endBox(w: World, me: number, story: Story, buttons: { /** Null when there is no such match to start again. */ again: (() => void) | null; look(): void; leave(): void; /** What leaving is called. */ leaving?: string }): HTMLElement {
-  const team = w.players[me].team, won = w.outcome !== null && w.outcome.team === team, over = w.outcome !== null;
+  const over = w.outcome !== null, { title, text } = ending(w, me);
   const tallest = [...w.towns].sort((a, b) => b.layers.length - a.layers.length || Number(b.owner === me) - Number(a.owner === me)).filter(t => t.layers.length).slice(0, 4);
   const lines = el('ol', 'tale', ...story.told().map(l => { const li = el('li', '', el('em', '', clock(l.tick)), l.text); if (l.who !== null) li.style.borderColor = hex(TEAMS[l.who].cloth); return li; }));
   const rows: [string, (t: Tale['totals'][number]) => number][] = [['Most people', t => t.people], ['Most towns', t => t.towns], ['Companies called up', t => t.companies], ['Companies broken', t => t.broken], ['Carts lost', t => t.carts]];
   const table = el('table', 'totals', el('tr', '', el('th'), ...w.players.map(p => { const th = el('th', '', p.name); th.style.color = hex(TEAMS[p.id].cloth); return th; })),
     ...rows.map(([label, of]) => el('tr', '', el('td', '', label), ...story.tale.totals.map(t => el('td', '', number(of(t)))))));
-  const text = won ? `You hold every rival capital after ${clock(w.tick)}. This is how it went.` : over ? `The land belongs to someone else after ${clock(w.tick)}. This is how it went.` : 'You have no town left, and someone else will build on top of yours. This is how it went.';
-  const box = el('div', 'full end', el('div', 'card', el('h2', '', won ? 'The land is yours' : 'Your towns are ruins now'), el('p', '', text),
+  const box = el('div', 'full end', el('div', 'card', el('h2', '', title), el('p', '', text),
     el('div', 'endgrid', lines, el('div', '', tallest.length ? el('div', 'columns', ...tallest.map(t => column(t, w))) : null, table)),
     el('div', 'row', buttons.again && button('Play again', () => { box.remove(); buttons.again!(); }), button(over ? 'Look at the land' : 'Watch the others', () => { box.remove(); buttons.look(); }), button(buttons.leaving ?? 'Title', () => { box.remove(); buttons.leave(); }))));
   return box;

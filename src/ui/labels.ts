@@ -1,5 +1,5 @@
 /** Name tags pinned to the land: towns, buildings, roads and companies in trouble. */
-import { cellOf, findTown, plotPosition, WALL_RADIUS } from '../sim/geometry.ts';
+import { allied, atPeace, cellOf, findTown, plotPosition, WALL_RADIUS } from '../sim/geometry.ts';
 import { groundAt } from '../render/ground.ts';
 import { AGES } from '../sim/data/ages.ts';
 import { SITE } from '../sim/data/landmarks.ts';
@@ -35,7 +35,7 @@ export class LabelPanel implements Panel {
   private readonly tags = new Map<string, HTMLElement>();
 
   frame(game: Game): void {
-    const { world, me, renderer } = game, used = new Set<string>(), ally = (owner: number): boolean => world.players[owner].team === world.players[me].team;
+    const { world, me, renderer } = game, used = new Set<string>(), ally = (owner: number): boolean => allied(world, owner, me), calm = (owner: number): boolean => atPeace(world, owner, me);
     const pin = (key: string, text: string, x: number, y: number, z: number, cls = ''): void => { pinTo(this.root, this.tags, used, game, key, text, x, y, z, cls); };
     if (game.cutTown !== null) {
       const t = findTown(world, game.cutTown);
@@ -46,7 +46,7 @@ export class LabelPanel implements Panel {
         if (t.turning && seen) pin(`t${t.id}`, `${t.name}, new ${AGES[t.turning.to].hall}, ${Math.round(turned(t) * 100)}%`, t.x, y, t.z, rival ? 'red' : 'dark');
         else if (t.storm && seen) pin(`t${t.id}`, `${t.name} is falling, ${Math.round((t.storm.ticks / STORM_TICKS) * 100)}%`, t.x, y, t.z, rival ? 'dark' : 'red');
         else if (isCutOff(t) && seen) pin(`t${t.id}`, `${t.name}, cut off and starving`, t.x, y, t.z, rival ? 'dark' : 'red');
-        else pin(`t${t.id}`, t.name + (rival ? t.capital ? ', rival capital' : ', rival town' : t.free ? ', free town' : t.capital ? ', capital' : ''), t.x, y, t.z, rival ? 'red' : '');
+        else pin(`t${t.id}`, t.name + (rival || t.owner !== me && !t.free ? `, ${rival ? calm(t.owner) ? `${world.players[t.owner].name}, at peace` : t.capital ? 'rival capital' : 'rival town' : `${world.players[t.owner].name}, ally`}` : t.free ? ', free town' : t.capital ? ', capital' : ''), t.x, y, t.z, rival && !calm(t.owner) ? 'red' : '');
         // The two weakest sections say enough. All eight would hide the town.
         if (seen) t.walls.map((h, i) => ({ h, i })).filter(({ h }) => h > 0 && h <= AGES[t.age].wall * 0.97).sort((a, b) => a.h - b.h).slice(0, 2).forEach(({ h, i }) => {
           const full = AGES[t.age].wall;
@@ -90,7 +90,7 @@ export class LabelPanel implements Panel {
         if (same) { same.n++; same.x += c.x; same.z += c.z; } else said.push({ text, cls, id: c.id, x: c.x, z: c.z, n: 1 });
       };
       for (const c of world.companies) if (canSee(world, me, c)) {
-        if (c.id === game.hovered) pin(`c${c.id}`, `${ally(c.owner) ? c.name : `Enemy ${kindName(c).toLowerCase()}`}, ${c.men}`, c.x, groundAt(world.map, c.x, c.z) + 6.5, c.z, ally(c.owner) ? '' : 'red');
+        if (c.id === game.hovered) pin(`c${c.id}`, `${ally(c.owner) ? c.name : `${calm(c.owner) ? `${world.players[c.owner].name},` : 'Enemy'} ${kindName(c).toLowerCase()}`}, ${c.men}`, c.x, groundAt(world.map, c.x, c.z) + 6.5, c.z, calm(c.owner) ? '' : 'red');
         else if (c.state === 'broken') say(c, 'red', ally(c.owner) ? BROKEN : THEY_BROKE);
         else if (c.owner !== me) continue;
         else if (c.nerve < 35) say(c, 'red', NERVE);

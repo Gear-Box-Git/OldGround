@@ -1,5 +1,5 @@
 /** What just happened. Alarms can take you to the place, with a click or a key, and show on the small map. */
-import { cellOf } from '../sim/geometry.ts';
+import { atPeace, cellOf } from '../sim/geometry.ts';
 import { dist } from '../sim/core/dmath.ts';
 import { BALANCE } from '../sim/data/balance.ts';
 import { AGES } from '../sim/data/ages.ts';
@@ -67,7 +67,7 @@ export class NewsPanel implements Panel {
   private drop(i: Item): void { const at = this.items.indexOf(i); if (at >= 0) this.items.splice(at, 1); i.card.remove(); }
 
   update(game: Game): void {
-    const now = performance.now() / 1000, { world, me } = game, team = world.players[me].team;
+    const now = performance.now() / 1000, { world, me } = game;
     this.game = game; this.decide.update(game);
     for (const i of [...this.items]) if (i.until < now) this.drop(i);
     while (this.pings.length && now - this.pings[0].since > 6) this.pings.shift();
@@ -75,7 +75,7 @@ export class NewsPanel implements Panel {
     this.wanted = new Set([...world.players[me].plans.flatMap(p => (p.work.type === 'settle-ruin' ? [world.ruins.find(r => r.id === (p.work as { ruinId: number }).ruinId)?.name ?? ''] : [])), ...(world.tick - this.kept < 20 ? this.wanted : [])]);
     if (world.players[me].plans.some(p => p.work.type === 'settle-ruin')) this.kept = world.tick;
     if (world.tick - this.burned >= 300) {
-      const l = world.lookouts.find(l => l.owner === me && l.health < BALANCE.lookout.health * 0.95 && world.companies.some(c => !c.scouts && c.state !== 'broken' && world.players[c.owner].team !== team && dist(c.x, c.z, l.x, l.z) < 13));
+      const l = world.lookouts.find(l => l.owner === me && l.health < BALANCE.lookout.health * 0.95 && world.companies.some(c => !c.scouts && c.state !== 'broken' && !atPeace(world, c.owner, me) && dist(c.x, c.z, l.x, l.z) < 13));
       if (l) { this.burned = world.tick; this.say(game, 'Enemies have set a lookout on fire', { bad: true, at: { x: l.x, z: l.z } }); }
     }
     const say = (text: string, more?: Tell): void => { this.say(game, text, more); };
@@ -87,7 +87,7 @@ export class NewsPanel implements Panel {
     }
     // Says so when enemies walk onto your land, at most every twenty seconds.
     if (world.tick - this.warned < 200) return;
-    const raider = visibleCompanies(world, me).find(c => world.players[c.owner].team !== team && c.state !== 'broken' && !c.scouts && world.land[cellOf(world.map, c.x, c.z)] === me + 1);
+    const raider = visibleCompanies(world, me).find(c => !atPeace(world, c.owner, me) && c.state !== 'broken' && !c.scouts && world.land[cellOf(world.map, c.x, c.z)] === me + 1);
     if (!raider) return;
     this.warned = world.tick;
     const near = world.towns.filter(t => t.owner === me).sort((a, b) => dist(a.x, a.z, raider.x, raider.z) - dist(b.x, b.z, raider.x, raider.z))[0];

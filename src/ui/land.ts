@@ -4,9 +4,10 @@ import { GIFTS } from '../sim/data/buildings.ts';
 import { RARES_DATA } from '../sim/data/rares.ts';
 import { dist } from '../sim/core/dmath.ts';
 import { lookoutsAllowed } from '../sim/systems/lookouts.ts';
+import { atPeace } from '../sim/geometry.ts';
 import { settleCost } from '../sim/systems/ruins.ts';
 import { RARES, type Rare, type Ruin, type Town } from '../sim/types.ts';
-import { canSee, knowsDeposit, knowsRuin, readsRuin } from '../sim/view.ts';
+import { canSee, knownLookouts, knowsDeposit, knowsRuin, readsRuin } from '../sim/view.ts';
 import { groundAt } from '../render/ground.ts';
 import { myCapital, price } from './actions.ts';
 import { count, el, listed, tip } from './dom.ts';
@@ -87,11 +88,11 @@ export class LandPanel implements Panel {
     };
     if (game.cutTown === null) {
       for (const r of world.ruins) if (knowsRuin(world, me, r)) { const n = whole(r).length; pin(`r${r.id}`, readsRuin(world, me, r) ? `${r.name}, ${n === 0 ? 'nothing left' : `${count(n)} gift${n > 1 ? 's' : ''}`}` : `${r.name}, ${deep(r)}`, r.x, 8, r.z, 'dark', `An old mound that nobody lives on. ${ruinHolds(game, r)}. Right-click it to send someone there. Then your people can settle it, and every gift below is yours`); }
-      for (const l of world.lookouts) if (canSee(world, me, l)) {
+      for (const l of knownLookouts(world, me)) {
         const burns = l.health < BALANCE.lookout.health && world.companies.some(c => !c.scouts && c.owner !== l.owner && c.state !== 'broken' && dist(c.x, c.z, l.x, l.z) < 12);
         if (burns) pin(`l${l.id}`, 'Lookout on fire', l.x, 16, l.z, ally(l.owner) ? 'red' : 'dark');
         else if (l.progress < 1) pin(`l${l.id}`, `Lookout, ${Math.round(l.progress * 100)}%`, l.x, 11, l.z, ally(l.owner) ? 'dark' : 'red');
-        else if (!ally(l.owner)) pin(`l${l.id}`, 'Enemy lookout', l.x, 16, l.z, 'red');
+        else if (!ally(l.owner)) pin(`l${l.id}`, atPeace(world, l.owner, me) ? `Lookout of ${world.players[l.owner].name}` : 'Enemy lookout', l.x, 16, l.z, atPeace(world, l.owner, me) ? 'dark' : 'red');
       }
       for (const d of world.map.deposits) if (isRare(d.good) && knowsDeposit(world, me, d)) {
         // Who works it shows only while you can see it.

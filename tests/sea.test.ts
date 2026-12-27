@@ -360,6 +360,23 @@ describe('what the playtest of the sea found', () => {
       expect(dist(o.x, o.z, from.x, from.z)).toBeLessThan(170);
     }
   });
+
+  it('a pact opens a port that is shut, and spares the ships and rafts behind it', () => {
+    const b = shores(), [oru, veyle] = b.world.towns;
+    for (const t of [oru, veyle]) t.plots[0] = { kind: 'dock', progress: 1, health: 300 };
+    const boats = fleet(b, veyle, 2); before(b.world, boats, oru); b.world.players[veyle.owner].known.push(oru.id); b.run(60);
+    expect(isShut(oru)).toBe(true);
+    const lie = (): string[] => seaOffers({ world: b.world, me: veyle.owner, menu: 'none' } as unknown as Game, { type: 'army', companies: boats }).map(o => (o.does as { none: string }).none);
+    expect(lie()[0]).toMatch(/Point at an enemy town/);
+    b.world.pacts.push({ a: oru.owner, b: veyle.owner, kind: 'trade', since: b.world.tick, brokenBy: null });
+    b.run(60);
+    expect(isShut(oru)).toBe(false);
+    expect(lie()[0]).toMatch(/not found an enemy port/);
+    const health = oru.plots.map(p => p?.health); b.seen.length = 0; b.run(100);
+    expect(oru.plots.map(p => p?.health)).toEqual(health);
+    expect(b.seen.filter(e => e.type === 'cart-lost' || e.type === 'raft-lost' || e.type === 'blockade')).toEqual([]);
+  });
+
   it('a port can be shut with a click on its town, and only one with a dock', () => {
     const b = shores(), [, foe] = b.world.towns, boats = fleet(b, b.world.towns[0]), w = b.world;
     w.players[0].known.push(foe.id);

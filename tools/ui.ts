@@ -38,7 +38,11 @@ const SCENES: Record<string, Scene> = {
   captured: g => { g.menu = 'none'; const w = g.world, t = w.towns[1]; Object.assign(t, { owner: 0, captor: 0, capital: false, chooseBy: w.tick + 250, resistsUntil: w.tick + 1750 }); g.select([t.id]); },
   freed: g => { const t = g.world.towns[1]; Object.assign(t, { captor: null, free: true, resistsUntil: 0 }); g.select([t.id]); },
   conquest: g => { const w = g.world; w.towns[1].free = false; w.towns[1].captor = null; w.clocks = [{ how: 'conquest', team: 1, since: w.tick }]; },
-  nation: g => { g.world.clocks = []; g.select([]); },
+  races: g => { const w = g.world; w.config.maxAge = 6; Object.assign(w.towns[1], { owner: 1, capital: true }); w.clocks = [{ how: 'deep-roots', team: 1, since: w.tick, townId: w.towns[1].id }, { how: 'long-view', team: 0, since: w.tick }]; },
+  offer: g => { const w = g.world; w.clocks = []; w.offers = [{ from: 1, to: 0, kind: 'ally', until: w.tick + 500, why: { reason: 'danger', third: 1 } }]; },
+  rivals: g => { const w = g.world; w.offers = [{ from: 0, to: 1, kind: 'ally', until: w.tick + 900, refused: true, why: { reason: 'early', third: null } }]; w.pacts = [{ a: 0, b: 1, kind: 'trade', since: w.tick, brokenBy: null }]; w.players[0].known.push(w.towns[1].id); g.select([]); (document.querySelector('[data-act=rivals]') as HTMLElement).click(); },
+  breaking: () => { (document.querySelector('.rivals [data-pact=end]') as HTMLElement).click(); },
+  nation: g => { g.world.pacts = []; g.world.offers = []; (document.querySelector('.rivals .shut') as HTMLElement).click(); g.world.clocks = []; g.select([]); },
   settings: (_g, o) => { o.key('Escape'); [...document.querySelectorAll('button')].find(b => b.textContent === 'Settings')!.click(); },
   keys: () => { [...document.querySelectorAll('button')].find(b => b.textContent === 'Change keys')!.click(); },
   how: () => { document.querySelectorAll('.how').forEach(e => e.remove()); [...document.querySelectorAll('button')].find(b => b.textContent === 'How to play')!.click(); },
@@ -74,7 +78,7 @@ const visit = async (name: string): Promise<void> => {
       o.session.draw(0);
       const out: string[] = [], seen = (e: Element): DOMRect | null => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? r : null; };
       const label = (e: Element): string => `${e.className || e.tagName} "${(e.textContent ?? '').slice(0, 24)}"`;
-      const full = document.querySelector('.full'), parts = full ? [...document.querySelectorAll('.full:last-of-type > .card')] : [...document.querySelectorAll('.goods, .age, .clock, .soil, .plans, .plans button, .map, .groups, .guide, .about, .act, .count, .choice, .turnfoot .head, .news .card')];
+      const full = document.querySelector('.full'), parts = full ? [...document.querySelectorAll('.full:last-of-type > .card')] : [...document.querySelectorAll('.rivals, .rivals button, .offer button, .corner button, .goods, .age, .clock, .soil, .plans, .plans button, .map, .groups, .guide, .about, .act, .count, .choice, .turnfoot .head, .news .card')];
       const boxes = parts.flatMap(e => { const r = seen(e); return r ? [{ e, r }] : []; });
       for (const { e, r } of boxes) if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) out.push(`${label(e)} sticks out`);
       for (const { e } of boxes) if (e.scrollWidth > e.clientWidth + 2) out.push(`${label(e)} is too narrow for its words`);

@@ -1,7 +1,7 @@
 /** What a bot sees and thinks with during one thought. */
 import { dist } from '../sim/core/dmath.ts';
 import { unitOf, walks } from '../sim/data/units.ts';
-import { allied } from '../sim/geometry.ts';
+import { atPeace } from '../sim/geometry.ts';
 import type { CommandBody } from '../sim/commands.ts';
 import type { SimContext } from '../sim/systems/system.ts';
 import type { Company, Goods, PlayerId, Town, World } from '../sim/types.ts';
@@ -42,8 +42,8 @@ export function look(world: World, player: PlayerId): Sights {
   return {
     mine, capital: mine.find(t => t.capital),
     army: world.companies.filter(c => c.owner === player && walks(c) && !c.scouts && c.state !== 'mustering' && c.state !== 'broken' && c.order.type !== 'home'),
-    foes: visibleCompanies(world, player).filter(c => walks(c) && !c.scouts && !allied(world, c.owner, player) && c.state !== 'broken' && c.state !== 'mustering'),
-    marks: knownTowns(world, player).filter(t => !allied(world, t.owner, player)),
+    foes: visibleCompanies(world, player).filter(c => walks(c) && !c.scouts && !atPeace(world, c.owner, player) && c.state !== 'broken' && c.state !== 'mustering'),
+    marks: knownTowns(world, player).filter(t => !atPeace(world, t.owner, player)),
   };
 }
 

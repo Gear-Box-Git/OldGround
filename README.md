@@ -14,7 +14,7 @@ This is an early build from stage 1 of three. You can play a match of three ages
 
 Working: gathering and growth, twelve building plots, burying and gifts, sight and borders, second towns, roads that fill up, companies with bread and nerve, flanking, walls and capture, the cutaway view, scholars who learn from what you buried, a race for the landmarks, docks, trade ships, war boats and blockades, two peoples who live by the sea (Oru and Veyle), sound, and music that gains an instrument with each age.
 
-Not here yet: the later four ages, the ways of the Keth and Tamsi, tunnels, pacts, aircraft, two of the three ways to win and the campaign. [docs/PLAN.md](docs/PLAN.md) has the whole plan.
+Not here yet: the later four ages, the ways of the Keth and Tamsi, tunnels, aircraft and the campaign. [docs/PLAN.md](docs/PLAN.md) has the whole plan.
 
 ## How to play
 

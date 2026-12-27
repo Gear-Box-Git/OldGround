@@ -1,7 +1,7 @@
 /** Mouse and keyboard on the land. */
 import { dist } from '../sim/core/dmath.ts';
 import { SITE } from '../sim/data/landmarks.ts';
-import { plotPosition, TOWN_RADIUS } from '../sim/geometry.ts';
+import { atPeace, plotPosition, TOWN_RADIUS } from '../sim/geometry.ts';
 import { plannedPlots } from '../sim/systems/plans.ts';
 import { canSee, knowsTown } from '../sim/view.ts';
 import { groundAt } from '../render/ground.ts';
@@ -160,8 +160,8 @@ export class Input {
     this.aim = null;
     const group = picked(game), companyIds = group.map(c => c.id);
     if (!from || !to || !companyIds.length) return;
-    const dragged = dist(from.x, from.z, to.x, to.z) > 6, id = dragged ? null : this.thingAt(e), team = world.players[me].team;
-    const foe = [...world.companies, ...world.towns].find(t => t.id === id && world.players[t.owner].team !== team);
+    const dragged = dist(from.x, from.z, to.x, to.z) > 6, id = dragged ? null : this.thingAt(e);
+    const foe = [...world.companies, ...world.towns].find(t => t.id === id && !atPeace(world, t.owner, me));
     if (foe) { this.mark('attack', foe.x, foe.z); this.give({ type: 'attack', companyIds, targetId: foe.id, queue: e.shiftKey }); return; }
     const friend = dragged ? undefined : world.carts.find(c => c.owner === me && dist(c.x, c.z, to.x, to.z) < 6) ?? world.companies.find(c => c.id === id && !companyIds.includes(c.id));
     if (friend) { this.mark('go', friend.x, friend.z); this.give({ type: 'guard', companyIds, targetId: friend.id, queue: e.shiftKey }); return; }

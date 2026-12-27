@@ -11,7 +11,7 @@ import { MARCH } from '../data/march.ts';
 import { SEA } from '../data/sea.ts';
 import { unitOf } from '../data/units.ts';
 import { boosts } from '../effects.ts';
-import { allied, cellOf, findCompany, findTown, heightAt, inside, lineLength, TICKS_PER_SECOND, TOWN_RADIUS, WALL_RADIUS } from '../geometry.ts';
+import { allied, atPeace, cellOf, findCompany, findTown, heightAt, inside, lineLength, TICKS_PER_SECOND, TOWN_RADIUS, WALL_RADIUS } from '../geometry.ts';
 import { canStand, Finder, findWater, nearestStand, roomAt, type Grid } from '../path.ts';
 import { nearestTown } from '../town.ts';
 import { Ground, type Company, type EntityId, type March, type Order, type World } from '../types.ts';
@@ -48,7 +48,7 @@ function aim(world: World, c: Company): { x: number; z: number } | null {
   }
   if (o.type === 'move') return o;
   // A town that has come over to us since is no longer a target.
-  if (o.type === 'attack') { const t = findCompany(world, o.targetId) ?? findTown(world, o.targetId); return t && !allied(world, t.owner, c.owner) ? t : null; }
+  if (o.type === 'attack') { const t = findCompany(world, o.targetId) ?? findTown(world, o.targetId); return t && !atPeace(world, t.owner, c.owner) ? t : null; }
   if (o.type === 'guard') return findCompany(world, o.targetId) ?? findTown(world, o.targetId) ?? world.carts.find(k => k.id === o.targetId) ?? null;
   return null;
 }
@@ -73,7 +73,7 @@ export const movement: System = {
     attack: {
       check(world, c) {
         const t = findCompany(world, c.targetId) ?? findTown(world, c.targetId);
-        const bad = some(world, c.companyIds, c.player) ?? (!t ? 'The target is gone' : allied(world, t.owner, c.player) ? 'That is a friend' : full(world, c));
+        const bad = some(world, c.companyIds, c.player) ?? (!t ? 'The target is gone' : allied(world, t.owner, c.player) ? 'That is a friend' : atPeace(world, t.owner, c.player) ? 'You have a pact with them. End it first' : full(world, c));
         return bad ?? ('kind' in t! && !mine(world, c.companyIds, c.player).some(g => reaches(world, g, t)) ? 'Only bows and boats can reach a boat' : null);
       },
       run(world, c, ctx) {
@@ -403,7 +403,7 @@ function advance(world: World, ctx: SimContext, finder: Finder): void {
       if (j === i || rx > MARCH.look || rx < -MARCH.look || rz > MARCH.look || rz < -MARCH.look) continue;
       let d = len(rx, rz);
       if (d < 0.01) { rx = i < j ? 0.01 : -0.01; rz = 0; d = 0.01; }
-      if (o.owner !== c.owner && !allied(world, c.owner, o.owner)) {
+      if (o.owner !== c.owner && !atPeace(world, c.owner, o.owner)) {
         // An enemy in good order bars the way. The broken slip past.
         if (moving && !broken && isShip(o) === isShip(c) && o.state !== 'broken' && o.state !== 'mustering' && d < MARCH.block && rx * dx + rz * dz > 0) blocked = true;
         continue;
