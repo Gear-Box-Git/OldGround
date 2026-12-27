@@ -23,16 +23,16 @@ function run(match: Match, minutes: number, each?: (events: SimEvent[]) => void)
 
 describe('computer opponents', () => {
   it('remember nothing, so a loaded save plays on the same', () => {
-    const a = run(versus(5, ['hard', 'fair']), 12);
+    const a = run(versus(5, ['fierce', 'hard']), 12);
     // Nothing may be on its way when the save is made.
     while ((a.turns as unknown as { pending: unknown[] }).pending.length) a.tick();
-    const b = versus(5, ['hard', 'fair'], loadWorld(saveWorld(a.world)));
+    const b = versus(5, ['fierce', 'hard'], loadWorld(saveWorld(a.world)));
     run(a, 3); run(b, 3);
     expect(hashWorld(b.world)).toBe(hashWorld(a.world));
   }, 60_000);
 
   it('carry nothing over from one thought to the next', () => {
-    const match = versus(22, ['fair', 'hard']), bots = (match as unknown as { bots: Map<number, ReturnType<typeof createBot>> }).bots;
+    const match = versus(22, ['hard', 'fierce']), bots = (match as unknown as { bots: Map<number, ReturnType<typeof createBot>> }).bots;
     let thoughts = 0;
     // The first tick makes the bots.
     run(match, 1);
@@ -51,7 +51,7 @@ describe('computer opponents', () => {
   it('never repeat an order that cannot be carried out', () => {
     // On this map the straight line in front of one town ends at a cliff, where an army once stood still for minutes.
     let refused = 0;
-    run(versus(103, ['hard', 'fair']), 18, events => { for (const e of events) if (e.type === 'rejected' && e.reason === 'There is no way there') refused++; });
+    run(versus(103, ['fierce', 'hard']), 18, events => { for (const e of events) if (e.type === 'rejected' && e.reason === 'There is no way there') refused++; });
     expect(refused).toBeLessThan(5);
   }, 60_000);
 
@@ -79,9 +79,9 @@ describe('computer opponents', () => {
     });
   }, 60_000);
 
-  it('raid, bring rams and take towns on hard', () => {
+  it('raid, bring rams and take towns on fierce', () => {
     let lost = 0, breaches = 0, taken = 0;
-    for (const seed of [107, 115, 117]) run(versus(seed, ['hard', 'fair']), 28, events => {
+    for (const seed of [107, 115, 117]) run(versus(seed, ['fierce', 'hard']), 28, events => {
       for (const e of events) { if (e.type === 'cart-lost' && e.by === 0) lost++; if (e.type === 'breach') breaches++; if (e.type === 'town-captured' && e.by === 0) taken++; }
     });
     expect(lost).toBeGreaterThan(0);
@@ -91,14 +91,14 @@ describe('computer opponents', () => {
 
   it('in a long match begin a Turning although a raider hangs about, but not with an army at the gate', () => {
     const turns = (raiders: number): boolean => {
-      const { world, ctx } = versus(3, ['fair', 'fair']), t = world.towns[1], foe = world.towns[0];
+      const { world, ctx } = versus(3, ['hard', 'hard']), t = world.towns[1], foe = world.towns[0];
       world.config.maxAge = 6;
       Object.assign(world.players[1].goods, { grain: 900, timber: 900, clay: 900, metal: 900 });
       Object.assign(t, { age: 1, people: 38, walls: Array(WALL_SECTIONS).fill(AGES[1].wall) });
       GIFT_KINDS.forEach((kind, i) => { t.plots[i] = { kind, progress: 1, health: 300 }; });
       for (let i = 0; i < raiders; i++) { const c = addCompany(world, ctx, foe, 'riders', false, 0); Object.assign(c, { state: 'idle', x: t.x + 90, z: t.z + i * 9 }); }
       for (let i = 0; i < 20; i++) step(world, [], ctx);
-      const bot = createBot(1, 'fair');
+      const bot = createBot(1, 'hard');
       for (let i = 0; i < 40; i++) { world.tick++; if (bot.think(world, ctx).some(c => c.type === 'turn')) return true; }
       return false;
     };
@@ -108,7 +108,7 @@ describe('computer opponents', () => {
   });
 
   it('never go into a long war with riders alone', () => {
-    const match = versus(5, ['fair', 'fair']), w = match.world;
+    const match = versus(5, ['hard', 'hard']), w = match.world;
     w.config.maxAge = 6;
     run(match, 30, () => {
       if (w.tick % 600) return;
@@ -121,9 +121,9 @@ describe('computer opponents', () => {
   }, 60_000);
 
   it('do not think for a player who is out', () => {
-    const { world, ctx } = versus(3, ['fair', 'fair']);
+    const { world, ctx } = versus(3, ['hard', 'hard']);
     world.players[1].alive = false;
-    const bot = createBot(1, 'hard');
+    const bot = createBot(1, 'fierce');
     for (let i = 0; i < 40; i++) { world.tick++; expect(bot.think(world, ctx)).toEqual([]); }
   });
 });

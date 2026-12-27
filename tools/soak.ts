@@ -39,7 +39,7 @@ async function lead(): Promise<void> {
   for (let i = 1; i < players; i++) fork(process.argv[1], [String(players), String(minutes), String(seed), String(i)], { execArgv: process.execArgv }).on('message', m => ends.set(i, m as { tick: number; hash: number }));
   while (host.room.seats.filter(s => s.kind === 'human' && s.ready).length < players) { host.pulse(); await pause(50); }
   console.log(host.start(seed) ?? `${players} players, ${minutes} minutes, seed ${seed}`);
-  const m = match as unknown as Match, bot = createBot(0, 'fair'), began = performance.now();
+  const m = match as unknown as Match, bot = createBot(0, 'hard'), began = performance.now();
   let next = 6000;
   while (m.world.tick < goal && !m.world.outcome) {
     host.pulse();
@@ -58,9 +58,9 @@ async function lead(): Promise<void> {
 }
 
 async function follow(): Promise<void> {
-  let match: Match | null = null, me = 0, link: Link | null = null, bot = createBot(0, 'fair'), told = false;
+  let match: Match | null = null, me = 0, link: Link | null = null, bot = createBot(0, 'hard'), told = false;
   const guest = new Guest(`Guest ${role}`, 'soak', async () => link = slow(await desktop.join(`127.0.0.1:${PORT}`), 10 + role * 8), {
-    start: s => { match = new Match(s.config, { turns: s.turns, world: s.world, bots: false }); s.turns.run(match.world); me = s.me; bot = createBot(me, 'fair'); },
+    start: s => { match = new Match(s.config, { turns: s.turns, world: s.world, bots: false }); s.turns.run(match.world); me = s.me; bot = createBot(me, 'hard'); },
     lost: r => { if (!told) console.log(`Guest ${role}: ${r}`); process.exit(0); },
   });
   let breaks = goal / 8 * role;

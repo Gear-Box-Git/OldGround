@@ -31,7 +31,10 @@ export const FIRST_CHOICE: Choice = { map: 'two-rivers', length: 'short', people
 /** Who leads each people when a computer does. None is called like a town (data/peoples.ts), or news of the two would sound the same. The first names come up first. */
 const LEADERS: Record<PeopleKind, readonly [string, string]> = { veyle: ['Corin', 'Mirel'], keth: ['Brannoc', 'Sigrun'], tamsi: ['Ulric', 'Yesha'], oru: ['Orlan', 'Ilse'] };
 const ORDER = Object.keys(LEADERS) as PeopleKind[];
-const SKILLS: Record<Skill, [string, string]> = { easy: ['Easy', 'stays small and is in no hurry to attack'], calm: ['Calm', 'grows slowly, and comes for you late with a small army'], steady: ['Steady', 'builds a real army, but leaves your roads alone'], fair: ['Fair', 'grows as fast as it can, and raids your roads'], hard: ['Hard', 'is quick, and waits for your Turnings'] };
+const SKILLS: Record<Skill, [string, string]> = {
+  easy: ['Easy', 'stays small and is in no hurry to attack'], calm: ['Calm', 'grows slowly, and comes late with a small army'], steady: ['Steady', 'grows a little faster, and comes sooner'],
+  fair: ['Fair', 'builds a real army, and digs under your walls'], hard: ['Hard', 'grows as fast as it can, and raids your roads'], fierce: ['Fierce', 'is quick, and waits for your Turnings'],
+};
 
 export function configFor(c: Choice, seed: number): MatchConfig {
   const alike = c.people === 'alike', mine: PeopleKind = c.people === 'alike' ? 'oru' : c.people, taken: PeopleKind[] = [mine], named = new Set<string>(), lot = makeRng(seed ^ 0x5e7a1e);

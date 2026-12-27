@@ -7,6 +7,8 @@ export type FieldKind = 'spears' | 'archers' | 'riders';
 
 export interface Character {
   name: string;
+  /** What a player is told once they have met, so that they can see it coming. */
+  about: string;
   /** How much it likes to bury each building. */
   gifts: Record<GiftKind, number>;
   /** The army it wants, as shares. Siege crews come on top. */
@@ -17,6 +19,8 @@ export interface Character {
   armed: number;
   /** Calls up its army before it saves for the Road Age. */
   warFirst: boolean;
+  /** Multiplies the strength it wants before it marches on a town. Below 1 it comes early, above 1 late and in force. */
+  waits: number;
   /** Raiding companies on top of the level's. */
   raiders: number;
   /** Trades with anyone who asks, not only against a common danger. */
@@ -30,10 +34,10 @@ export interface Character {
 }
 
 export const CHARACTERS: readonly Character[] = [
-  { name: 'the Hammer', gifts: { granary: 1, barracks: 2, kiln: 0.8, market: 0.7, well: 0.7, shrine: 1.5 }, mix: { spears: 3, archers: 2, riders: 1 }, towns: 2, armed: 1.1, warFirst: true, raiders: 0, trades: false, talks: 0.4, faithless: false, leans: ['hard-bread', 'drill', 'hard-blows', 'quartermasters', 'hot-furnace', 'siege-craft', 'steady-hearts', 'spoils'] },
-  { name: 'the Wolf', gifts: { granary: 1.2, barracks: 1.3, kiln: 0.7, market: 1.4, well: 0.7, shrine: 1 }, mix: { spears: 2, archers: 1.5, riders: 2.5 }, towns: 3, armed: 1, warFirst: true, raiders: 1, trades: true, talks: 0.6, faithless: true, leans: ['field-kitchens', 'long-stride', 'old-soldiers', 'spoils', 'good-axles', 'far-eyes', 'light-packs', 'mercy'] },
-  { name: 'the Mason', gifts: { granary: 1.3, barracks: 0.8, kiln: 1.8, market: 1, well: 1.0, shrine: 0.8 }, mix: { spears: 2.5, archers: 2.5, riders: 1 }, towns: 3, armed: 0.9, warFirst: false, raiders: 0, trades: true, talks: 0.5, faithless: false, leans: ['terraces', 'cellars', 'muster', 'deep-clay', 'thick-walls', 'heavy-stones', 'plumb-line', 'high-watch', 'short-rites'] },
-  { name: 'the Merchant', gifts: { granary: 1, barracks: 0.8, kiln: 0.8, market: 2, well: 1.0, shrine: 1 }, mix: { spears: 2, archers: 2, riders: 1.5 }, towns: 4, armed: 0.95, warFirst: false, raiders: 0, trades: true, talks: 0.9, faithless: false, leans: ['thrift', 'open-door', 'deep-carts', 'toll-books', 'laid-stone', 'shared-tools', 'road-gangs', 'long-memory', 'quick-mortar'] },
+  { name: 'the Hammer', about: 'comes early, and with everything it has', gifts: { granary: 1, barracks: 2, kiln: 0.8, market: 0.7, well: 0.7, shrine: 1.5 }, mix: { spears: 3, archers: 2, riders: 1 }, towns: 3, armed: 1, warFirst: true, waits: 0.8, raiders: 0, trades: false, talks: 0.4, faithless: false, leans: ['hard-bread', 'drill', 'hard-blows', 'quartermasters', 'hot-furnace', 'siege-craft', 'steady-hearts', 'spoils'] },
+  { name: 'the Wolf', about: 'lives off your roads and fields, and turns on friends who weaken', gifts: { granary: 1.2, barracks: 1.3, kiln: 0.7, market: 1.4, well: 0.7, shrine: 1 }, mix: { spears: 2, archers: 1.5, riders: 2.5 }, towns: 3, armed: 1, warFirst: true, waits: 0.9, raiders: 1, trades: true, talks: 0.6, faithless: true, leans: ['field-kitchens', 'long-stride', 'old-soldiers', 'spoils', 'good-axles', 'far-eyes', 'light-packs', 'mercy'] },
+  { name: 'the Mason', about: 'builds before it fights, then comes in force', gifts: { granary: 1.3, barracks: 0.8, kiln: 1.8, market: 1, well: 1.0, shrine: 0.8 }, mix: { spears: 2.5, archers: 2.5, riders: 1 }, towns: 3, armed: 0.9, warFirst: false, waits: 1.25, raiders: 0, trades: true, talks: 0.5, faithless: false, leans: ['terraces', 'cellars', 'muster', 'deep-clay', 'thick-walls', 'heavy-stones', 'plumb-line', 'high-watch', 'short-rites'] },
+  { name: 'the Merchant', about: 'settles more towns than anyone, and trades with whoever asks', gifts: { granary: 1, barracks: 0.8, kiln: 0.8, market: 2, well: 1.0, shrine: 1 }, mix: { spears: 2, archers: 2, riders: 1.5 }, towns: 4, armed: 0.95, warFirst: false, waits: 1, raiders: 0, trades: true, talks: 0.9, faithless: false, leans: ['thrift', 'open-door', 'deep-carts', 'toll-books', 'laid-stone', 'shared-tools', 'road-gangs', 'long-memory', 'quick-mortar'] },
 ];
 
 /** Fixed for the match, so a loaded save meets the same opponent. */

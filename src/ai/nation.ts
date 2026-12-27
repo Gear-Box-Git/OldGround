@@ -58,7 +58,7 @@ export function runNation(m: Mind): void {
   const active = mine.filter(t => !t.turning && t.captor === null && world.tick >= t.resistsUntil).sort((a, b) => Number(b.capital) - Number(a.capital) || b.people - a.people);
   for (const t of active) {
     setPriority(m, t);
-    if (peopleOf(world, t) >= homesIn(t) - 4 && have(t, 'house') < Math.min(housesIn(m), roomForHouses(t)) && !t.plots.some(p => p?.kind === 'house' && p.progress < 1)) buy(build(m, t, 'house'));
+    if (peopleOf(world, t) >= homesIn(t) - 4 && have(t, 'house') < Math.min(housesIn(m), roomForHouses(t)) && !t.plots.some(p => p?.kind === 'house' && p.progress < 1) && sparesPlot(m, t)) buy(build(m, t, 'house'));
   }
   // People arrive town by town, so a well and another town are what makes a nation grow.
   if (level.grows > 2) for (const t of active) if (have(t, 'well') === 0) buy(build(m, t, 'well'));
@@ -80,7 +80,7 @@ export function runNation(m: Mind): void {
   if (capital && capital.age > 0) widen();
   if (capital && active.includes(capital)) {
     const early = m.who.warFirst && capital.age >= 1;
-    if (early) recruit(m, active, buy, 0.6);
+    if (early) recruit(m, active, buy, 0.45);
     turn(m, capital, buy);
     // A nation that means to grow spares nobody until its second town stands.
     if (level.grows < 3 || capital.age > 0 || mine.length > 1) recruit(m, active, buy, capital.age === 0 ? 0.35 : 1);
@@ -98,6 +98,8 @@ export function runNation(m: Mind): void {
 
 /** Houses never take the plots that a capital needs for its three gifts, its soldiers and its docks. */
 const roomForHouses = (t: Town): number => (t.capital ? t.plots.length - 6 - have(t, 'dock') : 8);
+/** Whether the free plots are more than the town still needs for its next burial. Otherwise a house goes up on the very plot that was cleared of one. */
+const sparesPlot = (m: Mind, t: Town): boolean => m.world.config.maxAge <= 2 || t.age >= m.world.config.maxAge || t.plots.filter(p => !p).length > 3 - t.plots.filter(p => p && isGift(p.kind)).length;
 
 /** With stores that nobody uses up, hands are what is missing, and another town brings them. */
 export function townsWanted(m: Mind): number {
@@ -114,7 +116,7 @@ function setPriority(m: Mind, t: Town): void {
   const goods = m.world.players[m.player].goods;
   // In a long match metal is dug for the next Turning too, when it is what holds that up.
   const age = m.capital?.age ?? 0, next = isLong(m) && age > 0 && age < m.world.config.maxAge ? AGES[age + 1].cost : null, part = (g: 'metal' | 'clay' | 'timber'): number => goods[g] / (next?.[g] ?? 1);
-  const metal = goods.metal < 150 || (next !== null && part('metal') < 1 && part('metal') < Math.min(part('clay'), part('timber')) * (t.priority === 'war' ? 0.9 : 0.6));
+  const metal = goods.metal < 150 || (next !== null && part('metal') < 1 && part('metal') < Math.min(part('clay'), part('timber')) * (t.priority === 'war' ? 1.1 : 0.5));
   const priority = goods.grain < 50 ? 'food' : t.age >= 1 && metal && goods.clay > 200 ? 'war' : 'building';
   if (priority !== t.priority) m.say({ type: 'set-priority', townId: t.id, priority });
 }

@@ -19,6 +19,7 @@
     "check": "npm run typecheck && npm test",
     "match": "tsx tools/match.ts",
     "balance": "tsx tools/balance.ts",
+    "newcomer": "tsx tools/newcomer.ts",
     "bench": "tsx tools/bench.ts",
     "shots": "tsx tools/shots.ts",
     "soak": "tsx tools/soak.ts",

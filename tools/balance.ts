@@ -1,6 +1,6 @@
 /**
  * Plays many computer matches at once and says how the game is balanced.
- * npm run balance -- [matches] [minutes] [--from seed] [--map two-rivers] [--players 2] [--teams] [--levels hard,fair] [--ages 2] [--gifts] [--favour 0] [--peoples oru,veyle] [--json file]
+ * npm run balance -- [matches] [minutes] [--from seed] [--map two-rivers] [--players 2] [--teams] [--levels fierce,hard] [--ages 2] [--gifts] [--favour 0] [--peoples oru,veyle] [--json file]
  *
  * --players seats up to eight, each for themselves, or in two teams with --teams. --map all takes the three maps in turn.
  * --set plays one of the sets below, the ones we judge the game by: npm run balance -- --set long
@@ -151,10 +151,12 @@ const SETS: Record<string, string> = {
   'steady-calm': '120 60 --peoples all --map all --levels steady,calm',
   'fair-steady': '120 60 --peoples all --map all --levels fair,steady',
   'hard-fair': '120 60 --peoples all --map all --levels hard,fair',
+  'fierce-hard': '120 60 --peoples all --map all --levels fierce,hard',
   'long-calm-easy': '72 90 --ages 6 --peoples all --map all --levels calm,easy',
   'long-steady-calm': '72 90 --ages 6 --peoples all --map all --levels steady,calm',
   'long-fair-steady': '72 90 --ages 6 --peoples all --map all --levels fair,steady',
   'long-hard-fair': '72 90 --ages 6 --peoples all --map all --levels hard,fair',
+  'long-fierce-hard': '72 90 --ages 6 --peoples all --map all --levels fierce,hard',
   'short-eight': '24 90 --players 8 --map all',
   eight: '24 100 --ages 6 --players 8 --map all',
   gifts: '200 40 --gifts',
@@ -216,7 +218,7 @@ else {
   const given = process.argv.slice(2), set = given.includes('--set') ? SETS[given[given.indexOf('--set') + 1]] : '';
   if (set === undefined) throw new Error(`The sets are ${Object.keys(SETS).join(', ')}`);
   // What is typed comes after the set, so it wins.
-  const { values: o, positionals } = parseArgs({ args: [...set.split(' ').filter(Boolean), ...given], allowPositionals: true, options: { set: { type: 'string' }, part: { type: 'string', default: '1/1' }, read: { type: 'string' }, from: { type: 'string', default: '1' }, map: { type: 'string', default: 'two-rivers' }, levels: { type: 'string', default: 'fair,fair' }, ages: { type: 'string', default: '2' }, gifts: { type: 'boolean', default: false }, favour: { type: 'string' }, peoples: { type: 'string' }, players: { type: 'string', default: '2' }, teams: { type: 'boolean', default: false }, json: { type: 'string' } } });
+  const { values: o, positionals } = parseArgs({ args: [...set.split(' ').filter(Boolean), ...given], allowPositionals: true, options: { set: { type: 'string' }, part: { type: 'string', default: '1/1' }, read: { type: 'string' }, from: { type: 'string', default: '1' }, map: { type: 'string', default: 'two-rivers' }, levels: { type: 'string', default: 'hard,hard' }, ages: { type: 'string', default: '2' }, gifts: { type: 'boolean', default: false }, favour: { type: 'string' }, peoples: { type: 'string' }, players: { type: 'string', default: '2' }, teams: { type: 'boolean', default: false }, json: { type: 'string' } } });
   const [part, parts] = o.part.split('/').map(Number), count = Number(positionals[0] ?? 200), minutes = Number(positionals[1] ?? 40), pair = o.levels.split(',') as Level[];
   const seats = Number(o.players), folk = o.peoples ? (o.peoples === 'all' ? (['oru', 'keth', 'tamsi', 'veyle'] as PeopleKind[]) : (o.peoples.split(',') as PeopleKind[])) : null;
   const maps: MapKind[] = o.map === 'all' ? ['two-rivers', 'broken-ridge', 'seven-ruins'] : [o.map as MapKind];

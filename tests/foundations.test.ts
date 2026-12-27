@@ -49,7 +49,9 @@ test('every idea has one place in the forks, and each landmark age has three', (
 
 test('boosts multiply, and an unfinished landmark does nothing', () => {
   const b = new Bench(), w = b.world, was = foundCost(w, 0).timber!;
-  expect(boost(w, 0, 'found-cost')).toBe(PEOPLES[w.players[0].people].effects['found-cost'] ?? 1);
+  // In a match where everyone is alike, what a people has of its own does not count.
+  expect(PEOPLES[w.players[0].people].effects['found-cost']).toBeLessThan(1);
+  expect(boost(w, 0, 'found-cost')).toBe(1);
   w.players[0].ideas.push('light-packs', 'shared-tools', 'quartermasters');
   expect(foundCost(w, 0).timber).toBeLessThan(was);
   expect(foundCost(w, 1).timber).toBe(was);

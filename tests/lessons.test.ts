@@ -89,7 +89,7 @@ describe('lessons', () => {
 
 it('a whole match of seven ages brings every age and what matters in it, one lesson at a time', () => {
   const choice: Choice = { map: 'two-rivers', length: 'whole', people: 'oru', team: 0, rivals: [{ people: 'veyle', difficulty: 'fair', team: 1 }] }, c = configFor(choice, 5);
-  for (const p of c.players) p.controller = 'computer';
+  for (const p of c.players) { p.controller = 'computer'; p.difficulty = 'hard'; }
   const m = new Match(c), t = new Teacher(), w = m.world, seen: { id: string; at: number }[] = [];
   while (w.tick < 40 * 600 && !w.outcome) {
     for (const e of m.tick()!) { const d = deedOf(e, w, 0); if (d) t.did.add(d); }

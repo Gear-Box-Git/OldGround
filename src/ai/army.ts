@@ -57,8 +57,11 @@ export function canGo(m: Mind, c: Company, to: Spot, group: number): boolean {
   m.spots.set(key, { x: ok ? 1 : -1, z: 0 });
   return ok;
 }
+/** Metres from a place at which a company that stands counts as being there. */
+const THERE = 14;
 export function move(m: Mind, list: readonly Company[], to: Spot, face: Spot): void {
-  list = list.filter(c => canGo(m, c, to, list.length));
+  // Whoever has stopped this near is as near as it gets, and need not be told again.
+  list = list.filter(c => !(resting(c) && dist(c.x, c.z, to.x, to.z) < THERE) && canGo(m, c, to, list.length));
   if (list.length) m.say({ type: 'move', companyIds: ids(list), x: to.x, z: to.z, fx: face.x - to.x, fz: face.z - to.z, queue: false });
 }
 function assault(m: Mind, list: readonly Company[], target: Town): void {
@@ -90,6 +93,9 @@ function shelter(m: Mind, list: readonly Company[], at: Town): void {
   if (out.length) move(m, out, { x: t.x, z: t.z }, { x: face.x, z: face.z + 0.01 });
 }
 function goHome(m: Mind, list: readonly Company[]): void {
+  // With an enemy at the gate they are home and still in danger. Told again each time, they would walk round the town for minutes.
+  list = list.filter(c => !resting(c) || !havens(m).some(t => dist(t.x, t.z, c.x, c.z) < 65));
+  if (!list.length) return;
   const from = middleOf(list), town = nearest(havens(m), from)!;
   move(m, list, standBy(m, town, m.capital === town ? middleOf(m.marks.length ? m.marks : [from]) : m.capital ?? from, 45, false), from);
 }
@@ -276,7 +282,7 @@ function advance(m: Mind, main: Company[], target: Town, race: Race | null): voi
   const garrison = Math.max(seen ? 0.5 : 2, powerOf(near(m.foes, target, 85))) * 1.25 + (seen ? target.people / 45 : 1);
   // With a countdown running against us, waiting for rams or better odds is in the end the same as losing.
   // Everyone who would lose by it marches at the same time, so nobody needs to be strong enough alone.
-  const now = race !== null && race.clock.ticksLeft < LAST_CHANCE * TICKS_PER_SECOND, need = Math.max(level.least, garrison * level.odds) * (now ? 0.5 : 1) / (race && isLong(m) ? Math.min(3, race.hunters) : 1);
+  const now = race !== null && race.clock.ticksLeft < LAST_CHANCE * TICKS_PER_SECOND, need = Math.max(level.least * m.who.waits, garrison * level.odds) * (now ? 0.5 : 1) / (race && isLong(m) ? Math.min(3, race.hunters) : 1);
   // Nobody waits in front of a capital with open gates and next to nobody in it, once the first towns have had their time.
   const bare = isLong(m) && seen && open && garrison < BARE && m.world.tick > peaceUntil(m, true) * 0.75 * 60 * TICKS_PER_SECOND;
   const early = !race && !bare && m.world.tick < peaceUntil(m, seatOf(m.world, target.owner) === target || target.capital) * 60 * TICKS_PER_SECOND && !(m.world.config.maxAge > 2 && seen && target.storm);
@@ -321,15 +327,16 @@ const unseenStarts = (m: Mind): Spot[] => m.world.map.starts.filter(s => sightAt
 function explore(m: Mind): Set<number> {
   const unseen = unseenStarts(m), home = m.capital ?? m.mine[0], on = new Set<number>();
   if (!unseen.length || m.world.tick < m.level.warFrom * 60 * TICKS_PER_SECOND) return on;
-  // Near enough to see it, and on the second try as near as it takes.
-  const views = unseen.flatMap(s => [towards(s, home, 45), towards(s, home, 12)]);
+  // Near enough to see it, on the second try nearer, and in the end to the very place.
+  const views = unseen.flatMap(s => [towards(s, home, 45), towards(s, home, 12), s]);
   let eyes = m.army.find(c => views.some(v => goingTo(c, v, 6)));
   if (!eyes) {
     const ready = m.army.filter(c => resting(c) && fresh(c) && c.kind !== 'siege');
     eyes = ready.find(c => c.kind === 'riders') ?? ready[0];
     const goal = eyes && nearest(unseen, eyes);
     if (!eyes || !goal) return on;
-    move(m, [eyes], towards(goal, home, dist(eyes.x, eyes.z, goal.x, goal.z) < 60 ? 12 : 45), goal);
+    const far = dist(eyes.x, eyes.z, goal.x, goal.z);
+    move(m, [eyes], far < 32 ? goal : towards(goal, home, far < 60 ? 12 : 45), goal);
   }
   return on.add(eyes.id);
 }
@@ -342,10 +349,12 @@ function scout(m: Mind, main: Company[]): void {
 
 // ---------------------------------------------------------------- raids
 
+/** Ticks that raiders work at one place. */
+const TURN = 700;
 /** Riders who live off the enemy: carts first, then fields and pits. Returns who is on it. */
 function raid(m: Mind, eyes: ReadonlySet<number>): Set<number> {
   const { world } = m, riders = m.army.filter(c => c.kind === 'riders' && !eyes.has(c.id)).sort((a, b) => a.id - b.id), on = new Set<number>();
-  const many = m.level.raiders ? m.level.raiders + m.who.raiders : 0;
+  const many = Math.max(0, m.level.raiders + m.who.raiders);
   if (!many || !m.marks.length || conquestClock(world)) return on;
   // Home comes first when its own fields are being raided.
   if (m.mine.some(t => powerOf(near(m.foes, t, 95)) > 1)) return on;
@@ -366,9 +375,10 @@ function raid(m: Mind, eyes: ReadonlySet<number>): Set<number> {
       if (!goingTo(c, at, 25)) move(m, [c], at, cart);
       continue;
     }
-    if (under) continue;
+    // They ride out from home once in a turn. Chased back, they would otherwise be on their way again at once, to and fro for minutes.
+    if (under || (!out && world.tick % TURN > 150)) continue;
     // Work at one place for a minute, then at another. Lots are drawn for each place, so a danger at one changes nothing for the rest.
-    const turn = Math.floor(world.tick / 700);
+    const turn = Math.floor(world.tick / TURN);
     const places = m.marks.flatMap(t => t.worksites.filter(s => sightAt(world, m.player, s.x, s.z) > 0 && dist(s.x, s.z, t.x, t.z) > 45 && powerOf(near(m.foes, s, 50)) < 0.5))
       .map(s => ({ s, lot: hash2(turn, c.id, s.id) })).sort((a, b) => b.lot - a.lot);
     // Best first, so that a way is looked for only until one is found.
