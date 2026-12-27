@@ -338,9 +338,10 @@ export interface Tunnel {
   mouthX: number; mouthZ: number;
   /** The buried building it is heading for. */
   layer: number; slot: number;
+  /** 0 to 1 along the way between the mouth and the room. A counter-tunnel runs along the same way from the room, so the two meet when their shares add up to 1. */
   progress: number;
   counter: boolean;
-  /** Defenders that have spotted it. */
+  /** The town has heard it, and its alarm has rung. */
   spotted: boolean;
 }
 
