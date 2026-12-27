@@ -14,6 +14,13 @@ import { Ground, type Age, type Company, type Good, type PeopleKind, type Road, 
 
 export const fullWalls = (age: Age): number[] => (AGES[age].wall > 0 ? Array<number>(WALL_SECTIONS).fill(AGES[age].wall) : []);
 
+/** Every name on the map is taken, and so is every name that a nation is about to bring. */
+function freshName(world: World, names: string[]): string | undefined {
+  const taken = new Set([...world.towns, ...world.ruins, ...world.config.players.flatMap(({ setup }) => [setup?.capital, ...(setup?.towns ?? [])])].map(o => o?.name));
+  for (const of of ['', 'New ', 'Upper ', 'Lower ', 'Far ', 'Little ']) for (const n of names) if (!taken.has(of + n)) return of + n;
+  return undefined;
+}
+
 /**
  * With `on`, the town stands on that old mound, and what is buried there is its own. The ruin itself has to be taken away by the caller.
  * With `as`, it stood before the match: on what ground, and whether on an old mound.
@@ -21,7 +28,7 @@ export const fullWalls = (age: Age): number[] => (AGES[age].wall > 0 ? Array<num
 export function addTown(world: World, owner: number, x: number, z: number, capital: boolean, people: number, folk: PeopleKind = world.players[owner].people, on?: Ruin, as?: { baseHeight?: number; mound?: boolean; steps?: number }): Town {
   const used = world.towns.filter(t => t.folk === folk).length, names = PEOPLES[folk].towns;
   // On a land with a past, a name that still stands on the map is not given twice.
-  const fresh = world.config.land && names.find(n => ![...world.towns, ...world.ruins].some(o => o.name === n));
+  const fresh = world.config.land && freshName(world, names);
   const town: Town = {
     id: newId(world), owner, folk, name: on?.name ?? fresh ?? names[used % names.length], x, z, baseHeight: on?.baseHeight ?? as?.baseHeight ?? heightAt(world.map, x, z), capital, age: 0,
     layers: on?.layers ?? [], plots: Array(PLOTS).fill(null), worksites: [], people, priority: 'building',
@@ -174,7 +181,7 @@ export function addCompany(world: World, ctx: SimContext, town: Town, kind: Unit
 }
 
 /** Where new boats lie: off a pier, clear of the boats already there, facing out. */
-function berthFor(world: World, town: Town): { x: number; z: number; fx: number; fz: number } | null {
+export function berthFor(world: World, town: Town): { x: number; z: number; fx: number; fz: number } | null {
   const quays = quaysOf(world.map, town);
   let best: { x: number; z: number; fx: number; fz: number } | null = null, most = -1;
   for (const q of quays) for (const out of [6, 14, 22]) for (const side of [0, 10, -10]) {

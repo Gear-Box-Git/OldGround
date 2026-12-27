@@ -4,8 +4,9 @@ import { MemoryChronicles } from '../src/app/saves.ts';
 import { remains, type Remains } from '../src/campaign/remains.ts';
 import { sampleChronicle } from '../src/campaign/sample.ts';
 import { checkCommand, createWorld, landFor, loadWorld, makeContext, saveWorld, type MatchConfig, type Setup } from '../src/sim/index.ts';
+import { Ground } from '../src/sim/types.ts';
 import { dist } from '../src/sim/core/dmath.ts';
-import { cellX, cellZ } from '../src/sim/geometry.ts';
+import { cellOf, cellX, cellZ } from '../src/sim/geometry.ts';
 
 const LAND = sampleChronicle().land;
 /** A match on the land of the sample, with every nation in its own seat. */
@@ -18,7 +19,7 @@ const next = (r: Remains, more: Partial<MatchConfig> = {}): MatchConfig => {
   const c = config({ ...more, ruins: r.ruins });
   c.players.forEach((p, i) => {
     const mine = r.towns.filter(t => t.owner === i), order = [...mine.filter(t => t.capital), ...mine.filter(t => !t.capital)], at = (n: number): number => order.indexOf(r.towns[n]);
-    p.setup = { capital: order[0], towns: order.slice(1), roads: r.roads.filter(x => x.owner === i && at(x.a) >= 0 && at(x.b) >= 0).map(x => ({ ...x, a: at(x.a), b: at(x.b) })), companies: r.companies.filter(x => x.owner === i) } satisfies Setup;
+    p.setup = { capital: order[0], towns: order.slice(1), roads: r.roads.filter(x => x.owner === i && at(x.a) >= 0 && at(x.b) >= 0).map(x => ({ ...x, a: at(x.a), b: at(x.b) })), companies: r.companies.filter(x => x.owner === i).map(x => ({ ...x, home: x.home === undefined ? 0 : at(x.home) })) } satisfies Setup;
   });
   return c;
 };
@@ -71,6 +72,39 @@ test('what a match leaves behind can begin the next one, and nothing is lost on 
   const later = new Match(again.config, { world: loadWorld(saveWorld(again)) });
   for (let i = 0; i < 600; i++) later.tick();
   expect(later.world.towns.length).toBeGreaterThan(3);
+});
+
+test('ships start on water, or not at all, and companies in the town they come from', () => {
+  const ship = { kind: 'ships' as const, name: 'Old Hull', rank: 1, record: { fights: 0, felled: 0, since: 0 as const } }, inland = { x: 500, z: 500 };
+  const of = (setup: Setup): MatchConfig => { const c = config({ ruins: [] }); c.players[0].setup = setup; return c; };
+  const none = createWorld(of({ capital: inland, companies: [ship] }));
+  expect(none.companies.filter(c => c.kind === 'ships')).toEqual([]);
+  const port = { ...sampleChronicle().towns[0], name: 'Port' }, w = createWorld(of({ capital: inland, towns: [port], companies: [ship, { ...ship, kind: 'spears', name: 'Guard', home: 1 }] })), hull = w.companies.find(c => c.name === 'Old Hull')!;
+  expect(w.map.ground[cellOf(w.map, hull.x, hull.z)]).toBe(Ground.Water);
+  expect(w.companies.find(c => c.name === 'Guard')!.homeId).toBe(w.towns.find(t => t.name === 'Port')!.id);
+});
+
+test('no name stands twice, and nobody digs under the next capital', () => {
+  const seven = config({ ruins: [], players: Array.from({ length: 7 }, (_, i) => ({ name: `N${i}`, people: 'oru', team: i, controller: 'computer', difficulty: 'fair' })) });
+  seven.players[6].setup = { capital: { name: 'Orumai' } };
+  const names = createWorld(seven).towns.map(t => t.name);
+  expect(new Set(names).size).toBe(7); expect(names[6]).toBe('Orumai');
+  const near = config({ ruins: [] }); near.players[0].setup = { capital: { x: 600, z: 700 } }; near.players[1].setup = { capital: { x: 600, z: 811 } };
+  const w = createWorld(near);
+  for (const t of w.towns) for (const s of t.worksites) for (const o of w.towns) expect(dist(s.x, s.z, o.x, o.z)).toBeGreaterThan(40);
+});
+
+test('a town that rolls and a cracked house are not lost when the match ends', () => {
+  const c = config({ ruins: [] }); c.players[0].people = 'tamsi';
+  c.players[0].setup = { towns: [{ name: 'Ashfold', x: 188, z: 860, age: 0, layers: [], people: 20, plots: ['house', 'house'] }] };
+  const w = createWorld(c), t = w.towns.find(t => t.name === 'Ashfold')!, road = w.roads[0];
+  t.plots[1]!.progress = 0.8;
+  t.trek = { line: [t.x, t.z, t.x + 100, t.z], at: 5, robbed: 0, roads: [{ a: road.a, b: road.b, way: road.way, lanes: 2, laneProgress: -1 }], from: { x: t.x, z: t.z, walls: [] } };
+  w.roads = []; t.x += 50;
+  const r = remains(w), a = r.towns.find(t => t.name === 'Ashfold')!;
+  expect(a).toMatchObject({ x: 188, z: 860 }); expect(a.plots!.slice(0, 2)).toEqual(['house', { kind: 'house', progress: 0.8 }]);
+  expect(r.roads).toHaveLength(1);
+  expect(createWorld(next(r)).roads).toHaveLength(1);
 });
 
 test('pacts can hold from the first tick', () => {

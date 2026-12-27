@@ -416,8 +416,8 @@ export interface TownSetup {
   mound?: boolean;
   /** Keth: how many steps are cut below it by now. Left out: as many as a new town has. */
   steps?: number;
-  /** What stands on it, plot by plot. */
-  plots?: (BuildingKind | null)[];
+  /** What stands on it, plot by plot. A building that is not whole says how far it is. */
+  plots?: (BuildingKind | Pick<Building, 'kind' | 'progress'> | null)[];
   /** A friend that takes no orders. */
   free?: boolean;
 }
@@ -435,8 +435,8 @@ export interface Setup {
   towns?: TownSetup[];
   /** Left out: one road from each of `towns` to the capital. */
   roads?: RoadSetup[];
-  /** `gear` left out: that of their capital. */
-  companies?: (Pick<Company, 'kind' | 'name' | 'rank' | 'record'> & { gear?: Age; standing?: boolean })[];
+  /** `gear` left out: that of the town they come from. `home` counts towns as in RoadSetup. Ships lie at another town if there is no water at theirs, and are left out if there is none at all. */
+  companies?: (Pick<Company, 'kind' | 'name' | 'rank' | 'record'> & { gear?: Age; standing?: boolean; home?: number })[];
 }
 /**
  * One land for many matches. It comes out the same whoever plays on it, for how

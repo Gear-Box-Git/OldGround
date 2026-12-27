@@ -44,6 +44,7 @@ export interface ChronicleRuin {
   was: NationId | null;
   fell: MatchNo | null;
 }
+/** `home` is the id of a town. */
 export type Veteran = NonNullable<Setup['companies']>[number] & { gear: Age; since: MatchNo };
 /** `a` and `b` are ids of towns. */
 export type ChronicleRoad = RoadSetup;

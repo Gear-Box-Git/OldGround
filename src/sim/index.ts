@@ -7,7 +7,7 @@ import { PEOPLES } from './data/peoples.ts';
 import { unitAt } from './data/units.ts';
 import { shapeHomes } from './mapgen/homes.ts';
 import { generateLand } from './mapgen/index.ts';
-import { addCompany, addRoad, addScouts, addTown, addWorksites, fullWalls } from './spawn.ts';
+import { berthFor, addCompany, addRoad, addScouts, addTown, addWorksites, fullWalls } from './spawn.ts';
 import { assignWorkers } from './systems/economy.ts';
 import { quaysOf, plotNear, waysOf } from './water.ts';
 import { handlerFor, SYSTEMS } from './systems/index.ts';
@@ -68,8 +68,8 @@ export function createWorld(config: MatchConfig): World {
     if (capital.wagons) capital.seat = i;
     return [capital, ...(setup?.towns ?? []).map(t => standing(world, i, t, false))];
   };
-  // Where whole nations stand already, every town is there before any army or road, so that none ends up in the way of another.
-  const settled = config.players.some(p => p.setup?.towns?.length) ? config.players.map((_, i) => raise(i)) : [];
+  // On a land with a past, or where whole nations stand already, every town is there before any army or road, so that none ends up in the way of another.
+  const settled = config.land || config.players.some(({ setup: s }) => s?.towns?.length || s?.capital?.x !== undefined) ? config.players.map((_, i) => raise(i)) : [];
   // The first ones laid out their fields before the last ones stood.
   if (settled.length) { for (const t of world.towns) t.worksites = []; for (const t of world.towns) addWorksites(world, t); }
   config.players.forEach(({ setup }, i) => {
@@ -84,8 +84,10 @@ export function createWorld(config: MatchConfig): World {
       if (road) { road.lanes = r.lanes; road.laneFreeAt = Array<number>(r.lanes).fill(0); }
     }
     for (const v of setup?.companies ?? []) {
-      const company = Object.assign(addCompany(world, ctx, town, v.kind, v.standing ?? false, v.rank), { name: v.name, record: { ...v.record } });
-      if (v.gear !== undefined && v.gear !== town.age) { const { men, frontage } = unitAt(v.kind, v.gear); Object.assign(company, { gear: v.gear, men, maxMen: men, frontage }); }
+      const from = towns[v.home ?? 0] ?? town, home = unitAt(v.kind, v.gear ?? from.age).moves === 'water' ? [from, ...towns].find(t => berthFor(world, t)) : from;
+      if (!home) continue;
+      const company = Object.assign(addCompany(world, ctx, home, v.kind, v.standing ?? false, v.rank), { name: v.name, record: { ...v.record } });
+      if (v.gear !== undefined && v.gear !== home.age) { const { men, frontage } = unitAt(v.kind, v.gear); Object.assign(company, { gear: v.gear, men, maxMen: men, frontage }); }
     }
     if (config.scouts) addScouts(world, ctx, town);
   });
@@ -100,7 +102,11 @@ function standing(world: World, owner: number, t: Partial<TownSetup> & { x: numb
   if (t.age) { town.age = t.age; town.walls = fullWalls(t.age); }
   if (t.free) town.free = true;
   // On another shore there may be room for fewer rafts.
-  t.plots?.forEach((kind, i) => { if (kind && i < town.plots.length) town.plots[i] = { kind, progress: 1, health: BUILDINGS[kind].health }; });
+  t.plots?.forEach((b, i) => {
+    if (!b || i >= town.plots.length) return;
+    const { kind, progress } = typeof b === 'string' ? { kind: b, progress: 1 } : b;
+    town.plots[i] = { kind, progress, health: BUILDINGS[kind].health };
+  });
   return town;
 }
 

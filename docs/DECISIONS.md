@@ -340,7 +340,7 @@ These carry a letter, so that areas writing at the same time do not fight over n
 ## The Chronicle
 
 - **H1. One land, drawn once.** A Chronicle has a square kilometre with eight starting places, and all seven matches are played on it. So the river by your first town is the same river in the seventh match, and the map between matches shows the ground that you will fight on. Nations start at any of the places, or wherever their town stands by then.
-- **H2. Between matches only what is finished counts:** towns, layers, buildings, roads, ruins and companies. Sieges, half-dug tunnels, carts on the road and half a Turning end with the match. An old company that is running or taking up new weapons when it ends still counts, and one that was only being called up does not.
+- **H2. Between matches what stands counts:** towns, layers, buildings, roads, ruins and companies. Sieges, half-dug tunnels, carts on the road and half a Turning end with the match. Wagons on the move are back at their old camp. An old company that is running or taking up new weapons when it ends still counts, and one that was only being called up does not.
 - **H3. A Chronicle is not a saved match.** It is a small file of its own that says what stands where. Saved matches break when the rules change, and nobody should lose a story of seven evenings to an update.
 - **H4. A name that still stands on the map is not given twice** on such a land. A new town called like the ruin across the river would spoil the story.
 - **H5. The Chronicle is for one player.** The design speaks of "your story" and of a map that you made yourself. Playing one together can come after 1.0. Nothing in its data stands in the way.
