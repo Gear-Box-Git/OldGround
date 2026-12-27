@@ -11,7 +11,7 @@ import { atHome } from '../sim/systems/supply.ts';
 import { conquestClock, seatOf } from '../sim/systems/victory.ts';
 import { gatesOpen } from '../sim/town.ts';
 import type { Company, Town } from '../sim/types.ts';
-import { knownTowns, seesTown, sightAt, visibleCarts } from '../sim/view.ts';
+import { knownLookouts, knownTowns, seesTown, sightAt, visibleCarts } from '../sim/view.ts';
 import { raceAgainst, toHold, type Race } from './rivals.ts';
 import { middleOf, near, nearest, power, powerOf, towards, type Mind, type Spot } from './mind.ts';
 
@@ -33,6 +33,7 @@ export function runArmy(m: Mind): void {
   refit(m);
   const eyes = explore(m), raiders = raid(m, eyes);
   for (const id of eyes) raiders.add(id);
+  for (const id of burn(m, raiders)) raiders.add(id);
   const busy = defend(m, m.army.filter(c => !raiders.has(c.id)));
   const main = m.army.filter(c => !raiders.has(c.id) && !busy.has(c.id));
   if (!main.length || holdSeat(m, main) || holdLead(m, main)) return;
@@ -293,6 +294,24 @@ function explore(m: Mind): Set<number> {
 function scout(m: Mind, main: Company[]): void {
   const ready = main.filter(c => resting(c) && fresh(c)), goal = ready.length ? nearest(unseenStarts(m), middleOf(ready)) : undefined;
   if (goal && powerOf(ready) >= m.level.least * 1.3 && m.world.tick > m.level.warFrom * 60 * TICKS_PER_SECOND) move(m, ready, towards(goal, m.capital ?? m.mine[0], 45), goal);
+}
+
+/** Companies sent to burn the lookouts of a rival, each to a tower of its own. */
+const TORCHES = 3;
+/** Whoever is winning by the Long view stands on cheap towers too. Burning a few is quicker than taking a town. Returns who is on it. */
+function burn(m: Mind, taken: ReadonlySet<number>): Set<number> {
+  const { world } = m, on = new Set<number>(), race = m.level.returns ? raceAgainst(m) : null;
+  if (race?.clock.how !== 'long-view') return on;
+  const towers = knownLookouts(world, m.player).filter(l => world.players[l.owner].team === race.clock.team && !atPeace(world, l.owner, m.player) && powerOf(near(m.foes, l, 60)) < 1.5);
+  const free = m.army.filter(c => c.kind !== 'siege' && !taken.has(c.id) && c.state !== 'fighting' && c.nerve > 55 && c.bread > BALANCE.bread.hungry);
+  for (const l of towers.sort((a, b) => dist(a.x, a.z, m.mine[0].x, m.mine[0].z) - dist(b.x, b.z, m.mine[0].x, m.mine[0].z))) {
+    if (on.size >= TORCHES) break;
+    const left = free.filter(c => !on.has(c.id)), c = left.find(c => goingTo(c, l, 8) || dist(c.x, c.z, l.x, l.z) < 12) ?? nearest(left.filter(c => resting(c) && canGo(m, c, l, 1)), l);
+    if (!c) continue;
+    on.add(c.id);
+    if (!goingTo(c, l, 8) && dist(c.x, c.z, l.x, l.z) >= 10) move(m, [c], l, l);
+  }
+  return on;
 }
 
 // ---------------------------------------------------------------- raids

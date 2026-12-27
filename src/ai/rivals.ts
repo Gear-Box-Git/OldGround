@@ -5,10 +5,12 @@
  */
 import { hash2 } from '../sim/core/rng.ts';
 import { dist } from '../sim/core/dmath.ts';
+import { BALANCE } from '../sim/data/balance.ts';
 import { PACTS, type PactReason } from '../sim/data/pacts.ts';
-import { atPeace, pactOf, seconds } from '../sim/geometry.ts';
+import { atPeace, cellOf, cellX, cellZ, inside, pactOf, seconds } from '../sim/geometry.ts';
 import { hasMet, isEarly, PACT_KINDS, tradeLost, type PactKind } from '../sim/systems/pacts.ts';
-import { clocksOf, keysOf } from '../sim/systems/victory.ts';
+import { lookoutsAllowed } from '../sim/systems/lookouts.ts';
+import { clocksOf, keysOf, landShare } from '../sim/systems/victory.ts';
 import type { Clock, Player, PlayerId, Town, Why } from '../sim/types.ts';
 import { knownTowns } from '../sim/view.ts';
 import { near, powerOf, type Mind } from './mind.ts';
@@ -30,6 +32,7 @@ function weigh(m: Mind, player: PlayerId): number {
 const sideOf = (m: Mind, team: number): number => m.world.players.filter(p => p.alive && p.team === team).reduce((n, p) => n + weigh(m, p.id), 0);
 
 export function runRivals(m: Mind): void {
+  claimLand(m);
   const { world, player } = m, me = world.players[player], rivals = world.players.filter(p => p.alive && p.team !== me.team);
   if (!rivals.length || !m.capital) return;
   for (const o of world.offers.filter(o => o.to === player && !o.refused)) {
@@ -96,6 +99,35 @@ function ask(m: Mind, rivals: readonly Player[]): void {
     if (!yes || (m.level.every > 4 && why.reason !== 'clock' && why.reason !== 'war')) continue;
     if (m.say({ type: 'offer-pact', to: p.id, kind: next, why })) return;
   }
+}
+
+// ---------------------------------------------------------------- going for the Long view
+
+/** From this share of the map on, a computer that leads puts up lookouts to reach the rest. */
+const WITHIN_REACH = 0.5;
+/** Metres round a lookout that count when a place for it is judged, and the share of them that has to be new. */
+const LOOKS = 80, NEW = 0.35;
+
+/** A lookout where it would add the most land. It tries a few places each time, so it needs no list of them. */
+function claimLand(m: Mind): void {
+  const { world, player } = m, { map } = world, me = world.players[player], cost = BALANCE.lookout.cost.timber;
+  if (!m.level.saves || me.goods.timber < cost * 3 || world.lookouts.filter(l => l.owner === player).length >= lookoutsAllowed(world, player)) return;
+  const share = landShare(world, me.team);
+  if (share < WITHIN_REACH || world.players.some(p => p.alive && p.team !== me.team && landShare(world, p.team) >= share)) return;
+  let best: { x: number; z: number } | null = null, most = NEW;
+  for (let i = 0; i < 12; i++) {
+    const cell = Math.floor(hash2(world.config.seed + world.tick, player, i) * world.land.length), at = { x: cellX(map, cell), z: cellZ(map, cell) };
+    if (world.land[cell] !== player + 1) continue;
+    let fresh = 0, all = 0;
+    for (let dx = -LOOKS; dx <= LOOKS; dx += 16) for (let dz = -LOOKS; dz <= LOOKS; dz += 16) {
+      if (dx * dx + dz * dz > LOOKS * LOOKS || !inside(map, at.x + dx, at.z + dz)) continue;
+      const o = world.land[cellOf(map, at.x + dx, at.z + dz)];
+      all++;
+      if (o === 0 || world.players[o - 1].team !== me.team) fresh++;
+    }
+    if (fresh / all > most && m.can({ type: 'build-lookout', ...at })) { best = at; most = fresh / all; }
+  }
+  if (best) m.say({ type: 'build-lookout', ...best });
 }
 
 // ---------------------------------------------------------------- answering a countdown

@@ -96,7 +96,7 @@ export function raceText(world: World, me: number, c: Clock & { ticksLeft: numbe
   switch (c.how) {
     case 'conquest': return ours ? `Hold ${name} for ${left} more and you win` : `${them} will win in ${left}. Take ${name} back`;
     case 'deep-roots': return ours ? `Keep all eighteen gifts under ${name} whole for ${left} more and you win` : `${them} will win in ${left}. Take ${name}, or break one gift below it`;
-    case 'long-view': return ours ? `Keep ${share} of the land for ${left} more and you win` : `${them} will win in ${left}, with ${share} of the land. Take a town or push their border back`;
+    case 'long-view': return ours ? `Keep ${share} of the land for ${left} more and you win` : `${them} will win in ${left}, with ${share} of the land. Take a town or burn their lookouts`;
   }
 }
 const share = `${Math.round(BALANCE.victory.longViewShare * 100)}%`;

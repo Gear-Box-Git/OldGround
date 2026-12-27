@@ -162,7 +162,7 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **S6. Forty companies at most for each nation,** scouts not counted, because the design asks for up to forty and the picture is measured with forty.
 - **S7. A town belongs to the people who built it, whoever holds it.** A captured Tamsi town still rides in wagons and a captured Oru town still has its rafts. That makes each people's towns a different prize.
 - **S8. Pacts stay between two players, teams are fixed for the match.** A victory is a team's.
-- **S9. The Long view must be held for two minutes** once 60% of the map is in sight, because the design announces every ending and gives rivals time to act. That is as long as conquest. Deep roots keeps its eight minutes.
+- **S9. (Now four minutes, over land you own: see W3 and W4.) The Long view must be held for two minutes** once 60% of the map is in sight, because the design announces every ending and gives rivals time to act. That is as long as conquest. Deep roots keeps its eight minutes.
 - **S10. The three-age match stays as it is.** The foundations were checked to play four whole matches between computers bit for bit as before. It remains the quick match when all seven ages are in.
 
 ## The later ages, as drawn
@@ -186,3 +186,21 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **L6. Two lookouts for each town,** 45 metres apart. With more, the cheapest way to own the map would be to fill it with towers. Scouts cannot burn one, or the first scouts would end them all.
 - **L7. Everyone has the same first rare good, out of reach of the capital but in reach of a second town.** The others lie further in. Oil is left out where a match ends before the Engine Age, and amber where there are no pacts to buy.
 - **L8. In a match of two, the middle mound lies between two rivers** and has room for only two fields. It has the most gifts and the least bread.
+
+## Pacts
+
+- **P1. One pact at a time between two players, on a ladder:** trade, then shared sight, then alliance, each with everything before it. Three separate pacts between the same two could end at three different times, and nobody would know where they stand. The next step replaces the one before and renews the promise.
+- **P2. Any pact is peace.** Two who trade and kill each other at the same time make no sense to watch. Whoever wants to attack has to end the pact first. Only an alliance also opens gates, shares land and shares bread.
+- **P3. A pact is promised for five minutes and always ends with 30 seconds of notice.** So nobody is stabbed in the same second. Ending it before the five minutes are up is breaking it early, and costs all trade with that player for the rest of the match. Later it costs nothing. They can still share sight or ally, without carts, so a war against a leader stays possible.
+- **P4. An offer stands for a minute, and silence is a no.** After a no, the same step or a bigger one cannot be asked for three minutes. That keeps computers and people from pestering each other. Two who offer the same thing have agreed. You have to have found a town of theirs first.
+- **P5. Trade is a real cart** from capital to capital every half minute, with 15 of what the other has least of. It can be robbed by a third player and pays toll to a buried market on its way. Where no road on land leads there, the goods arrive by boats nobody sees, because a map must not take trade away.
+- **P6. Pact friends do not win together.** A victory is a team's (S8). So every pact has an end in sight, and that is what makes it interesting.
+- **P7. Computers give a reason for every yes, no and end,** from a list of sentences (`data/pacts.ts`), and decide only by what every player can see. They refuse when only two sides are left, when you broke your word to them, when you are too strong or when they have no enemy left. They keep their word for the five minutes, except against somebody who is about to win. Hammer trades only when it is afraid, and Wolf turns on a weaker neighbour once it may.
+
+## The ways to win
+
+- **W1. Every countdown is told to everyone, with where it stands and what would stop it.** The towns it depends on become known to all, and for the Long view the lookouts too. With one side left there is no countdown.
+- **W2. Deep roots has one clock for each capital** and starts again from nothing after one broken gift. Only the capital counts, so an army knows where to go. It is not offered in the three-age match.
+- **W3. The Long view counts land you own,** not everything in sight. The design says "in sight of your towns". But tall towns see over each other's land, so two equal nations could both reach 60%, and a match that began with old towns was over in six minutes. Owned land is what a town or lookout sees better than any rival, it can only belong to one, and it is the coloured border on the screen.
+- **W4. It is held for four minutes** instead of two. In two minutes an army cannot cross the map and break a wall, so nobody could have stopped it.
+- **W5. Computers go for the Long view too.** From half the land on, a computer that leads puts up lookouts at its border. Its rivals burn them, march on its towns and ally. Before, matches between computers were won by conquest only, and one-sided ones dragged on. Over 60 matches of three ages, 72% now end within 15 to 25 minutes (65% before), 22 minutes in the middle, and roughly half by each way.
