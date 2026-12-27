@@ -1,0 +1,48 @@
+/** The seven matches: how long each is, and what a nation brings to it. The numbers a Chronicle is balanced with. */
+import type { Age, Goods } from '../sim/types.ts';
+
+export interface Stage {
+  /** The age in which everyone begins, and the last one that can be reached. */
+  opens: Age; ends: Age;
+  /** Towns of one nation that take orders. More of them stand there as free towns: friends that look after themselves. */
+  towns: number;
+  /** Companies that march with the player. Nobody has more veterans than this. */
+  companies: number;
+  /** Rivals that one march can lead against. */
+  rivals: number;
+  goods: Goods;
+  /** Metres from the player's capital within which strangers land. */
+  reach: number;
+}
+
+/**
+ * Each match opens in the age where the one before it could end, so a town goes
+ * through its seven ages once in the whole story. The fourth has no new age: it is
+ * the war of the Bell Age, and by then there is enough to fight over.
+ */
+export const STAGES: readonly Stage[] = [
+  { opens: 0, ends: 1, towns: 1, companies: 0, rivals: 1, goods: { grain: 140, timber: 110, clay: 70, metal: 0 }, reach: 420 },
+  { opens: 1, ends: 2, towns: 2, companies: 2, rivals: 1, goods: { grain: 220, timber: 180, clay: 120, metal: 40 }, reach: 420 },
+  { opens: 2, ends: 3, towns: 2, companies: 3, rivals: 2, goods: { grain: 320, timber: 280, clay: 200, metal: 120 }, reach: 420 },
+  { opens: 3, ends: 3, towns: 3, companies: 4, rivals: 2, goods: { grain: 450, timber: 400, clay: 280, metal: 240 }, reach: 520 },
+  { opens: 3, ends: 4, towns: 3, companies: 5, rivals: 2, goods: { grain: 600, timber: 500, clay: 350, metal: 320 }, reach: 520 },
+  { opens: 4, ends: 5, towns: 3, companies: 6, rivals: 2, goods: { grain: 900, timber: 800, clay: 550, metal: 550 }, reach: 700 },
+  { opens: 5, ends: 6, towns: 4, companies: 8, rivals: 3, goods: { grain: 1400, timber: 1300, clay: 900, metal: 900 }, reach: 2000 },
+];
+
+export const RULES = {
+  /** The weaker side of a war is made up for with companies and goods, by at most this much. */
+  help: 1.8,
+  /** Share of a town's homes that are filled when a match begins. */
+  filled: { capital: 0.75, other: 0.6 },
+  /** Of an army that was lost with the last town, this share finds its way back. */
+  survivors: 0.5,
+  /** How likely an ally is to leave after a lost war, and a beaten rival to ask for peace after a won one. */
+  leaves: 0.5, peace: 0.5,
+  /** The match from which an ally can be turned on. */
+  betray: 5,
+  /** Rivals to choose between that there should always be. */
+  choices: 2,
+  /** Metres from a ruin within which a rival is after it too. */
+  covets: 380,
+} as const;
