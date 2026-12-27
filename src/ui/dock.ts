@@ -53,7 +53,7 @@ export class DockPanel implements Panel {
     setClass(this.root, 'hidden', game.burying !== null);
     if (game.burying) return;
     const on: Picked = companies.length ? { type: 'army', companies } : town && mine && !town.free && town.captor === null ? { type: 'town', town } : town ? { type: 'their-town', town } : road ? { type: 'road', road } : { type: 'nation' };
-    const key = [companies.map(c => `${c.id}:${c.gear}`).join(), town?.id, town?.owner, town?.captor, town?.capital, town?.age, road?.id, game.menu, !!town?.turning, town?.priority, world.roads.filter(r => r.a === town?.id).length,
+    const key = [companies.map(c => `${c.id}:${c.gear}`).join(), town?.id, town?.owner, town?.captor, town?.capital, town?.age, road?.id, game.menu, game.cutTown, !!town?.turning, town?.priority, world.roads.filter(r => r.a === town?.id).length,
       JSON.stringify(game.placing), this.offers(game, on).map(o => o.id + o.label).join(), companies.length ? world.carts.some(c => c.owner === me) : 0, companies.some(c => c.queue.length), town && world.tick < town.resistsUntil, town?.free, town?.plots.map(p => p?.kind).join(), Object.values(keys()).join()].join('|');
     if (key !== this.key) { this.key = key; this.rebuild(game, companies, town, mine, road, on); }
     for (const f of this.live) f();
@@ -82,11 +82,11 @@ export class DockPanel implements Panel {
     return offersFor(game, on).filter(({ does }) => { const body = typeof does === 'function' ? null : isPlacement(does) ? does.body(spot, game) : does; return !body || game.why(body) !== NOT_YET; });
   }
 
-  private offer(game: Game, on: Picked, { id, label, about, does, card }: Offer): void {
+  private offer(game: Game, on: Picked, { id, label, about, does, card, part }: Offer): void {
     // What it says and costs can change while the button stands there.
     const now = (): Offer | undefined => offersFor(game, on).find(o => o.id === id), order = typeof does === 'function' || isPlacement(does) ? null : does;
     const prevents = (): string | null => (!order ? null : isWork(order) ? prospect(game, order).never : game.why(order));
-    const small = el('span'), b = card ? el('button', 'choice', el('b', '', label), small) : el('button', 'act', label);
+    const small = el('span'), fill = el('i'), b = card ? el('button', 'choice', el('b', '', label), small, part !== undefined && el('div', 'bar', fill)) : el('button', 'act', label);
     b.dataset.act = id;
     b.addEventListener('click', e => {
       if (typeof does === 'function') does();
@@ -98,7 +98,7 @@ export class DockPanel implements Panel {
     const say = (): string => { const why = prevents(), text = now()?.about ?? about; return why ? `${text}. ${why}` : text; };
     tip(b, say);
     (card ? this.choices : this.dock).append(b);
-    this.live.push(() => { setClass(b, 'off', prevents() !== null); if (card) setText(small, prevents() ?? now()?.about ?? about); });
+    this.live.push(() => { setClass(b, 'off', prevents() !== null); if (card) setText(small, prevents() ?? now()?.about ?? about); if (part !== undefined) fill.style.width = `${((now()?.part ?? part) * 100).toFixed(1)}%`; });
   }
 
   private say(title: string, text: string): void { setText(this.title, title); setText(this.text, text); }
@@ -195,7 +195,8 @@ export class DockPanel implements Panel {
     const home = world.towns.find(o => o.owner === t.owner && o.capital);
     if (home && !t.capital && !world.roads.some(r => r.a === t.id)) this.lay(game, 'Build a road', 'Joins this town to the capital, so that its goods arrive', { type: 'build-road', fromId: t.id, toId: home.id });
 
-    if (game.menu === 'none') for (const [p, name, about] of [['food', 'Food first', 'More people farm'], ['building', 'Building first', 'More people cut timber and dig clay'], ['war', 'War first', 'More people dig metal']] as [Priority, string, string][]) {
+    // With the ground open, the cards are about what lies in it.
+    if (game.menu === 'none' && game.cutTown !== t.id) for (const [p, name, about] of [['food', 'Food first', 'More people farm'], ['building', 'Building first', 'More people cut timber and dig clay'], ['war', 'War first', 'More people dig metal']] as [Priority, string, string][]) {
       const b = el('button', `choice small${t.priority === p ? ' on' : ''}`, el('b', '', name)); b.dataset.first = p; tip(b, () => about);
       b.addEventListener('click', () => { game.send({ type: 'set-priority', townId: t.id, priority: p }); b.blur(); }); this.choices.append(b);
     }

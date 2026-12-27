@@ -47,6 +47,10 @@ button.clock { position: absolute; right: 28px; top: 88px; font-weight: 700; fon
 .dock .count { min-width: 118px; padding: 12px; border-top: 6px solid var(--teal); font-weight: 700; font-size: 18px; line-height: 1.25; } .dock .count b { display: block; color: var(--brick); font-size: 24px; line-height: 1.15; }
 .act { padding: 12px 20px; } .act.on { background: #0b6f73; } .act kbd { margin-left: 10px; }
 .choices { display: flex; flex-wrap: wrap-reverse; gap: 8px; } .choices .choice { width: 232px; } .choices .choice.small { width: auto; min-width: 128px; } .choices .act { padding: 8px 16px; font-size: 17px; }
+/* What waits for an answer, or grows, is larger than a list of things to buy. */
+.choices .choice[data-act^='idea-'], .choices .choice[data-act='study-complete'], .choices .choice[data-act='landmark-rising'] { width: 300px; padding: 11px 18px 12px; font-size: 17px; } .choices [data-act^='idea-'] b, .choices [data-act='study-complete'] b, .choices [data-act='landmark-rising'] b { font: 700 24px/1.1 var(--title); margin-bottom: 3px; }
+.choices [data-act='study-complete'], .choices [data-act='landmark-rising'] { border-top-color: var(--paper); } .choices [data-act='study-complete'] + [data-act^='idea-'] + [data-act^='idea-'] { border-top-color: var(--red); } .choice .bar { margin-top: 8px; }
+.tight .choices .choice[data-act^='idea-'], .tight .choices .choice[data-act='study-complete'], .tight .choices .choice[data-act='landmark-rising'] { width: 232px; padding: 6px 12px 8px; font-size: 15px; } .tight .choices [data-act^='idea-'] b, .tight .choices [data-act='study-complete'] b, .tight .choices [data-act='landmark-rising'] b { font-size: 19px; }
 .groups { position: absolute; left: 28px; bottom: 236px; display: flex; flex-direction: column; gap: 5px; align-items: flex-start; }
 .chip { background: var(--paper); color: var(--ink); font-size: 16px; padding: 4px 12px 5px 6px; box-shadow: 0 3px 0 #00000045; } .chip kbd { margin: 0 8px 0 0; background: var(--teal); color: #fff; } .chip.on { background: #cfebe5; } .chip.bad kbd { background: var(--red); }
 

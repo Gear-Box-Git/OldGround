@@ -6,7 +6,7 @@ import { AGES } from '../data/ages.ts';
 import { LANDMARKS, SITE } from '../data/landmarks.ts';
 import { isSoon } from '../data/soon.ts';
 import { dcos, dist, dsin, TAU } from '../core/dmath.ts';
-import { allied, capitalOf, cellOf, findTown, heightAt, inside, moundFoot, seconds, TICKS_PER_SECOND } from '../geometry.ts';
+import { atPeace, capitalOf, cellOf, findTown, heightAt, inside, moundFoot, seconds, TICKS_PER_SECOND } from '../geometry.ts';
 import { canStand } from '../path.ts';
 import { byLandmark } from '../town.ts';
 import { GOODS, Ground, type Company, type Landmark, type PlayerId, type Town, type World } from '../types.ts';
@@ -54,7 +54,7 @@ export function landmarkSite(world: World, ctx: SimContext, town: Town, x: numbe
 
 /** The soldiers who are tearing at a landmark. */
 export const burners = (world: World, l: Landmark): Company[] =>
-  world.companies.filter(c => !c.scouts && c.state !== 'broken' && c.state !== 'mustering' && dist(c.x, c.z, l.x, l.z) < SITE.burnFrom && !allied(world, c.owner, l.owner));
+  world.companies.filter(c => !c.scouts && c.state !== 'broken' && c.state !== 'mustering' && dist(c.x, c.z, l.x, l.z) < SITE.burnFrom && !atPeace(world, c.owner, l.owner));
 
 export const landmarks: System = {
   name: 'landmarks',

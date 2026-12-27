@@ -17,11 +17,11 @@ import { middleOf, near, nearest, power, powerOf, towards, type Mind, type Spot 
 /** Metres from an enemy town where an army draws up: too far for its soldiers to come out one by one, near enough for one rush. */
 const CAMP = 135;
 const ids = (list: readonly Company[]): number[] => list.map(c => c.id);
-const resting = (c: Company): boolean => (c.order.type === 'hold' || c.order.type === 'guard') && c.state !== 'fighting';
-const fresh = (c: Company): boolean => c.bread > BALANCE.bread.carried * 0.6 && c.nerve > 70;
+export const resting = (c: Company): boolean => (c.order.type === 'hold' || c.order.type === 'guard') && c.state !== 'fighting';
+export const fresh = (c: Company): boolean => c.bread > BALANCE.bread.carried * 0.6 && c.nerve > 70;
 const attacks = (c: Company, id: number): boolean => c.order.type === 'attack' && c.order.targetId === id;
 const hunting = (m: Mind, c: Company): boolean => c.order.type === 'attack' && findCompany(m.world, c.order.targetId) !== undefined;
-const goingTo = (c: Company, at: Spot, slack: number): boolean => c.order.type === 'move' && dist(c.order.march?.x ?? c.order.x, c.order.march?.z ?? c.order.z, at.x, at.z) < slack;
+export const goingTo = (c: Company, at: Spot, slack: number): boolean => c.order.type === 'move' && dist(c.order.march?.x ?? c.order.x, c.order.march?.z ?? c.order.z, at.x, at.z) < slack;
 const isHome = (m: Mind, c: Company): boolean => atHome(m.world, c) || m.mine.some(t => dist(t.x, t.z, c.x, c.z) < 90);
 const goingHome = (m: Mind, c: Company): boolean => c.order.type === 'move' && m.world.land[cellOf(m.world.map, c.order.x, c.order.z)] === m.player + 1;
 
@@ -51,7 +51,7 @@ function canGo(m: Mind, c: Company, to: Spot, group: number): boolean {
   m.spots.set(key, { x: ok ? 1 : -1, z: 0 });
   return ok;
 }
-function move(m: Mind, list: readonly Company[], to: Spot, face: Spot): void {
+export function move(m: Mind, list: readonly Company[], to: Spot, face: Spot): void {
   list = list.filter(c => canGo(m, c, to, list.length));
   if (list.length) m.say({ type: 'move', companyIds: ids(list), x: to.x, z: to.z, fx: face.x - to.x, fz: face.z - to.z, queue: false });
 }
@@ -69,7 +69,7 @@ function goHome(m: Mind, list: readonly Company[]): void {
 }
 
 /** Attacks a company: foot from the front, riders from behind when the level knows how. */
-function strike(m: Mind, group: readonly Company[], prey: Company, others: readonly Company[]): void {
+export function strike(m: Mind, group: readonly Company[], prey: Company, others: readonly Company[]): void {
   if (!group.length) return;
   const riders = m.level.flanks ? group.filter(c => c.kind === 'riders') : [], foot = group.filter(c => !riders.includes(c));
   if (foot.length) m.say({ type: 'attack', companyIds: ids(foot), targetId: prey.id, queue: false });

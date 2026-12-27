@@ -66,6 +66,8 @@ export class Input {
     if (game.placing) game.placing = null;
     else if (game.burying) stopTurning(game);
     else if (game.menu !== 'none') game.menu = 'none';
+    // The Study button leaves the ground open.
+    else if (game.cutTown !== null) game.cutTown = null;
     else return false;
     return true;
   }

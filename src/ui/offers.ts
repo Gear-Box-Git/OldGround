@@ -6,7 +6,9 @@ import { AGES } from '../sim/data/ages.ts';
 import { BALANCE } from '../sim/data/balance.ts';
 import type { CommandBody, Company, Road, Town } from '../sim/index.ts';
 import { price } from './actions.ts';
+import { landmarks } from './landmarks.ts';
 import type { Game, Placement } from './panel.ts';
+import { study } from './study.ts';
 
 /** What the player has picked: their own companies, a town, a road, or nothing at all, which means the nation. */
 export type Picked =
@@ -28,6 +30,8 @@ export interface Offer {
   does: CommandBody | Placement | (() => void);
   /** Stands above the bar as a card, with `about` in full view. */
   card?: boolean;
+  /** Draws a bar across the foot of the card, this full. From 0 to 1. */
+  part?: number;
 }
 
 /** Asked about ten times a second, so it must be quick. It changes nothing. */
@@ -44,7 +48,7 @@ const camp: Offers = (_, on) => (on.type === 'army'
   ? [{ id: 'build-depot', label: 'Pitch a camp', about: `A camp near the front keeps bread for every company close to it. Costs ${price(BALANCE.depot.cost)}`, does: CAMP }] : []);
 
 /** In the order they stand on the screen. */
-const OFFERS: readonly Offers[] = [walls, camp];
+const OFFERS: readonly Offers[] = [study, landmarks, walls, camp];
 
 export const offersFor = (game: Game, on: Picked): Offer[] => OFFERS.flatMap(o => o(game, on));
 export const isPlacement = (does: Offer['does']): does is Placement => typeof does === 'object' && 'body' in does;
