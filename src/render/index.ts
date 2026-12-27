@@ -61,7 +61,7 @@ export class Renderer {
     this.scene.add(new THREE.HemisphereLight(0xe6ebf0, 0xa89268, 1.5), this.sun, this.sun.target);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
-    this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.25; this.sun.shadow.radius = 2.6; this.sun.shadow.intensity = 0.78;
+    this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.25; this.sun.shadow.radius = 1.7; this.sun.shadow.intensity = 0.88;
     const nature = new NatureLayer(world);
     this.still = new StillCuller(nature.root);
     const armies = new ArmyLayer();
@@ -138,7 +138,7 @@ export class Renderer {
     const reach = Math.min(420, dist * 0.78 + 24), sc = this.sun.shadow.camera, texel = (reach * 2) / this.sun.shadow.mapSize.x;
     if (Math.abs(sc.right - reach) > reach * 0.06) { sc.left = -reach; sc.right = reach; sc.top = reach; sc.bottom = -reach; sc.near = 10; sc.far = 1400; sc.updateProjectionMatrix(); }
     const sx = Math.round(fx / texel) * texel, sz = Math.round((fz - dist * 0.08) / texel) * texel;
-    this.sun.target.position.set(sx, 0, sz); this.sun.position.set(sx - 380, 370, sz + 175);
+    this.sun.target.position.set(sx, 0, sz); this.sun.position.set(sx - 390, 345, sz + 165);
 
     const full: View = { ...view, camera: this.camera, focus: this.focus, zoom: this.zoom, time: this.clock };
     for (const l of this.layers) l.update(full);
