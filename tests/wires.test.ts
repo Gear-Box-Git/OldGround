@@ -6,6 +6,7 @@ import { Match } from '../src/app/match.ts';
 import { Desktop, type Bridge } from '../src/net/desktop.ts';
 import { Guest } from '../src/net/guest.ts';
 import { Host } from '../src/net/host.ts';
+import { fromHost } from '../src/net/wire.ts';
 import { hashWorld } from '../src/sim/index.ts';
 
 const open: Wires[] = [];
@@ -15,7 +16,7 @@ function machine(port: number): { desktop: Desktop; wires: Wires } {
   let hear: Parameters<Bridge['listen']>[0] = () => {};
   const wires = new Wires(e => hear(e), port);
   open.push(wires);
-  const bridge: Bridge = { host: b => wires.host(b), join: a => wires.join(a), find: () => wires.find(300), describe: b => wires.describe(b), stop: () => wires.stop(), send: (i, t) => wires.send(i, t), close: i => wires.close(i), listen: h => { hear = h; } };
+  const bridge: Bridge = { host: b => wires.host(b), join: a => wires.join(a), find: () => wires.find(300), describe: b => wires.describe(b), stop: () => void wires.stop(), send: (i, t) => wires.send(i, t), close: i => wires.close(i), listen: h => { hear = h; } };
   return { desktop: new Desktop(bridge), wires };
 }
 const until = async (what: () => boolean): Promise<void> => { for (let i = 0; i < 400 && !what(); i++) await new Promise(r => setTimeout(r, 10)); expect(what()).toBe(true); };
@@ -89,6 +90,17 @@ test('calling off hosting or joining half way leaves nothing open', async () => 
   expect(await joining).toHaveProperty('error');
   wires.stop();
   await expect(other.desktop.join(`127.0.0.1:${port}`)).rejects.toThrow('Nobody answers');
+});
+
+test('a host whose page is stuck still tells its guests that it is over', async () => {
+  const host = machine(48780), guest = machine(48780), heard: string[] = [];
+  const { port } = await host.desktop.host(beacon, () => {});
+  const link = await guest.desktop.join(`127.0.0.1:${port}`);
+  link.onText = t => heard.push(t); link.onClose = () => heard.push('closed');
+  await host.wires.stop();
+  await until(() => heard.length === 2);
+  expect(fromHost(heard[0])).toEqual({ t: 'bye', reason: 'The host has closed the game' });
+  expect(heard[1]).toBe('closed');
 });
 
 test('what a host says at once is heard in order', async () => {
