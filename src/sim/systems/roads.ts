@@ -86,6 +86,7 @@ export const roads: System = {
         const a = findTown(world, c.fromId), b = findTown(world, c.toId);
         if (!a || !b || a === b || a.owner !== c.player || b.owner !== c.player) return 'A road joins two of your towns';
         if (a.free || a.captor !== null) return a.free ? 'A free town keeps its goods' : 'Decide what to do with this town first';
+        if (a.trek || b.trek) return `Wait until ${(a.trek ? a : b).name} has made camp`;
         if (!b.capital) return 'Goods only count at the capital, so the road must lead there';
         if (world.roads.filter(r => r.a === a.id && r.b === b.id && r.way !== 'sea').length >= R.maxRoutes) return 'Two roads join these towns already. Add a lane';
         return lacks(world.players[c.player].goods, R.newRoadCost);
@@ -158,7 +159,7 @@ export const roads: System = {
         if (cart.health <= 0) {
           gone = true;
           // A robbed gift goes to whoever has the cart now.
-          if (cart.cargo === 'home') { if (cart.gift) homeGift(world, ctx, e.owner, cart.gift); break; }
+          if (cart.cargo === 'home') { if (cart.gift) homeGift(world, ctx, e.owner, cart.gift, cart.robbedFrom); break; }
           // The raiders take half and the rest burns. The road stays shut for a short while.
           const loot = boost(world, e.owner, 'loot');
           for (const g of GOODS) world.players[e.owner].goods[g] += (cart.load[g] / 2) * loot;
@@ -179,7 +180,7 @@ export const roads: System = {
         }
         cart.health = 0; gone = true;
       } else if (cart.health > 0 && arrived && cart.cargo === 'home') {
-        if (cart.gift) homeGift(world, ctx, cart.owner, cart.gift);
+        if (cart.gift) homeGift(world, ctx, cart.owner, cart.gift, cart.robbedFrom);
         cart.health = 0; gone = true;
       } else if (arrived && cart.cargo === 'bread' && !findCompany(world, cart.toId) && !world.depots.some(d => d.id === cart.toId)) { cart.health = 0; gone = true; }
     }

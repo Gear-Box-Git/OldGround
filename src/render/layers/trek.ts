@@ -1,6 +1,8 @@
 /** Towns of wagons on the road: two files of covered wagons with horses before them, herders beside them, and the carts that take a robbed gift away. */
 import * as THREE from 'three';
 import { alongLine, lineLength } from '../../sim/geometry.ts';
+import { TREK } from '../../sim/data/trek.ts';
+import { pairsOf } from '../../sim/systems/trek.ts';
 import { canSee } from '../../sim/view.ts';
 import { groundAt } from '../ground.ts';
 import { Kit } from '../kit.ts';
@@ -11,8 +13,7 @@ import { TEAMS } from '../palette.ts';
 import { Pool } from '../pool.ts';
 import type { Layer, View } from '../view.ts';
 
-/** Metres between two wagons of a file, and from the middle of the road to a file. */
-const GAP = 11, FILE = 3.6;
+const { gap: GAP, file: FILE } = TREK;
 const p = { x: 0, z: 0 }, ahead = { x: 0, z: 0 };
 
 export class TrekLayer implements Layer {
@@ -41,7 +42,7 @@ export class TrekLayer implements Layer {
     for (const t of world.towns) {
       const k = t.trek;
       if (!k || k.at < 0) continue;
-      const cloth = TEAMS[t.owner].cloth, n = Math.min(12, 5 + Math.floor(t.people / 9)), long = lineLength(k.line), rolls = k.robbed === 0, now = k.at + (rolls ? (blend - 1) * 0.26 : 0), beat = rolls ? time * 5 : 0;
+      const cloth = TEAMS[t.owner].cloth, n = pairsOf(t), long = lineLength(k.line), rolls = k.robbed === 0, now = k.at + (rolls ? (blend - 1) * 0.26 : 0), beat = rolls ? time * 5 : 0;
       const place = (back: number, side: number): { x: number; y: number; z: number; ry: number } | null => {
         // The town is where the middle of the column is. At the start they come out of the ring one after another, and at the end they close up.
         const at = Math.max(0.2, Math.min(long - 0.2, now - back));

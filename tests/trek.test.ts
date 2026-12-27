@@ -2,15 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { BATTLE } from '../src/sim/data/battle.ts';
 import { TREK } from '../src/sim/data/trek.ts';
 import { dist } from '../src/sim/core/dmath.ts';
-import { heightAt, moundFoot, moundHeight, seconds, stepsOf, TOWN_SPACING } from '../src/sim/geometry.ts';
+import { alongLine, heightAt, moundFoot, moundHeight, seconds, stepsOf, TOWN_SPACING } from '../src/sim/geometry.ts';
 import { checkCommand, createWorld, hashWorld, loadWorld, makeContext, saveWorld, step, type MapKind, type MatchConfig } from '../src/sim/index.ts';
 import { findPath } from '../src/sim/path.ts';
-import { addCompany, addRoad, addTown } from '../src/sim/spawn.ts';
+import { addCompany, addRoad, addTown, joinRoad } from '../src/sim/spawn.ts';
 import { seatOf } from '../src/sim/systems/victory.ts';
 import { nothingToDig } from '../src/sim/systems/tunnels.ts';
 import { carriedUp, giftCount, grainShare, pasture } from '../src/sim/town.ts';
+import { Ground } from '../src/sim/types.ts';
 import type { Company, Layer, PeopleKind, Town, UnitKind } from '../src/sim/types.ts';
-import { knowsTown } from '../src/sim/view.ts';
+import { knowsTown, landFor } from '../src/sim/view.ts';
 import { quickMatch } from '../src/app/match.ts';
 import type { NewsPanel } from '../src/ui/news.ts';
 import { offersFor } from '../src/ui/offers.ts';
@@ -109,7 +110,7 @@ describe('Tamsi', () => {
 
   it('cannot go where no town could stand, nor with the enemy at hand, nor at all when they live on a mound', () => {
     const b = plain(), t = b.town, [, keth] = b.world.towns, to = goal(b, t);
-    expect(why(b, t, 10, 10)).toMatch(/edge/); expect(why(b, t, t.x + 20, t.z)).toMatch(/same grass/); expect(why(b, t, keth.x - Math.sign(keth.x - 256) * 70, keth.z)).toMatch(/Too close to another town|land of/);
+    expect(why(b, t, 10, 10)).toMatch(/edge/); expect(why(b, t, t.x + 20, t.z)).toMatch(/same grass/); expect(why(b, t, keth.x - Math.sign(keth.x - 256) * 70, keth.z)).toMatch(/Too close to another town|land of|near the water/);
     b.world.players[0].sight.fill(0); expect(why(b, t, to.x, to.z)).toBe('Nobody has been there yet'); b.run(5);
     foe(b, 'spears', t.x + 60, t.z); expect(why(b, t, to.x, to.z)).toBe('The enemy is too near to pack');
     const old = addTown(b.world, 0, 256, 256, false, 10, undefined, { id: 9999, name: 'Old', was: null, x: 256, z: 256, baseHeight: 9, layers: [layer()] });
@@ -214,5 +215,49 @@ describe('what the screen says about them', () => {
     const e = { type: 'town-moving', townId: keth.id, x: 0, z: 0, knew: [] as number[] } as const;
     trekNews(news, { world: b.world, me: 0 } as unknown as Game, e); expect(said).toEqual([]);
     trekNews(news, { world: b.world, me: 0 } as unknown as Game, { ...e, knew: [0] }); expect(said).toHaveLength(1);
+  });
+});
+
+describe('what a review found', () => {
+  const settle = (b: Bench, t: Town): void => { for (let i = 0; i < 400 && t.trek; i++) b.run(10); expect(t.trek).toBeUndefined(); };
+  it('gives no fresh grass and no new ring to a town that packs and stays', () => {
+    const b = plain(), [t] = b.world.towns, home = { x: t.x, z: t.z };
+    b.run(2); move(b, t); b.run(20);
+    expect(checkCommand(b.world, { type: 'move-town', player: 0, townId: t.id, x: home.x + 5, z: home.z }, b.ctx)).toContain('same grass');
+  });
+  it('lays the road of a town founded meanwhile once the capital has camped, and no road before', () => {
+    const b = plain(), [t] = b.world.towns; b.rich(); b.run(2);
+    const other = addTown(b.world, 0, t.x + 120, t.z + 60, false, 20);
+    move(b, t); b.run(seconds(TREK.pack) + 10);
+    expect(checkCommand(b.world, { type: 'build-road', player: 0, fromId: other.id, toId: t.id }, b.ctx)).toContain('made camp');
+    joinRoad(b.world, b.ctx, other, t); expect(b.world.roads).toHaveLength(0);
+    settle(b, t);
+    const roads = b.world.roads.filter(r => r.b === t.id); expect(roads).toHaveLength(1);
+    expect(dist(roads[0].line.at(-2)!, roads[0].line.at(-1)!, t.x, t.z)).toBeLessThan(45);
+  });
+  it('never camps in a river, and shows nobody the land of wagons they have lost', () => {
+    const b = plain(), [t] = b.world.towns, water = b.world.map.ground.filter(g => g === Ground.Water).length;
+    b.world.players[1].known.push(t.id); b.world.players[1].sight.fill(1); b.run(2); move(b, t); b.run(seconds(TREK.pack) + 40);
+    expect(knowsTown(b.world, 1, t)).toBe(false);
+    expect(b.world.land.some(o => o === 1)).toBe(true); expect(landFor(b.world, 1).some((o, i) => o === 1 && b.world.players[1].sight[i] !== 2)).toBe(false);
+    settle(b, t); expect(b.world.map.ground.filter(g => g === Ground.Water).length).toBe(water);
+  });
+  it('lets enemies rob the last wagons as well as the middle ones', () => {
+    const b = plain(), [t] = b.world.towns; t.people = 90; t.layers = [layer()]; b.run(2); move(b, t, goal(b, t, 90)); b.run(seconds(TREK.pack) + 240);
+    const at = { x: 0, z: 0 }; alongLine(t.trek!.line, t.trek!.at - 34, at); b.world.players[1].known.push(t.id);
+    foe(b, 'spears', at.x, at.z);
+    b.run(seconds(TREK.robs) + 5); expect(giftCount(t)).toBe(2);
+  });
+});
+
+describe('a step more', () => {
+  it('raises a Keth town for good, for a price, and only so far', () => {
+    const b = between('keth', 'tamsi'), [t, tamsi] = b.world.towns; b.rich(); b.run(2);
+    const eats = grainShare(b.world, t), high = heightAt(b.world.map, t.x, t.z), clay = b.world.players[0].goods.clay;
+    b.run(1, { type: 'raise-town', player: 0, townId: t.id });
+    expect(stepsOf(t)).toBe(3); expect(heightAt(b.world.map, t.x, t.z)).toBeGreaterThan(high + 2); expect(grainShare(b.world, t)).toBeLessThan(eats); expect(b.world.players[0].goods.clay).toBeLessThan(clay);
+    b.rich(); b.run(1, { type: 'raise-town', player: 0, townId: t.id }); b.rich();
+    expect(checkCommand(b.world, { type: 'raise-town', player: 0, townId: t.id }, b.ctx)).toContain('as high');
+    expect(checkCommand(b.world, { type: 'raise-town', player: 1, townId: tamsi.id }, b.ctx)).toContain('steps');
   });
 });

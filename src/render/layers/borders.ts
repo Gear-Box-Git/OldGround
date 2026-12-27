@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { CELL } from '../../sim/geometry.ts';
 import type { SimEvent, World } from '../../sim/index.ts';
-import { sightAt } from '../../sim/view.ts';
+import { knowsTown, landFor, sightAt } from '../../sim/view.ts';
 import { STUFF, TEAMS } from '../palette.ts';
 import { Kit, TEAM } from '../kit.ts';
 import { groundAt } from '../ground.ts';
@@ -20,6 +20,7 @@ export class BorderLayer implements Layer {
   private readonly lines = new THREE.Group();
   private readonly stones: Pool;
   private stale = true;
+  private lost = '';
 
   constructor() {
     const k = new Kit(5);
@@ -31,13 +32,16 @@ export class BorderLayer implements Layer {
   events(events: readonly SimEvent[]): void { this.stale ||= events.some(e => e.type === 'land-changed'); }
 
   update(view: View): void {
-    if (!this.stale) return;
+    const lost = view.world.towns.filter(t => t.wagons && !knowsTown(view.world, view.me, t)).map(t => t.id).join();
+    if (!this.stale && lost === this.lost) return;
+    this.lost = lost;
+    const land = landFor(view.world, view.me);
     this.stale = false;
     for (const m of [...this.lines.children] as THREE.Mesh[]) { this.lines.remove(m); m.geometry.dispose(); }
     this.stones.begin();
     const { map } = view.world, wide = map.size * CELL;
     for (const p of view.world.players) {
-      const lines = outline(view.world, p.id).filter(l => p.id === view.me || known(view, l)).map(l => resample(l, 2, true));
+      const lines = outline(view.world, land, p.id).filter(l => p.id === view.me || known(view, l)).map(l => resample(l, 2, true));
       if (!lines.length) continue;
       const c = new THREE.Color(TEAMS[p.id].glow), g: [number, number, number] = [c.r, c.g, c.b];
       const mesh = new THREE.Mesh(ribbon(view.world.map, lines, [[-2.2, ...g, 0], [-0.5, ...g, 0.3], [-0.42, ...g, 1], [0.42, ...g, 1], [0.5, ...g, 0.3], [2.2, ...g, 0]], 0.5, view.world.map.waterLevel), this.mat);
@@ -59,8 +63,8 @@ export class BorderLayer implements Layer {
 const known = (view: View, l: number[]): boolean => { for (let i = 0; i < l.length; i += 8) if (sightAt(view.world, view.me, l[i], l[i + 1]) > 0) return true; return false; };
 
 /** Closed outlines of a player's land, from a smoothed copy so single cells make no rags. */
-function outline(world: World, player: number): number[][] {
-  const n = world.map.size, land = world.land, w = n + 2, f = new Float32Array(w * w);
+function outline(world: World, land: Uint8Array, player: number): number[][] {
+  const n = world.map.size, w = n + 2, f = new Float32Array(w * w);
   for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
     let sum = 0, k = 0;
     for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {

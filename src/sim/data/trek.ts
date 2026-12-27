@@ -14,7 +14,12 @@ export const TREK = {
   grass: { fresh: 1.25, eaten: 0.85, seconds: 600 },
   /** Metres that wagons look round for another place when theirs is taken. */
   search: 180,
+  /** The column on the road: two files, so far apart, with this between one pair and the next. A pair for every so many people. */
+  file: 3.6, gap: 11, pairs: { least: 4, people: 12, most: 8 },
 } as const;
 
 /** Share of the grain that is lost to the climb, for each metre a field lies below the top of a Keth town. A field 20 m down gives 1 / (1 + 20 × this). */
 export const CLIMB = 0.012;
+
+/** What it takes to raise a Keth town by a step, and how many steps it can have. Each one costs as much again as the one before. */
+export const STEPS = { most: 4, cost: { clay: 90, timber: 60 }, clear: 75 } as const;

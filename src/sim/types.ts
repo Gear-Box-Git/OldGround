@@ -106,6 +106,8 @@ export interface Player {
   sight: Uint8Array;
   /** Towns this player has seen. One seen stays known, until its wagons leave with nobody of theirs in sight of it. */
   known: EntityId[];
+  /** Nations whose wagons they have met and lost sight of again. They can still send word to them. */
+  met?: PlayerId[];
 }
 
 /** Work that a store pays for. Each of these is a command, and can also be planned. */
@@ -183,7 +185,7 @@ export interface Town {
   /** Tamsi: no mound. Its layers travel in wagons, so they raise nothing and nobody can dig for them. */
   wagons?: boolean;
   /** A town of wagons on the move: the way it takes, and how far along it is, below 0 while it still packs. No work, building or calling up until it has arrived. */
-  trek?: { line: number[]; at: number; /** Ticks an enemy has had his hands on the wagons. */ robbed: number; /** Roads to lay again on arrival. */ roads: { a: EntityId; b: EntityId; way: RoadWay; lanes: number }[] };
+  trek?: { line: number[]; at: number; /** Ticks an enemy has had his hands on the wagons. */ robbed: number; /** Roads to lay again on arrival. */ roads: { a: EntityId; b: EntityId; way: RoadWay; lanes: number; laneProgress: number }[]; /** Where it set out, and the ring as it stood then. */ from: { x: number; z: number; walls: number[] } };
   /** A town of wagons: the tick at which it last made camp. The grass was fresh then. */
   camped?: number;
   /** A town of wagons that a nation began with. It stays the seat of that nation wherever it stands. */
@@ -274,6 +276,8 @@ export interface Cart {
   load: Goods;
   /** The buried building in a 'gift' or 'home' cart. */
   gift?: BuriedBuilding;
+  /** Whose wagons it was robbed from. */
+  robbedFrom?: PlayerId;
   /** Road travelled, or null for a bread cart on open ground. */
   roadId: EntityId | null;
   /** Town, depot or company it is heading for. */

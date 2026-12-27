@@ -9,7 +9,7 @@ import { walks } from '../data/units.ts';
 import { dcos, dist, dsin, TAU } from '../core/dmath.ts';
 import { atPeace, capitalOf, cellOf, findTown, heightAt, inside, moundFoot, seconds, TICKS_PER_SECOND } from '../geometry.ts';
 import { canStand } from '../path.ts';
-import { PEOPLES } from '../data/peoples.ts';
+import { STEPS } from '../data/trek.ts';
 import { byLandmark } from '../town.ts';
 import { GOODS, Ground, type Company, type Goods, type Landmark, type PlayerId, type Town, type World } from '../types.ts';
 import { lacks, newId, NOT_YET, pay, type SimContext, type System } from './system.ts';
@@ -17,7 +17,7 @@ import { owned } from './towns.ts';
 
 const R = SITE.radius;
 /** Metres of open ground between the middle of a town and the edge of a landmark. Leaves room for every layer the town can still grow. */
-export const landmarkGap = (world: World): number => moundFoot(world.config.maxAge + (world.config.peoples ? PEOPLES.keth.steps! : 0)) + SITE.clear;
+export const landmarkGap = (world: World): number => moundFoot(world.config.maxAge + (world.config.peoples ? STEPS.most : 0)) + SITE.clear;
 
 /** Metres from a point to a line of way points. */
 function toLine(line: readonly number[], x: number, z: number): number {

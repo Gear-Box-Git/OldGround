@@ -60,7 +60,7 @@ export interface Offer {
 export type Offers = (game: Game, on: Picked) => Offer[];
 
 const walls: Offers = (_, on) => (on.type === 'town' && on.town.walls.some(h => h < AGES[on.town.age].wall * 0.95)
-  ? [{ id: 'repair-walls', label: 'Mend walls', about: 'Pays for repairs to every damaged section', does: { type: 'repair-walls', townId: on.town.id } }] : []);
+  ? [{ id: 'repair-walls', label: on.town.wagons ? 'Mend wagons' : 'Mend walls', about: `Pays for repairs to every damaged ${on.town.wagons ? 'part of the ring' : 'section'}`, does: { type: 'repair-walls', townId: on.town.id } }] : []);
 
 const CAMP: Placement = {
   name: 'camp', size: 8, ask: 'Choose where to pitch the camp', ready: 'This is a good place. Click to pitch it',

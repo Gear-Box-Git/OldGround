@@ -17,6 +17,7 @@ import { bronze } from './ages/bronze.ts';
 import { engine } from './ages/engine.ts';
 import { flight } from './ages/flight.ts';
 import { kethFrom, tamsiFrom, wagon } from './ages/heights.ts';
+import { TREK } from '../../sim/data/trek.ts';
 import { reed } from './ages/reed.ts';
 import { road } from './ages/road.ts';
 import { ORU, oruLater, VEYLE } from './ages/shores.ts';
@@ -63,9 +64,14 @@ const STAGES = 4;
 /** 0 fallen, 1 battered, 2 whole. */
 const wallState = (t: Town, section: number): number => (t.walls[section] <= 0 ? 0 : t.walls[section] < AGES[t.age].wall * 0.5 ? 1 : 2);
 
+/** How much of a town of wagons is packed away, in quarters: more and more before it leaves, and less and less once it has camped. */
+function packed(world: World, t: Town): number {
+  if (t.trek) return t.trek.at < 0 ? Math.min(3, Math.floor((1 + t.trek.at / (TREK.pack * TREK.speed)) * 4)) : 0;
+  return t.camped ? Math.max(0, 3 - Math.floor((world.tick - t.camped) / 20)) : 0;
+}
 /** Changes when, and only when, the town must be drawn again. */
 export function townKey(world: World, t: Town, people = t.people): string {
-  return [t.owner, t.wagons ? `${t.x} ${t.z}` : '', t.age, t.folk, t.layers.length, t.plots.map(p => (p ? p.kind + Math.floor(Math.min(1, p.progress) * STAGES) : '-')).join(''), people, t.walls.map((_, i) => wallState(t, i)).join(''),
+  return [t.owner, t.wagons ? `${t.x} ${t.z} ${packed(world, t)}` : '', t.age, t.folk, t.layers.length, t.plots.map(p => (p ? p.kind + Math.floor(Math.min(1, p.progress) * STAGES) : '-')).join(''), people, t.walls.map((_, i) => wallState(t, i)).join(''),
     t.turning ? `${t.turning.to}:${Math.floor(turned(t) * 6)}` : '', gates(world, t).join('.'), t.worksites.length].join('|');
 }
 
@@ -166,7 +172,7 @@ export function townModel(world: World, t: Town, fine = true, people = t.people)
   }
 
   const all = sites(world, t, ways), plainAge = t.age === 0 && !t.steps && !t.wagons, within = plainAge ? 99 : all.filter(s => s.order < 100).length;
-  const homes = t.wagons ? Math.min(all.length, 7 + Math.floor(people / 4)) : t.steps ? Math.min(within, 8 + Math.floor(people * 0.7)) + Math.min(110, 18 + Math.floor(people * 0.9)) : t.age === 0 ? Math.min(11, 5 + Math.floor(people / 4)) : Math.min(within, 12 + Math.floor(people * 0.8)) + Math.min(t.age > 3 ? 92 : 56, Math.floor(Math.max(0, people - 12) * (t.age > 3 ? 0.9 : 0.62)));
+  const homes = t.wagons ? Math.floor(Math.min(all.length, 7 + Math.floor(people / 4)) * (1 - packed(world, t) / 4)) : t.steps ? Math.min(within, 8 + Math.floor(people * 0.7)) + Math.min(110, 18 + Math.floor(people * 0.9)) : t.age === 0 ? Math.min(11, 5 + Math.floor(people / 4)) : Math.min(within, 12 + Math.floor(people * 0.8)) + Math.min(t.age > 3 ? 92 : 56, Math.floor(Math.max(0, people - 12) * (t.age > 3 ? 0.9 : 0.62)));
   all.slice(0, homes).forEach(s => one(() => k.group({ x: s.x, y: y(s.x, s.z) - 0.2, z: s.z, ry: s.ry }, () => {
     home(k, t, s.v);
     // On the slope a home stands on a footing that reaches down to the ground in front of it.
@@ -182,7 +188,8 @@ export function townModel(world: World, t: Town, fine = true, people = t.people)
       const a = (i / WALL_PARTS) * Math.PI * 2, x = Math.sin(a) * WALL_RADIUS, z = Math.cos(a) * WALL_RADIUS, section = Math.floor(((Math.round(i) + 1) % WALL_PARTS) / 3) % WALL_SECTIONS;
       one(() => k.group({ x, y: y(x, z) - sink, z, ry: a }, () => draw(wallState(t, section))));
     };
-    for (let i = 0; i < WALL_PARTS; i++) around(i, state => {
+    const gone = packed(world, t) * 5;
+    for (let i = 0; i < WALL_PARTS; i++) if (!t.wagons || (i * 7) % WALL_PARTS >= gone) around(i, state => {
       if (state === 0 && t.wagons) part(k, t, 'wreck', k => k.group({ y: 0.9, z: 0.8, rx: 1.25 }, () => wagon(k, true)));
       else if (state === 0) rubble(k, i, 9);
       else if (ways.includes(i)) part(k, t, 'gate', (k, s) => s.gate!(k, run + 0.3));

@@ -224,7 +224,7 @@ export class TerrainLayer implements Layer {
     let edge = false;
     for (const e of events) if (e.type === 'terrain-changed') {
       const here = (t: { x: number; z: number }): boolean => Math.hypot(t.x - e.x, t.z - e.z) < 1;
-      for (const t of this.world.towns) if (here(t)) this.learn(t, events.some(o => o.type === 'turning-finished' && o.townId === t.id));
+      for (const t of this.world.towns) if (here(t)) this.learn(t, events.some(o => (o.type === 'turning-finished' || o.type === 'town-raised') && o.townId === t.id));
       // After the towns, because a town may have just been founded on it.
       for (const r of this.world.ruins) if (here(r) && !this.settled(r)) this.learn(r, false);
       const c = (v: number): number => Math.min(this.n, Math.max(0, v));
@@ -240,7 +240,7 @@ export class TerrainLayer implements Layer {
     // A town that is gone stays in the picture until we have seen the place again.
     const { world, me } = view;
     // Wagons that have left leave grass behind, for those who see the place.
-    for (const m of [...moundsOf(map)]) if (m.flat && sightAt(world, me, m.x, m.z) === 2 && world.towns.some(t => t.id === m.id && t.x !== m.x)) this.forget(m);
+    for (const m of [...moundsOf(map)]) if (m.flat && sightAt(world, me, m.x, m.z) === 2 && world.towns.some(t => t.id === m.id && (t.x !== m.x || t.z !== m.z))) this.forget(m);
     for (const m of [...moundsOf(map)]) if (sightAt(world, me, m.x, m.z) === 2 && !world.towns.some(t => t.id === m.id) && !world.ruins.some(r => r.id === m.id)) this.forget(m);
     for (const r of world.ruins) if (!this.patches.has(r.id) && sightAt(world, me, r.x, r.z) === 2 && !this.settled(r)) this.learn(r, false);
     const moving = moundsOf(map).filter(m => m.risen < 1);

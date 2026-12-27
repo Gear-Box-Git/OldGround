@@ -5,8 +5,9 @@
 import { TREK } from '../sim/data/trek.ts';
 import { RARES_DATA } from '../sim/data/rares.ts';
 import { dist } from '../sim/core/dmath.ts';
-import { atPeace, inside, TOWN_SPACING } from '../sim/geometry.ts';
-import { groundProblem, turningNeeds } from '../sim/systems/towns.ts';
+import { atPeace, TOWN_SPACING } from '../sim/geometry.ts';
+import { turningNeeds } from '../sim/systems/towns.ts';
+import { campGround, stepCost } from '../sim/systems/trek.ts';
 import { pasture } from '../sim/town.ts';
 import type { Town } from '../sim/types.ts';
 import { knowsDeposit } from '../sim/view.ts';
@@ -14,6 +15,8 @@ import { near, powerOf, type Mind, type Spot } from './mind.ts';
 
 /** Metres at which an army is close enough to run from, and at which a lone raider makes the road unsafe. */
 const FLEE = 190, SAFE = 260;
+/** A step is cut when the store holds this many times its price. */
+const SPARE = 2.5;
 /** Grass this far down is worth a move. A capital waits longer, because more stands still while it travels. */
 const THIN = 0.95, THIN_CAPITAL = 0.88;
 
@@ -21,6 +24,8 @@ export function runTrek(m: Mind): void {
   hunt(m);
   const { world, mine } = m, home = m.capital;
   if (!home || !m.level.tidy) return;
+  // Keth cut a step when clay and timber lie idle and the next age is not waiting for them.
+  if (home.steps && home.age > 0) { const has = world.players[m.player].goods, price = stepCost(home); if (has.clay > price.clay! * SPARE && has.timber > price.timber! * SPARE) m.say({ type: 'raise-town', townId: home.id }); }
   let away = mine.some(t => t.trek);
   for (const t of mine) {
     if (!t.wagons || t.trek || t.turning || t.captor !== null || world.tick < t.resistsUntil) continue;
@@ -41,7 +46,7 @@ function go(m: Mind, t: Town, from: readonly Spot[]): boolean {
   const { world, player } = m, places: (Spot & { score: number })[] = [];
   for (const far of [80, 110, 145]) for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2 + far, x = Math.round(t.x + Math.sin(a) * far), z = Math.round(t.z + Math.cos(a) * far);
-    if (!inside(world.map, x, z, 44) || groundProblem(world, player, x, z, t)) continue;
+    if (campGround(world, t, x, z)) continue;
     const pits = { clay: 0, metal: 0, rare: 0 };
     for (const d of world.map.deposits) if (dist(d.x, d.z, x, z) < 78 && knowsDeposit(world, player, d) && !m.mine.some(o => o !== t && o.worksites.some(s => dist(s.x, s.z, d.x, d.z) < 6))) pits[d.good in RARES_DATA ? 'rare' : d.good as 'clay' | 'metal']++;
     let score = Math.min(2, pits.clay) + Math.min(2, pits.metal) * 1.2 + (pits.clay && pits.metal ? 2 : 0) + Math.min(2, pits.rare) * 1.5;

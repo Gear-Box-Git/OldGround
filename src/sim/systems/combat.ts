@@ -64,9 +64,11 @@ export const combat: System = {
   },
 
   run(world, ctx) {
-    const all = world.companies, n = all.length;
+    const all = world.companies, n = all.length, moving = world.towns.some(t => t.trek);
     for (const c of all) {
       if (c.state !== 'mustering') continue;
+      // Whoever is being called up in a town on the road rides along, and is ready once it camps.
+      if (moving) { const t = findTown(world, c.homeId); if (t?.trek && t.trek.at >= 0) { c.x = t.x; c.z = t.z; continue; } }
       if (--c.timer > 0) continue;
       c.state = 'ready'; c.timer = 0;
       if (c.refit === undefined) { ctx.events.push({ type: 'mustered', companyId: c.id }); continue; }

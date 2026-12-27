@@ -24,6 +24,8 @@ export type CommandBody =
   | { type: 'ring-bell'; townId: EntityId }
   /** Tamsi: the whole town packs up and moves. */
   | { type: 'move-town'; townId: EntityId; x: number; z: number }
+  /** Keth: cuts one more step under the town, so that it stands higher. */
+  | { type: 'raise-town'; townId: EntityId }
   | { type: 'repair-walls'; townId: EntityId }
   // land and roads
   | { type: 'build-depot'; x: number; z: number }
@@ -141,7 +143,8 @@ export type SimEvent =
   | { type: 'raft-lost'; townId: EntityId; plot: number; kind: BuildingKind; by: PlayerId; x: number; z: number }
   /** Wagons begin to pack at (x, z). `knew` are the players who knew that the town stood there. */
   | { type: 'town-moving'; townId: EntityId; x: number; z: number; knew: PlayerId[] }
-  | { type: 'town-settled'; townId: EntityId }
+  | { type: 'town-raised'; townId: EntityId }
+  | { type: 'town-settled'; /** Roads that could not be laid again. */ lost: number; townId: EntityId }
   /** A gift was taken off the wagons of a town. It goes to the robber's capital by cart. */
   | { type: 'wagon-robbed'; townId: EntityId; by: PlayerId; kind: GiftKind; x: number; z: number }
   /** A robbed gift has a new home: `by` had it robbed, or took it off the robbers' cart. */

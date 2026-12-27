@@ -19,11 +19,11 @@ import { study } from './study.ts';
 import { supply } from './supply.ts';
 import { ALL, type System } from './system.ts';
 import { towns } from './towns.ts';
-import { trek } from './trek.ts';
+import { steps, trek } from './trek.ts';
 import { tunnels } from './tunnels.ts';
 import { victory } from './victory.ts';
 
-export const SYSTEMS: readonly System[] = [plans, towns, trek, economy, roads, sea, supply, refit, movement, air, combat, siege, tunnels, sight, study, finds, ruins, lookouts, landmarks, pacts, victory];
+export const SYSTEMS: readonly System[] = [plans, towns, trek, steps, economy, roads, sea, supply, refit, movement, air, combat, siege, tunnels, sight, study, finds, ruins, lookouts, landmarks, pacts, victory];
 
 ALL.push(...SYSTEMS);
 

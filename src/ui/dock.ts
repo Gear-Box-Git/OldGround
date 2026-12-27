@@ -31,7 +31,7 @@ export function turningParts(game: Game, t: Town): { name: string; have: number;
   const next = AGES[turningNeeds(game.world, t).to], goods = game.world.players[t.owner].goods;
   return [...GOODS.filter(g => next.cost[g]).map(g => ({ name: capital(g), have: goods[g], need: next.cost[g]! })),
     { name: 'People at home', have: t.people, need: next.people },
-    { name: 'Buildings to bury', have: t.plots.filter(p => p && p.progress >= 1 && isGift(p.kind)).length, need: BURIALS }];
+    { name: t.wagons ? 'Buildings to load' : 'Buildings to bury', have: t.plots.filter(p => p && p.progress >= 1 && isGift(p.kind)).length, need: BURIALS }];
 }
 
 export class DockPanel implements Panel {
@@ -155,7 +155,7 @@ export class DockPanel implements Panel {
   private placing(game: Game): void {
     const p = game.placing!;
     if (p === 'town') this.live.push(() => this.say('Choose where the new town will stand', `${game.siteProblem ?? (game.siteWaits ? `This is a good place. ${game.siteWaits}. Click to plan the town` : 'This is a good place. Click to found the town')}. Right-click to stop`));
-    else if ('body' in p) this.live.push(() => this.say(p.ask, `${game.siteProblem ?? (game.siteWaits ? `This is a good place. ${game.siteWaits}. Click to plan it` : p.ready)}. Right-click to stop`));
+    else if ('body' in p) this.live.push(() => this.say(p.ask, `${game.siteProblem ?? (game.siteWaits ? `This is a good place. ${game.siteWaits}. Click to plan it` : typeof p.ready === 'string' ? p.ready : p.ready())}. Right-click to stop`));
     else this.live.push(() => this.say(`Choose a plot for the ${BUILDINGS[p.build].name.toLowerCase()}`, 'Click a glowing plot, or press Enter for the nearest one. Hold Shift to plan several. Right-click to stop'));
   }
 
@@ -205,7 +205,7 @@ export class DockPanel implements Panel {
     for (const a of ['build', 'muster', 'turn', 'lane'] as const) this.act(game, a);
     if (t.capital) this.act(game, 'found');
     const home = world.towns.find(o => o.owner === t.owner && o.capital);
-    if (home && !t.capital && !world.roads.some(r => r.a === t.id && r.way !== 'sea')) this.lay(game, 'Build a road', 'Joins this town to the capital, so that its goods arrive', { type: 'build-road', fromId: t.id, toId: home.id });
+    if (home && !home.trek && !t.capital && !world.roads.some(r => r.a === t.id && r.way !== 'sea')) this.lay(game, 'Build a road', 'Joins this town to the capital, so that its goods arrive', { type: 'build-road', fromId: t.id, toId: home.id });
 
     // With the ground open, the cards are about what lies in it.
     if (game.menu === 'none' && game.cutTown !== t.id) for (const [p, name, about] of [['food', 'Food first', 'More people farm'], ['building', 'Building first', 'More people cut timber and dig clay'], ['war', 'War first', 'More people dig metal']] as [Priority, string, string][]) {
@@ -214,7 +214,7 @@ export class DockPanel implements Panel {
     }
     if (game.menu === 'build') for (const [kind, b] of Object.entries(BUILDINGS) as [BuildingKind, (typeof BUILDINGS)[BuildingKind]][]) {
       if (b.soon || b.age > t.age + 1 || b.age > world.config.maxAge) continue;
-      const gift = isGift(kind) ? ` Buried: ${GIFTS[kind].gives.toLowerCase()}` : '';
+      const gift = isGift(kind) ? ` ${t.wagons ? 'On a wagon' : 'Buried'}: ${GIFTS[kind].gives.toLowerCase()}` : '';
       this.work(game, `${b.name}, ${price(buildCost(world, t.owner, kind))}`, `${b.does}.${kind === 'dock' ? dockText(world, t) : gift}`, () => ({ type: 'build', townId: t.id, plot: sparePlot(world, t), kind }),
         () => { game.placing = { build: kind, townId: t.id }; game.renderer.look(t.x, t.z); }, ['build', kind], () => noPlot(game, t));
     }

@@ -50,9 +50,23 @@ function longHouse(k: Kit, grand: number): void {
   flag(k, 9.2, 5.4, 7.6); woodpile(k, -9, 2.6, 1.4);
 }
 
+/** A run of the terrace wall: rough courses that lean in, with a coping, and buttresses. */
+function terrace(k: Kit, length: number): void {
+  k.box(length, 3, 1.7, S.stone, {}, 0.92).box(length + 0.05, 0.35, 1.9, S.stoneDark, { y: 3 });
+  for (const x of [-0.25, 0.25]) k.box(0.9, 2.5, 1, S.stoneDark, { x: x * length, z: 0.95 }, 0.7);
+  if (k.fine) for (let i = 0; i < 6; i++) k.box(0.9 + (i % 3) * 0.3, 0.5, 0.12, i % 2 ? S.stoneDark : S.lime, { x: ((i * 0.37) % 1 - 0.5) * length * 0.86, y: 0.5 + (i % 4) * 0.6, z: 0.86 - (i % 4) * 0.02 });
+}
+/** The way in: a stair between two posts with a little violet roof on each. */
+function steps(k: Kit, width: number): void {
+  for (const s of [-1, 1]) k.group({ x: s * (width / 2 - 0.7) }, () => { k.box(1.5, 4.4, 1.9, S.stone, {}, 0.94).drum(1.5, 0, 1.6, 4, S.violetTile, { y: 4.4, ry: Math.PI / 4 }); drape(k, 0, 1.4, 1.02, 0.8, 2.4); });
+  for (let i = 0; i < 5; i++) k.box(width - 2.6, 0.24 * (5 - i), 0.55, i % 2 ? S.stone : S.stoneDark, { z: 0.4 + i * 0.55, y: -0.3 });
+}
+
 /** An age like everyone's, with their own houses, hall and roofs. In late ages every third house is new. */
 export const kethFrom = (style: AgeStyle, age: Age): AgeStyle => ({
   ...style, tall: 18 + Math.min(4, age), footing: S.stoneDark,
+  // No towers and no battlements: the town is held together by the wall of its highest terrace, and the houses look over it.
+  ...(style.wall && { wallHigh: 3.4, tower: null, wall: (k: Kit, length: number) => terrace(k, length), gate: (k: Kit, width: number) => steps(k, width) }),
   hall: k => longHouse(k, Math.min(4, age)),
   home: (k, v) => { if (age > 3 && v % 3 === 0) style.home(k, v); else steepHouse(k, v, v % 4 === 0 ? 3 : 2); },
   building(k, kind) { if (kind !== 'house') { style.building(k, kind); return; } steepHouse(k, 1, 3, 4.6, 4); k.group({ x: 4.2, z: 1.4, ry: 0.4 }, () => steepHouse(k, 5, 2), 0.8); },

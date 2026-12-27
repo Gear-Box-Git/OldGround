@@ -186,3 +186,8 @@ export function addScouts(world: World, ctx: SimContext, town: Town): Company {
   const { men, frontage } = BALANCE.scouts;
   return Object.assign(addCompany(world, ctx, town, 'spears', true, 0), { name: `${town.name} Scouts`, scouts: true, men, maxMen: men, frontage });
 }
+
+/** The first road of a new town. While the capital rolls there is nowhere to lead it, so it is laid when the wagons make camp. */
+export function joinRoad(world: World, ctx: SimContext, town: Town, capital: Town): void {
+  if ((capital.trek?.at ?? -1) >= 0) capital.trek!.roads.push({ a: town.id, b: capital.id, way: 'road', lanes: 1, laneProgress: -1 }); else addRoad(world, ctx, town, capital);
+}
