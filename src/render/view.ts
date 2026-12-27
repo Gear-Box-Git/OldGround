@@ -7,6 +7,8 @@ export interface Mark { kind: 'go' | 'attack' | 'good' | 'bad' | 'order' | 'plot
 
 export interface View {
   world: World;
+  /** The last tick that is over. `world.tick` may be one ahead while the next is worked out, and then companies and carts may have moved already. Left out, they are the same. */
+  tick?: number;
   /** Whose eyes we look through. */
   me: number;
   /** Seconds since the last frame, and since the match opened. */
@@ -26,6 +28,22 @@ export interface View {
   /** Point on the ground in the middle of the screen, and how far the camera is from it. */
   focus: { x: number; z: number };
   zoom: number;
+}
+
+/** The tick that the picture shows. Where something stood is read once for each of these. */
+export const tickOf = (view: View): number => view.tick ?? view.world.tick;
+
+/** How far along its line each thing is drawn: between where it was at the last two ticks. */
+export class Glide {
+  private readonly was = new Map<number, { tick: number; from: number; at: number }>();
+  at(view: View, id: number, now: number): number {
+    const tick = tickOf(view);
+    let s = this.was.get(id);
+    if (!s) this.was.set(id, s = { tick, from: now, at: now });
+    if (s.tick !== tick) { s.from = Math.abs(now - s.at) < 6 ? s.at : now; s.at = now; s.tick = tick; }
+    return s.from + (s.at - s.from) * view.blend;
+  }
+  keep(still: (id: number) => boolean): void { for (const id of this.was.keys()) if (!still(id)) this.was.delete(id); }
 }
 
 /**

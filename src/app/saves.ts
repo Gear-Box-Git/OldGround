@@ -7,7 +7,7 @@ import { CHRONICLE_VERSION, type Chronicle } from '../campaign/types.ts';
 import type { Seen } from '../ui/guide.ts';
 import type { Tale } from '../ui/story.ts';
 import { WORLD_VERSION } from '../sim/index.ts';
-import { loadMatch, saveMatch, type Match } from './match.ts';
+import { canRead, loadMatch, saveMatch, type Match } from './match.ts';
 import { VERSION } from './version.ts';
 
 export interface View { x: number; z: number; zoom: number }
@@ -98,7 +98,7 @@ export class Saves {
 }
 
 /** Why a save cannot be opened, or null. */
-export const problem = (a: About): string | null => (a.world === WORLD_VERSION ? null : `Made by version ${a.game}, which this one cannot read`);
+export const problem = (a: About): string | null => (canRead(a.world) ? null : `Made by version ${a.game}, which this one cannot read`);
 
 /** Automatic saves that are no longer needed once `now` is in. */
 export function spare(all: About[], now: About): string[] {

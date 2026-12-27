@@ -5,7 +5,7 @@ import { QUALITIES, type Quality } from '../render/quality.ts';
 import { button, el } from '../ui/dom.ts';
 import { ACTIONS, bind, keyOf, keys, loadKeys, type Action } from '../ui/keys.ts';
 import { TEXT_SIZES } from '../ui/scale.ts';
-import { DESKTOP, openReports } from './crash.ts';
+import { DESKTOP, openReports, reports, sendUrl } from './crash.ts';
 import { problem, type About, type Saves } from './saves.ts';
 import { writeSettings, type Settings } from './settings.ts';
 
@@ -55,7 +55,14 @@ export function settingsBox(settings: Settings, changed: () => void): HTMLElemen
     el('h3', '', 'Size of words and buttons'), picks(TEXT_SIZES.map((t, i) => [t, ['Small', 'Usual', 'Large', 'Largest'][i], ''] as [number, string, string]), () => settings.text, set('text'), 'picks four'),
     el('div', 'halves', el('div', '', el('h3', '', 'Moving the view'), picks([[true, 'Edges and keys', 'The view also moves when the mouse touches the edge'], [false, 'Keys only', 'The edge of the screen does nothing']], () => settings.edge, set('edge'))),
     el('div', '', el('h3', '', 'Lessons in a match'), picks([[true, 'When something is new', 'Each comes once, when it first matters'], [false, 'None', 'The book under How to play has them all']], () => settings.lessons, set('lessons')))),
-    el('div', 'row', button('Change keys', () => box.after(keysBox(settings))), DESKTOP && button('Show error reports', openReports), settings.learned.length > 0 && again(), button('Close', () => box.remove()))));
+    el('div', 'row', button('Change keys', () => box.after(keysBox(settings))), DESKTOP && button('Show error reports', openReports), sendButton(), settings.learned.length > 0 && again(), button('Licences', () => box.after(licencesBox()), 'quiet'), button('Close', () => box.remove()))));
+  return box;
+}
+
+/** What the game includes of other people's work, as their licences ask. The build writes the text. */
+function licencesBox(): HTMLElement {
+  const text = el('pre', 'licences', ''), box = el('div', 'full how', el('div', 'card', el('h2', '', 'Licences'), text, el('div', 'row', button('Close', () => box.remove()))));
+  void fetch('licences.txt').then(r => (r.ok ? r.text() : Promise.reject(new Error()))).then(t => { text.textContent = t; }, () => { text.textContent = 'The text is only in the finished game.'; });
   return box;
 }
 
@@ -85,11 +92,18 @@ function keysBox(settings: Settings): HTMLElement {
   return box;
 }
 
+/** Opens the last report on the game's page, or nothing when there is none. */
+const sendButton = (): HTMLButtonElement | null => {
+  const last = reports()[0], b = last ? button('Send the report', () => { window.open(sendUrl(last), '_blank', 'noopener'); }) : null;
+  if (b) b.title = 'Opens the page of the game in your browser with the report filled in. You see it before you send it, and everyone can read it there.';
+  return b;
+};
+
 /** The match itself failed. Offers its saves, newest first. */
 export function brokenBox(saves: About[], open: (a: About) => void, leave: () => void): HTMLElement {
   const good = saves.filter(a => !problem(a)).slice(0, 3);
   const box = el('div', 'full', el('div', 'card', el('h2', '', 'The match has stopped'),
     el('p', '', good.length ? 'Something went wrong inside the game, and a report was written on this machine. Go on from one of these. If the newest stops again, try an older one.' : 'Something went wrong inside the game before the first save. A report was written on this machine.'),
-    el('div', 'saves', ...good.map(a => row(a, () => { box.remove(); open(a); }, null))), el('div', 'row', button('Title', () => { box.remove(); leave(); }))));
+    el('div', 'saves', ...good.map(a => row(a, () => { box.remove(); open(a); }, null))), el('div', 'row', sendButton(), button('Title', () => { box.remove(); leave(); }))));
   return box;
 }
