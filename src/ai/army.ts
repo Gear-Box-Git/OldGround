@@ -61,7 +61,7 @@ function assault(m: Mind, list: readonly Company[], target: Town): void {
 }
 function guard(m: Mind, list: readonly Company[], t: Town): void {
   const group = list.filter(c => !(c.order.type === 'guard' && c.order.targetId === t.id) && canGo(m, c, t, list.length));
-  if (group.length) m.say({ type: 'guard', companyIds: ids(group), targetId: t.id });
+  if (group.length) m.say({ type: 'guard', companyIds: ids(group), targetId: t.id, queue: false });
 }
 function goHome(m: Mind, list: readonly Company[]): void {
   const from = middleOf(list), town = nearest(m.mine, from)!;
@@ -88,7 +88,7 @@ function strike(m: Mind, group: readonly Company[], prey: Company, others: reado
 function refit(m: Mind): void {
   if (!m.level.tidy) return;
   const worn = m.army.filter(c => resting(c) && c.men < c.maxMen * 0.5 && m.mine.some(t => dist(t.x, t.z, c.x, c.z) < 110 && m.world.tick >= t.resistsUntil && !near(m.foes, t, 95).length));
-  if (worn.length && m.say({ type: 'send-home', companyIds: ids(worn) })) m.army = m.army.filter(c => !worn.includes(c));
+  if (worn.length && m.say({ type: 'send-home', companyIds: ids(worn), queue: false })) m.army = m.army.filter(c => !worn.includes(c));
 }
 
 /** Two minutes to win a lost seat back come before everything else. */

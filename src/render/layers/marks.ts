@@ -30,6 +30,13 @@ export class MarkLayer implements Layer {
     for (const m of view.marks) {
       const fade = m.kind === 'go' || m.kind === 'attack' ? Math.max(0, 1 - m.age / 1.4) : m.kind === 'order' ? 0.45 : 0.9;
       ring(m.x, m.z, m.size * (1 - (1 - fade) * 0.35), 0.35, COLOURS[m.kind], fade);
+      if (m.from) {
+        const dx = m.x - m.from.x, dz = m.z - m.from.z, l = Math.hypot(dx, dz), n = Math.ceil(l / 6), line: number[] = [];
+        // From the edge of one ring to the edge of the next.
+        if (l > m.size * 2 + 4) for (let i = 0; i <= n; i++) { const d = m.size + ((l - m.size * 2) * i) / n; line.push(m.from.x + (dx / l) * d, m.from.z + (dz / l) * d); }
+        c.setHex(COLOURS[m.kind]);
+        if (line.length) parts.push(ribbon(map, [line], [[-0.3, c.r, c.g, c.b, 0.35], [0.3, c.r, c.g, c.b, 0.35]], 0.4, map.waterLevel));
+      }
       if (!m.fx && !m.fz) continue;
       c.setHex(COLOURS[m.kind]);
       const g = new THREE.BufferGeometry(), pos: number[] = [], col: number[] = [];
