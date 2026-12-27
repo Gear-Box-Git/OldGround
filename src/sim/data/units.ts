@@ -63,7 +63,7 @@ export const FORMS: Record<UnitKind, readonly UnitForm[]> = {
   archers: [
     { since: 3, name: 'Handguns', does: 'Slow to load, and nothing stands long in front of them. Weak to riders.', cost: { timber: 40, metal: 30 }, melee: 0.15, ranged: 0.3, reach: 38, against: { spears: 1.5, riders: 0.8 } },
     { since: 5, name: 'Machine guns', does: 'Stop anyone on foot. Weak to armour.', cost: { timber: 40, metal: 80 }, speed: 3.4, ranged: 0.5, reach: 50, against: { spears: 1.6, riders: 0.6, planes: 0.5 } },
-    { since: 6, name: 'Rocket teams', does: 'Made to stop tanks, and to bring down aircraft.', cost: { timber: 40, metal: 130 }, ranged: 0.5, reach: 55, against: { riders: 1.8, planes: 1 } },
+    { since: 6, name: 'Rocket teams', does: 'Made to stop tanks, and to bring down aircraft.', cost: { timber: 40, metal: 130 }, ranged: 0.5, reach: 55, against: { riders: 1.8, planes: 0.6 } },
   ],
   riders: [
     { since: 3, name: 'Lancers', health: 26, melee: 0.75 },

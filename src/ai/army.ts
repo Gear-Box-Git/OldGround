@@ -153,7 +153,7 @@ function chooseTarget(m: Mind, from: Spot): Town | undefined {
   const seats = world.players.filter(p => p.alive && !allied(world, p.id, player)).map(p => seatOf(world, p.id));
   for (const t of m.marks) {
     const seen = canSeeTown(m, t);
-    let score = -dist(t.x, t.z, from.x, from.z) / 60 + (seats.includes(t) ? m.world.tick < peaceUntil(m, true) * 600 ? -6 : 4 : 0) + t.layers.length * 0.4;
+    let score = -dist(t.x, t.z, from.x, from.z) / 60 + (seats.includes(t) ? world.config.maxAge > 2 && world.tick < peaceUntil(m, true) * 600 ? -6 : 4 : 0) + t.layers.length * 0.4;
     if (seen) score += (t.turning ? 2 : 0) - powerOf(near(m.foes, t, 80)) * 0.4;
     // Stay with what has begun, or the army walks to and fro.
     // Working out where the camp would be takes long, so only for towns that someone is near or on the way to.
@@ -234,7 +234,7 @@ function advance(m: Mind, main: Company[], target: Town): void {
   // What waits inside: the companies in sight and the people on the wall, or a guess.
   const garrison = Math.max(seen ? 0.5 : 2, powerOf(near(m.foes, target, 85))) * 1.25 + (seen ? target.people / 45 : 1);
   const need = Math.max(level.least, garrison * level.odds);
-  const early = m.world.tick < peaceUntil(m, seatOf(m.world, target.owner) === target || target.capital) * 60 * TICKS_PER_SECOND && !target.storm;
+  const early = m.world.tick < peaceUntil(m, seatOf(m.world, target.owner) === target || target.capital) * 60 * TICKS_PER_SECOND && !(m.world.config.maxAge > 2 && seen && target.storm);
   const front = early ? [] : main.filter(c => resting(c) && dist(c.x, c.z, camp.x, camp.z) < 60), coming = main.filter(c => goingTo(c, camp, 40)), storming = main.filter(c => attacks(c, target.id));
   const spare = main.length - Math.ceil(main.length * level.staysHome) - front.length - coming.length - storming.length;
   // Whoever walks about at home can be called on too.

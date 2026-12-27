@@ -9,6 +9,7 @@ import { hashWorld, loadWorld, makeContext, saveWorld, step, type Company, type 
 import { aloft } from '../src/sim/systems/air.ts';
 import { roadCapacity } from '../src/sim/systems/roads.ts';
 import { refitOffer } from '../src/sim/systems/refit.ts';
+import { homesIn } from '../src/sim/town.ts';
 import type { Age } from '../src/sim/types.ts';
 import { Bench } from './helpers.ts';
 
@@ -232,7 +233,7 @@ test('a Bronze Age company ends the match in trucks, with its name and record', 
   }
   expect(unitOf(c).name).toBe('Motor infantry');
   expect(c).toMatchObject({ name, rank: 2, men: 20, record: { fights: 5, felled: 50, since: 1 }, state: 'ready' });
-  no(b, { type: 'refit', player: 0, companyIds: [id] }, /best there is/);
+  no(b, { type: 'refit', player: 0, companyIds: [id] }, /nothing newer/);
   Object.assign(c, { x: w.towns[1].x, z: w.towns[1].z + 90, gear: 1 });
   no(b, { type: 'refit', player: 0, companyIds: [id] }, /one of your towns/);
 });
@@ -252,4 +253,69 @@ test('a save in the middle of it all plays on the same', () => {
   const copy = loadWorld(saveWorld(w)), x = makeContext();
   for (let i = 0; i < 400; i++) { b.run(1); step(copy, [], x); }
   expect(hashWorld(copy)).toBe(hashWorld(w));
+});
+
+// Found in the first review of these rules.
+test('tanks go in and take an open town', () => {
+  const b = at(6), t = b.world.towns[1], tanks = [-14, 0, 14].map(dx => place(b, 0, 'riders', 6, t.x + dx, t.z + 90));
+  t.walls = t.walls.map(() => 0); t.people = 4;
+  b.run(900, { type: 'attack', player: 0, companyIds: tanks.map(c => c.id), targetId: t.id, queue: false });
+  expect(t.owner).toBe(0);
+});
+
+test('standing troops who come home never fill a town past its houses', () => {
+  const b = at(3).build('barracks'), t = b.town;
+  t.people = 50;
+  b.run(1, { type: 'muster', player: 0, townId: t.id, kind: 'spears', standing: true });
+  t.people = 45;
+  b.run(400, { type: 'send-home', player: 0, companyIds: [b.world.companies[0].id], queue: false });
+  expect(b.world.companies).toHaveLength(0);
+  expect(t.people).toBeLessThanOrEqual(homesIn(t));
+});
+
+test('nobody keeps an unpaid company by telling it to halt', () => {
+  const b = at(3).build('barracks'), t = b.town, w = b.world;
+  b.run(1, { type: 'muster', player: 0, townId: t.id, kind: 'spears', standing: true });
+  const c = w.companies[0];
+  b.run(200);
+  for (const s of t.worksites) s.maxWorkers = 0;
+  w.players[0].goods.metal = 0;
+  for (let i = 0; i < 100 && w.companies.length; i++) b.run(10, { type: 'halt', player: 0, companyIds: [c.id] });
+  expect(w.companies).toHaveLength(0);
+});
+
+test('a damaged airfield still takes its aircraft back, and none at all loses them', () => {
+  const b = at(5).build('airfield');
+  b.run(1, { type: 'muster', player: 0, townId: b.town.id, kind: 'planes', standing: false });
+  const field = b.town.plots.find(p => p?.kind === 'airfield')!;
+  field.progress = 0.4;
+  b.run(5);
+  expect(b.world.companies).toHaveLength(1);
+  b.town.plots = b.town.plots.map(p => (p === field ? null : p));
+  b.run(1);
+  expect(b.world.companies).toHaveLength(0);
+});
+
+test('aircraft take waiting orders one by one, and drop those out of reach', () => {
+  const b = at(5).build('airfield'), t = b.town;
+  b.run(1, { type: 'muster', player: 0, townId: t.id, kind: 'planes', standing: false }); b.run(400);
+  const c = b.world.companies[0], one = place(b, 1, 'spears', 5, t.x + 60, t.z + 60), two = place(b, 1, 'spears', 5, t.x + 90, t.z + 60);
+  for (const [i, e] of [one, two].entries()) b.run(1, { type: 'attack', player: 0, companyIds: [c.id], targetId: e.id, queue: i > 0 });
+  b.world.companies = b.world.companies.filter(e => e !== one);
+  b.run(2);
+  expect(c.order).toMatchObject({ type: 'attack', targetId: two.id });
+  c.order = { type: 'move', x: t.x, z: t.z + 2000, fx: 0, fz: 1 };
+  b.run(1);
+  expect(c.order.type).toBe('hold');
+});
+
+test('refits wait for the Bell Age, and do not tell of an enemy nobody sees', () => {
+  const early = at(2), old = place(early, 0, 'spears', 2, early.town.x, early.town.z + 40);
+  old.men = 5;
+  expect(refitOffer(early.world, old)).toMatch(/Bell Age/);
+  const b = at(4), c = place(b, 0, 'spears', 2, b.town.x, b.town.z + 40), foe = place(b, 1, 'spears', 4, b.town.x, b.town.z + 90);
+  b.world.players[0].sight.fill(2);
+  expect(refitOffer(b.world, c)).toMatch(/enemy/);
+  b.world.players[0].sight[cellOf(b.world.map, foe.x, foe.z)] = 1;
+  expect(refitOffer(b.world, c)).toMatchObject({ better: true });
 });

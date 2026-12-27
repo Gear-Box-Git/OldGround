@@ -8,6 +8,7 @@ import { flies, unitOf, walks } from '../data/units.ts';
 import { boost } from '../effects.ts';
 import { allied, capitalOf, findCompany, findTown, moundFoot, seconds, stepsOf, TICKS_PER_SECOND, TOWN_RADIUS, WALL_RADIUS, WALL_SECTIONS } from '../geometry.ts';
 import { gatesOpen, nearestTown } from '../town.ts';
+import { canSee } from '../view.ts';
 import type { Company, Goods, Town, World } from '../types.ts';
 import { aloft } from './air.ts';
 import { wound } from './combat.ts';
@@ -41,8 +42,8 @@ const FOOT = TOWN_RADIUS + 5, WAIT = TOWN_RADIUS + 13;
 /** What mending all of a town's walls costs. */
 export const repairCost = (t: Town): Partial<Goods> => ({ clay: Math.ceil((missing(t) - t.repairs) / S.perClay) });
 
-/** Metres from the middle of a town at which a company with guns can still hit its walls, or 0 for one that has to walk up to them. Aircraft drop what they carry from right above. */
-export const gunReach = (c: Company): number => { const u = unitOf(c); return u.reach > 0 && u.siege >= 0.5 && !flies(c) ? WALL_RADIUS + u.reach : 0; };
+/** Metres from the middle of a town at which a company with guns can still hit its walls, or 0 for one that has to come up to them. Tanks break walls too, but from close by, because they mean to go in. */
+export const gunReach = (c: Company): number => { const u = unitOf(c); return u.reach > 0 && u.siege >= 0.5 && (c.kind === 'siege' || c.kind === 'ships') ? WALL_RADIUS + u.reach : 0; };
 /** Guns heavy enough to break what lies under a town. */
 export const canCrack = (c: Company): boolean => unitOf(c).cracks === true;
 const STRIKES = TOWN_RADIUS + 10;
@@ -50,8 +51,9 @@ const STRIKES = TOWN_RADIUS + 10;
 const missing = (t: Town): number => t.walls.reduce((n, h) => n + AGES[t.age].wall - h, 0);
 const enemyNear = (world: World, t: Town): boolean =>
   enemyWithin(world, t, S.enemyNear);
-const enemyWithin = (world: World, t: Town, metres: number): boolean =>
-  world.companies.some(c => walks(c) && !c.scouts && c.state !== 'broken' && c.state !== 'mustering' && dist(c.x, c.z, t.x, t.z) < metres && !allied(world, c.owner, t.owner));
+/** With `seen`, only those that the town's owner can see, so that nobody learns from it what the fog hides. */
+const enemyWithin = (world: World, t: Town, metres: number, seen = false): boolean =>
+  world.companies.some(c => walks(c) && !c.scouts && c.state !== 'broken' && c.state !== 'mustering' && dist(c.x, c.z, t.x, t.z) < metres && !allied(world, c.owner, t.owner) && (!seen || canSee(world, t.owner, c)));
 
 export const siege: System = {
   name: 'siege',
@@ -128,7 +130,7 @@ export const siege: System = {
 
       if (t.crack && !shelled) { t.crack -= (LATER.crack.heals * boost(world, t.owner, 'mend')) / TICKS_PER_SECOND; if (t.crack <= 0) delete t.crack; }
       if (t.sheltering) {
-        t.calm = enemyWithin(world, t, LATER.bell.near) ? 0 : (t.calm ?? 0) + 1;
+        t.calm = enemyWithin(world, t, LATER.bell.near, true) ? 0 : (t.calm ?? 0) + 1;
         if (t.calm >= seconds(LATER.bell.calm)) bell(ctx, t, false);
       }
       if (t.repairs > 0 && !t.turning && !enemyNear(world, t)) mend(t, boost(world, t.owner, 'mend'));
@@ -190,7 +192,9 @@ function shell(world: World, ctx: SimContext, t: Town, c: Company): void {
 function batter(world: World, ctx: SimContext, t: Town, c: Company): void {
   const at = sectionFacing(t, c.x, c.z);
   let s = at;
-  for (const side of [(at + 1) % WALL_SECTIONS, (at + WALL_SECTIONS - 1) % WALL_SECTIONS]) if (t.walls[side] < t.walls[s]) s = side;
+  // Whoever circles above sees where the wall is weakest.
+  if (flies(c)) { for (let i = 0; i < WALL_SECTIONS; i++) if (t.walls[i] < t.walls[s]) s = i; }
+  else for (const side of [(at + 1) % WALL_SECTIONS, (at + WALL_SECTIONS - 1) % WALL_SECTIONS]) if (t.walls[side] < t.walls[s]) s = side;
   if (t.walls[s] <= 0) return;
   t.walls[s] = Math.max(0, t.walls[s] - (c.men * unitOf(c).siege * boost(world, c.owner, 'siege') * boost(world, t.owner, 'wall-damage')) / TICKS_PER_SECOND);
   if (every(world, 10, c.id)) ctx.events.push({ type: 'wall-hit', townId: t.id, section: s, health: t.walls[s] });

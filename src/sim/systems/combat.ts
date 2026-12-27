@@ -15,7 +15,7 @@ import { boost, boosts } from '../effects.ts';
 import { allied, cellOf, findCart, findCompany, findTown, heightAt, inside, seconds, TICKS_PER_SECOND, TOWN_RADIUS } from '../geometry.ts';
 import { canStand } from '../path.ts';
 import { addCompany } from '../spawn.ts';
-import { countBuildings, gatesOpen, giftLevel, homesIn } from '../town.ts';
+import { countBuildings, gatesOpen, giftLevel, homesIn, peopleOf } from '../town.ts';
 import type { Age, Company, Goods, Town, UnitKind, World } from '../types.ts';
 import { aloft, hangarFull } from './air.ts';
 import { isHungry } from './supply.ts';
@@ -345,7 +345,8 @@ function reap(world: World, ctx: SimContext): void {
   for (const c of world.companies) {
     if (c.men <= 0) { gone = true; ctx.events.push({ type: 'destroyed', companyId: c.id, owner: c.owner, x: c.x, z: c.z }); continue; }
     if (c.order.type !== 'home') continue;
-    for (const t of world.towns) if (t.owner === c.owner && !t.free && dist(t.x, t.z, c.x, c.z) < 34) { t.people += c.men; c.men = 0; gone = true; break; }
+    // Others have moved into the homes of standing troops. Whoever finds no room moves on.
+    for (const t of world.towns) if (t.owner === c.owner && !t.free && dist(t.x, t.z, c.x, c.z) < 34) { t.people += c.standing && !c.scouts ? Math.min(c.men, Math.max(0, homesIn(t) - peopleOf(world, t))) : c.men; c.men = 0; gone = true; break; }
   }
   if (gone) world.companies = world.companies.filter(c => c.men > 0);
 }

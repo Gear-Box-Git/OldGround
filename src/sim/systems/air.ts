@@ -17,15 +17,19 @@ import type { Company, EntityId, PlayerId, Town, World } from '../types.ts';
 import type { System } from './system.ts';
 
 const A = LATER.air, DT = 1 / TICKS_PER_SECOND;
+/** Further than this from the airfield, a grounded company does not stand on it. */
+const MOVED = 30;
 
 /** In the air, where only some weapons reach it. */
 export const aloft = (c: Pick<Company, 'kind' | 'state'>): boolean => flies(c) && (c.state === 'marching' || c.state === 'fighting');
 /** Metres that this nation's aircraft fly from their airfield. */
 export const airRange = (world: World, player: PlayerId): number => A.range * boost(world, player, 'air-range');
 
-const hasField = (t: Town, owner: PlayerId): boolean => t.owner === owner && !t.free && t.captor === null && countBuildings(t, 'airfield') > 0;
+const hasField = (t: Town, owner: PlayerId): boolean => t.owner === owner && !t.free && t.captor === null && t.plots.some(isField);
+/** A damaged one still takes back the aircraft that are left. Only a whole one calls up more. */
+const isField = (p: Town['plots'][number]): boolean => p?.kind === 'airfield' && p.progress > 0;
 /** Whether one more company fits on a town's airfields. */
-export const hangarFull = (world: World, t: Town): boolean => world.companies.filter(c => flies(c) && c.homeId === t.id && c.owner === t.owner).length >= countBuildings(t, 'airfield') * A.wings;
+export const hangarFull = (world: World, t: Town): boolean => world.companies.filter(c => flies(c) && c.owner === t.owner && airBase(world, c) === t).length >= countBuildings(t, 'airfield') * A.wings;
 
 /** The town whose airfield a company uses: its own, or else the nearest that is left. */
 export function airBase(world: World, c: Company): Town | undefined {
@@ -46,13 +50,17 @@ export function outOfRange(world: World, ids: readonly EntityId[], player: Playe
 
 /** What it flies to now. Null when it has nothing to do, or when that lies too far off. */
 function goal(world: World, c: Company, base: Town, range: number): { x: number; z: number } | null {
-  const o = c.order;
-  let at: { x: number; z: number } | undefined;
-  if (o.type === 'move') at = o;
-  else if (o.type === 'attack') { const e = findCompany(world, o.targetId) ?? findTown(world, o.targetId); if (e && !allied(world, e.owner, c.owner)) at = e; }
-  else if (o.type === 'guard') at = findCompany(world, o.targetId) ?? findTown(world, o.targetId) ?? findCart(world, o.targetId);
-  if (!at) { if (o.type !== 'hold' && o.type !== 'home') c.order = c.queue.shift() ?? { type: 'hold' }; return null; }
-  return dist(at.x, at.z, base.x, base.z) <= range ? at : null;
+  for (;;) {
+    const o = c.order;
+    let at: { x: number; z: number } | undefined;
+    if (o.type === 'move') at = o;
+    else if (o.type === 'attack') { const e = findCompany(world, o.targetId) ?? findTown(world, o.targetId); if (e && !allied(world, e.owner, c.owner)) at = e; }
+    else if (o.type === 'guard') at = findCompany(world, o.targetId) ?? findTown(world, o.targetId) ?? findCart(world, o.targetId);
+    if (at && dist(at.x, at.z, base.x, base.z) <= range) return at;
+    // They wait for a friend to come back into reach, unless something else is to be done. Anything else is over.
+    if (o.type === 'hold' || o.type === 'home' || (at && o.type === 'guard' && !c.queue.length)) return null;
+    c.order = c.queue.shift() ?? { type: 'hold' };
+  }
 }
 
 /** Turns towards a point no faster than wings allow, and flies on. */
@@ -77,10 +85,12 @@ export const air: System = {
       const base = airBase(world, c);
       // Nowhere left to land.
       if (!base) { c.men = 0; lost = true; ctx.events.push({ type: 'destroyed', companyId: c.id, owner: c.owner, x: c.x, z: c.z }); continue; }
-      const field = plotPosition(base, base.plots.findIndex(p => p?.kind === 'airfield' && p.progress >= 1));
+      const field = plotPosition(base, base.plots.findIndex(isField));
       c.charging = false;
       if (c.state === 'mustering') { c.x = field.x; c.z = field.z; continue; }
       const to = goal(world, c, base, ranges[c.owner]), step = unitOf(c).speed * march[c.owner] * DT;
+      // Their own airfield is gone, so they fly over to the next.
+      if (c.state === 'ready' && dist(c.x, c.z, field.x, field.z) > MOVED) { c.state = 'marching'; c.path = [field.x, field.z]; }
       if (!aloft(c)) {
         c.state = 'ready'; c.path = []; c.x = field.x; c.z = field.z;
         c.bread = Math.min(A.aloft, c.bread + A.refuel * DT);
@@ -89,13 +99,15 @@ export const air: System = {
         continue;
       }
       c.state = 'marching'; c.bread = Math.max(0, c.bread - DT);
-      if (!c.path.length && (!to || c.nerve < A.shaken || c.bread < dist(c.x, c.z, field.x, field.z) / (step / DT) + A.spare)) c.path = [field.x, field.z];
+      if (!c.path.length && (!to || c.nerve < A.shaken || c.bread < dist(c.x, c.z, field.x, field.z) / (step / DT) + A.spare)) {
+        c.path = [field.x, field.z];
+        // One flight for each order, if others wait behind it.
+        if (c.queue.length) c.order = c.queue.shift()!;
+      }
       if (c.path.length) {
         c.path = [field.x, field.z];
         if (dist(c.x, c.z, field.x, field.z) > step * 3) { steer(world, c, field.x, field.z, step); continue; }
         c.state = 'ready'; c.path = []; c.x = field.x; c.z = field.z;
-        // One flight for each order, if others wait behind it.
-        if (c.queue.length) c.order = c.queue.shift()!;
       } else if (to) steer(world, c, to.x, to.z, step);
     }
     if (lost) world.companies = world.companies.filter(c => c.men > 0);

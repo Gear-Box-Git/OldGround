@@ -87,7 +87,7 @@ export const movement: System = {
     guard: {
       check(world, c) {
         const t = findCompany(world, c.targetId) ?? findTown(world, c.targetId) ?? world.carts.find(k => k.id === c.targetId);
-        return some(world, c.companyIds, c.player) ?? (!t ? 'There is nothing to guard' : allied(world, t.owner, c.player) ? full(world, c) : 'You can only guard friends');
+        return some(world, c.companyIds, c.player) ?? (!t ? 'There is nothing to guard' : allied(world, t.owner, c.player) ? outOfRange(world, c.companyIds, c.player, t.x, t.z) ?? full(world, c) : 'You can only guard friends');
       },
       run(world, c) { for (const g of mine(world, c.companyIds, c.player)) give(world, g, { type: 'guard', targetId: c.targetId }, c.queue); } },
     'drop-order': {

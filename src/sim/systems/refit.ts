@@ -1,9 +1,11 @@
 /** New gear for old companies, and pay for standing ones. */
 import { dist } from '../core/dmath.ts';
+import { AGES } from '../data/ages.ts';
 import { LATER } from '../data/later.ts';
-import { unitAt, unitOf } from '../data/units.ts';
+import { unitAt, unitOf, walks } from '../data/units.ts';
 import { allied, seconds, TICKS_PER_SECOND } from '../geometry.ts';
 import { GOODS, type Company, type EntityId, type Goods, type PlayerId, type Town, type World } from '../types.ts';
+import { canSee } from '../view.ts';
 import { aloft } from './air.ts';
 import { musterCost } from './combat.ts';
 import { every, lacks, noGoods, pay, type System } from './system.ts';
@@ -19,7 +21,7 @@ function townFor(world: World, c: Company): Town | undefined {
   for (const t of world.towns) if (owned(world, t.id, c.owner) === null && !t.turning && dist(t.x, t.z, c.x, c.z) < R.near && (!best || t.age > best.age)) best = t;
   return best;
 }
-const enemyNear = (world: World, t: Town): boolean => world.companies.some(e => !e.scouts && e.state !== 'broken' && e.state !== 'mustering' && !allied(world, e.owner, t.owner) && dist(e.x, e.z, t.x, t.z) < R.clear);
+const enemyNear = (world: World, t: Town): boolean => world.companies.some(e => !e.scouts && walks(e) && e.state !== 'broken' && e.state !== 'mustering' && !allied(world, e.owner, t.owner) && dist(e.x, e.z, t.x, t.z) < R.clear && canSee(world, t.owner, e));
 
 /** Whether a town of this age has something better for a company than what it carries. */
 export const outdated = (c: Company, age: number): boolean => !c.scouts && age > c.gear && unitAt(c.kind, age as Town['age']) !== unitOf(c);
@@ -31,9 +33,10 @@ export function refitOffer(world: World, c: Company): { town: Town; cost: Partia
   if (c.state === 'broken' || c.state === 'fighting' || c.state === 'digging' || aloft(c)) return 'Not now';
   const t = townFor(world, c);
   if (!t) return 'Bring them to one of your towns first';
+  if (t.age < 3) return `${t.name} must reach the ${AGES[3].name} first`;
   if (enemyNear(world, t)) return 'Not with the enemy so near';
   const better = outdated(c, t.age), missing = c.maxMen - c.men, men = Math.max(0, Math.min(missing, Math.floor(t.people) - STAY));
-  if (!better && missing === 0) return t.age > c.gear ? 'Nothing better is known yet' : 'They have the best there is';
+  if (!better && missing === 0) return t.age > c.gear ? 'Nothing better is known yet' : `${t.name} has nothing newer for them`;
   if (!better && men === 0) return `Nobody in ${t.name} can be spared`;
   const full = musterCost(world, c.owner, c.kind, better ? t.age : c.gear, c.standing), share = men / c.maxMen + (better ? (c.men / c.maxMen) * R.share : 0), cost: Partial<Goods> = {};
   for (const g of GOODS) if (full[g]) cost[g] = Math.ceil(full[g] * share);
@@ -80,6 +83,8 @@ export const refit: System = {
 
   run(world, ctx) {
     for (const c of world.companies) {
+      // Out of patience: they walk home, and only pay stops them.
+      if (c.unpaid !== undefined && c.unpaid >= S.patience * TICKS_PER_SECOND && c.state !== 'broken' && c.state !== 'mustering' && c.order.type !== 'home') { c.order = { type: 'home' }; c.queue = []; c.path = []; c.charging = false; }
       if (!c.standing || c.scouts || !every(world, seconds(S.every), c.id * 7)) continue;
       const store = world.players[c.owner].goods, due: Partial<Goods> = {}, part = ((c.men / c.maxMen) * S.every) / 60;
       due.grain = S.pay.grain * part; due.metal = S.pay.metal * part;
@@ -88,12 +93,11 @@ export const refit: System = {
       c.unpaid = (c.unpaid ?? 0) + seconds(S.every);
       if (c.state === 'broken' || c.state === 'mustering') continue;
       c.nerve -= S.shaken;
-      if (c.unpaid >= S.patience * TICKS_PER_SECOND && c.order.type !== 'home') { c.order = { type: 'home' }; c.queue = []; c.path = []; c.charging = false; }
     }
   },
 
   // Nobody is refitted in a town that has fallen.
   onCapture(world, _ctx, t) {
-    for (const c of world.companies) if (c.refit !== undefined && c.owner !== t.owner && dist(c.x, c.z, t.x, t.z) < R.near) { delete c.refit; c.state = 'ready'; c.timer = 0; }
+    for (const c of world.companies) if (c.refit !== undefined && c.owner !== t.owner && dist(c.x, c.z, t.x, t.z) < R.near && !townFor(world, c)) { delete c.refit; c.state = 'ready'; c.timer = 0; }
   },
 };

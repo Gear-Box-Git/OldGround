@@ -11,7 +11,7 @@ export const LATER = {
     /** They cost this much more, and start this many ranks higher. */
     dear: 1.5, rank: 1,
     /** What a full company is paid in a minute, and seconds between two pay days. */
-    pay: { grain: 30, metal: 40 }, every: 10,
+    pay: { grain: 30, metal: 50 }, every: 10,
     /** Without pay: nerve lost on each pay day, and seconds until they go home. */
     shaken: 12, patience: 60,
   },

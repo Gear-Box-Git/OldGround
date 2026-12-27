@@ -108,11 +108,11 @@ export class NewsPanel implements Panel {
       case 'rails-laid': { const r = world.roads.find(r => r.id === e.roadId); if (r?.owner === me) this.say(game, `The ${name(r.a)} railway is open`, { at: middle(r.line), then: () => game.select([r.id]) }); break; }
       case 'refitted': { const c = world.companies.find(c => c.id === e.companyId); if (c?.owner === me) this.say(game, `${c.name} are ${unitOf(c).name.toLowerCase()} now`, { at: { x: c.x, z: c.z }, then: () => game.select([c.id]) }, n => `${n} companies have new weapons`); break; }
       case 'unpaid': if (e.owner === me) { const c = world.companies.find(c => c.id === e.companyId); this.say(game, 'There is no pay for a standing company. It will leave within a minute', { bad, at: c && { x: c.x, z: c.z }, then: () => game.select([e.companyId]) }, n => `There is no pay for ${n} standing companies. They will leave within a minute`); } break;
-      case 'bell': if (ours(e.townId)) this.say(game, e.ringing ? `The bell of ${name(e.townId)} rings. Everyone is behind the walls` : `All is quiet in ${name(e.townId)}. Everyone goes back to work`, { at: at(e.townId) }); break;
+      case 'bell': if (ours(e.townId)) this.say(game, e.ringing ? `The bell of ${name(e.townId)} rings. Everyone is behind the walls` : `The bell of ${name(e.townId)} is silent. Everyone goes back to work`, { at: at(e.townId) }); break;
       case 'mound-hit': if (ours(e.townId) && world.tick - this.shelled > 300) { this.shelled = world.tick; this.say(game, `Heavy guns are cracking the mound of ${name(e.townId)}. Drive them off before a gift is lost`, { bad, at: at(e.townId), then: () => { game.cutTown = e.townId; } }); } break;
       case 'lane-finished': { const r = world.roads.find(r => r.id === e.roadId); if (r?.owner === me) this.say(game, 'A new lane is open'); break; }
       case 'ranked': { const c = world.companies.find(c => c.id === e.companyId); if (c?.owner === me && e.rank >= 2) this.say(game, `${c.name} are ${e.rank === 2 ? 'veterans' : 'famous'} now`, { at: { x: c.x, z: c.z } }); break; }
-      case 'gift-lost': if (ours(e.townId)) this.say(game, `${world.tick - this.shelled < 600 ? 'Heavy guns' : 'Miners'} broke into ${name(e.townId)}. A gift is lost`, { bad, at: at(e.townId) }); break;
+      case 'gift-lost': if (ours(e.townId)) this.say(game, `${world.tick - this.shelled < 600 ? 'Heavy guns' : 'Miners'} broke into ${name(e.townId)}. A gift is lost`, { bad, at: at(e.townId) }); else if (e.by === me) this.say(game, `A gift under ${name(e.townId)} is broken`, { at: at(e.townId) }); break;
       case 'tunnel-spotted': if (ours(e.townId)) this.say(game, `Miners are digging towards ${name(e.townId)}`, { bad, at: at(e.townId), then: () => { game.cutTown = e.townId; } }); break;
     }
   }
