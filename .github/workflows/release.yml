@@ -1,7 +1,8 @@
 name: Release
 # Started by hand: Actions, Release, Run workflow. It releases the version in package.json,
 # with the notes in docs/releases/v<version>.md, and makes the tag. To release an older commit
-# than the newest one, give its full id.
+# than the newest one, give its full id. A version with a dash, such as 0.3.0-test.1, is an early
+# test version: it is marked as a pre-release and never becomes the latest release.
 on:
   workflow_dispatch:
     inputs:
@@ -58,6 +59,6 @@ jobs:
         shell: bash
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          pre=$([[ "$VERSION" == 0.* ]] && echo --prerelease || true)
+          pre=$([[ "$VERSION" == *-* ]] && echo --prerelease || true)
           (cd release && sha256sum OldGround-*.exe OldGround-*.zip > SHA256.txt)
           gh release create "v$VERSION" release/OldGround-*.exe release/OldGround-*.zip release/SHA256.txt --target "$COMMIT" --title "Old Ground $VERSION" --notes-file "docs/releases/v$VERSION.md" $pre

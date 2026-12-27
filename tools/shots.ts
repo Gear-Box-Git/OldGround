@@ -108,7 +108,10 @@ const ON: Record<string, string> = { ruins: 'seven-ruins', settled: 'seven-ruins
 
 /** Scenes on other land than the usual. */
 const SEEDS: Record<string, number> = { coast: 9 };
-const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(SCENES);
+const asked = process.argv.slice(2);
+/** `--part=2/3` takes every third picture, so that several machines can share the work. */
+const [part, parts] = asked.find(a => a.startsWith('--part='))?.slice(7).split('/').map(Number) ?? [1, 1];
+const some = asked.filter(a => !a.startsWith('--')), names = (some.length ? some : Object.keys(SCENES)).filter((_, i) => i % parts === part - 1);
 mkdirSync('shots', { recursive: true });
 const server = await preview({ preview: { port: 4179, host: '127.0.0.1' }, logLevel: 'error' });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });

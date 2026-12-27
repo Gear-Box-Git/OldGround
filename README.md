@@ -4,17 +4,17 @@ A real-time strategy game on a land that remembers every town you ever built on 
 
 Build a nation from reed huts, push your border, and lead companies that march on bread. Each new age is built on top of the last one: choose three buildings to bury, and they keep working for you from under the ground.
 
-**[Download the latest build for Windows](https://github.com/Gear-Box-Git/OldGround/releases)**: the `.exe` runs on its own, and the `.zip` holds the same game in a folder.
+**[Download 0.2.1 for Windows](https://github.com/Gear-Box-Git/OldGround/releases/tag/v0.2.1)**, the latest finished version: the `.exe` runs on its own, and the `.zip` holds the same game in a folder.
 
 Windows may warn you that the publisher is unknown, because the game is not signed. Choose *More info*, then *Run anyway*.
 
 ## What is in this version
 
-This is an early build from stage 1 of three. You can play a match of three ages (Reed, Bronze and Road) against one to three computer opponents, or with friends over a network.
+This is an early build from stage 2 of three. You can play a match of three ages (Reed, Bronze and Road), or an unfinished one of all seven, against one to three computer opponents. Friends can play the three-age match over a network. [Test versions](https://github.com/Gear-Box-Git/OldGround/releases) hold the newest work, and 0.2.1 is the latest finished version.
 
-Working: gathering and growth, twelve building plots, burying and gifts, sight and borders, second towns, roads that fill up, companies with bread and nerve, flanking, walls and capture, the cutaway view, tunnels and counter-tunnels, scholars who learn from what you buried, a race for the landmarks, docks, trade ships, war boats and blockades, two peoples who live by the sea (Oru and Veyle), sound, and music that gains an instrument with each age.
+Working: gathering and growth, twelve building plots, burying and gifts, sight and borders, second towns, roads that fill up, companies with bread and nerve, flanking, walls and capture, the cutaway view, tunnels and counter-tunnels, scholars who learn from what you buried, a race for the landmarks, docks, trade ships, war boats and blockades, two peoples who live by the sea (Oru and Veyle), old mounds to settle, lookouts and rare goods, pacts, three ways to win, the armies, rails and aircraft of the later ages, sound, and music that gains an instrument with each age.
 
-Not here yet: the later four ages, the ways of the Keth and Tamsi, aircraft and the campaign. [docs/PLAN.md](docs/PLAN.md) has the whole plan.
+Not here yet: the ways of the Keth and Tamsi, and the campaign. [docs/PLAN.md](docs/PLAN.md) has the whole plan.
 
 ## How to play
 
