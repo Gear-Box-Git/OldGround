@@ -27,8 +27,8 @@ export const weight = (c: Chronicle, n: NationId, towns = 99): number =>
   townsOf(c, n).filter(t => !t.free).sort((a, b) => Number(b.capital) - Number(a.capital) || b.layers.length - a.layers.length).slice(0, towns).reduce((s, t) => s + 1 + t.age * 0.5 + wholeGifts(t.layers) * 0.1, 0);
 
 /** Where strangers land: at the place that the land has for them, or else as near to the player as the match asks. */
-export function landing(c: Chronicle, n: NationId): Spot | null {
-  const stage = STAGES[Math.min(c.chapters.length, STAGES.length - 1)], me = seatOf(c, 0)!, home = homeOf(c.land, n), taken = [...c.towns, ...c.ruins];
+export function landing(c: Chronicle, n: NationId, others: readonly Spot[] = []): Spot | null {
+  const stage = STAGES[Math.min(c.chapters.length, STAGES.length - 1)], me = seatOf(c, 0)!, home = homeOf(c.land, n), taken = [...c.towns, ...c.ruins, ...others];
   if (dist(home.x, home.z, me.x, me.z) <= stage.reach && taken.every(t => dist(t.x, t.z, home.x, home.z) > 116)) return home;
   const { map } = landOf(c.land);
   for (const aim of [Math.min(stage.reach, 330), 420, 250, 520, 620]) {
@@ -72,25 +72,26 @@ export function deal(c: Chronicle, rng: RngState): March[] {
   // Strangers come where there are too few rivals to choose from, and now and then all the same.
   const strangers = ids(c).filter(i => i > 0 && !stands(c, i)), wanted = n === 0 ? 2 : Math.max(1, RULES.choices - rivals.length);
   const come = [...strangers.filter(i => !c.nations[i].gone), ...strangers.filter(i => c.nations[i].gone)];
-  let landed = 0;
+  const shores: Spot[] = [];
   for (const i of come) {
-    if (landed >= wanted) break;
-    const s = landing(c, i), p = PEOPLES[c.nations[i].people];
+    if (shores.length >= wanted) break;
+    const s = landing(c, i, shores), p = PEOPLES[c.nations[i].people];
     if (!s) continue;
-    landed++;
+    shores.push(s);
     const back = c.nations[i].gone;
     add(rivals.length ? 1.3 : 2.4, { id: `land-${i}`, title: back ? `${name(i)} comes back` : n === 0 ? `Smoke ${quarter(c, s)}` : `Strangers ${quarter(c, s)}`,
-      text: `${back ? `You thought that they were gone. Now ${name(i)} has settled ${beside(c, s)}` : `${name(i)}, ${n === 0 ? 'your neighbour' : 'a nation'} from ${p.of}, has ${n === 0 ? 'built a first town' : `founded a town of the ${AGES[stage.opens].name}`} ${beside(c, s)}`}. ${n === 0 ? 'The land between you is too small for both.' : 'Meet them before they have a second one.'}`, x: s.x, z: s.z, against: [i] });
+      text: `${back ? `You thought that they were gone. Now ${name(i)} has settled ${beside(c, s)}` : `${name(i)}, ${n === 0 ? 'your neighbour' : 'a nation'} from ${p.of}, has ${n === 0 ? 'built a first town' : `founded a town of the ${AGES[stage.opens].name}`} ${beside(c, s)}`}. ${n === 0 ? 'The land between you is too small for both.' : 'Meet them before they grow.'}`, x: s.x, z: s.z, against: [i] });
   }
   if (n + 1 >= RULES.betray && n + 1 < STAGES.length) for (const i of ids(c)) if (c.nations[i].stance === 'ally' && stands(c, i)) {
     const s = seatOf(c, i)!;
     add(1.2 - far(s) * 0.5, { id: `break-${i}`, title: `Turn on ${name(i)}`, text: `Your ally trusts you, and ${towered(s)}. Nobody will call it noble.`, x: s.x, z: s.z, against: [i] });
   }
   if (n === STAGES.length - 1 && rivals.length) {
-    // The last match is about everything. Against one strong rival or against all of them, and never against somebody small.
+    // The last match is about everything, so no smaller reason stands beside it. Against one strong rival or against all of them, and never against somebody small.
     const by = [...rivals].sort((a, b) => weight(c, b) - weight(c, a)).slice(0, stage.rivals), top = seatOf(c, by[0])!;
     if (by.length > 1) add(20, { id: `last-${by.join('-')}`, title: 'One land', text: `${capital(listed(by.map(name)))} ${by.length > 2 ? 'have all' : 'have'} joined against you. Whoever wins this war keeps everything that lies under it.`, x: top.x, z: top.z, against: by });
     add(19, { id: `last-${by[0]}`, title: `The last war with ${name(by[0])}`, text: `${towered(top)}. No other rival is as strong, and one of you will write the end of this story.`, x: top.x, z: top.z, against: [by[0]] });
+    if (by.length > 1) return cards.filter(k => kindOf(k) === 'last').sort((a, b) => b.score - a.score).map(({ score: _, ...m }) => m);
   }
 
   cards.sort((a, b) => b.score - a.score);
@@ -98,6 +99,5 @@ export function deal(c: Chronicle, rng: RngState): March[] {
   const alike = (a: Card, b: Card): boolean => kindOf(a) === kindOf(b) && kindOf(a) !== 'land' && kindOf(a) !== 'last' || dist(a.x, a.z, b.x, b.z) < 40 && a.against.join() === b.against.join();
   // First a choice of enemies, then a choice of reasons.
   for (const other of [true, false]) for (const k of cards) if (out.length < 3 && !out.includes(k) && out.every(o => !alike(o, k)) && (!other || out.every(o => o.against.join() !== k.against.join()))) out.push(k);
-  // A nation cannot both ask for help and be marched on.
   return out.map(({ score: _, ...m }) => m);
 }

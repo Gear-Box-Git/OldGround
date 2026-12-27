@@ -12,13 +12,13 @@ import { PEOPLES } from '../sim/data/peoples.ts';
 import { unitAt } from '../sim/data/units.ts';
 import type { Age, MatchConfig, PeopleKind, Setup, TownSetup, UnitKind, World } from '../sim/types.ts';
 import { heightAt } from '../sim/geometry.ts';
-import { learn, raise, settle, wholeGifts } from './growth.ts';
+import { learn, raise, settle, sort, wholeGifts } from './growth.ts';
 import { homeOf, landOf, placeOf, siteFor } from './land.ts';
-import { deal, kindOf, landing, partsOf, seatOf, stands, townsOf, weight } from './marches.ts';
+import { deal, kindOf, partsOf, seatOf, stands, townsOf, weight } from './marches.ts';
 import { remains } from './remains.ts';
 import { RULES, STAGES, type Stage } from './stages.ts';
 import { CHRONICLE_VERSION, MATCHES, type Chronicle, type ChronicleRules, type ChronicleTown, type March, type NationId, type Veteran } from './types.ts';
-import { inside } from './words.ts';
+import { inside, listed } from './words.ts';
 
 const SEATS = 8;
 const PEOPLE: readonly PeopleKind[] = ['oru', 'keth', 'tamsi', 'veyle'];
@@ -60,6 +60,21 @@ function found(c: Chronicle, n: NationId, at: { x: number; z: number }): Chronic
   if (stage.opens > 0) { raise(town, stage.opens, lots(c, 20 + n)); settle(town, nation.people); }
   return town;
 }
+/** Strangers: a first town where the march points, and from the middle of the story on some more round it. */
+function land(c: Chronicle, n: NationId, at: { x: number; z: number }): void {
+  const seat = found(c, n, at);
+  for (let i = 1; i < stageOf(c).landed; i++) another(c, seat, stageOf(c), lots(c, 40 + n * 8 + i));
+}
+/** One more town for a nation, as near to its capital as there is room, or none. */
+function another(c: Chronicle, seat: ChronicleTown, stage: Stage, rng: RngState, since = c.chapters.length + 1): ChronicleTown | null {
+  const { map } = landOf(c.land), s = siteFor(map, seat, 150, [...c.towns, ...c.ruins], null), people = c.nations[seat.nation].people;
+  if (!s) return null;
+  const t: ChronicleTown = { id: c.nextId++, nation: seat.nation, capital: false, since, name: freshName(c, PEOPLES[people].towns), x: s.x, z: s.z, age: 0, layers: [], people: 20 };
+  c.towns.push(t);
+  if (stage.opens > 1) raise(t, (stage.opens - 1) as Age, rng);
+  settle(t, people);
+  return t;
+}
 function freshName(c: Chronicle, names: readonly string[]): string {
   const taken = new Set([...c.towns, ...c.ruins].map(o => o.name));
   for (const of of ['', 'New ', 'Upper ', 'Lower ', 'Far ', 'Little ']) for (const n of names) if (!taken.has(of + n)) return of + n;
@@ -72,7 +87,7 @@ function freshName(c: Chronicle, names: readonly string[]): string {
 function marched(c: Chronicle, march: March): { c: Chronicle; allies: NationId[]; rivals: NationId[] } {
   const now = structuredClone(c), kind = kindOf(march);
   for (const n of march.against) {
-    if (!stands(now, n)) found(now, n, landing(now, n) ?? march);
+    if (!stands(now, n)) land(now, n, march);
     now.nations[n].stance = 'rival';
   }
   const front = { x: march.x, z: march.z }, far = (n: NationId): number => { const s = seatOf(now, n)!; return dist(s.x, s.z, front.x, front.z); };
@@ -169,6 +184,7 @@ function after(chronicle: Chronicle, world: World, now: number): Chronicle {
   const { c, allies, rivals } = marched(chronicle, march), won = world.outcome?.team === world.players[0].team, how = world.outcome?.how ?? 'conquest';
   const seatId = seatOf(c, 0)!.id, lines: { text: string; weight: number }[] = [], tell = (weight: number, text: string): void => { lines.push({ text, weight }); };
   const name = (n: NationId): string => (n === 0 ? 'you' : c.nations[n].name), left = remains(world);
+  const founded: string[] = [], fallen: string[] = [], taken = new Map<string, string[]>();
   const oldTown = new Map(c.towns.map(t => [t.name, t])), oldRuin = new Map(c.ruins.map(r => [r.name, r])), stage = stageOf(chronicle), next = STAGES[no];
 
   // Towns.
@@ -179,16 +195,26 @@ function after(chronicle: Chronicle, world: World, now: number): Chronicle {
     if (moved) out.taken = { from: was.nation, match: no }; else if (was?.taken) out.taken = was.taken;
     // A town that only stood by because its nation had too many is no less theirs.
     if (free && (!was || moved || was.free || led.has(was.id))) out.free = true;
-    if (owner === 0 && !was) tell(ruin ? 6 : 3, ruin ? `You settled the ruin of ${t.name}${wholeGifts(ruin.layers) ? `, and ${inside(ruin.layers)} ${wholeGifts(ruin.layers) === 1 ? 'is' : 'are'} yours` : ''}.` : `You founded ${t.name}.`);
+    if (owner === 0 && !was && !ruin) founded.push(t.name);
+    if (owner === 0 && ruin) tell(6, `You settled the ruin of ${t.name}${wholeGifts(ruin.layers) ? `, and ${inside(ruin.layers)} ${wholeGifts(ruin.layers) === 1 ? 'is' : 'are'} yours` : ''}.`);
     // The seat of the player comes back, and has a line of its own.
-    if (moved && !free && was.id !== seatId) tell(was.capital ? 9 : 7, `${owner === 0 ? 'You' : name(owner)} took ${t.name}${t.name === name(was.nation) ? '' : ` from ${name(was.nation)}`}.`);
+    if (moved && !free && was.id !== seatId) {
+      const key = `${owner} ${was.nation}`, list = taken.get(key) ?? [];
+      taken.set(key, was.capital ? [t.name, ...list] : [...list, t.name]);
+    }
     return out;
   });
   const ruins = left.ruins.map(r => {
     const was = oldRuin.get(r.name), town = was ? undefined : oldTown.get(r.name);
-    if (town && town.id !== seatId) tell(8, `${r.name} fell and was left empty.`);
+    if (town && town.id !== seatId) fallen.push(r.name);
     return { ...r, id: was?.id ?? town?.id ?? c.nextId++, was: was ? was.was : r.was, fell: was ? was.fell : no };
   });
+  if (founded.length) tell(3, `You founded ${listed(founded)}.`);
+  if (fallen.length) tell(8, `${listed(fallen)} fell and ${fallen.length > 1 ? 'were' : 'was'} left empty.`);
+  for (const [key, list] of taken) {
+    const [by, from] = key.split(' ').map(Number);
+    tell(by === 0 || from === 0 ? 9 : 5, `${by === 0 ? 'You' : name(by)} took ${listed(list)}${list.length === 1 && list[0] === name(from) ? '' : ` from ${name(from)}`}.`);
+  }
   const roads = left.roads.map(r => ({ a: towns[r.a].id, b: towns[r.b].id, way: r.way, lanes: r.lanes }));
   // Roads between towns that had no part in the match are still there, unless one of the two has fallen or changed hands.
   const kept = (id: number): number | undefined => { const now = towns.find(t => t.id === id); return now && now.nation === c.towns.find(t => t.id === id)?.nation ? now.nation : undefined; };
@@ -265,17 +291,14 @@ function quietYears(c: Chronicle, next: Stage, rng: RngState, tell: (weight: num
     // Nobody falls behind the player by much. A beaten rival has one more town by the next match, never a whole land.
     const own = townsOf(c, i).filter(t => !t.free);
     if (i > 0 && own.length < wanted) {
-      const s = siteFor(map, seat, 150, [...c.towns, ...c.ruins], null);
-      if (s) {
-        const t: ChronicleTown = { id: c.nextId++, nation: i, capital: false, since: c.chapters.length + 2, name: freshName(c, PEOPLES[n.people].towns), x: s.x, z: s.z, age: 0, layers: [], people: 20 };
-        c.towns.push(t); own.push(t);
-        tell(3, `${n.name} founded ${t.name}.`);
-      }
+      const t = another(c, seat, next, rng, c.chapters.length + 2);
+      if (t) tell(3, `${n.name} founded ${t.name}.`);
     }
     for (const t of townsOf(c, i)) {
       const to = (t === seat ? next.opens : Math.max(0, next.opens - 1)) as Age, was = t.age;
+      sort(t);
       if (t.age < to) raise(t, to, rng);
-      if (t.baseHeight === undefined && c.towns.includes(t)) t.baseHeight = Math.max(map.waterLevel + 2, heightAt(map, t.x, t.z));
+      if (t.baseHeight === undefined) t.baseHeight = Math.max(map.waterLevel + 2, heightAt(map, t.x, t.z));
       settle(t, t.folk ?? n.people);
       if (i === 0 && t === seat && t.age > was) tell(4, `In the quiet years ${t.name} came into the ${AGES[t.age].name}.`);
     }

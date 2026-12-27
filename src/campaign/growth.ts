@@ -24,6 +24,7 @@ export const wholeGifts = (layers: readonly Layer[]): number => layers.reduce((n
 /**
  * Brings a town up to an age. Each age it goes through on the way buries three of the
  * buildings that stand there, as a Turning does, and by lot where fewer than three stand.
+ * Nobody looked after it, so one of the three is broken, as in every old mound.
  */
 export function raise(town: ChronicleTown, to: Age, rng: RngState): void {
   town.plots = [...town.plots ?? []];
@@ -38,11 +39,17 @@ export function raise(town: ChronicleTown, to: Age, rng: RngState): void {
       const left = GIFT_KINDS.filter(k => !buried.some(b => b.kind === k));
       buried.push({ kind: left[randInt(rng, left.length)], broken: false, studied: false });
     }
+    buried[randInt(rng, buried.length)].broken = true;
     // Two buryings of one age share a layer.
     const same = town.layers.find(l => l.age === town.age);
     if (same) same.buried.push(...buried); else town.layers.push({ age: town.age, buried });
     town.age = (town.age + 1) as Age;
   }
+}
+
+/** Gifts that were carried off and stacked under a capital do not all keep: each layer has room for so many. The broken ones go first. */
+export function sort(town: ChronicleTown): void {
+  for (const l of town.layers) while (l.buried.length > RULES.room) { const bad = l.buried.findIndex(b => b.broken); l.buried.splice(bad >= 0 ? bad : l.buried.length - 1, 1); }
 }
 
 /** Puts up what is missing, and fills the houses. */

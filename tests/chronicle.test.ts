@@ -78,8 +78,8 @@ test('a lost war costs gifts and towns, but the capital is yours again', () => {
   const seat = c.towns.find(t => t.nation === 0 && t.capital)!, n = rules.after(c, played(c, 0, fall), 2), now = n.towns.find(t => t.id === seat.id)!;
   expect(now).toMatchObject({ nation: 0, capital: true, name: seat.name });
   expect(now.taken).toBeUndefined();
-  // One gift is lost, and the quiet years bury three more.
-  expect(wholeGifts(now.layers)).toBe(wholeGifts(seat.layers) - 1 + 3);
+  // One gift is lost, and of the three that the quiet years bury two stay whole.
+  expect(wholeGifts(now.layers)).toBe(wholeGifts(seat.layers) - 1 + 2);
   expect(n.chapters[1].lines.join(' ')).toContain(`emptied ${seat.name}`);
   expect(n.marches.length).toBeGreaterThan(1);
 });
