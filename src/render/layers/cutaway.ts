@@ -7,12 +7,15 @@ import type { BuriedBuilding } from '../../sim/types.ts';
 import { DRAWN_LAYER, drawnVersion, groundAt, layersSeen, risen, rising } from '../ground.ts';
 import { Kit, TEAM } from '../kit.ts';
 import { landMaterial, landUniforms } from '../materials.ts';
+import { wagon } from '../models/ages/heights.ts';
 import { LAND, LAYER_COLOURS, STUFF as S, TEAMS } from '../palette.ts';
 import type { Layer, View } from '../view.ts';
 import { SOIL_STEPS, soilColumn } from './terrain.ts';
 
 /** How far south of the hall the cut runs: just in front of the buildings on their plots. */
 export const CUT_AHEAD = 22.2;
+/** The same for this town. A ring of wagons stays whole, and the ground is cut open in front of it. */
+export const cutAhead = (t: Pick<Town, 'wagons'>): number => (t.wagons ? 38 : CUT_AHEAD);
 /** Where the cut starts from when it opens, further south. */
 const SWEEP = 46;
 export const ROOM = { wide: 10.4, high: 3.5, deep: 2.6 } as const;
@@ -20,16 +23,20 @@ export const ROOM = { wide: 10.4, high: 3.5, deep: 2.6 } as const;
 const PLACE = { wide: 9.4, high: 2.1 } as const;
 
 /** A captured town's rooms are carried home, so a layer can hold more than three. They are drawn smaller to fit. */
-const roomScale = (t: Town, layer: number): number => (layer >= t.layers.length ? 1 : Math.min(1, 3 / Math.max(1, t.layers[layer].buried.length)));
+/** Wagons stand in one row in front of the camp: one for each gift, then three that wait for the next. */
+const inRow = (t: Town, layer: number, slot: number): { at: number; many: number; scale: number } => { let at = slot, many = 3; t.layers.forEach((l, i) => { if (i < layer) at += l.buried.length; many += l.buried.length; }); return { at, many, scale: Math.min(1, 10 / many) }; };
+const WAGON_ROW = 8.6;
+const roomScale = (t: Town, layer: number): number => (t.wagons ? inRow(t, layer, 0).scale * 0.8 : layer >= t.layers.length ? 1 : Math.min(1, 3 / Math.max(1, t.layers[layer].buried.length)));
 /** Middle of the floor of a buried room on the face of the cut, for labels, scholars and tunnels too. The layer after the last is the ground under the living town. */
 export function roomPosition(t: Town, layer: number, slot: number): { x: number; y: number; z: number } {
+  if (t.wagons) { const { at, many, scale } = inRow(t, layer, slot); return { x: t.x + (at - (many - 1) / 2) * WAGON_ROW * scale, y: t.baseHeight + 0.2 + 1.5 * scale, z: t.z + cutAhead(t) }; }
   const own = layer >= t.layers.length, k = roomScale(t, layer), many = own ? 3 : Math.max(3, t.layers[layer].buried.length);
-  return { x: t.x + (slot - (many - 1) / 2) * 14.2 * k + (own ? 0 : layer % 2 ? 1.6 : -1.6), y: t.baseHeight + layer * DRAWN_LAYER + (own ? 0.55 : 0.85), z: t.z + CUT_AHEAD };
+  return { x: t.x + (slot - (many - 1) / 2) * 14.2 * k + (own ? 0 : layer % 2 ? 1.6 : -1.6), y: t.baseHeight + (layer + (t.steps ?? 0)) * DRAWN_LAYER + (own ? 0.55 : 0.85), z: t.z + cutAhead(t) };
 }
 /** Height of a room, so a name can stand above it. */
-export const roomHeight = (t: Town, layer: number): number => (layer >= t.layers.length ? PLACE.high : ROOM.high * roomScale(t, layer));
+export const roomHeight = (t: Town, layer: number): number => (t.wagons ? 3.2 * inRow(t, layer, 0).scale : layer >= t.layers.length ? PLACE.high : ROOM.high * roomScale(t, layer));
 /** Whether the cut has reached the rooms of a town, so names can appear on them. */
-export const cutReached = (t: Town): boolean => landUniforms.uCut.value < t.z + CUT_AHEAD + SWEEP * 0.1;
+export const cutReached = (t: Town): boolean => landUniforms.uCut.value < t.z + cutAhead(t) + SWEEP * 0.1;
 
 type RGB = [number, number, number];
 const rgb = (h: number): RGB => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
@@ -92,7 +99,7 @@ export class CutawayLayer implements Layer {
     if (this.open > 0.995) this.open = 1;
     if (!t || (view.cutTown === null && this.open < 0.03)) { landUniforms.uCut.value = 1e6; this.root.visible = false; this.town = -1; this.open = 0; return; }
     this.root.visible = true;
-    const z = Math.min(mapWidth(world.map) - 0.05, t.z + CUT_AHEAD + (1 - this.open) * SWEEP), up = risen(world.map, t.id);
+    const z = Math.min(mapWidth(world.map) - 0.05, t.z + cutAhead(t) + (1 - this.open) * SWEEP), up = risen(world.map, t.id);
     landUniforms.uCut.value = z;
 
     const layers = t.layers.slice(0, layersSeen(world.map, t)), rooms = `${t.id}|${t.owner}|${JSON.stringify(layers)}`;
@@ -101,11 +108,13 @@ export class CutawayLayer implements Layer {
       if (this.rooms) { this.root.remove(this.rooms); this.rooms.geometry.dispose(); }
       const k = new Kit(t.id * 31 + 7);
       k.vary = 0.06;
-      layers.forEach((layer, i) => layer.buried.forEach((b, slot) => { const p = roomPosition(t, i, slot); k.group({ x: p.x - t.x, y: p.y, z: 0 }, () => room(k, layer.age, b, slot), roomScale(t, i)); }));
+      layers.forEach((layer, i) => layer.buried.forEach((b, slot) => { const p = roomPosition(t, i, slot); k.group({ x: p.x - t.x, y: p.y, z: 0 }, () => (t.wagons ? loaded(k, b) : room(k, layer.age, b, slot)), roomScale(t, i)); }));
+      if (t.wagons) for (let i = 0; i < 3; i++) { const p = roomPosition(t, layers.length, i); k.group({ x: p.x - t.x, y: p.y, z: 0 }, () => loaded(k, null), roomScale(t, layers.length)); }
       this.rooms = new THREE.Mesh(k.geometry(), this.inside[t.owner]);
       this.root.add(this.rooms);
     }
-    this.rooms!.position.set(t.x, 0, z + 0.08);
+    // Wagons stand on the grass, a little behind the edge of the cut.
+    this.rooms!.position.set(t.x, 0, z + (t.wagons ? -2.6 : 0.08));
     // Rooms lie in the mound: hide them until the cut is through its slope, and while the newest is still being covered.
     this.rooms!.visible = up >= 1 ? this.open > 0.6 : this.open > 0.6 && up > 0.5;
 
@@ -130,8 +139,8 @@ export class CutawayLayer implements Layer {
 
   /** The face of the cut, from the grass down to the bottom of the model. */
   private cut(world: World, t: Town, z: number, holes: boolean): THREE.BufferGeometry {
-    const map = world.map, width = mapWidth(map), f = new Face(z), foot = moundFoot(stepsOf(t)), layers = t.layers.slice(0, layersSeen(map, t)), n = layers.length, base = t.baseHeight;
-    const rooms = holes ? layers.flatMap((l, i) => l.buried.map((_, s) => { const p = roomPosition(t, i, s), w = ROOM.wide / 2 * roomScale(t, i); return { layer: i, x0: p.x - w, x1: p.x + w, y0: p.y, y1: p.y + roomHeight(t, i) }; })) : [];
+    const map = world.map, width = mapWidth(map), f = new Face(z), foot = moundFoot(stepsOf(t)), layers = t.layers.slice(0, layersSeen(map, t)), n = t.wagons ? 0 : layers.length, base = t.baseHeight + (t.steps ?? 0) * DRAWN_LAYER;
+    const rooms = holes && !t.wagons ? layers.flatMap((l, i) => l.buried.map((_, s) => { const p = roomPosition(t, i, s), w = ROOM.wide / 2 * roomScale(t, i); return { layer: i, x0: p.x - w, x1: p.x + w, y0: p.y, y1: p.y + roomHeight(t, i) }; })) : [];
     const xs = new Set<number>([0, width]);
     for (let x = 2; x < width; x += 2) xs.add(x);
     for (let x = Math.ceil(t.x - foot - 5); x <= t.x + foot + 5; x += 0.5) if (x > 0 && x < width) xs.add(x);
@@ -139,7 +148,7 @@ export class CutawayLayer implements Layer {
     const line = [...xs].sort((a, b) => a - b), colours = [...layers.map(l => rgb(LAYER_COLOURS[l.age])), rgb(LAYER_COLOURS[t.age])];
     const wave = (x: number, i: number): number => (i <= 0 ? 0 : Math.sin(x / 6.3 + i * 2.1) * 0.24 + Math.sin(x / 2.3 + i) * 0.07);
     const column = (x: number) => {
-      const top = groundAt(map, x, z) + 0.06, d = Math.hypot(x - t.x, z - t.z), mound = d < foot + 5, soil: [number, RGB][] = [];
+      const top = groundAt(map, x, z) + 0.06, d = Math.hypot(x - t.x, z - t.z), mound = !t.wagons && d < foot + 5, soil: [number, RGB][] = [];
       // The old ground: flat under the mound, and the land as it lies beyond its foot.
       const low = Math.min(top, base), old = low + (top - low) * smoothstep(foot - 1, foot + 5, d);
       soilColumn(old - 0.2, x, (y, c) => soil.push([y, c]));
@@ -202,6 +211,14 @@ function room(k: Kit, age: number, b: BuriedBuilding, slot: number): void {
 const jar = (k: Kit, x: number, z: number, s: number): void => {
   k.drum(0.26 * s, 0.46 * s, 0.6 * s, 9, S.clay, { x, y: 0.05, z }).drum(0.46 * s, 0.24 * s, 0.5 * s, 9, S.clay, { x, y: 0.65 * s + 0.05, z }).drum(0.24 * s, 0.32 * s, 0.16 * s, 9, [S.clay, S.ember], { x, y: 1.15 * s + 0.05, z });
 };
+
+/** A gift on its wagon, or an empty wagon. (0, 0, 0) is the middle of its bed. */
+function loaded(k: Kit, b: BuriedBuilding | null): void {
+  k.group({ y: -1.62 }, () => wagon(k, true), 1.15);
+  if (!b) return;
+  if (b.broken) { for (let n = 0; n < 5; n++) k.ball(0.4, S.boulder, { x: n - 2, y: 0.3, z: (n % 2) * 0.6 - 0.3, ry: n }, 0.8, 3, 0.15); return; }
+  k.group({ x: -1.7, y: 0.1, z: 1 }, () => relic(k, b.kind), 0.82);
+}
 
 /** What each room was, told by the things in it. They fill its right-hand side. */
 function relic(k: Kit, kind: string): void {

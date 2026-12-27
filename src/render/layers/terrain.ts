@@ -70,10 +70,11 @@ export class TerrainLayer implements Layer {
   }
 
   /** Takes note of a mound as it is now, and draws it. `rising` starts the ground moving from how it was. */
-  private learn(t: Pick<Town, 'id' | 'x' | 'z' | 'baseHeight' | 'layers' | 'wagons'>, rising: boolean): void {
+  private learn(t: Pick<Town, 'id' | 'x' | 'z' | 'baseHeight' | 'layers' | 'wagons' | 'steps'>, rising: boolean, lifts = false): void {
     const { map, tick } = this.world, layers = stepsOf(t), had = moundsOf(map).find(m => m.id === t.id);
+    if (had && (had.x !== t.x || had.z !== t.z)) this.forget(had);
     const move = rising && had !== undefined && had.layers < layers;
-    const m: Mound = { id: t.id, x: t.x, z: t.z, base: t.baseHeight, layers, from: move ? had.layers : layers, since: tick, risen: move ? 0 : 1 };
+    const m: Mound = { id: t.id, x: t.x, z: t.z, base: t.baseHeight, layers, from: move ? had.layers : layers, since: tick, risen: move ? 0 : 1, ...(t.wagons && { flat: true }), ...(t.steps && { rocky: true }), ...(move && lifts && { lifts }) };
     // People who settle on a ruin level it: from then on it lies as low as the rules say.
     if (this.world.towns.some(o => o.id === t.id)) for (const o of [...moundsOf(map)]) if (upon(m, o, o.layers) && !this.world.towns.some(l => l.id === o.id)) this.forget(o);
     setMound(map, m);
@@ -160,8 +161,10 @@ export class TerrainLayer implements Layer {
         const foot = moundFoot(m.layers), d = Math.hypot(x - m.x, z - m.z);
         if (d > foot + 9) continue;
         // Trodden earth on top and on the ledges, damper earth on the slopes between them.
-        mix(P.dirt, 1 - smoothstep(foot - 5, foot + 7, d + patch * 9));
-        if (d > TOWN_RADIUS && d < foot) mix(P.dirtDark, smoothstep(0.7, 1.7, steep) * 0.75);
+        // Under wagons the grass only gets trodden: bare in the ring's middle and round its rim.
+        if (m.rocky) { mix(P.dirt, 1 - smoothstep(TOWN_RADIUS + 1, TOWN_RADIUS + 7, d + patch * 9)); if (d < foot) mix(P.rock, smoothstep(0.55, 1.3, steep) * 0.9 * smoothstep(TOWN_RADIUS - 2, TOWN_RADIUS + 3, d)); }
+        else mix(P.dirt, (1 - smoothstep(foot - 5, foot + 7, d + patch * 9)) * (m.flat ? 0.5 + fine * 0.3 : 1));
+        if (!m.rocky && d > TOWN_RADIUS && d < foot) mix(P.dirtDark, smoothstep(0.7, 1.7, steep) * 0.75);
         if (d < foot) bump *= d < TOWN_RADIUS ? 0.12 : 0.6;
       }
       for (let k = 0; k < 3; k++) col[i + k] = c[k] * (1 + fine * 0.07);
@@ -221,7 +224,7 @@ export class TerrainLayer implements Layer {
     let edge = false;
     for (const e of events) if (e.type === 'terrain-changed') {
       const here = (t: { x: number; z: number }): boolean => Math.hypot(t.x - e.x, t.z - e.z) < 1;
-      for (const t of this.world.towns) if (here(t)) this.learn(t, events.some(o => o.type === 'turning-finished' && o.townId === t.id));
+      for (const t of this.world.towns) if (here(t)) this.learn(t, events.some(o => (o.type === 'turning-finished' || o.type === 'town-raised') && o.townId === t.id), events.some(o => o.type === 'town-raised' && o.townId === t.id));
       // After the towns, because a town may have just been founded on it.
       for (const r of this.world.ruins) if (here(r) && !this.settled(r)) this.learn(r, false);
       const c = (v: number): number => Math.min(this.n, Math.max(0, v));
@@ -236,6 +239,8 @@ export class TerrainLayer implements Layer {
     // A town that is gone leaves a ruin with a mound of its own.
     // A town that is gone stays in the picture until we have seen the place again.
     const { world, me } = view;
+    // Wagons that have left leave grass behind, for those who see the place.
+    for (const m of [...moundsOf(map)]) if (m.flat && sightAt(world, me, m.x, m.z) === 2 && world.towns.some(t => t.id === m.id && (t.x !== m.x || t.z !== m.z))) this.forget(m);
     for (const m of [...moundsOf(map)]) if (sightAt(world, me, m.x, m.z) === 2 && !world.towns.some(t => t.id === m.id) && !world.ruins.some(r => r.id === m.id)) this.forget(m);
     for (const r of world.ruins) if (!this.patches.has(r.id) && sightAt(world, me, r.x, r.z) === 2 && !this.settled(r)) this.learn(r, false);
     const moving = moundsOf(map).filter(m => m.risen < 1);

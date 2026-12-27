@@ -21,7 +21,7 @@ export const tradeLost = (world: World, a: PlayerId, b: PlayerId): boolean => wo
 export const promisedUntil = (p: Pact): number => p.since + seconds(PACTS.promise);
 export const isEarly = (world: World, p: Pact): boolean => world.tick < promisedUntil(p);
 /** Nobody can talk to a nation whose towns they have never seen. */
-export const hasMet = (world: World, player: PlayerId, other: PlayerId): boolean => world.towns.some(t => t.owner === other && world.players[player].known.includes(t.id));
+export const hasMet = (world: World, player: PlayerId, other: PlayerId): boolean => world.players[player].met?.includes(other) === true || world.towns.some(t => t.owner === other && world.players[player].known.includes(t.id));
 const waiting = (world: World, from: PlayerId, to: PlayerId, kind: PactKind): Offer | undefined => world.offers.find(o => o.from === from && o.to === to && o.kind === kind && !o.refused);
 const left = (world: World, tick: number): number => Math.ceil((tick - world.tick) / TICKS_PER_SECOND);
 

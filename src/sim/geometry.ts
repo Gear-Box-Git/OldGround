@@ -42,8 +42,8 @@ export function heightAt(map: MapState, x: number, z: number): number {
 
 export const isWater = (map: MapState, x: number, z: number): boolean => map.ground[cellOf(map, x, z)] === Ground.Water;
 
-/** Buried layers that raise the ground under a town. A town of wagons carries its layers, so it stands on level ground. */
-export const stepsOf = (town: Pick<Town, 'layers' | 'wagons'>): number => (town.wagons ? 0 : town.layers.length);
+/** Steps up to a town: its buried layers, and those that Keth cut into the slope below them. A town of wagons carries its layers, so it stands on level ground. */
+export const stepsOf = (town: Pick<Town, 'layers' | 'wagons' | 'steps'>): number => (town.wagons ? 0 : town.layers.length + (town.steps ?? 0));
 
 export const moundHeight = (layers: number): number => layers * LAYER_HEIGHT;
 export const moundFoot = (layers: number): number => TOWN_RADIUS + 4 + layers * LAYER_SLOPE;

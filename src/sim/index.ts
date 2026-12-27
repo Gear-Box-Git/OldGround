@@ -13,9 +13,20 @@ import { handlerFor, SYSTEMS } from './systems/index.ts';
 import { makeContext, NOT_YET, type SimContext } from './systems/system.ts';
 import { heightAt, shapeMound, stepsOf } from './geometry.ts';
 import { validateCommand } from './validate.ts';
-import { RARES, type MatchConfig, type World } from './types.ts';
+import { RARES, type MapState, type MatchConfig, type Ruin, type World } from './types.ts';
 
-export const WORLD_VERSION = 4;
+export const WORLD_VERSION = 5;
+
+/** The land of a match before anyone lives there: what `createWorld` starts from, and what the setup shows. */
+export function landFor(config: MatchConfig, takeId: () => number): { map: MapState; ruins: Ruin[] } {
+  // A campaign brings its own ruins. Oil is of no use before engines, nor amber with only one rival. Those who buy gifts out of ruins need some.
+  const { map, ruins } = generateLand(config.map, config.players.length, config.seed, takeId, {
+    finds: config.scouts, ruins: config.ruins ? 0 : config.peoples && config.players.some(p => PEOPLES[p.people].buysGifts) ? 2 : undefined,
+    rares: RARES.filter(r => (r === 'oil' ? config.maxAge >= 4 : r !== 'amber' || new Set(config.players.map(p => p.team)).size > 2)),
+  });
+  if (config.peoples) shapeHomes(map, config.players.map(p => p.people), config.seed, ruins, takeId);
+  return { map, ruins };
+}
 
 export function createWorld(config: MatchConfig): World {
   const n = config.players.length;
@@ -25,13 +36,7 @@ export function createWorld(config: MatchConfig): World {
     map: undefined as never, land: new Uint8Array(0), players: [], towns: [], ruins: [], lookouts: [], depots: [],
     landmarks: [], roads: [], carts: [], companies: [], tunnels: [], pathQueue: [], pacts: [], offers: [], clocks: [], outcome: null,
   };
-  // A campaign brings its own ruins. Oil is of no use before engines, nor amber with only one rival. Those who buy gifts out of ruins need some.
-  const { map, ruins } = generateLand(config.map, n, config.seed, () => world.nextId++, {
-    finds: config.scouts, ruins: config.ruins ? 0 : config.peoples && config.players.some(p => PEOPLES[p.people].buysGifts) ? 2 : undefined,
-    rares: RARES.filter(r => (r === 'oil' ? config.maxAge >= 4 : r !== 'amber' || new Set(config.players.map(p => p.team)).size > 2)),
-  });
-  world.map = map; world.ruins = ruins;
-  if (config.peoples) shapeHomes(map, config.players.map(p => p.people), config.seed, ruins, () => world.nextId++);
+  Object.assign(world, landFor(config, () => world.nextId++));
   const cells = world.map.size * world.map.size;
   world.land = new Uint8Array(cells);
   world.players = config.players.map(({ setup, ...p }, id) => ({
@@ -47,6 +52,7 @@ export function createWorld(config: MatchConfig): World {
   world.players.forEach((p, i) => {
     const s = world.map.starts[i], setup = config.players[i].setup, c = setup?.capital;
     const town = addTown(world, p.id, s.x, s.z, true, c?.people ?? BALANCE.start.people);
+    if (town.wagons) town.seat = p.id;
     if (c?.name) town.name = c.name;
     if (c?.layers) { town.layers = structuredClone(c.layers); shapeMound(world.map, town.x, town.z, town.baseHeight, stepsOf(town)); }
     if (c?.age) { town.age = c.age; town.walls = fullWalls(c.age); }

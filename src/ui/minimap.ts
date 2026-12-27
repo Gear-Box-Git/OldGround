@@ -1,7 +1,7 @@
 /** The small map: land, borders, towns, armies and what the camera sees. */
 import { CELL, mapWidth } from '../sim/geometry.ts';
 import { Ground, RARES } from '../sim/types.ts';
-import { knownLookouts, knownTowns, knowsDeposit, knowsRuin, visibleCompanies } from '../sim/view.ts';
+import { knownLookouts, knownTowns, landFor, knowsDeposit, knowsRuin, visibleCompanies } from '../sim/view.ts';
 import { TEAMS } from '../render/palette.ts';
 import { el } from './dom.ts';
 import type { NewsPanel } from './news.ts';
@@ -31,10 +31,10 @@ export class MinimapPanel implements Panel {
 
   update(game: Game): void {
     if (this.at++ % 3) return;
-    const { world, me } = game, n = world.map.size, g = this.small.getContext('2d')!, img = g.createImageData(n, n), sight = world.players[me].sight;
+    const { world, me } = game, n = world.map.size, g = this.small.getContext('2d')!, img = g.createImageData(n, n), sight = world.players[me].sight, land = landFor(world, me);
     for (let i = 0; i < n * n; i++) {
       let r = 150, v = 160, b = 84;
-      const t = world.map.ground[i], o = world.land[i];
+      const t = world.map.ground[i], o = land[i];
       if (t === Ground.Water) { r = 76; v = 166; b = 178; } else if (t === Ground.Forest) { r = 118; v = 138; b = 66; } else if (t === Ground.Rock) { r = 160; v = 150; b = 122; }
       if (o && t !== Ground.Water && (o - 1 === me || sight[i])) { const c = TEAMS[o - 1].cloth; r = r * 0.35 + (c >> 16) * 0.65; v = v * 0.35 + ((c >> 8) & 255) * 0.65; b = b * 0.35 + (c & 255) * 0.65; }
       const k = sight[i] === 2 ? 1 : sight[i] === 1 ? 0.78 : 0.45;

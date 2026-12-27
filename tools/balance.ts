@@ -8,7 +8,7 @@
  *
  * --levels sets how good each seat is. The seats swap every other match, and the report says how often the first level wins.
  * --ages is the last age of the match: 2 for the short one, 6 for all seven.
- * --peoples plays each people by its own rules, and says how often each wins. They take turns on the seats. `all` lets every people meet every other.
+ * --peoples plays each people by its own rules, and says how often each wins. They take turns on the seats. `all` lets every people meet every other. 'plain' in place of a people is one without rules of its own.
  * --gifts puts three gifts drawn by lot into each side's first Turning, whatever the computer buried. That measures what the
  * gifts are worth, not which ones the computer likes.
  * --favour gives one side a landmark for nothing as soon as it reaches the age of it, each landmark in turn. Whoever leads builds the
@@ -21,6 +21,7 @@ import { fork } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Match, quickMatch } from '../src/app/match.ts';
+import { PEOPLES } from '../src/sim/data/peoples.ts';
 import { FORKS, openForks } from '../src/sim/data/ideas.ts';
 import { hash2 } from '../src/sim/core/rng.ts';
 import { GIFT_KINDS, GOODS, type Age, type GiftKind, type Goods, type MapKind, type PeopleKind } from '../src/sim/types.ts';
@@ -60,19 +61,28 @@ interface Report {
   sea: { docks: number; boats: number; gifts: number; shut: number; sunk: number }[];
   /** The landmark one seat was given, and whether it got far enough to get it. */
   favour: { kind: LandmarkKind; seat: number; had: boolean } | null;
+  /** Each player's towns that set out on their wagons, and gifts taken off them on the road. */
+  treks: { moves: number; robbed: number }[];
   /** Every idea that was chosen, and what became of landmarks: finished, lost to a faster rival, burnt. */
   ideas: { idea: string; owner: number }[]; landmarks: { kind: string; end: 'done' | 'late' | 'burnt'; owner: number; at: number }[];
 }
 type Level = 'easy' | 'fair' | 'hard';
 interface Job { seed: number; minutes: number; map: MapKind; levels: Level[]; lots: boolean; ages: Age; peoples: PeopleKind[] | null; players: number; teams: boolean; favour: { kind: LandmarkKind; seat: number } | null }
 
+/** What `plain` stands for: a people that is not in the match, on its own land and without its rules. */
+function plainFor(asked: string[]): PeopleKind {
+  const as = asked.includes('tamsi') ? 'veyle' : 'tamsi', { name, of, way, towns } = PEOPLES[as];
+  PEOPLES[as] = { name, of, way, towns, effects: {} };
+  return as;
+}
+
 function play({ seed, minutes, map, levels, lots, ages, peoples, players, teams, favour }: Job): Report {
   const config = quickMatch(seed, { map, maxAge: ages, scouts: true });
   if (peoples) config.peoples = true;
   const [a, b] = config.players;
-  config.players = Array.from({ length: players }, (_, i) => ({ ...(i % 2 ? b : a), name: `Seat ${i + 1}`, team: teams ? i % 2 : i, controller: 'computer', difficulty: levels[i % levels.length], ...(peoples && { people: peoples[i] }) }));
+  config.players = Array.from({ length: players }, (_, i) => ({ ...(i % 2 ? b : a), name: `Seat ${i + 1}`, team: teams ? i % 2 : i, controller: 'computer', difficulty: levels[i % levels.length], ...(peoples && { people: (peoples[i] as string) === 'plain' ? plainFor(peoples) : peoples[i] }) }));
   const match = new Match(config), w = match.world, seats = config.players, none = (): number[] => seats.map(() => -1), now = (): number => w.tick / 600;
-  const r: Report = { seed, length: minutes, winner: -1, how: 'no winner', bronze: none(), road: none(), second: none(), folk: seats.map(p => p.people), ages: seats.map(() => []), clocks: [], teams, outs: [], broken: 0, tunnels: 0, pacts: 0, taken: 0, land: [], blood: -1, capitalFell: -1, comeback: null, gifts: seats.map(() => []), marks: [], cartsSent: 0, cartsLost: 0, lanes: 0, hungry: 0, full: 0, ideas: [], landmarks: [], favour: favour && { ...favour, had: false }, sea: seats.map(() => ({ docks: 0, boats: 0, gifts: 0, shut: 0, sunk: 0 })) };
+  const r: Report = { seed, length: minutes, winner: -1, how: 'no winner', bronze: none(), road: none(), second: none(), folk: peoples ?? seats.map(p => p.people), ages: seats.map(() => []), clocks: [], teams, outs: [], broken: 0, tunnels: 0, pacts: 0, taken: 0, land: [], blood: -1, capitalFell: -1, comeback: null, gifts: seats.map(() => []), marks: [], cartsSent: 0, cartsLost: 0, lanes: 0, hungry: 0, full: 0, ideas: [], landmarks: [], favour: favour && { ...favour, had: false }, treks: seats.map(() => ({ moves: 0, robbed: 0 })), sea: seats.map(() => ({ docks: 0, boats: 0, gifts: 0, shut: 0, sunk: 0 })) };
   let capitals = w.towns.map(t => t.id), firstLoser = -1, roadSeconds = 0, fullSeconds = 0;
   const first = [...capitals], turnings = seats.map(() => 0);
   while (w.tick < minutes * 600 && !w.outcome) {
@@ -98,6 +108,7 @@ function play({ seed, minutes, map, levels, lots, ages, peoples, players, teams,
       else if (e.type === 'cart-lost') { r.cartsLost++; r.cartsSent++; if (e.ship) r.sea[e.owner].sunk++; }
       else if (e.type === 'gift-landed') r.sea[w.towns.find(t => t.id === e.townId)!.owner].gifts++;
       else if (e.type === 'mustered') { const c = w.companies.find(c => c.id === e.companyId); if (c?.kind === 'ships') r.sea[c.owner].boats++; }
+      else if (e.type === 'town-moving' || e.type === 'wagon-robbed') { const t = w.towns.find(t => t.id === e.townId); if (t) r.treks[t.owner][e.type === 'town-moving' ? 'moves' : 'robbed']++; }
       else if (e.type === 'lane-finished') r.lanes++;
       else if (e.type === 'gift-lost') r.broken++;
       else if (e.type === 'tunnel-started') r.tunnels++;
@@ -126,7 +137,7 @@ function play({ seed, minutes, map, levels, lots, ages, peoples, players, teams,
 
 /** The sets we judge the game by, as the arguments one would type. The workflow in .github/workflows/balance.yml plays them on several machines. */
 const SETS: Record<string, string> = {
-  short: '120 40 --peoples all --map all',
+  short: '144 40 --peoples all --map all',
   long: '96 80 --ages 6 --map all',
   four: '36 80 --ages 6 --players 4 --map all',
   'short-four': '48 60 --players 4 --map all',
@@ -225,6 +236,8 @@ else {
     const s = done.flatMap(r => r.sea.filter((_, i) => r.folk[i] === f)), n = (k: keyof (typeof s)[number]): string => mean(s.map(x => x[k])).toFixed(1);
     const by = [...new Set(folk)].filter(x => x !== f && seats === 2).map(x => { const m = met.filter(r => r.folk.includes(x)); return `${x} ${percent(m.filter(r => r.folk[r.winner] === f).length, m.length)}`; }).join(', ');
     console.log(`${f} wins`.padEnd(26), `${percent(wins, met.length)} of ${met.length}${by && `, against ${by}`}. At sea ${n('docks')} docks, ${n('boats')} war boats, ${n('gifts')} gifts bought, port shut ${n('shut')} s, ${n('sunk')} trade ships sunk`);
+    const t = done.flatMap(r => r.treks.filter((_, i) => r.folk[i] === f));
+    if (t.some(x => x.moves)) console.log(`${f} on the road`.padEnd(26), `${mean(t.map(x => x.moves)).toFixed(1)} moves, ${mean(t.map(x => x.robbed)).toFixed(1)} gifts robbed`);
   }
   console.log(`${((performance.now() - began) / 1000).toFixed(0)} seconds`);
 }

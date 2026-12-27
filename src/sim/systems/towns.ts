@@ -1,14 +1,14 @@
 /** Building, growth, burying and founding. */
 import { RARES_DATA } from '../data/rares.ts';
-import { knowsDeposit } from '../view.ts';
+import { knowsDeposit, knowsRuin, knowsTown } from '../view.ts';
 import { AGES } from '../data/ages.ts';
 import { BALANCE } from '../data/balance.ts';
 import { BUILDINGS } from '../data/buildings.ts';
 import { dist } from '../core/dmath.ts';
 import { boost } from '../effects.ts';
-import { cellOf, findTown, inside, moundFoot, seconds, shapeMound, stepsOf, TICKS_PER_SECOND, TOWN_SPACING } from '../geometry.ts';
+import { cellOf, findTown, inside, moundFoot, seconds, shapeMound, stepsOf, TICKS_PER_SECOND, TOWN_RADIUS, TOWN_SPACING } from '../geometry.ts';
 import { findPath } from '../path.ts';
-import { addRoad, addTown, fullWalls } from '../spawn.ts';
+import { addTown, joinRoad, fullWalls } from '../spawn.ts';
 import { dockProblem } from '../water.ts';
 import { byLandmark, countBuildings, giftLevel, homesIn, peopleOf } from '../town.ts';
 import { GIFT_KINDS, Ground, type Age, type BuildingKind, type GiftKind, type Goods, type Rare, type Town, type World } from '../types.ts';
@@ -41,26 +41,32 @@ export function turningNeeds(world: World, town: Town): { to: Age; reason: strin
   else if (!town.capital && town.age >= (world.towns.find(t => t.owner === town.owner && t.capital)?.age ?? 0)) reason = 'The capital must turn first';
   else if (town.people < a.people) reason = `Needs ${a.people} people at home`;
   else reason = lacks(world.players[town.owner].goods, a.cost);
-  if (!reason && town.plots.filter(p => p && p.progress >= 1 && isGift(p.kind)).length < BALANCE.turning.burials) reason = 'Needs three finished buildings to bury';
+  if (!reason && town.plots.filter(p => p && p.progress >= 1 && isGift(p.kind)).length < BALANCE.turning.burials) reason = `Needs three finished buildings to ${town.wagons ? 'load' : 'bury'}`;
   return { to, reason };
 }
 
 /** Why no town can stand here, or null. Goods and people are another matter. */
 export function siteProblem(world: World, ctx: SimContext, player: number, x: number, z: number, short: string | null = null): string | null {
-  if (!Number.isFinite(x) || !Number.isFinite(z) || !inside(world.map, x, z, 44)) return 'Too close to the edge of the land';
-  if (world.land[cellOf(world.map, x, z)] !== player + 1) return 'You can only settle land your towns can see';
-  if (world.map.ground[cellOf(world.map, x, z)] === Ground.Water) return 'Too wet to settle';
-  if (world.towns.some(t => dist(t.x, t.z, x, z) < TOWN_SPACING)) return 'Too close to another town';
-  // Only what they know of. Anything else would give its place away.
-  const under = world.map.deposits.find(d => d.good in RARES_DATA && dist(d.x, d.z, x, z) < BALANCE.rares.clear && knowsDeposit(world, player, d));
-  if (under) return `The town would cover the ${RARES_DATA[under.good as Rare].name.toLowerCase()} there. Stand a little further off, and your people can work it`;
-  if (byLandmark(world, x, z, landmarkGap(world))) return 'Too close to a landmark';
-  if (world.ruins.some(r => dist(r.x, r.z, x, z) < TOWN_SPACING)) return 'Too close to an old mound. Settle that instead';
+  if (Number.isFinite(x) && Number.isFinite(z) && inside(world.map, x, z, 44) && world.land[cellOf(world.map, x, z)] !== player + 1) return 'You can only settle land your towns can see';
+  const bad = groundProblem(world, player, x, z);
+  if (bad) return bad;
   // What is short comes before the search for a way, which takes longest.
   if (short) return short;
   // A town whose goods can never arrive would be money thrown away: river islands have no ford.
   const capital = world.towns.find(t => t.owner === player && t.capital);
   return capital && findPath(world, ctx, x, z, capital.x, capital.z, player) ? null : 'No cart could reach the capital from there';
+}
+/** What is wrong with a place, whoever's land it is, or null. `self` is a town that means to move there, and `asked` leaves out whatever that nation does not know of. */
+export function groundProblem(world: World, player: number, x: number, z: number, self?: Town, asked = false): string | null {
+  if (!Number.isFinite(x) || !Number.isFinite(z) || !inside(world.map, x, z, 44)) return 'Too close to the edge of the land';
+  if (world.map.ground[cellOf(world.map, x, z)] === Ground.Water) return 'Too wet to settle';
+  if (world.towns.some(t => t !== self && dist(t.x, t.z, x, z) < TOWN_SPACING && (!asked || knowsTown(world, player, t)))) return 'Too close to another town';
+  // Only what they know of. Anything else would give its place away.
+  const under = world.map.deposits.find(d => d.good in RARES_DATA && dist(d.x, d.z, x, z) < BALANCE.rares.clear && knowsDeposit(world, player, d));
+  if (under) return `The town would cover the ${RARES_DATA[under.good as Rare].name.toLowerCase()} there. Stand a little further off, and your people can work it`;
+  if (byLandmark(world, x, z, landmarkGap(world))) return 'Too close to a landmark';
+  // Wagons only have to keep off its slope. They dig nothing and stay for a while.
+  return world.ruins.some(r => dist(r.x, r.z, x, z) < (self ? moundFoot(r.layers.length) + TOWN_RADIUS + 4 : TOWN_SPACING) && (!asked || knowsRuin(world, player, r))) ? `Too close to an old mound${self ? '' : '. Settle that instead'}` : null;
 }
 
 export const towns: System = {
@@ -126,7 +132,7 @@ export const towns: System = {
         from.people -= BALANCE.town.settlers;
         const town = addTown(world, c.player, c.x, c.z, false, BALANCE.town.settlers);
         const capital = world.towns.find(t => t.owner === c.player && t.capital)!;
-        addRoad(world, ctx, town, capital);
+        joinRoad(world, ctx, town, capital);
         ctx.events.push({ type: 'town-founded', townId: town.id }, { type: 'terrain-changed', x: town.x, z: town.z, radius: moundFoot(0) + 12 });
       },
     },
@@ -134,7 +140,7 @@ export const towns: System = {
 
   run(world, ctx) {
     for (const t of world.towns) {
-      for (let i = 0; i < t.plots.length; i++) {
+      if (!t.trek) for (let i = 0; i < t.plots.length; i++) {
         const b = t.plots[i];
         if (!b || b.progress >= 1) continue;
         b.progress = Math.min(1, b.progress + 1 / seconds(BUILDINGS[b.kind].time * boost(world, t.owner, 'build-time')));

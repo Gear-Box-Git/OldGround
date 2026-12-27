@@ -86,7 +86,7 @@ export function runNation(m: Mind): void {
     if (level.grows < 3 || capital.age > 0 || mine.length > 1) recruit(m, active, buy, capital.age === 0 ? 0.35 : 1);
   }
   if (capital) {
-    for (const t of active) if (!t.capital && !world.roads.some(r => r.a === t.id && r.b === capital.id && r.way !== 'sea')) buy({ cost: BALANCE.roads.newRoadCost, body: { type: 'build-road', fromId: t.id, toId: capital.id } });
+    if (!capital.trek) for (const t of active) if (!t.capital && !t.trek && !world.roads.some(r => r.a === t.id && r.b === capital.id && r.way !== 'sea')) buy({ cost: BALANCE.roads.newRoadCost, body: { type: 'build-road', fromId: t.id, toId: capital.id } });
     if (capital.age >= 1) settle(); else widen();
   }
   for (const t of active) if (!t.capital) turn(m, t, buy);

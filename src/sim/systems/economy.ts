@@ -6,7 +6,7 @@ import { dist } from '../core/dmath.ts';
 import { walks } from '../data/units.ts';
 import { boost, boosts } from '../effects.ts';
 import { allied, atPeace, seconds, TICKS_PER_SECOND } from '../geometry.ts';
-import { countBuildings, freeEaters, giftLevel, scholarsOf } from '../town.ts';
+import { countBuildings, fieldShare, freeEaters, giftLevel, grainShare, scholarsOf } from '../town.ts';
 import { GOODS, RARES, type Good, type Goods, type PlayerId, type Priority, type Rare, type Town, type World, type Worksite } from '../types.ts';
 import { every, type System } from './system.ts';
 
@@ -20,9 +20,9 @@ const SHARES: Record<Priority, Record<Good, number>> = {
  * People find their own work. The priority sets each good's share, and a good the
  * store is full of loses its pull, so nobody heaps up grain while timber runs out.
  * `store` is what the player holds, `shut` tells which worksites are unsafe, and
- * `mouths` is how many people this town must feed: its share of the nation.
+ * `mouths` is how many people this town must feed: its share of the nation, and `share` what its fields give against ordinary ones.
  */
-export function assignWorkers(town: Town, store?: Goods, shut?: (s: Worksite) => boolean, mouths = town.people - freeEaters(town)): void {
+export function assignWorkers(town: Town, store?: Goods, shut?: (s: Worksite) => boolean, mouths = town.people - freeEaters(town), share = 1): void {
   const room: Record<Good, number> = { grain: 0, timber: 0, clay: 0, metal: 0 }, staff = { ...room }, pull = { ...room };
   // A town that has them at work already keeps them there when a company is called up.
   const spares = town.people >= (town.worksites.some(s => !(s.good in room) && s.workers > 0) ? BALANCE.rares.keeps : BALANCE.rares.least);
@@ -36,7 +36,7 @@ export function assignWorkers(town: Town, store?: Goods, shut?: (s: Worksite) =>
   if (spares) for (const s of town.worksites) if (!(s.good in room) && !shut?.(s) && left >= s.maxWorkers) left -= s.workers = s.maxWorkers;
   // Bread first when the store is low: enough farmers for every mouth.
   if (store && store.grain < Math.max(60, mouths)) {
-    const each = BALANCE.workRate.grain * AGES[town.age].work;
+    const each = BALANCE.workRate.grain * AGES[town.age].work * share;
     staff.grain = Math.min(left, room.grain, Math.ceil((Math.max(0, mouths) * BALANCE.eats) / each) + 1);
     left -= staff.grain;
   }
@@ -114,7 +114,7 @@ export const economy: System = {
     for (const t of world.towns) {
       const store = world.players[t.owner].goods;
       if (t.free) { t.hungry = false; relieve(t); continue; }
-      if (every(world, TICKS_PER_SECOND, t.id)) assignWorkers(t, store, s => t.sheltering === true || isRaided(world, t, s), mouthsFor(world, t));
+      if (every(world, TICKS_PER_SECOND, t.id)) assignWorkers(t, store, s => t.sheltering === true || isRaided(world, t, s), mouthsFor(world, t), grainShare(world, t));
       const before = isCutOff(t);
       if (every(world, TICKS_PER_SECOND, t.id)) ring(world, t);
       const cut = isCutOff(t);
@@ -131,7 +131,7 @@ export const economy: System = {
         if (!(s.good in BALANCE.workRate)) continue;
         const good = s.good as Good;
         const bonus = (good === 'grain' && countBuildings(t, 'granary') > 0) || (good === 'clay' && countBuildings(t, 'kiln') > 0) ? 1.2 : 1;
-        into[good] += s.workers * BALANCE.workRate[good] * work[good][t.owner] * AGES[t.age].work * bonus * made * perTick;
+        into[good] += s.workers * BALANCE.workRate[good] * work[good][t.owner] * AGES[t.age].work * bonus * made * (good === 'grain' && (t.steps || t.wagons) ? fieldShare(world, t, s) : 1) * perTick;
       }
     }
     for (const p of world.players) if (every(world, TICKS_PER_SECOND, p.id)) {

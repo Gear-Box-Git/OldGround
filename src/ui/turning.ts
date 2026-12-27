@@ -61,10 +61,10 @@ export class TurningPanel implements Panel {
     if (key !== this.key) { this.key = key; this.rebuild(game, t); }
     const plots = game.burying!.plots, left = BURIALS - plots.length, need = turningNeeds(game.world, t), why = game.why({ type: 'turn', townId: t.id, bury: [...plots] });
     setText(this.title, `${t.name} turns to the ${AGES[need.to].name}`);
-    setText(this.text, need.reason ? 'You can choose now, and turn when you have everything:' : left > 0 ? `Choose ${count(left)} more to bury. Each one leaves a gift that lasts for the rest of the match` : 'The Turning takes 40 seconds, and your gates stand open while it runs');
+    setText(this.text, need.reason ? 'You can choose now, and turn when you have everything:' : left > 0 ? `Choose ${count(left)} more to ${t.wagons ? 'load onto the wagons' : 'bury'}. Each one leaves a gift that lasts for the rest of the match` : 'The Turning takes 40 seconds, and your gates stand open while it runs');
     setClass(this.needs, 'hidden', need.reason === null);
     if (need.reason) this.needs.replaceChildren(...turningParts(game, t).map(p => el('span', p.have >= p.need ? 'done' : '', `${p.name} ${number(Math.min(p.have, p.need))}/${p.need}`)));
-    setText(this.go, left > 0 ? `Choose ${count(left)} more` : 'Bury all three');
+    setText(this.go, left > 0 ? `Choose ${count(left)} more` : t.wagons ? 'Load all three' : 'Bury all three');
     setClass(this.go, 'off', why !== null);
     for (const f of this.live) f();
   }
@@ -80,7 +80,7 @@ export class TurningPanel implements Panel {
       this.cards.append(b);
       this.live.push(() => {
         const n = have.filter(i => game.burying?.plots.includes(i)).length, level = giftLevel(t, kind);
-        setText(name, `Bury the ${g.name.toLowerCase()}${n > 1 ? `, ${count(n)} of them` : ''}`);
+        setText(name, `${t.wagons ? 'Load' : 'Bury'} the ${g.name.toLowerCase()}${n > 1 ? `, ${count(n)} of them` : ''}`);
         setText(gives, level > 0 || n > 1 ? g.again : g.gives); setClass(b, 'on', n > 0);
       });
     }

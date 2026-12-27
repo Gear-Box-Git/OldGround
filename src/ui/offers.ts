@@ -17,6 +17,7 @@ import { bell, rails } from './works.ts';
 import type { Game, Placement } from './panel.ts';
 import { belowOffers } from './tunnels.ts';
 import { seaOffers } from './sea.ts';
+import { trekOffers } from './trek.ts';
 import { study } from './study.ts';
 
 /** What the player has picked: their own companies, a town, a road, or nothing at all, which means the nation. */
@@ -59,7 +60,7 @@ export interface Offer {
 export type Offers = (game: Game, on: Picked) => Offer[];
 
 const walls: Offers = (_, on) => (on.type === 'town' && on.town.walls.some(h => h < AGES[on.town.age].wall * 0.95)
-  ? [{ id: 'repair-walls', label: 'Mend walls', about: 'Pays for repairs to every damaged section', does: { type: 'repair-walls', townId: on.town.id } }] : []);
+  ? [{ id: 'repair-walls', label: on.town.wagons ? 'Mend wagons' : 'Mend walls', about: `Pays for repairs to every damaged ${on.town.wagons ? 'part of the ring' : 'section'}`, does: { type: 'repair-walls', townId: on.town.id } }] : []);
 
 const CAMP: Placement = {
   name: 'camp', size: 8, ask: 'Choose where to pitch the camp', ready: 'This is a good place. Click to pitch it',
@@ -69,7 +70,8 @@ const camp: Offers = (_, on) => (on.type === 'army' && on.companies.some(walks)
   ? [{ id: 'build-depot', label: 'Pitch a camp', about: `A camp near the front keeps bread for every company close to it. Costs ${price(BALANCE.depot.cost)}`, does: CAMP }] : []);
 
 /** In the order they stand on the screen. */
-const OFFERS: readonly Offers[] = [belowOffers, study, landmarks, walls, talk, camp, bell, rails, refit, crack, air, standing, landOffers, seaOffers];
+const OFFERS: readonly Offers[] = [belowOffers, study, landmarks, walls, talk, camp, bell, rails, refit, crack, air, standing, landOffers, trekOffers, seaOffers];
 
-export const offersFor = (game: Game, on: Picked): Offer[] => OFFERS.flatMap(o => o(game, on));
+/** A town on the road can do nothing but go somewhere else. */
+export const offersFor = (game: Game, on: Picked): Offer[] => (on.type === 'town' && on.town.trek ? trekOffers(game, on) : OFFERS.flatMap(o => o(game, on)));
 export const isPlacement = (does: Offer['does']): does is Placement => typeof does === 'object' && 'body' in does;

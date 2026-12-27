@@ -16,9 +16,11 @@ export const secondsToChoose = (world: World, t: Town): number => Math.max(0, Ma
 
 const CHOICES = [
   { choice: 'keep', name: 'Keep it', about: (t: Town) => `${giftCount(t) ? `You get its ${gifts(t)}` : 'The town is yours'}, but the people resist for ${BALANCE.town.resists / 60} minutes` },
-  { choice: 'strip', name: 'Strip it', about: (t: Town) => { const n = Math.min(BATTLE.capture.strip, giftCount(t)); return n ? `Send ${n === 1 ? 'one of its gifts' : `${count(n)} of its gifts`} home now, and leave a ruin` : 'It has no gifts to take. Leave a ruin'; } },
+  { choice: 'strip', name: 'Strip it', about: (t: Town) => { const n = Math.min(BATTLE.capture.strip, giftCount(t)); return n ? `Send ${n === 1 ? 'one of its gifts' : `${count(n)} of its gifts`} home now, and ${left(t)}` : `It has no gifts to take. ${t.wagons ? 'Burn the wagons' : 'Leave a ruin'}`; } },
   { choice: 'free', name: 'Free it', about: () => 'It becomes a friend that shares its sight and asks for nothing' },
 ] as const;
+/** Wagons leave no mound behind. */
+const left = (t: Town): string => (t.wagons ? 'burn the wagons' : 'leave a ruin');
 const gifts = (t: Town): string => { const n = giftCount(t); return n === 1 ? 'one gift' : `${count(n)} gifts`; };
 
 export class DecidePanel {
@@ -95,7 +97,7 @@ export function raceText(world: World, me: number, c: Clock & { ticksLeft: numbe
   const ours = c.team === world.players[me].team, left = clock(c.ticksLeft), share = `${Math.round(viewKeeps(world) * 100)}%`, name = prizeOf(world, me, c)?.name ?? 'the capital', them = sideName(world, c.team);
   switch (c.how) {
     case 'conquest': return ours ? `Hold ${name} for ${left} more and you win` : `${them} will win in ${left}. Take ${name} back`;
-    case 'deep-roots': return ours ? `Keep all eighteen gifts under ${name} whole for ${left} more and you win` : `${them} will win in ${left}. Take ${name}, or break one gift below it`;
+    case 'deep-roots': return ours ? `Keep all eighteen gifts ${prizeOf(world, me, c)?.wagons ? 'on the wagons of' : 'under'} ${name} whole for ${left} more and you win` : `${them} will win in ${left}. Take ${name}, or ${prizeOf(world, me, c)?.wagons ? 'rob its wagons on the road' : 'break one gift below it'}`;
     case 'long-view': return ours ? `Keep ${share} of the land for ${left} more and you win` : `${them} will win in ${left}, unless they fall below ${share} of the land. Take a town or burn their lookouts`;
   }
 }
