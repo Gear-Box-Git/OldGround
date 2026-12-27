@@ -5,7 +5,7 @@
 import { BALANCE } from '../sim/data/balance.ts';
 import { dist } from '../sim/core/dmath.ts';
 import { hash2 } from '../sim/core/rng.ts';
-import { alongLine, allied, cellOf, cellX, cellZ, findCompany, inside, lineLength, moundFoot, TICKS_PER_SECOND } from '../sim/geometry.ts';
+import { alongLine, allied, cellOf, cellX, cellZ, findCompany, inside, lineLength, moundFoot, TICKS_PER_SECOND, stepsOf } from '../sim/geometry.ts';
 import { canStand, Finder, findPath } from '../sim/path.ts';
 import { atHome } from '../sim/systems/supply.ts';
 import { conquestClock, seatOf } from '../sim/systems/victory.ts';
@@ -251,7 +251,7 @@ function advance(m: Mind, main: Company[], target: Town): void {
   // Too few are left out there, and nobody is coming to help.
   if (front.length && !storming.length && !coming.length && powerOf(front) < need * 0.8) goHome(m, front);
   // Otherwise stand between home and the enemy.
-  const town = nearest(m.mine, target)!, rally = standBy(m, town, target, moundFoot(town.layers.length) + 14, false);
+  const town = nearest(m.mine, target)!, rally = standBy(m, town, target, moundFoot(stepsOf(town)) + 14, false);
   move(m, main.filter(c => resting(c) && fresh(c) && !front.includes(c) && dist(c.x, c.z, rally.x, rally.z) > 50), rally, target);
   const lost = main.filter(c => resting(c) && !fresh(c) && !isHome(m, c) && !front.includes(c));
   if (lost.length) goHome(m, lost);

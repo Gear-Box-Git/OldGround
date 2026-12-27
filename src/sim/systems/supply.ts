@@ -1,6 +1,7 @@
 /** Bread. Companies fill up inside their own land, eat what they carry outside it, and carts follow them. Camps keep bread close to the front. */
 import { BALANCE } from '../data/balance.ts';
 import { dist } from '../core/dmath.ts';
+import { boost, boosts } from '../effects.ts';
 import { allied, cellOf, findCompany, inside, seconds, TICKS_PER_SECOND } from '../geometry.ts';
 import { canStand, findPath } from '../path.ts';
 import { nearestTown } from '../town.ts';
@@ -37,7 +38,7 @@ function sendBread(world: World, ctx: SimContext, owner: number, from: { x: numb
   if (!line) return false;
   line.unshift(from.x, from.z);
   const load = noGoods(); load.grain = B.cartGrain;
-  world.carts.push({ id: newId(world), owner, cargo: 'bread', load, roadId: null, toId: to.id, line, at: 0, health: BALANCE.roads.cartHealth, x: from.x, z: from.z });
+  world.carts.push({ id: newId(world), owner, cargo: 'bread', load, roadId: null, toId: to.id, line, at: 0, health: BALANCE.roads.cartHealth * boost(world, owner, 'cart-health'), x: from.x, z: from.z });
   return true;
 }
 /** The nearest town that can send bread. Carts cannot leave one that is cut off. */
@@ -70,19 +71,21 @@ export const supply: System = {
   },
 
   run(world, ctx) {
+    const carried = boosts(world, 'bread-carried').map(k => k * B.carried);
     for (const c of world.companies) {
       if (c.state === 'mustering' || c.scouts) continue;
-      if (atHome(world, c)) { c.bread = Math.min(B.carried, c.bread + B.refill / TICKS_PER_SECOND); continue; }
+      const full = carried[c.owner];
+      if (atHome(world, c)) { c.bread = Math.min(full, c.bread + B.refill / TICKS_PER_SECOND); continue; }
       const before = c.bread, camp = campFor(world, c, D.feeds, 1, true);
       if (camp) {
-        const eaten = Math.min(B.carried - c.bread, B.refill / TICKS_PER_SECOND, camp.grain / GRAIN_A_SECOND);
+        const eaten = Math.min(full - c.bread, B.refill / TICKS_PER_SECOND, camp.grain / GRAIN_A_SECOND);
         c.bread += eaten; camp.grain -= eaten * GRAIN_A_SECOND;
         continue;
       }
       c.bread = Math.max(0, c.bread - 1 / TICKS_PER_SECOND);
       if (before >= B.hungry && c.bread < B.hungry) ctx.events.push({ type: 'hungry', companyId: c.id, owner: c.owner });
 
-      if (c.state === 'broken' || !every(world, 20, c.id) || c.bread > B.carried * 0.75 || cartComing(world, c.id)) continue;
+      if (c.state === 'broken' || !every(world, 20, c.id) || c.bread > full * 0.75 || cartComing(world, c.id)) continue;
       // Bread comes from the nearest town or camp that has some.
       const store = world.players[c.owner].goods, town = openTown(world, c.owner, c.x, c.z);
       const near = campFor(world, c, town ? dist(town.x, town.z, c.x, c.z) : Infinity, B.cartGrain);
@@ -95,7 +98,7 @@ export const supply: System = {
       if (cart.cargo !== 'bread') continue;
       const c = findCompany(world, cart.toId), camp = c ? undefined : world.depots.find(d => d.id === cart.toId);
       if (camp && dist(cart.x, cart.z, camp.x, camp.z) < 6) { camp.grain = Math.min(D.holds, camp.grain + cart.load.grain); cart.health = 0; used = true; }
-      else if (c && dist(cart.x, cart.z, c.x, c.z) < 12) { c.bread = Math.min(B.carried, c.bread + B.cartSeconds); cart.health = 0; used = true; }
+      else if (c && dist(cart.x, cart.z, c.x, c.z) < 12) { c.bread = Math.min(carried[c.owner], c.bread + B.cartSeconds * boost(world, cart.owner, 'bread-load')); cart.health = 0; used = true; }
       else if (c && every(world, 30, cart.id)) {
         // The company has moved on, so follow it.
         const n = cart.line.length;
@@ -128,7 +131,7 @@ function camps(world: World, ctx: SimContext): void {
       d.health -= (e.men * D.burn) / TICKS_PER_SECOND;
       if (d.health > 0) continue;
       // As with carts, half goes to the raiders and half burns.
-      world.players[e.owner].goods.grain += d.grain / 2;
+      world.players[e.owner].goods.grain += (d.grain / 2) * boost(world, e.owner, 'loot');
       ctx.events.push({ type: 'depot-lost', depotId: d.id, owner: d.owner, by: e.owner, x: d.x, z: d.z });
       gone = true;
       break;

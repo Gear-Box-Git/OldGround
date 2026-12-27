@@ -1,0 +1,50 @@
+/**
+ * Buttons the areas add to the bottom of the screen. An area writes one function in a
+ * file of its own and puts it in OFFERS, so that nobody has to edit the dock.
+ */
+import { AGES } from '../sim/data/ages.ts';
+import { BALANCE } from '../sim/data/balance.ts';
+import type { CommandBody, Company, Road, Town } from '../sim/index.ts';
+import { price } from './actions.ts';
+import type { Game, Placement } from './panel.ts';
+
+/** What the player has picked: their own companies, a town, a road, or nothing at all, which means the nation. */
+export type Picked =
+  | { type: 'army'; companies: readonly Company[] }
+  /** Your own town, one that takes orders. */
+  | { type: 'town'; town: Town }
+  /** Anyone else's town. */
+  | { type: 'their-town'; town: Town }
+  | { type: 'road'; road: Road }
+  | { type: 'nation' };
+
+export interface Offer {
+  /** Marks the button for tests and lessons, as `data-act`. No two offers on screen share one. */
+  id: string;
+  label: string;
+  /** What it does and what it costs, for the tip. */
+  about: string;
+  /** What a click does: gives an order, waits for a place on the land, or anything else. An order that has no rules yet hides the button. */
+  does: CommandBody | Placement | (() => void);
+  /** Stands above the bar as a card, with `about` in full view. */
+  card?: boolean;
+}
+
+/** Asked about ten times a second, so it must be quick. It changes nothing. */
+export type Offers = (game: Game, on: Picked) => Offer[];
+
+const walls: Offers = (_, on) => (on.type === 'town' && on.town.walls.some(h => h < AGES[on.town.age].wall * 0.95)
+  ? [{ id: 'repair-walls', label: 'Mend walls', about: 'Pays for repairs to every damaged section', does: { type: 'repair-walls', townId: on.town.id } }] : []);
+
+const CAMP: Placement = {
+  name: 'camp', size: 8, ask: 'Choose where to pitch the camp', ready: 'This is a good place. Click to pitch it',
+  body: at => ({ type: 'build-depot', x: Math.round(at.x), z: Math.round(at.z) }),
+};
+const camp: Offers = (_, on) => (on.type === 'army'
+  ? [{ id: 'build-depot', label: 'Pitch a camp', about: `A camp near the front keeps bread for every company close to it. Costs ${price(BALANCE.depot.cost)}`, does: CAMP }] : []);
+
+/** In the order they stand on the screen. */
+const OFFERS: readonly Offers[] = [walls, camp];
+
+export const offersFor = (game: Game, on: Picked): Offer[] => OFFERS.flatMap(o => o(game, on));
+export const isPlacement = (does: Offer['does']): does is Placement => typeof does === 'object' && 'body' in does;

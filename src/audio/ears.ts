@@ -156,7 +156,7 @@ export class Ears {
       case 'terrain-changed': case 'land-changed': case 'capture-decided': break;
     }
     // A victory clock has started: a bell when it runs against you.
-    const holder = world.conquest?.team ?? null;
+    const holder = world.clocks.find(c => c.how === 'conquest')?.team ?? null;
     if (holder !== this.holder) { this.holder = holder; if (holder !== null) tell(holder === world.players[me].team ? 'landmark' : 'storming'); }
     if (world.tick % 5 === 0) this.watch(tell);
     const chosen = this.choose(found, now);

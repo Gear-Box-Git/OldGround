@@ -27,8 +27,8 @@ interface Shown {
 interface Fallen { x: number; z: number; turn: number; kind: UnitKind; cloth: number; age: number; side: number }
 
 /** People are drawn larger than life, so an army reads from above. */
-const SIZE: Record<UnitKind, number> = { spears: 1.32, archers: 1.32, riders: 1.3, siege: 1, miners: 1.32 };
-const GAP: Record<UnitKind, [number, number]> = { spears: [1.3, 1.6], archers: [1.45, 1.75], riders: [2.1, 3.7], siege: [4.4, 7], miners: [1.6, 1.8] };
+const SIZE: Record<UnitKind, number> = { spears: 1.32, archers: 1.32, riders: 1.3, siege: 1, miners: 1.32, ships: 1, planes: 1 };
+const GAP: Record<UnitKind, [number, number]> = { spears: [1.3, 1.6], archers: [1.45, 1.75], riders: [2.1, 3.7], siege: [4.4, 7], miners: [1.6, 1.8], ships: [9, 14], planes: [9, 9] };
 /** Seconds a man lies where he fell, and how many can lie there at once. */
 const LIE = 14, MOST_FALLEN = 320;
 

@@ -2,7 +2,7 @@
 import { dist } from '../core/dmath.ts';
 import { BALANCE } from '../data/balance.ts';
 import { seconds } from '../geometry.ts';
-import type { Town, Victory, World } from '../types.ts';
+import type { Clock, Town, Victory, World } from '../types.ts';
 import { ALL, every, type SimContext, type System } from './system.ts';
 
 export const victory: System = {
@@ -18,11 +18,9 @@ export const victory: System = {
     const teams = new Set(world.players.filter(p => p.alive).map(p => p.team));
     if (teams.size === 0) win(world, ctx, 'last-standing', null);
     else if (teams.size === 1 && new Set(world.players.map(p => p.team)).size > 1) win(world, ctx, 'conquest', [...teams][0]);
-    const team = conqueror(world);
-    if (team < 0) world.conquest = null;
-    else if (world.conquest?.team !== team) world.conquest = { team, since: world.tick };
-    if (!world.outcome && conquestClock(world)?.ticksLeft === 0) win(world, ctx, 'conquest', team);
-    // Deep roots and Long view arrive in stage 2 (docs/PLAN.md).
+    runClocks(world, ctx);
+    const done = world.outcome ? undefined : clocksOf(world).find(c => c.ticksLeft === 0);
+    if (done) win(world, ctx, done.how, done.team);
   },
 };
 
@@ -48,11 +46,27 @@ function conqueror(world: World): number {
   return found;
 }
 
-/** The conquest countdown for the screen, or null when nobody holds every rival's seat. */
-export function conquestClock(world: World): { team: number; ticksLeft: number } | null {
-  const c = world.conquest;
-  return c ? { team: c.team, ticksLeft: Math.max(0, c.since + seconds(BALANCE.victory.conquestSeconds) - world.tick) } : null;
+/** Teams that would win each way if nobody stopped them. A clock runs for as long as its team is named here. */
+const CLOSE: Record<Clock['how'], (world: World) => number[]> = {
+  conquest: world => { const team = conqueror(world); return team < 0 ? [] : [team]; },
+  // Stage 2, area L3: a capital of the Signal Age with all eighteen gifts whole, and a team whose towns see 60% of the map.
+  'deep-roots': () => [],
+  'long-view': () => [],
+};
+const LASTS: Record<Clock['how'], number> = { conquest: BALANCE.victory.conquestSeconds, 'deep-roots': BALANCE.victory.deepRootsSeconds, 'long-view': BALANCE.victory.longViewSeconds };
+
+function runClocks(world: World, ctx: SimContext): void {
+  const had = world.clocks;
+  world.clocks = (Object.keys(CLOSE) as Clock['how'][]).flatMap(how => CLOSE[how](world).map(team => had.find(c => c.how === how && c.team === team) ?? { how, team, since: world.tick }));
+  for (const c of had) if (!world.clocks.includes(c)) ctx.events.push({ type: 'victory-clock', how: c.how, team: c.team, running: false });
+  for (const c of world.clocks) if (!had.includes(c)) ctx.events.push({ type: 'victory-clock', how: c.how, team: c.team, running: true });
 }
+
+/** Every victory countdown, for the screen and for computer opponents. */
+export const clocksOf = (world: World): (Clock & { ticksLeft: number })[] => world.clocks.map(c => ({ ...c, ticksLeft: Math.max(0, c.since + seconds(LASTS[c.how]) - world.tick) }));
+
+/** The conquest countdown, or null when nobody holds every rival's seat. */
+export const conquestClock = (world: World): { team: number; ticksLeft: number } | null => clocksOf(world).find(c => c.how === 'conquest') ?? null;
 
 function knockOut(world: World, ctx: SimContext, player: number): void {
   world.players[player].alive = false;

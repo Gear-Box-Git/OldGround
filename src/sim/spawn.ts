@@ -2,22 +2,22 @@
 import { AGES } from './data/ages.ts';
 import { BALANCE } from './data/balance.ts';
 import { PEOPLES } from './data/peoples.ts';
-import { UNITS } from './data/units.ts';
+import { unitAt } from './data/units.ts';
+import { boost } from './effects.ts';
 import { clamp, dcos, dist, dsin, TAU } from './core/dmath.ts';
-import { alongLine, cellOf, cellX, cellZ, heightAt, inside, lineLength, moundFoot, PLOTS, shapeMound, WALL_SECTIONS } from './geometry.ts';
+import { alongLine, cellOf, cellX, cellZ, heightAt, inside, lineLength, moundFoot, PLOTS, shapeMound, stepsOf, WALL_SECTIONS } from './geometry.ts';
 import { canStand, findPath } from './path.ts';
 import { newId, noGoods, type SimContext } from './systems/system.ts';
-import { Ground, type Age, type Company, type Road, type Town, type UnitKind, type World } from './types.ts';
+import { Ground, type Age, type Company, type PeopleKind, type Road, type RoadWay, type Town, type UnitKind, type World } from './types.ts';
 
 export const fullWalls = (age: Age): number[] => (AGES[age].wall > 0 ? Array<number>(WALL_SECTIONS).fill(AGES[age].wall) : []);
 
-export function addTown(world: World, owner: number, x: number, z: number, capital: boolean, people: number): Town {
-  const used = world.towns.filter(t => world.players[t.owner].people === world.players[owner].people).length;
-  const names = PEOPLES[world.players[owner].people].towns;
+export function addTown(world: World, owner: number, x: number, z: number, capital: boolean, people: number, folk: PeopleKind = world.players[owner].people): Town {
+  const used = world.towns.filter(t => t.folk === folk).length, names = PEOPLES[folk].towns;
   const town: Town = {
-    id: newId(world), owner, name: names[used % names.length], x, z, baseHeight: heightAt(world.map, x, z), capital, age: 0,
+    id: newId(world), owner, folk, name: names[used % names.length], x, z, baseHeight: heightAt(world.map, x, z), capital, age: 0,
     layers: [], plots: Array(PLOTS).fill(null), worksites: [], people, priority: 'building',
-    waiting: noGoods(), walls: [], repairs: 0, free: false, turning: null, resistsUntil: 0, storm: null, hungry: false, study: null, captor: null,
+    waiting: noGoods(), walls: [], repairs: 0, free: false, turning: null, resistsUntil: 0, storm: null, hungry: false, studies: [], captor: null,
   };
   shapeMound(world.map, x, z, town.baseHeight, 0);
   world.towns.push(town);
@@ -119,12 +119,12 @@ function secondRoute(world: World, ctx: SimContext, from: Town, to: Town): numbe
   return best;
 }
 
-export function addRoad(world: World, ctx: SimContext, from: Town, to: Town): Road | null {
+export function addRoad(world: World, ctx: SimContext, from: Town, to: Town, way: RoadWay = 'road'): Road | null {
   const line = world.roads.some(r => r.a === from.id && r.b === to.id) ? secondRoute(world, ctx, from, to) : findPath(world, ctx, from.x, from.z, to.x, to.z, from.owner);
   if (!line) return null;
   line.unshift(from.x, from.z);
   const road: Road = {
-    id: newId(world), owner: from.owner, a: from.id, b: to.id, line, length: lineLength(line),
+    id: newId(world), owner: from.owner, way, a: from.id, b: to.id, line, length: lineLength(line),
     lanes: 1, laneProgress: -1, laneFreeAt: [0], cutUntil: 0,
   };
   world.roads.push(road);
@@ -135,18 +135,18 @@ export function addRoad(world: World, ctx: SimContext, from: Town, to: Town): Ro
 const NUMBERS = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth', 'Eleventh', 'Twelfth'];
 
 export function addCompany(world: World, ctx: SimContext, town: Town, kind: UnitKind, standing: boolean, rank: number): Company {
-  const u = UNITS[kind];
+  const u = unitAt(kind, town.age);
   const n = world.companies.filter(c => c.owner === town.owner && !c.scouts && c.kind === kind).length;
   const slot = world.companies.filter(c => c.homeId === town.id).length;
   // Form up outside the south gate, or as near to it as there is ground that leads somewhere.
-  let a = ((slot % 8) - 3.5) * 0.3, r = moundFoot(town.layers.length) + 4;
+  let a = ((slot % 8) - 3.5) * 0.3, r = moundFoot(stepsOf(town)) + 4;
   for (let i = 0; i < 40; i++) {
     const ta = a + i * 0.7, tr = r + Math.floor(i / 9) * 7 - (i > 17 ? 16 : 0), x = town.x + dsin(ta) * tr, z = town.z + dcos(ta) * tr;
     if (inside(world.map, x, z, 4) && canStand(world, ctx, x, z) && findPath(world, ctx, x, z, town.x, town.z, town.owner)) { a = ta; r = tr; break; }
   }
   const company: Company = {
-    id: newId(world), owner: town.owner, kind, name: `${NUMBERS[n % NUMBERS.length]} ${town.name} ${u.name}`, homeId: town.id, standing,
-    men: u.men, maxMen: u.men, wound: 0, nerve: 100, bread: BALANCE.bread.carried,
+    id: newId(world), owner: town.owner, kind, gear: town.age, name: `${NUMBERS[n % NUMBERS.length]} ${town.name} ${u.name}`, homeId: town.id, standing,
+    men: u.men, maxMen: u.men, wound: 0, nerve: 100, bread: BALANCE.bread.carried * boost(world, town.owner, 'bread-carried'),
     x: town.x + dsin(a) * r, z: town.z + dcos(a) * r, fx: dsin(a), fz: dcos(a), frontage: u.frontage,
     order: { type: 'hold' }, queue: [], path: [], state: 'ready', timer: 0, charging: false, rank,
     record: { fights: 0, felled: 0, since: town.age },

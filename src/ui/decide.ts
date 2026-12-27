@@ -2,6 +2,7 @@
 import { BALANCE } from '../sim/data/balance.ts';
 import { BATTLE } from '../sim/data/battle.ts';
 import { seconds } from '../sim/geometry.ts';
+import { choiceEnds } from '../sim/systems/siege.ts';
 import { conquestClock, seatOf } from '../sim/systems/victory.ts';
 import { giftCount } from '../sim/town.ts';
 import type { Town, World } from '../sim/types.ts';
@@ -9,7 +10,7 @@ import { clock, count, el, listed, setClass, setText, tip } from './dom.ts';
 import type { Game } from './panel.ts';
 
 /** Seconds left to choose what becomes of a captured town. */
-export const secondsToChoose = (world: World, t: Town): number => Math.max(0, Math.ceil((t.resistsUntil - seconds(BALANCE.town.resists - BATTLE.capture.choose) - world.tick) / seconds(1)));
+export const secondsToChoose = (world: World, t: Town): number => Math.max(0, Math.ceil((choiceEnds(t) - world.tick) / seconds(1)));
 
 const CHOICES = [
   { choice: 'keep', name: 'Keep it', about: (t: Town) => `${giftCount(t) ? `You get its ${gifts(t)}` : 'The town is yours'}, but the people resist for ${BALANCE.town.resists / 60} minutes` },

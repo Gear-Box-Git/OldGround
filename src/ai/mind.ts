@@ -1,6 +1,6 @@
 /** What a bot sees and thinks with during one thought. */
 import { dist } from '../sim/core/dmath.ts';
-import { UNITS } from '../sim/data/units.ts';
+import { unitOf } from '../sim/data/units.ts';
 import { allied } from '../sim/geometry.ts';
 import type { CommandBody } from '../sim/commands.ts';
 import type { SimContext } from '../sim/systems/system.ts';
@@ -43,9 +43,9 @@ export function look(world: World, player: PlayerId): Sights {
   };
 }
 
-const WORTH = { spears: 1, archers: 1, riders: 1, siege: 0.25, miners: 0.2 } as const;
+const WORTH = { spears: 1, archers: 1, riders: 1, siege: 0.25, miners: 0.2, ships: 1, planes: 1 } as const;
 /** Fighting strength, where a fresh company of spears counts 1. */
-export const power = (c: Company): number => WORTH[c.kind] * (c.men / UNITS[c.kind].men) * (0.4 + 0.6 * Math.min(1, c.nerve / 100)) * (1 + c.rank * 0.15);
+export const power = (c: Company): number => WORTH[c.kind] * (c.men / unitOf(c).men) * (0.4 + 0.6 * Math.min(1, c.nerve / 100)) * (1 + c.rank * 0.15);
 export const powerOf = (list: readonly Company[]): number => list.reduce((n, c) => n + power(c), 0);
 
 export interface Spot { x: number; z: number }

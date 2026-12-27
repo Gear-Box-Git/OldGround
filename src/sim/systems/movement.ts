@@ -8,7 +8,8 @@
  */
 import { clamp, len } from '../core/dmath.ts';
 import { MARCH } from '../data/march.ts';
-import { UNITS } from '../data/units.ts';
+import { unitOf } from '../data/units.ts';
+import { boosts } from '../effects.ts';
 import { allied, cellOf, findCompany, findTown, heightAt, inside, TICKS_PER_SECOND, TOWN_RADIUS, WALL_RADIUS } from '../geometry.ts';
 import { Finder, nearestStand, roomAt, type Grid } from '../path.ts';
 import { nearestTown } from '../town.ts';
@@ -132,7 +133,7 @@ function rightOf(dx: number, dz: number, fx: number, fz: number): [number, numbe
   return l > 4 ? [-dz / l, dx / l] : [-fz, fx];
 }
 
-const RANK = { spears: 0, archers: 1, miners: 2, siege: 2, riders: 0 } as const;
+const RANK = { spears: 0, archers: 1, miners: 2, siege: 2, riders: 0, ships: 0, planes: 0 } as const;
 
 /**
  * Where each company of a group stands around (x, z), facing (fx, fz): spears in
@@ -193,9 +194,9 @@ function nearEnough(world: World, finder: Finder, c: Company): number {
   if (o.type !== 'attack') return 8;
   const town = findTown(world, o.targetId);
   // Archers wait for a wall to fall, out of reach of stones.
-  if (town) return UNITS[c.kind].ranged > 0 && finder.shutAt(c.owner, town.x, town.z) ? TOWN_RADIUS + 14 : 12;
+  if (town) return unitOf(c).shy && finder.shutAt(c.owner, town.x, town.z) ? TOWN_RADIUS + 14 : 12;
   // Archers stop where they can shoot.
-  const u = UNITS[c.kind];
+  const u = unitOf(c);
   return u.ranged > 0 ? u.reach * 0.85 : 5;
 }
 
@@ -314,7 +315,7 @@ const narrow = (world: World, ctx: SimContext, c: Company): boolean => roomAt(wo
 
 /** Everyone who moves takes one step. All steps are worked out from where everyone stood before any of them. */
 function advance(world: World, ctx: SimContext, finder: Finder): void {
-  const all = world.companies, map = world.map, n = all.length;
+  const all = world.companies, map = world.map, n = all.length, march = boosts(world, 'march');
   // The middle of each group sets its pace, and nobody in it walks faster than its slowest can.
   const groups = new Map<number, { left: number[]; speed: number; middle: number }>(), left = all.map(c => (c.path.length ? wayLeft(c) : 0));
   all.forEach((c, i) => {
@@ -322,7 +323,7 @@ function advance(world: World, ctx: SimContext, finder: Finder): void {
     if (!m) return;
     let g = groups.get(m.id);
     if (!g) groups.set(m.id, g = { left: [], speed: Infinity, middle: 0 });
-    g.left.push(left[i]); g.speed = Math.min(g.speed, UNITS[c.kind].speed * (isHungry(c) ? 0.6 : 1));
+    g.left.push(left[i]); g.speed = Math.min(g.speed, unitOf(c).speed * march[c.owner] * (isHungry(c) ? 0.6 : 1));
   });
   for (const g of groups.values()) { g.left.sort((a, b) => a - b); g.middle = g.left[Math.floor(g.left.length / 2)]; }
 
@@ -339,7 +340,7 @@ function advance(world: World, ctx: SimContext, finder: Finder): void {
     }
     const dx = p[0] - c.x, dz = p[1] - c.z, d = len(dx, dz) || 1e-6, cell = cellOf(map, c.x, c.z);
     dirX[i] = dx / d; dirZ[i] = dz / d;
-    const m = marchOf(c), g = m && groups.get(m.id), own = UNITS[c.kind].speed * (isHungry(c) && c.state !== 'broken' ? 0.6 : 1);
+    const m = marchOf(c), g = m && groups.get(m.id), own = unitOf(c).speed * march[c.owner] * (isHungry(c) && c.state !== 'broken' ? 0.6 : 1);
     let v = own;
     if (g && !(c.order.type === 'attack' && left[i] < MARCH.closeIn)) {
       const behind = left[i] - g.middle;

@@ -39,7 +39,7 @@ describe('who plays', () => {
   it('stops for a nation with no capital, and at the end', () => {
     const b = new Bench();
     expect(([0, 1, 2] as const).map(t => sceneOf(b.world, 0, t)?.mood)).toEqual(['peace', 'watch', 'war']);
-    b.town.turning = { to: 1, bury: [], ticksLeft: 9 };
+    b.town.turning = { to: 1, bury: [], ticks: 400, ticksLeft: 9 };
     expect(([0, 1, 2] as const).map(t => sceneOf(b.world, 0, t)?.mood)).toEqual(['turning', 'turning', 'war']);
     b.world.outcome = { how: 'conquest', team: 0, tick: 1 };
     expect(sceneOf(b.world, 0, 0)).toBeNull();

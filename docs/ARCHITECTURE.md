@@ -32,7 +32,8 @@ These files are shared by every area. Change them only in a small pull request o
 - `src/sim/commands.ts`: commands, handlers and events
 - `src/sim/systems/index.ts`: the systems and their order
 - `src/sim/systems/system.ts`, `src/sim/geometry.ts`, `src/sim/index.ts`
-- `src/render/view.ts`, `src/ui/panel.ts`, `src/net/turns.ts`
+- `src/sim/effects.ts` and `src/sim/data/effects.ts`: how anything changes a number for one nation
+- `src/render/view.ts`, `src/ui/panel.ts`, `src/ui/offers.ts`, `src/net/turns.ts`
 
 Adding a field, a command or an event is cheap. Changing what one means is not.
 
@@ -47,8 +48,22 @@ Adding a field, a command or an event is cheap. Changing what one means is not.
 
 Units are metres, seconds and people. +x is east, +z is south, and models face +z.
 
+## How stage 2 plugs in
+
+- **Changing a number for a nation.** Peoples, ideas, landmarks and rare goods list `effects`: a stat and what it is multiplied by. The system that owns the number asks `boost(world, player, stat)`, or `boosts(world, stat)` once per tick inside a loop over companies. Nobody writes `if (people === 'keth')` in a system. `tests/foundations.test.ts` fails when a stat is promised and nobody reads it. Stats that still wait for their area are on its `WAITING` list: take yours off when you read it.
+- **What a company is.** `kind` is its trade for the whole match and `gear` is the age of its weapons. Ask `unitOf(company)` for its numbers and `unitAt(kind, age)` for what a town would call up. `UNITS[kind]` is only the first form.
+- **What does not work yet.** Units and buildings with `soon: true` are left out of the interface and refused by the rules. A command without a handler answers `NOT_YET`, and the interface hides its button. Finish the rules, take the flag away, and it appears.
+- **How a town stands.** `folk` is the people who built it and never changes. Ask `stepsOf(town)` how high it stands, not `layers.length`: a town on wagons has layers and no height. Ask `plotPosition` where a plot is, because rafts lie on the water.
+- **How goods travel.** A `Road` has a `way`: road, sea or rail. Its load, speed and gaps are in `data/ways.ts`, and `cartLoad`, `roadCapacity` and `laneCost` in `roads.ts` answer for all three.
+- **Victory countdowns.** Each way to win has one function in `victory.ts` that says which teams are close to it now. Starting, stopping, telling everyone and winning are the same for all.
+- **Ages in a match.** `MatchConfig.maxAge` is 2 in the matches we ship and 6 in the whole game. `npm run match -- 1 60 6` and `npm run balance -- --ages 6` play all seven.
+
 ## Adding things
 
+- **A button for a town, an army, a road or the nation:** a function in a file of your own that returns `Offer`s, listed in `OFFERS` in `src/ui/offers.ts`. An offer gives an order, or starts a `Placement` that waits for a click on the land. The dock draws it, greys it out and gives the reason.
+- **Something computer opponents do:** one file in `src/ai` with a function that takes a `Mind`, listed in `PARTS` in `ai/index.ts`.
+- **The land round the start of a people:** a function in `HOMES` in `src/sim/mapgen/homes.ts`.
+- **The look of a people's towns:** an `AgeStyle` in `FOLK_STYLES` in `src/render/models/town.ts`. Ages left out look like everyone else's.
 - **Work that a store pays for** (`Work` in `types.ts`): add its command there instead of in `CommandBody`, then its price and what can never come of it in `systems/plans.ts`, and players can plan it.
 - **A command:** add it to `CommandBody`, then give one system a handler. Two handlers for one command is an error at start-up.
 - **A system:** one file in `src/sim/systems`, exported as a `System`, listed in `systems/index.ts`.
@@ -63,7 +78,7 @@ What a player may know comes from `src/sim/view.ts`. Bots, renderer and interfac
 
 - Branch from `main`, keep pull requests small, and squash when merging. `main` must always play.
 - `npm run check` before every push. `npm run build && npm run shots`, then look at the pictures, before any change people can see.
-- `npm run match -- <seed>` shows how a whole match goes in about ten seconds.
+- `npm run match -- <seed> [minutes] [last age]` shows how a whole match goes in about ten seconds.
 - `npm run balance -- [matches]` plays many matches at once and reports length, winners, ages, roads and gifts. Run it before and after a change to numbers.
 - Decisions the design leaves open are recorded in [DECISIONS.md](DECISIONS.md).
 - The design and its pictures live outside this repository. Threads of this project find copies of the pictures in the project's files under `concept/`.

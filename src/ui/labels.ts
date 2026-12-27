@@ -7,7 +7,7 @@ import { isCutOff } from '../sim/systems/economy.ts';
 import { roadLoad } from '../sim/systems/roads.ts';
 import { CLAIM_TICKS } from '../sim/systems/finds.ts';
 import { sectionAngle, STORM_TICKS } from '../sim/systems/siege.ts';
-import { UNITS } from '../sim/data/units.ts';
+import { turned } from '../sim/town.ts';
 import { canSee, knownTowns, knowsFind, sightAt } from '../sim/view.ts';
 import type { Company } from '../sim/index.ts';
 import { cutReached, roomHeight, roomPosition } from '../render/layers/cutaway.ts';
@@ -15,6 +15,7 @@ import { el } from './dom.ts';
 import { stops } from './orders.ts';
 import type { Game, Panel } from './panel.ts';
 import { middle, pinTo } from './pins.ts';
+import { kindName } from './actions.ts';
 import { workName } from './plans.ts';
 
 const SIDES = ['South', 'South-east', 'East', 'North-east', 'North', 'North-west', 'West', 'South-west'];
@@ -34,7 +35,7 @@ export class LabelPanel implements Panel {
     } else {
       for (const t of knownTowns(world, me)) {
         const rival = !ally(t.owner), y = groundAt(world.map, t.x, t.z) + [8, 13, 13, 13, 13, 13, 13][t.age], seen = canSee(world, me, t);
-        if (t.turning && seen) pin(`t${t.id}`, `${t.name}, new ${AGES[t.turning.to].hall}, ${Math.round(100 - t.turning.ticksLeft / 4)}%`, t.x, y, t.z, rival ? 'red' : 'dark');
+        if (t.turning && seen) pin(`t${t.id}`, `${t.name}, new ${AGES[t.turning.to].hall}, ${Math.round(turned(t) * 100)}%`, t.x, y, t.z, rival ? 'red' : 'dark');
         else if (t.storm && seen) pin(`t${t.id}`, `${t.name} is falling, ${Math.round((t.storm.ticks / STORM_TICKS) * 100)}%`, t.x, y, t.z, rival ? 'dark' : 'red');
         else if (isCutOff(t) && seen) pin(`t${t.id}`, `${t.name}, cut off and starving`, t.x, y, t.z, rival ? 'dark' : 'red');
         else pin(`t${t.id}`, t.name + (rival ? t.capital ? ', rival capital' : ', rival town' : t.free ? ', free town' : t.capital ? ', capital' : ''), t.x, y, t.z, rival ? 'red' : '');
@@ -62,7 +63,7 @@ export class LabelPanel implements Panel {
       for (const { id, work } of world.players[me].plans) {
         const t = work.type === 'build' && game.selected.has(work.townId) ? findTown(world, work.townId) : undefined;
         const at = work.type === 'found-town' ? work : t && work.type === 'build' ? plotPosition(t, work.plot) : null;
-        if (at) pin(`p${id}`, `${workName(work)}, planned`, at.x, groundAt(world.map, at.x, at.z) + 2, at.z, 'plan');
+        if (at) pin(`p${id}`, `${workName(world, work)}, planned`, at.x, groundAt(world.map, at.x, at.z) + 2, at.z, 'plan');
       }
       // Numbers only when there is an order to the orders.
       const way = stops(game);
@@ -75,7 +76,7 @@ export class LabelPanel implements Panel {
         if (same) { same.n++; same.x += c.x; same.z += c.z; } else said.push({ text, cls, id: c.id, x: c.x, z: c.z, n: 1 });
       };
       for (const c of world.companies) if (canSee(world, me, c)) {
-        if (c.id === game.hovered) pin(`c${c.id}`, `${ally(c.owner) ? c.name : `Enemy ${c.scouts ? 'scouts' : UNITS[c.kind].name.toLowerCase()}`}, ${c.men}`, c.x, groundAt(world.map, c.x, c.z) + 6.5, c.z, ally(c.owner) ? '' : 'red');
+        if (c.id === game.hovered) pin(`c${c.id}`, `${ally(c.owner) ? c.name : `Enemy ${kindName(c).toLowerCase()}`}, ${c.men}`, c.x, groundAt(world.map, c.x, c.z) + 6.5, c.z, ally(c.owner) ? '' : 'red');
         else if (c.state === 'broken') say(c, 'red', ally(c.owner) ? BROKEN : THEY_BROKE);
         else if (c.owner !== me) continue;
         else if (c.nerve < 35) say(c, 'red', NERVE);

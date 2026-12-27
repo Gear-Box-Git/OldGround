@@ -90,7 +90,7 @@ test('a gate stands wherever a road comes in, and every gate can be walked throu
   for (let g = 2; g < WALL_PARTS - 1; g++) {
     const a = (g / WALL_PARTS) * Math.PI * 2, x = t.x + Math.sin(a) * 40, z = t.z + Math.cos(a) * 40;
     if (!canStand(b.world, b.ctx, x, z)) continue;
-    b.world.roads = [{ id: 9000 + g, owner: 0, a: t.id, b: -1, line: [t.x, t.z, x, z], length: 40, lanes: 1, laneProgress: -1, laneFreeAt: [0], cutUntil: 0 }];
+    b.world.roads = [{ id: 9000 + g, owner: 0, way: 'road', a: t.id, b: -1, line: [t.x, t.z, x, z], length: 40, lanes: 1, laneProgress: -1, laneFreeAt: [0], cutUntil: 0 }];
     expect(gates(b.world, t)).toEqual([0, g]);
     const f = new Finder(b.world, b.ctx), way = f.alone(f.grid(0, 'spears', x, z), t.x, t.z, x, z).path!;
     let long = 0, px = t.x, pz = t.z;

@@ -151,3 +151,16 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **Homes, walls, people and trees are never sliced by the cut.** They stand or go as a whole. Only the ground is cut.
 - **A layer with more than three rooms draws them smaller.** That happens when a captured town's gifts are carried home.
 - **Settling on or beside a ruin levels it in the picture.** From then on its mound is drawn as low as the rules say, so the new town stands on even ground. A town that fell out of your sight stays in the picture until you see the place again.
+
+## Foundations of stage 2
+
+- **S1. Everything that changes a nation's numbers multiplies a named stat,** and nothing else. Thirty-six ideas, twenty-one landmarks, five rare goods and four peoples can then be written, read and balanced as one table, and two of them on the same number never depend on which came first.
+- **S2. A company keeps its trade and changes its gear.** Spears become pikes, rifles and motor infantry, and archers become handguns, machine guns and rocket teams. The design wants a company from the Bronze Age to end the match in trucks with its name and record, so it must be one thing the whole way. It keeps old gear until it is refitted, so old companies stay visibly old.
+- **S3. Each gift building teaches three forks of two ideas.** A nation's first study of a barracks opens the first fork (Drill or Muster, as in the design), the second study the second. Three is enough for a long match, and a fork is never offered twice, so the other idea is truly lost.
+- **S4. Several studies run at once, one for each buried building,** as the pictures show two pairs of scholars at work.
+- **S5. Landmarks are few and change rules, not armies.** Three for each age, one builder each. Only three of them touch other players, and they say so.
+- **S6. Forty companies at most for each nation,** scouts not counted, because the design asks for up to forty and the picture is measured with forty.
+- **S7. A town belongs to the people who built it, whoever holds it.** A captured Tamsi town still rides in wagons and a captured Oru town still has its rafts. That makes each people's towns a different prize.
+- **S8. Pacts stay between two players, teams are fixed for the match.** A victory is a team's.
+- **S9. The Long view must be held for two minutes** once 60% of the map is in sight, because the design announces every ending and gives rivals time to act. That is as long as conquest. Deep roots keeps its eight minutes.
+- **S10. The three-age match stays as it is.** The foundations were checked to play four whole matches between computers bit for bit as before. It remains the quick match when all seven ages are in.

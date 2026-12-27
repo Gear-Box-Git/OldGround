@@ -40,5 +40,7 @@ export function nearestTown(world: World, owner: number, x: number, z: number): 
   }
   return best;
 }
+/** How far a Turning has come, from 0 to 1. */
+export const turned = (town: Town): number => (town.turning ? 1 - Math.min(1, town.turning.ticksLeft / town.turning.ticks) : 0);
 /** Gates stand open during a Turning; a town without walls is always open. */
 export const gatesOpen = (town: Town): boolean => town.turning !== null || town.walls.length === 0 || town.walls.some(h => h <= 0);

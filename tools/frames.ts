@@ -22,7 +22,7 @@ const report = await page.evaluate(each => {
   const cx = a.x + (w.map.size * 2 > a.x ? 75 : -75), cz = a.z + 5, kinds = ['spears', 'archers', 'riders'];
   for (const [t, dir] of [[a, 1], [b, -1]] as [any, number][]) for (let i = 0; i < each; i++) {
     const kind = kinds[i % 3], n = kind === 'riders' ? 12 : 20, x = cx - dir * (20 + (i % 3) * 13), z = cz + (Math.floor(i / 3) - each / 6) * 12;
-    w.companies.push({ id: w.nextId++, owner: t.owner, kind, name: 'x', homeId: t.id, standing: false, men: n, maxMen: n, wound: 0, nerve: 100, bread: 180, x, z, fx: dir, fz: 0, frontage: kind === 'riders' ? 4 : 7, order: { type: 'move', x: x + dir * 40, z, fx: dir, fz: 0 }, queue: [], path: [], state: 'ready', timer: 0, charging: false, rank: 0, record: { fights: 0, felled: 0, since: 0 } });
+    w.companies.push({ id: w.nextId++, owner: t.owner, kind, gear: t.age, name: 'x', homeId: t.id, standing: false, men: n, maxMen: n, wound: 0, nerve: 100, bread: 180, x, z, fx: dir, fz: 0, frontage: kind === 'riders' ? 4 : 7, order: { type: 'move', x: x + dir * 40, z, fx: dir, fz: 0 }, queue: [], path: [], state: 'ready', timer: 0, charging: false, rank: 0, record: { fights: 0, felled: 0, since: 0 } });
   }
   g.skip(30); g.renderer.jump(cx, cz); g.renderer.setZoom(170);
   for (let i = 0; i < 20; i++) g.draw(0.016);

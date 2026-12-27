@@ -3,12 +3,13 @@ import { AGES } from '../data/ages.ts';
 import { BALANCE } from '../data/balance.ts';
 import { BUILDINGS } from '../data/buildings.ts';
 import { dist } from '../core/dmath.ts';
-import { cellOf, findTown, inside, moundFoot, PLOTS, seconds, shapeMound, TICKS_PER_SECOND, TOWN_SPACING } from '../geometry.ts';
+import { boost } from '../effects.ts';
+import { cellOf, findTown, inside, moundFoot, seconds, shapeMound, stepsOf, TICKS_PER_SECOND, TOWN_SPACING } from '../geometry.ts';
 import { findPath } from '../path.ts';
 import { addRoad, addTown, fullWalls } from '../spawn.ts';
 import { countBuildings, giftLevel, homesIn, peopleOf } from '../town.ts';
-import { GIFT_KINDS, Ground, type Age, type GiftKind, type Town, type World } from '../types.ts';
-import { ALL, lacks, pay, type SimContext, type System } from './system.ts';
+import { GIFT_KINDS, Ground, type Age, type BuildingKind, type GiftKind, type Goods, type Town, type World } from '../types.ts';
+import { ALL, lacks, NOT_YET, pay, priced, type SimContext, type System } from './system.ts';
 
 /** Why a player cannot give a town orders, or null. */
 export const owned = (world: World, id: number, player: number): string | null => {
@@ -17,9 +18,14 @@ export const owned = (world: World, id: number, player: number): string | null =
   if (t.owner !== player) return 'That is not your town';
   if (t.free) return 'A free town takes no orders';
   if (t.captor !== null) return 'Decide what to do with this town first';
+  if (t.trek) return 'The town is on the move';
   return world.tick < t.resistsUntil ? `Its people resist for ${Math.ceil((t.resistsUntil - world.tick) / TICKS_PER_SECOND)} more seconds` : null;
 };
 const isGift = (kind: string): kind is GiftKind => (GIFT_KINDS as readonly string[]).includes(kind);
+
+/** What a building and a new town cost this nation. */
+export const buildCost = (world: World, player: number, kind: BuildingKind): Partial<Goods> => priced(BUILDINGS[kind].cost, boost(world, player, 'build-cost'));
+export const foundCost = (world: World, player: number): Partial<Goods> => priced(BALANCE.town.found, boost(world, player, 'found-cost'));
 
 /** The age a town would turn into next, and what stands in the way. Shared with the interface. */
 export function turningNeeds(world: World, town: Town): { to: Age; reason: string | null } {
@@ -57,14 +63,15 @@ export const towns: System = {
         if (bad) return bad;
         const t = findTown(world, c.townId)!, b = BUILDINGS[c.kind];
         if (!b) return 'Nobody knows how to build that';
-        if (!Number.isInteger(c.plot) || c.plot < 0 || c.plot >= PLOTS) return 'There is no such plot';
+        if (b.soon) return NOT_YET;
+        if (!Number.isInteger(c.plot) || c.plot < 0 || c.plot >= t.plots.length) return 'There is no such plot';
         if (t.plots[c.plot]) return 'That plot is taken';
         if (t.turning) return 'Wait for the Turning to end';
         if (t.age < b.age) return `Needs the ${AGES[b.age].name}`;
-        return lacks(world.players[c.player].goods, b.cost);
+        return lacks(world.players[c.player].goods, buildCost(world, c.player, c.kind));
       },
       run(world, c) {
-        pay(world.players[c.player].goods, BUILDINGS[c.kind].cost);
+        pay(world.players[c.player].goods, buildCost(world, c.player, c.kind));
         findTown(world, c.townId)!.plots[c.plot] = { kind: c.kind, progress: 0, health: BUILDINGS[c.kind].health };
       },
     },
@@ -89,7 +96,8 @@ export const towns: System = {
       run(world, c, ctx) {
         const t = findTown(world, c.townId)!, to = (t.age + 1) as Age;
         pay(world.players[c.player].goods, AGES[to].cost);
-        t.turning = { to, bury: [...c.bury], ticksLeft: seconds(BALANCE.turning.seconds) };
+        const ticks = seconds(BALANCE.turning.seconds * boost(world, c.player, 'turning-time'));
+        t.turning = { to, bury: [...c.bury], ticks, ticksLeft: ticks };
         ctx.events.push({ type: 'turning-started', townId: t.id, to });
       },
     },
@@ -100,11 +108,11 @@ export const towns: System = {
         const mine = world.towns.filter(t => t.owner === c.player && !t.free);
         if (mine.length >= BALANCE.town.max) return 'A nation holds six towns at most';
         const people = findTown(world, c.fromId)!.people < BALANCE.town.settlers + 6 ? `Needs ${BALANCE.town.settlers + 6} people at home` : null;
-        return siteProblem(world, ctx, c.player, c.x, c.z, people ?? lacks(world.players[c.player].goods, BALANCE.town.found));
+        return siteProblem(world, ctx, c.player, c.x, c.z, people ?? lacks(world.players[c.player].goods, foundCost(world, c.player)));
       },
       run(world, c, ctx) {
         const from = findTown(world, c.fromId)!;
-        pay(world.players[c.player].goods, BALANCE.town.found);
+        pay(world.players[c.player].goods, foundCost(world, c.player));
         from.people -= BALANCE.town.settlers;
         const town = addTown(world, c.player, c.x, c.z, false, BALANCE.town.settlers);
         const capital = world.towns.find(t => t.owner === c.player && t.capital)!;
@@ -119,14 +127,14 @@ export const towns: System = {
       for (let i = 0; i < t.plots.length; i++) {
         const b = t.plots[i];
         if (!b || b.progress >= 1) continue;
-        b.progress = Math.min(1, b.progress + 1 / seconds(BUILDINGS[b.kind].time));
+        b.progress = Math.min(1, b.progress + 1 / seconds(BUILDINGS[b.kind].time * boost(world, t.owner, 'build-time')));
         if (b.progress > 1 - 1e-9) { b.progress = 1; ctx.events.push({ type: 'built', townId: t.id, plot: i, kind: b.kind }); }
       }
 
       const mend = giftLevel(t, 'kiln');
-      if (mend > 0) for (let i = 0; i < t.walls.length; i++) if (t.walls[i] > 0) t.walls[i] = Math.min(AGES[t.age].wall, t.walls[i] + (BALANCE.gifts.wallMend * mend) / TICKS_PER_SECOND);
+      if (mend > 0) for (let i = 0; i < t.walls.length; i++) if (t.walls[i] > 0) t.walls[i] = Math.min(AGES[t.age].wall, t.walls[i] + (BALANCE.gifts.wallMend * mend * boost(world, t.owner, 'mend')) / TICKS_PER_SECOND);
 
-      const pace = BALANCE.growth / (1 + 0.25 * (countBuildings(t, 'well') > 0 ? 1 : 0) + 0.25 * Math.max(0, giftLevel(t, 'well') - 1));
+      const pace = BALANCE.growth / boost(world, t.owner, 'growth') / (1 + 0.25 * (countBuildings(t, 'well') > 0 ? 1 : 0) + 0.25 * Math.max(0, giftLevel(t, 'well') - 1));
       if (world.tick % seconds(pace) === 0 && !t.hungry && world.tick >= t.resistsUntil && peopleOf(world, t) < homesIn(t) && t.captor === null) t.people++;
 
       if (t.turning && --t.turning.ticksLeft <= 0) {
@@ -134,8 +142,8 @@ export const towns: System = {
         t.layers.push({ age: t.age, buried: bury.map(p => ({ kind: t.plots[p]!.kind as GiftKind, broken: false, studied: false })) });
         for (const p of bury) t.plots[p] = null;
         t.age = to; t.turning = null; t.walls = fullWalls(to);
-        shapeMound(world.map, t.x, t.z, t.baseHeight, t.layers.length);
-        ctx.events.push({ type: 'turning-finished', townId: t.id, to }, { type: 'terrain-changed', x: t.x, z: t.z, radius: moundFoot(t.layers.length) + 12 });
+        shapeMound(world.map, t.x, t.z, t.baseHeight, stepsOf(t));
+        ctx.events.push({ type: 'turning-finished', townId: t.id, to }, { type: 'terrain-changed', x: t.x, z: t.z, radius: moundFoot(stepsOf(t)) + 12 });
         for (const s of ALL) s.onTurned?.(world, ctx, t);
       }
     }

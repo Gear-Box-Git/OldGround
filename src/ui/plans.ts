@@ -1,6 +1,6 @@
 /** The list of planned work, under the goods that will pay for it. */
 import { BUILDINGS } from '../sim/data/buildings.ts';
-import { UNITS } from '../sim/data/units.ts';
+import { unitAt } from '../sim/data/units.ts';
 import { findRoad, findTown } from '../sim/geometry.ts';
 import { outlook, workCost } from '../sim/systems/plans.ts';
 import type { Work, World } from '../sim/types.ts';
@@ -14,10 +14,10 @@ import { scale } from './scale.ts';
 const rowsFor = (height: number): number => Math.max(1, Math.min(5, Math.floor((height - 520) / 45)));
 
 /** "Kiln", "Spears", "New town". */
-export function workName(w: Work): string {
+export function workName(world: World, w: Work): string {
   switch (w.type) {
     case 'build': return BUILDINGS[w.kind].name;
-    case 'muster': return UNITS[w.kind].name;
+    case 'muster': return unitAt(w.kind, findTown(world, w.townId)?.age ?? 0).name;
     case 'add-lane': return 'New lane';
     case 'build-road': return 'New road';
     case 'found-town': return 'New town';
@@ -55,9 +55,9 @@ export class PlanPanel implements Panel {
     const { world, me } = game, list = world.players[me].plans;
     this.live = [];
     this.rows.replaceChildren(...list.slice(0, shown).map((p, i) => {
-      const { town, at } = whereIs(world, p.work), why = el('span'), name = el('button', 'what', el('b', '', `${workName(p.work)}${town ? `, ${town}` : ''}`), why);
+      const { town, at } = whereIs(world, p.work), why = el('span'), name = el('button', 'what', el('b', '', `${workName(world, p.work)}${town ? `, ${town}` : ''}`), why);
       name.addEventListener('click', () => { if (at) game.renderer.look(at.x, at.z); name.blur(); });
-      tip(name, () => `Costs ${price(workCost(world, p.work))} when it starts. Click to look there`);
+      tip(name, () => `Costs ${price(workCost(world, p.work, me))} when it starts. Click to look there`);
       const up = i > 0 && tip(el('button', 'small', '↑'), () => 'Do this first'), off = tip(el('button', 'small', '×'), () => 'Take it off the list. Nothing has been paid yet');
       off.setAttribute('aria-label', 'Take it off the list'); off.dataset.unplan = String(i);
       off.addEventListener('click', () => { game.send({ type: 'unplan', planId: p.id }); off.blur(); });

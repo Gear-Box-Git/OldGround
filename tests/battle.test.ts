@@ -90,6 +90,17 @@ test('a charge wears out, and standing companies charge the nearest enemy in sig
   expect(c.nerve).toBeGreaterThan(40);
 });
 
+test('riflemen hold their ground where hand gunners step back', () => {
+  const gives = (kind: 'spears' | 'archers'): number => {
+    const f = new Field(), a = f.put(0, kind, 0, 0), b = f.put(1, 'spears', 25, 0);
+    a.gear = 4; a.bread = b.bread = 1e6;
+    f.attack(b, a); f.run(40);
+    return -a.x;
+  };
+  const line = gives('spears'), guns = gives('archers');
+  expect(guns - line).toBeGreaterThan(1.5);
+});
+
 test('archers stop at their reach, give ground to foot soldiers and hold a hill', () => {
   const f = new Field(), a = f.put(0, 'archers', -60, 0), b = f.put(1, 'spears', 20, 0);
   f.run(6);
@@ -189,7 +200,7 @@ test('attackers go round to the breach and storm the town through it', () => {
 test('a town behind sound walls laughs at an army, and the same town in a Turning falls', () => {
   const run = (turning: boolean): number => {
     const { f, t } = siege(40), dx = t.x > 256 ? -48 : 48;
-    if (turning) t.turning = { to: 2, bury: [], ticksLeft: 400 };
+    if (turning) t.turning = { to: 2, bury: [], ticks: 400, ticksLeft: 400 };
     f.put(1, 'spears', 0, 0); Object.assign(f.world.companies[0], { x: t.x, z: t.z });
     camp(f, t, 'spears', 4, dx);
     return until(f, () => t.owner === 0, 40);

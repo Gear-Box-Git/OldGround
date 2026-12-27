@@ -1,6 +1,6 @@
 /** Draws a match. Owns the scene, the light and the camera; each layer owns one part of the picture. */
 import * as THREE from 'three';
-import { mapWidth } from '../sim/geometry.ts';
+import { mapWidth, stepsOf } from '../sim/geometry.ts';
 import type { SimEvent, World } from '../sim/index.ts';
 import { sightAt } from '../sim/view.ts';
 import { StillCuller } from './cull.ts';
@@ -113,7 +113,7 @@ export class Renderer {
 
     // The cut view comes down low, straight from the south, in front of the town.
     const c = this.cut, mix = (a: number, b: number): number => a + (b - a) * c;
-    const tall = town ? drawnHeight(town.layers.length) : 0;
+    const tall = town ? drawnHeight(stepsOf(town)) : 0;
     const fx = town ? mix(this.focus.x, town.x) : this.focus.x, fz = town ? mix(this.focus.z, town.z + CUT_AHEAD - 4) : this.focus.z;
     const dist = town ? mix(this.zoom, 90 + tall * 1.5) : this.zoom, pitch = mix(0.8 + Math.min(0.2, this.zoom / 2200), 0.5), spin = this.spin * (1 - c);
     const fy = town ? mix(groundAt(this.world.map, fx, fz), town.baseHeight + tall * 0.62) : groundAt(this.world.map, fx, fz);

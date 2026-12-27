@@ -2,13 +2,14 @@
 import { AGES } from '../sim/data/ages.ts';
 import { BALANCE } from '../sim/data/balance.ts';
 import { BUILDINGS } from '../sim/data/buildings.ts';
-import { UNITS } from '../sim/data/units.ts';
+import { unitAt } from '../sim/data/units.ts';
 import { dist } from '../sim/core/dmath.ts';
 import { hash2 } from '../sim/core/rng.ts';
 import { cellOf, inside, TOWN_SPACING, WORKSITE_RADIUS } from '../sim/geometry.ts';
 import type { CommandBody } from '../sim/commands.ts';
 import { laneCost, roadLoad } from '../sim/systems/roads.ts';
-import { turningNeeds } from '../sim/systems/towns.ts';
+import { musterCost } from '../sim/systems/combat.ts';
+import { buildCost, foundCost, turningNeeds } from '../sim/systems/towns.ts';
 import { countBuildings, homesIn, peopleOf } from '../sim/town.ts';
 import { GIFT_KINDS, Ground, GOODS, type BuildingKind, type GiftKind, type Goods, type Town, type UnitKind } from '../sim/types.ts';
 import { sightAt } from '../sim/view.ts';
@@ -48,20 +49,20 @@ export function runNation(m: Mind): void {
   const active = mine.filter(t => !t.turning && t.captor === null && world.tick >= t.resistsUntil).sort((a, b) => Number(b.capital) - Number(a.capital) || b.people - a.people);
   for (const t of active) {
     setPriority(m, t);
-    if (peopleOf(world, t) >= homesIn(t) - 4 && have(t, 'house') < Math.min(level.houses, t.capital ? 6 : 8) && !t.plots.some(p => p?.kind === 'house' && p.progress < 1)) buy(build(t, 'house'));
+    if (peopleOf(world, t) >= homesIn(t) - 4 && have(t, 'house') < Math.min(level.houses, t.capital ? 6 : 8) && !t.plots.some(p => p?.kind === 'house' && p.progress < 1)) buy(build(m, t, 'house'));
   }
   // People arrive town by town, so a well and another town are what makes a nation grow.
-  if (level.grows > 2) for (const t of active) if (have(t, 'well') === 0) buy(build(t, 'well'));
+  if (level.grows > 2) for (const t of active) if (have(t, 'well') === 0) buy(build(m, t, 'well'));
   const settle = (): void => {
     if (!capital || mine.length >= townsWanted(m) || capital.people < BALANCE.town.settlers + 8) return;
     const site = findSite(m, capital);
     // No good place in this handful of tries: keep the price ready for the next.
-    if (site) buy({ cost: BALANCE.town.found, body: { type: 'found-town', fromId: capital.id, ...site } });
-    else if (level.saves) for (const g of GOODS) purse[g] = Math.max(0, purse[g] - ((BALANCE.town.found as Partial<Goods>)[g] ?? 0));
+    if (site) buy({ cost: foundCost(world, player), body: { type: 'found-town', fromId: capital.id, ...site } });
+    else if (level.saves) for (const g of GOODS) purse[g] = Math.max(0, purse[g] - (foundCost(world, player)[g] ?? 0));
   };
   if (world.tick > 1200 && mine.length < level.grows) settle();
   // A full road is work thrown away.
-  const widen = (): void => { for (const r of world.roads) if (r.owner === player && r.laneProgress < 0 && r.lanes < 3 && roadLoad(world, r) >= 1) buy({ cost: laneCost(r), body: { type: 'add-lane', roadId: r.id } }, level.grows > 2); };
+  const widen = (): void => { for (const r of world.roads) if (r.owner === player && r.laneProgress < 0 && r.lanes < 3 && roadLoad(world, r) >= 1) buy({ cost: laneCost(world, r), body: { type: 'add-lane', roadId: r.id } }, level.grows > 2); };
   if (capital && capital.age > 0) widen();
   if (capital && active.includes(capital)) {
     const early = m.who.warFirst && capital.age >= 1;
@@ -77,7 +78,7 @@ export function runNation(m: Mind): void {
   for (const t of active) if (!t.capital) turn(m, t, buy);
   for (const t of active) {
     if (level.tidy && !near(m.foes, t, 90).length && t.walls.some(h => h < AGES[t.age].wall * 0.6)) m.say({ type: 'repair-walls', townId: t.id });
-    for (const kind of ['granary', 'well', 'kiln', 'market', 'shrine'] as const) if (t.plots.filter(p => !p).length > 3 && have(t, kind) === 0) { buy(build(t, kind), false); break; }
+    for (const kind of ['granary', 'well', 'kiln', 'market', 'shrine'] as const) if (t.plots.filter(p => !p).length > 3 && have(t, kind) === 0) { buy(build(m, t, kind), false); break; }
   }
 }
 
@@ -87,9 +88,9 @@ function townsWanted(m: Mind): number {
   return Math.min(m.level.towns, Math.max(1, m.who.towns + m.level.grows - 2)) + idle;
 }
 
-function build(t: Town, kind: BuildingKind): Want | null {
+function build(m: Mind, t: Town, kind: BuildingKind): Want | null {
   const plot = t.plots.indexOf(null);
-  return plot < 0 || t.age < BUILDINGS[kind].age ? null : { cost: BUILDINGS[kind].cost, body: { type: 'build', townId: t.id, plot, kind } };
+  return plot < 0 || t.age < BUILDINGS[kind].age ? null : { cost: buildCost(m.world, m.player, kind), body: { type: 'build', townId: t.id, plot, kind } };
 }
 
 function setPriority(m: Mind, t: Town): void {
@@ -104,7 +105,7 @@ function turn(m: Mind, t: Town, buy: (w: Want | null, keep?: boolean) => boolean
   if (t.age >= world.config.maxAge || (t.age > 0 && world.tick < m.level.lingers * 600) || (!t.capital && t.age >= (m.capital?.age ?? 0))) return;
   const plan = burialPlan(world, t, m.who), gifts = t.plots.filter(p => p && isGift(p.kind)).length;
   if (gifts < 3 || plan.some(k => have(t, k) < plan.filter(o => o === k).length)) {
-    for (const k of plan) if (have(t, k) < plan.filter(o => o === k).length) { buy(build(t, k)); if (!m.level.saves) break; }
+    for (const k of plan) if (have(t, k) < plan.filter(o => o === k).length) { buy(build(m, t, k)); if (!m.level.saves) break; }
     if (gifts < 3) return;
   }
   const a = AGES[t.age + 1], short = a.people - t.people;
@@ -130,10 +131,10 @@ function recruit(m: Mind, towns: Town[], buy: (w: Want | null, keep?: boolean) =
   if (armySize(m) >= wantedArmy(m) * share) return;
   // Whoever has the most hands sends them, so no town is emptied while another idles.
   for (const t of [...towns].sort((a, b) => b.people - a.people)) {
-    if (have(t, 'barracks') === 0) { if (t.capital || t.people > 30) buy(build(t, 'barracks')); continue; }
+    if (have(t, 'barracks') === 0) { if (t.capital || t.people > 30) buy(build(m, t, 'barracks')); continue; }
     if (t.age >= 1 && t.capital) {
-      if (have(t, 'workshop') === 0) buy(build(t, 'workshop'));
-      if (have(t, 'stable') === 0) buy(build(t, 'stable'), false);
+      if (have(t, 'workshop') === 0) buy(build(m, t, 'workshop'));
+      if (have(t, 'stable') === 0) buy(build(m, t, 'stable'), false);
     }
     if (buy(muster(m, t, false))) return;
   }
@@ -157,9 +158,9 @@ function muster(m: Mind, t: Town, urgent: boolean): Want | null {
   if (!urgent && mine.length >= 3 && count('siege') < rams) kinds.push('siege');
   kinds.push(...(Object.keys(mix) as FieldKind[]).sort((a, b) => count(a) / mix[a] - count(b) / mix[b]));
   for (const kind of kinds) {
-    const u = UNITS[kind];
+    const u = unitAt(kind, t.age);
     if (t.age < u.age || countBuildings(t, u.from) === 0 || t.people < u.men + (urgent ? 4 : kind === 'siege' || t.age === 0 ? 12 : 20) || homesIn(t) < u.men + 4) continue;
-    return { cost: u.cost, body: { type: 'muster', townId: t.id, kind, standing: false } };
+    return { cost: musterCost(world, m.player, kind, t.age), body: { type: 'muster', townId: t.id, kind, standing: false } };
   }
   return null;
 }

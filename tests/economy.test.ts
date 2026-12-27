@@ -60,8 +60,8 @@ test('a second road takes another way, and carries on when the first is cut', ()
 
 test('each lane costs more than the last', () => {
   const b = new Bench(), t = colony(b), road = b.world.roads[0];
-  const one = laneCost(road).clay!; road.lanes = 3;
-  expect(laneCost(road).clay!).toBeGreaterThan(one * 1.7);
+  const one = laneCost(b.world, road).clay!; road.lanes = 3;
+  expect(laneCost(b.world, road).clay!).toBeGreaterThan(one * 1.7);
   expect(t.id).toBe(road.a);
 });
 

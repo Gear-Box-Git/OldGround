@@ -20,15 +20,15 @@ const SCENES: Record<string, Scene> = {
   turning: g => { rich(g); const t = g.world.towns[0]; t.people = 60; ['granary', 'barracks', 'kiln', 'market', 'well', 'shrine', 'granary'].forEach((kind, plot) => { t.plots[plot] = { kind, progress: 1, health: 300 }; }); g.menu = 'none'; g.placing = null; g.burying = { townId: t.id, plots: [0, 1] }; g.cutTown = t.id; },
   muster: g => { g.burying = null; g.cutTown = null; const t = g.world.towns[0]; t.age = 1; t.walls = Array(8).fill(200); g.select([t.id]); g.menu = 'muster'; },
   army: g => { const w = g.world, t = w.towns[0]; g.menu = 'none'; const kinds = ['spears', 'archers', 'riders', 'siege'];
-    for (let i = 0; i < 40; i++) w.companies.push({ id: w.nextId++, owner: 0, kind: kinds[i % 4], name: `Company ${i}`, homeId: t.id, standing: false, men: 20, maxMen: 20, wound: 0, nerve: i % 9 ? 100 : 20, bread: i % 7 ? 170 : 30, x: t.x - 60 + (i % 10) * 13, z: t.z + 45 + Math.floor(i / 10) * 13, fx: 0, fz: 1, frontage: 7, order: { type: 'hold' }, queue: [], path: [], state: 'ready', timer: 0, charging: false, rank: 0, record: { fights: 0, felled: 0, since: 0 } });
+    for (let i = 0; i < 40; i++) w.companies.push({ id: w.nextId++, owner: 0, kind: kinds[i % 4], gear: 2, name: `Company ${i}`, homeId: t.id, standing: false, men: 20, maxMen: 20, wound: 0, nerve: i % 9 ? 100 : 20, bread: i % 7 ? 170 : 30, x: t.x - 60 + (i % 10) * 13, z: t.z + 45 + Math.floor(i / 10) * 13, fx: 0, fz: 1, frontage: 7, order: { type: 'hold' }, queue: [], path: [], state: 'ready', timer: 0, charging: false, rank: 0, record: { fights: 0, felled: 0, since: 0 } });
     w.carts.push({ id: w.nextId++, owner: 0, cargo: 'bread', load: { grain: 20, timber: 0, clay: 0, metal: 0 }, roadId: null, toId: w.companies[0].id, line: [t.x, t.z, t.x + 50, t.z], at: 0, health: 40, x: t.x, z: t.z });
     for (let d = 1; d <= 4; d++) g.groups.set(d, w.companies.slice(d * 5, d * 5 + 5).map((c: any) => c.id)); g.select(w.companies.map((c: any) => c.id)); g.renderer.jump(t.x, t.z + 50); g.renderer.setZoom(170);
     for (const s of ['Enemies are near Orumai', 'A cart was lost on the road', 'Orumai is falling. Get soldiers into the square', 'Not enough timber']) g.tell(s, { bad: true, at: t }); },
   clear: g => { g.placing = null; const t = g.world.towns[0]; ['granary', 'barracks', 'kiln', 'market', 'well', 'shrine', 'house', 'house', 'stable', 'workshop'].forEach((kind, plot) => { t.plots[plot] = { kind, progress: 1, health: 300 }; }); g.select([t.id]); g.menu = 'clear'; },
-  captured: g => { g.menu = 'none'; const w = g.world, t = w.towns[1]; Object.assign(t, { owner: 0, captor: 0, capital: false, resistsUntil: w.tick + 1750 }); g.select([t.id]); },
+  captured: g => { g.menu = 'none'; const w = g.world, t = w.towns[1]; Object.assign(t, { owner: 0, captor: 0, capital: false, chooseBy: w.tick + 250, resistsUntil: w.tick + 1750 }); g.select([t.id]); },
   freed: g => { const t = g.world.towns[1]; Object.assign(t, { captor: null, free: true, resistsUntil: 0 }); g.select([t.id]); },
-  conquest: g => { const w = g.world; w.towns[1].free = false; w.towns[1].captor = null; w.conquest = { team: 1, since: w.tick }; },
-  nation: g => { g.world.conquest = null; g.select([]); },
+  conquest: g => { const w = g.world; w.towns[1].free = false; w.towns[1].captor = null; w.clocks = [{ how: 'conquest', team: 1, since: w.tick }]; },
+  nation: g => { g.world.clocks = []; g.select([]); },
   settings: (_g, o) => { o.key('Escape'); [...document.querySelectorAll('button')].find(b => b.textContent === 'Settings')!.click(); },
   keys: () => { [...document.querySelectorAll('button')].find(b => b.textContent === 'Change keys')!.click(); },
   how: () => { document.querySelectorAll('.how').forEach(e => e.remove()); [...document.querySelectorAll('button')].find(b => b.textContent === 'How to play')!.click(); },

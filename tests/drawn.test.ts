@@ -64,7 +64,7 @@ describe('mounds in the terrain', () => {
   const ruined = () => {
     const world = botMatch(1).world, [a, b] = world.towns;
     for (const p of world.players) p.sight.fill(2);
-    const terrain = new TerrainLayer(world), r = { id: 9001, name: 'Old', x: b.x, z: b.z, baseHeight: b.baseHeight, layers: layers(2) };
+    const terrain = new TerrainLayer(world), r = { id: 9001, name: 'Old', was: null, x: b.x, z: b.z, baseHeight: b.baseHeight, layers: layers(2) };
     const show = (seen = true) => { if (!seen) world.players[0].sight.fill(1); terrain.update({ world, me: 0, dt: 0.1, time: 1, blend: 0 } as unknown as View); };
     world.towns = [a]; world.ruins.push(r);
     return { world, terrain, r, a, b, show };

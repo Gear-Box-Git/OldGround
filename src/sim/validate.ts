@@ -5,6 +5,8 @@
  */
 import type { Command, CommandType } from './commands.ts';
 import { BUILDINGS } from './data/buildings.ts';
+import { IDEAS } from './data/ideas.ts';
+import { LANDMARKS } from './data/landmarks.ts';
 import { UNITS } from './data/units.ts';
 import type { Work } from './types.ts';
 
@@ -12,13 +14,13 @@ type Rule = (v: unknown) => boolean;
 const id: Rule = v => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < 0x80000000;
 const spot: Rule = v => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e5;
 const yes: Rule = v => typeof v === 'boolean';
-const word: Rule = v => typeof v === 'string' && v.length > 0 && v.length <= 40;
 const one = (...of: string[]): Rule => v => typeof v === 'string' && of.includes(v);
 const list = (most: number): Rule => v => Array.isArray(v) && v.length <= most && v.every(id);
 const ids = list(400), pact = one('trade', 'sight', 'ally');
 
 /** Work that can be planned. */
-const WORK: readonly string[] = ['build', 'muster', 'add-lane', 'build-road', 'found-town'] satisfies Work['type'][];
+/** Orders that can wait on the list of planned work. */
+export const WORK: readonly string[] = ['build', 'muster', 'add-lane', 'build-road', 'found-town'] satisfies Work['type'][];
 const work: Rule = v => typeof v === 'object' && v !== null && WORK.includes((v as Work).type) && validateCommand({ ...v, player: 0 }) !== null;
 
 const FIELDS: { [T in CommandType]: Record<Exclude<keyof Extract<Command, { type: T }>, 'type' | 'player'>, Rule> } = {
@@ -33,12 +35,16 @@ const FIELDS: { [T in CommandType]: Record<Exclude<keyof Extract<Command, { type
   'settle-ruin': { fromId: id, ruinId: id },
   'capture-choice': { townId: id, choice: one('keep', 'strip', 'free') },
   'ring-bell': { townId: id },
+  'move-town': { townId: id, x: spot, z: spot },
   'repair-walls': { townId: id },
   'add-lane': { roadId: id },
   'build-road': { fromId: id, toId: id },
   'build-lookout': { x: spot, z: spot },
   'build-depot': { x: spot, z: spot },
-  'build-landmark': { townId: id, kind: word, x: spot, z: spot },
+  'build-landmark': { townId: id, kind: one(...Object.keys(LANDMARKS)), x: spot, z: spot },
+  'open-sea-road': { fromId: id, toId: id },
+  'lay-rails': { roadId: id },
+  'buy-gift': { ruinId: id, layer: id, slot: id },
   muster: { townId: id, kind: one(...Object.keys(UNITS)), standing: yes },
   'send-home': { companyIds: ids, queue: yes },
   move: { companyIds: ids, x: spot, z: spot, fx: spot, fz: spot, queue: yes },
@@ -51,7 +57,7 @@ const FIELDS: { [T in CommandType]: Record<Exclude<keyof Extract<Command, { type
   dig: { companyIds: ids, townId: id, layer: id, slot: id },
   'counter-dig': { companyIds: ids, tunnelId: id },
   study: { townId: id, layer: id, slot: id },
-  'choose-idea': { townId: id, idea: word },
+  'choose-idea': { townId: id, idea: one(...Object.keys(IDEAS)) },
   'offer-pact': { to: id, kind: pact },
   'answer-pact': { from: id, kind: pact, accept: yes },
   'break-pact': { to: id },

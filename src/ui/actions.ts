@@ -1,11 +1,13 @@
 /** Everything a button or a key can do, in one place, so that both always agree. */
 import { BALANCE } from '../sim/data/balance.ts';
+import { unitOf } from '../sim/data/units.ts';
 import { dist } from '../sim/core/dmath.ts';
 import { laneCost, roadCapacity } from '../sim/systems/roads.ts';
 import { sparePlot } from '../sim/systems/plans.ts';
-import { turningNeeds } from '../sim/systems/towns.ts';
+import { foundCost, turningNeeds } from '../sim/systems/towns.ts';
 import { GOODS, type Company, type Goods, type Road, type Town, type Work } from '../sim/types.ts';
-import type { CommandBody } from '../sim/index.ts';
+import { NOT_YET, type CommandBody } from '../sim/index.ts';
+import { WORK } from '../sim/validate.ts';
 import { listed } from './dom.ts';
 import type { Action } from './keys.ts';
 import type { Game } from './panel.ts';
@@ -14,13 +16,15 @@ import type { Game } from './panel.ts';
 export interface Deed { label: string; about: string; why: string | null; run(): void }
 
 export const price = (c: Partial<Goods>): string => listed(GOODS.filter(g => c[g]).map(g => `${c[g]} ${g}`));
-export const NOT_YET = 'Not in this version yet';
+export { NOT_YET };
 
 /** `never` says why this work can neither start nor be planned. `wait` says what it has to wait for if it is ordered now. Both are null when it can start. */
 export function prospect(game: Game, work: Work): { never: string | null; wait: string | null } {
   const now = game.why(work), never = now === null ? null : game.why({ type: 'plan', work, now: false });
   return { never, wait: never ? null : now };
 }
+/** Whether an order is work that can wait on the list of plans. */
+export const isWork = (body: CommandBody): body is Work => (WORK as readonly string[]).includes(body.type);
 /** Starts the work now if that is possible, and plans it if not. `later` puts it at the end of the list in any case. False when it cannot be done at all. */
 export function arrange(game: Game, work: Work, later = false): boolean {
   // The simulation decides, because by the time it hears this the goods may be spent.
@@ -38,6 +42,10 @@ export const shownTown = (game: Game): Town | undefined => game.world.towns.find
 export const myCapital = (game: Game): Town | undefined => game.world.towns.find(t => t.owner === game.me && t.capital);
 export const picked = (game: Game): Company[] => game.world.companies.filter(c => c.owner === game.me && game.selected.has(c.id));
 export const pickedRoad = (game: Game): Road | undefined => game.world.roads.find(r => r.owner === game.me && game.selected.has(r.id));
+
+/** What a company is called, by the gear it carries. */
+export const kindName = (c: Company): string => (c.scouts ? 'Scouts' : unitOf(c).name);
+export const kindDoes = (c: Company): string => (c.scouts ? 'They look round, claim what lies under a smoke, and harm no one but other soldiers.' : unitOf(c).does);
 
 /** How wide a company stands. */
 export const SHAPES = [
@@ -69,12 +77,12 @@ export function deed(game: Game, action: Action, later = false): Deed | null {
     case 'turn': return town && !town.turning && town.age < world.config.maxAge ? { label: 'Turn', about: turningNeeds(world, town).reason ?? 'Choose three buildings to bury, and rise to the next age', why: null, run() { if (game.burying) stopTurning(game); else { pickTown(town); startTurning(game, town); } } } : null;
     case 'found': {
       const home = myCapital(game); if (!home) return null;
-      const f = BALANCE.town.found as Partial<Goods>, short = GOODS.filter(g => world.players[me].goods[g] < (f[g] ?? 0)), many = BALANCE.town.settlers + 6;
+      const f = foundCost(world, me), short = GOODS.filter(g => world.players[me].goods[g] < (f[g] ?? 0)), many = BALANCE.town.settlers + 6;
       return { label: 'Found a town', about: `Costs ${price(f)}, and ${BALANCE.town.settlers} people move there${short.length ? `. Needs ${price(Object.fromEntries(short.map(g => [g, f[g]])))}. You can plan it now` : home.people < many ? `. Needs ${many} people at home. You can plan it now` : ''}`, why: null, run() { game.menu = 'none'; if (game.burying) stopTurning(game); game.placing = 'town'; game.renderer.zoomTo(300); } };
     }
     case 'lane': {
       const road = pickedRoad(game) ?? world.roads.find(r => r.a === town?.id && r.owner === me); if (!road) return null;
-      return work('Add a lane', `This road carries ${Math.round(roadCapacity(road))} goods a minute. For ${price(laneCost(road))}, another lane carries ${Math.round(roadCapacity(road) / road.lanes)} more`, { type: 'add-lane', roadId: road.id });
+      return work('Add a lane', `This road carries ${Math.round(roadCapacity(world, road))} goods a minute. For ${price(laneCost(world, road))}, another lane carries ${Math.round(roadCapacity(world, road) / road.lanes)} more`, { type: 'add-lane', roadId: road.id });
     }
     case 'charge': return companies.length ? order('Charge', 'Run at the enemy and hit hard. It tires them', { type: 'charge', companyIds }) : null;
     case 'halt': return companies.length ? order('Halt', 'Stop and hold this ground', { type: 'halt', companyIds }) : null;
