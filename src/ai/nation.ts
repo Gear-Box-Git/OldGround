@@ -17,7 +17,7 @@ import { GIFT_KINDS, Ground, GOODS, type BuildingKind, type Company, type GiftKi
 import { sightAt } from '../sim/view.ts';
 import { ruinProblem, settleCost } from '../sim/systems/ruins.ts';
 import { seatOf } from '../sim/systems/victory.ts';
-import { severalLeft } from './rivals.ts';
+import { severalLeft, trial } from './rivals.ts';
 import { armyMix, burialPlan, type FieldKind } from './characters.ts';
 import { occupied, wantedRuin } from './land.ts';
 import { near, nearest, power, powerOf, type Mind, type Spot } from './mind.ts';
@@ -102,7 +102,7 @@ const roomForHouses = (t: Town): number => (t.capital ? t.plots.length - 6 - hav
 /** With stores that nobody uses up, hands are what is missing, and another town brings them. */
 export function townsWanted(m: Mind): number {
   const goods = m.world.players[m.player].goods, least = m.level.grows > 1 ? Math.min(...GOODS.map(g => goods[g])) : 0;
-  return least > 1200 ? BALANCE.town.max : Math.min(m.level.towns, Math.max(1, m.who.towns + m.level.grows - 2)) + (least > 500 ? 2 : 0);
+  return trial(m, 'e') && least > 1200 ? BALANCE.town.max : Math.min(m.level.towns, Math.max(1, m.who.towns + m.level.grows - 2)) + (least > 500 ? 2 : 0);
 }
 
 function build(m: Mind, t: Town, kind: BuildingKind): Want | null {
@@ -135,7 +135,7 @@ function turn(m: Mind, t: Town, buy: (w: Want | null, keep?: boolean) => boolean
   }
   // What the plan needs is still going up.
   if (t.plots.some(p => p && isGift(p.kind) && p.progress < 1 && plan.includes(p.kind))) return;
-  if (!canOpen(m, t)) return;
+  if (trial(m, 'd') ? !canOpen(m, t) : powerOf(near(m.foes, t, 170)) > 0.3) return;
   const bury = t.plots.map((b, i) => ({ b, i })).filter(p => p.b && p.b.progress >= 1 && isGift(p.b.kind)).sort((x, y) => rank(plan, x.b!.kind) - rank(plan, y.b!.kind)).map(p => p.i);
   const chosen: number[] = [], left = [...plan];
   for (const i of bury) { const k = left.indexOf(t.plots[i]!.kind as GiftKind); if (k >= 0) { left.splice(k, 1); chosen.push(i); } }
@@ -213,11 +213,11 @@ function muster(m: Mind, t: Town, urgent: boolean, only?: UnitKind[]): Want | nu
   // Whoever is away still has a home here, so nobody new comes. Too many away, and the town would never have the people for its next Turning.
   const spare = m.world.config.maxAge > 2 && t.capital && t.age > 0 && t.age < m.world.config.maxAge && !gatesOpen(t) ? homesIn(t) - AGES[t.age + 1].people - 4 : Infinity;
   // With full stores and no age left to reach, nobody is missed in the fields.
-  const idle = (m.capital?.age ?? 0) >= m.world.config.maxAge && GOODS.every(g => m.world.players[m.player].goods[g] > 400);
+  const idle = trial(m, 'e') && (m.capital?.age ?? 0) >= m.world.config.maxAge && GOODS.every(g => m.world.players[m.player].goods[g] > 400);
   const stands = t.age >= 3 && mine.filter(c => c.standing).length < standingFor(m);
   // Riders take the fewest people, so a town that war has emptied could always call up riders and nothing else. An army of riders takes no town, so each kind keeps to its share.
   const field = (Object.keys(mix) as FieldKind[]), all = field.reduce((n, k) => n + count(k), 0), shares = field.reduce((n, k) => n + mix[k], 0);
-  const plenty = (k: UnitKind): boolean => !only && !urgent && k in mix && count(k) > (mix[k as FieldKind] / shares) * (all + 1) * 1.25 + 1;
+  const plenty = (k: UnitKind): boolean => trial(m, 'a') && !only && !urgent && k in mix && count(k) > (mix[k as FieldKind] / shares) * (all + 1) * 1.25 + 1;
   for (const kind of kinds) {
     if (plenty(kind)) continue;
     const u = unitAt(kind, t.age);

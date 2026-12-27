@@ -11,7 +11,7 @@ import { knownLookouts, knowsRuin, visibleCompanies } from '../sim/view.ts';
 import { canGo } from './army.ts';
 import { near, nearest, power, powerOf, type Mind, type Spot } from './mind.ts';
 import { townsWanted } from './nation.ts';
-import { raceAgainst } from './rivals.ts';
+import { raceAgainst, trial } from './rivals.ts';
 
 /** Where someone who is to hold a mound stands: on it, or on the way there. */
 export const holds = (c: Company, r: Ruin): boolean => (c.order.type === 'move' ? dist(c.order.march?.x ?? c.order.x, c.order.march?.z ?? c.order.z, r.x, r.z) < 8 : c.order.type === 'hold' && dist(c.x, c.z, r.x, r.z) < 16);
@@ -78,7 +78,7 @@ function ready(m: Mind): boolean {
 /** A tower on the best height near a town, one after another, when timber is not short. */
 function watch(m: Mind): void {
   const { world, player, mine } = m, cost = BALANCE.lookout.cost, goods = world.players[player].goods;
-  const have = world.lookouts.filter(l => l.owner === player), leads = nearLongView(m), plenty = goods.timber > cost.timber * 16;
+  const have = world.lookouts.filter(l => l.owner === player), leads = nearLongView(m), plenty = trial(m, 'b') && goods.timber > cost.timber * 16;
   if (have.length >= (leads || plenty ? lookoutsAllowed(world, player) : Math.floor(mine.length * m.level.lookouts)) || have.some(l => l.progress < 1) || GOODS.some(g => goods[g] < (cost[g as 'timber'] ?? 0) * 3)) return;
   if (leads) { reachOut(m); return; }
   let best: Spot | undefined, most = 5;
@@ -99,7 +99,7 @@ const WITHIN_REACH = 0.7;
 const LOOKS = 80, NEW = 0.35;
 function nearLongView(m: Mind): boolean {
   const { world } = m, team = world.players[m.player].team, share = landShare(world, team);
-  return watches(world, team) && share >= viewShare(world) * WITHIN_REACH && !world.players.some(p => p.alive && p.team !== team && landShare(world, p.team) >= share);
+  return watches(world, team) && share >= viewShare(world) * (trial(m, 'b') ? WITHIN_REACH : 0.83) && !world.players.some(p => p.alive && p.team !== team && landShare(world, p.team) >= share);
 }
 /** A lookout where it would add the most land. It tries a few places each time, so it needs no list of them. */
 function reachOut(m: Mind): void {

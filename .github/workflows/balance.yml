@@ -16,7 +16,7 @@ jobs:
     steps:
       - id: plan
         env: { KINDS: "${{ inputs.kinds }}", PARTS: "${{ inputs.parts }}", MESSAGE: "${{ github.event.head_commit.message }}" }
-        # A commit can name its sets: [balance long,four]. With @main behind it a set is played by the rules on main, to compare with.
+        # A commit can name its sets: [balance long,four]. With @main or @commit behind it a set is played by the rules there, to compare with.
         run: |
           node -e '
             const asked = process.env.KINDS || (/\[balance ([a-z0-9,@-]+)\]/.exec(process.env.MESSAGE) || [])[1] || "short,long,four,ruins,peoples";
@@ -30,13 +30,15 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
       - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm }
       - run: npm ci
-      - if: endsWith(matrix.job.kind, '@main')
-        run: git fetch --depth 1 origin main && rm -rf src && git checkout FETCH_HEAD -- src
+      - if: contains(matrix.job.kind, '@')
+        env: { KIND: "${{ matrix.job.kind }}" }
+        run: ref="${KIND#*@}"; if [ "$ref" = main ]; then ref=origin/main; fi; rm -rf src && git checkout "$ref" -- src
       - env: { KIND: "${{ matrix.job.kind }}" }
-        run: npm run balance -- --set "${KIND%@main}" --part ${{ matrix.job.part }}/${{ matrix.job.parts }} --json part-${{ matrix.job.part }}.json
+        run: npm run balance -- --set "${KIND%%@*}" --part ${{ matrix.job.part }}/${{ matrix.job.parts }} --json part-${{ matrix.job.part }}.json
       - uses: actions/upload-artifact@v7
         with: { name: "${{ matrix.job.kind }}.${{ matrix.job.part }}", path: "part-*.json", retention-days: 14 }
   add-up:
@@ -53,7 +55,7 @@ jobs:
         with: { pattern: "${{ matrix.kind }}.*", merge-multiple: true, path: parts }
       - run: |
           kind='${{ matrix.kind }}'
-          npm run -s balance -- --set "${kind%@main}" --read parts --json all.json | tee all.txt
+          npm run -s balance -- --set "${kind%%@*}" --read parts --json all.json | tee all.txt
           { echo '### ${{ matrix.kind }}'; echo '```'; cat all.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           # As notices too, 25 lines each, so that the numbers can be read through the API.
           split -l 25 -d all.txt lines-

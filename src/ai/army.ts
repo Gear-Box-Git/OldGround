@@ -13,7 +13,7 @@ import { conquestClock, seatOf } from '../sim/systems/victory.ts';
 import { gatesOpen } from '../sim/town.ts';
 import type { Company, Town } from '../sim/types.ts';
 import { knownTowns, seesTown, sightAt, visibleCarts } from '../sim/view.ts';
-import { isLong, raceAgainst, severalLeft, toHold, type Race } from './rivals.ts';
+import { isLong, raceAgainst, severalLeft, trial, toHold, type Race } from './rivals.ts';
 import { middleOf, near, nearest, power, powerOf, towards, type Mind, type Spot } from './mind.ts';
 
 /** Metres from an enemy town where an army draws up: too far for its soldiers to come out one by one, near enough for one rush. */
@@ -283,7 +283,7 @@ function advance(m: Mind, main: Company[], target: Town, race: Race | null): voi
 
   if (front.length) {
     const late = coming.filter(c => dist(c.x, c.z, camp.x, camp.z) < 130), group = [...front, ...late];
-    if ((open || rams(group) || rams(storming)) && (storming.length ? powerOf(front) + powerOf(storming) >= need * 0.8 : powerOf(front) >= need || (powerOf(group) >= need && (open || powerOf(late.filter(c => dist(c.x, c.z, camp.x, camp.z) > 60)) < 0.2)))) { assault(m, open ? group : front, target); return; }
+    if ((open || rams(group) || rams(storming)) && (storming.length ? powerOf(front) + powerOf(storming) >= need * 0.8 : (trial(m, 'c') && powerOf(front) >= need) || (powerOf(group) >= need && (open || powerOf(late.filter(c => dist(c.x, c.z, camp.x, camp.z) > 60)) < 0.2)))) { assault(m, open ? group : front, target); return; }
     if (level.camps && !atHome(m.world, front[0]) && !m.world.depots.some(d => d.owner === m.player && dist(d.x, d.z, camp.x, camp.z) < 60)) m.say({ type: 'build-depot', x: Math.round(front[0].x), z: Math.round(front[0].z) });
   }
 
