@@ -57,7 +57,7 @@ void app.whenReady().then(async () => {
     title: 'Old Ground', backgroundColor: '#f2b53c', show: false, autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: join(__dirname, 'preload.cjs'), backgroundThrottling: false, /* It would fetch word lists from the internet. */ spellcheck: false },
   });
-  connect(win);
+  const wires = connect(win);
   win.once('ready-to-show', () => { if (!smoke) win.maximize(); win.show(); });
   win.on('page-title-updated', e => e.preventDefault());
   win.webContents.setWindowOpenHandler(({ url }) => { if (url.startsWith('https://')) void shell.openExternal(url); return { action: 'deny' }; });
@@ -73,12 +73,15 @@ void app.whenReady().then(async () => {
     e.preventDefault(); leaving = true;
     if (!smoke) win.hide();
     const save = win.webContents.executeJavaScript('window.oldground?.closing()').catch(() => {});
-    void Promise.race([save, new Promise(done => setTimeout(done, 6000))]).then(() => win.destroy());
+    void Promise.race([save, wait(6000)])
+      // The others in a network match have to hear of it before the program is gone.
+      .then(() => Promise.race([wires.stop(), wait(1500)])).then(() => win.destroy());
   });
   let deaths = 0;
   win.webContents.on('render-process-gone', (_e, d) => {
     errors.push(`The window died: ${d.reason}`);
     if (d.reason === 'clean-exit') return;
+    void wires.stop();
     writeReport(`Old Ground ${app.getVersion()}\nThe window died: ${d.reason}, code ${d.exitCode}\n\n${errors.slice(-20).join('\n')}\n`);
     // The match is on the disk, so open the title again, where it can go on. Not for ever, if it dies each time.
     if (!smoke && ++deaths <= 3) win.webContents.reload();
@@ -91,8 +94,10 @@ void app.whenReady().then(async () => {
 });
 app.on('window-all-closed', () => { if (!smoke) app.quit(); });
 
+const wait = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms));
+
 /** Lets the page host and join matches. Only the game's own page may ask. */
-function connect(win: BrowserWindow): void {
+function connect(win: BrowserWindow): Wires {
   const wires = new Wires(e => { if (!win.isDestroyed()) win.webContents.send('wires:event', e); });
   const ours = (e: { senderFrame: { url: string } | null }): boolean => !!e.senderFrame?.url.startsWith('app://game/');
   const beacon = (b: Partial<Beacon> | null): Beacon => ({ name: String(b?.name).slice(0, 40), build: String(b?.build).slice(0, 80), players: Number(b?.players) | 0, seats: Number(b?.seats) | 0 });
@@ -100,16 +105,17 @@ function connect(win: BrowserWindow): void {
   ipcMain.handle('wires:join', (e, address) => (ours(e) ? wires.join(String(address)) : null));
   ipcMain.handle('wires:find', e => (ours(e) ? wires.find() : []));
   ipcMain.on('wires:describe', (e, b) => { if (ours(e)) wires.describe(beacon(b)); });
-  ipcMain.on('wires:stop', e => { if (ours(e)) wires.stop(); });
+  ipcMain.on('wires:stop', e => { if (ours(e)) void wires.stop(); });
   ipcMain.on('wires:send', (e, id, text) => { if (ours(e)) wires.send(Number(id), String(text)); });
   ipcMain.on('wires:close', (e, id) => { if (ours(e)) wires.close(Number(id)); });
   // A page that starts again has forgotten its matches.
-  win.webContents.on('did-start-navigation', d => { if (d.isMainFrame && !d.isSameDocument) wires.stop(); });
-  win.on('closed', () => wires.stop());
+  win.webContents.on('did-start-navigation', d => { if (d.isMainFrame && !d.isSameDocument) void wires.stop(); });
+  win.on('closed', () => void wires.stop());
+  return wires;
 }
 
 async function smokeTest(win: BrowserWindow, file: string, errors: string[]): Promise<void> {
-  const run = (code: string): Promise<unknown> => win.webContents.executeJavaScript(`(async () => { ${code} })()`), wait = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms));
+  const run = (code: string): Promise<unknown> => win.webContents.executeJavaScript(`(async () => { ${code} })()`);
   const ready = async (): Promise<void> => { for (let i = 0; i < 100 && !await run('return !!window.oldground?.session'); i++) await wait(100); };
   await ready();
   await run('window.oldground.play(7); window.oldground.session.skip(100);');
