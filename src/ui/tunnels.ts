@@ -11,7 +11,7 @@ import { dist } from '../sim/core/dmath.ts';
 import { BALANCE } from '../sim/data/balance.ts';
 import { GIFTS } from '../sim/data/buildings.ts';
 import { TUNNELS } from '../sim/data/tunnels.ts';
-import { unitAt, unitOf } from '../sim/data/units.ts';
+import { unitAt, unitOf, walks } from '../sim/data/units.ts';
 import { boost } from '../sim/effects.ts';
 import { allied, atPeace, findCompany, findTown, TICKS_PER_SECOND } from '../sim/geometry.ts';
 import type { CommandBody, Company, Town, Tunnel, World } from '../sim/index.ts';
@@ -71,7 +71,12 @@ const sentTo = (world: World, me: number, tn: Tunnel): Company | undefined => wo
 /** Seconds of marching before a company is near enough to dig. */
 const walk = (from: Spot, t: Town, speed: number): number => Math.max(0, dist(from.x, from.z, t.x, t.z) - mouthRing(t)) / speed;
 /** What the player can still do without miners. */
-const SALLY = 'Send soldiers to drive off the men at the mouth';
+export function sally(world: World, me: number): string {
+  if (world.companies.some(c => c.owner === me && !c.scouts && walks(c) && c.kind !== 'siege' && c.kind !== 'miners' && c.state !== 'broken' && c.state !== 'mustering')) return 'Send soldiers to drive off the men at the mouth';
+  const has = (kind: 'barracks' | 'workshop'): boolean => world.towns.some(t => t.owner === me && !t.free && countBuildings(t, kind) > 0);
+  if (has('barracks')) return 'Call up soldiers to drive off the men at the mouth';
+  return has('workshop') ? 'Build a barracks, to have soldiers next time' : 'Build a workshop, to have miners next time';
+}
 
 /** What "Dig to meet them" would do now: free miners first, then new ones, and only then those who have work of their own or a long way to go. */
 function plan(game: Game, tn: Tunnel): { why: string | null; about: string; run(): void } {
@@ -90,7 +95,8 @@ function plan(game: Game, tn: Tunnel): { why: string | null; about: string; run(
   }
   if (busy && takes(busy) < left) return { why: null, about: `${busy.name} leave their own tunnel to meet them`, run: send(busy) };
   if (idle) return { why: null, about: 'Your miners are far away and may come too late', run: send(idle) };
-  return { why: `${why}. ${SALLY}`, about: `${why}. ${SALLY}`, run: () => {} };
+  const said = `${why}. ${sally(world, me)}`;
+  return { why: said, about: said, run: () => {} };
 }
 /** Asked twice, it is still one answer. */
 function answer(game: Game, tn: Tunnel): void { if (answered(game, tn)) return; const p = plan(game, tn); if (p.why) game.tell(p.why, { bad: true }); else p.run(); }
