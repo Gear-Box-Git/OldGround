@@ -3,7 +3,7 @@
  * IndexedDB: a write either happens whole or not at all, so a crash in the middle
  * of saving never spoils an older save.
  */
-import type { Chronicle } from '../campaign/types.ts';
+import { CHRONICLE_VERSION, type Chronicle } from '../campaign/types.ts';
 import type { Seen } from '../ui/guide.ts';
 import type { Tale } from '../ui/story.ts';
 import { WORLD_VERSION } from '../sim/index.ts';
@@ -27,6 +27,8 @@ export interface About {
   age: number;
   town: string;
   rivals: string[];
+  /** The match of a Chronicle that this is. */
+  chronicle?: { id: string; match: number };
   view: View;
   /** What the screen remembers besides the match: groups, lessons and the story so far. */
   screen?: Screen;
@@ -66,7 +68,8 @@ export class Saves {
     const w = match.world, home = w.towns.find(t => t.owner === me && t.capital), at = this.clock();
     const about: About = {
       id: `${kind}-${run.match}-${w.tick}`, kind, match: run.match, root: run.root, at, tick: w.tick, age: home?.age ?? 0, town: home?.name ?? '',
-      rivals: w.players.filter(p => p.team !== w.players[me].team).map(p => p.name), view, screen: screen && structuredClone(screen), game: VERSION, world: WORLD_VERSION,
+      rivals: w.players.filter(p => !p.role && p.team !== w.players[me].team).map(p => p.name), view, screen: screen && structuredClone(screen), game: VERSION, world: WORLD_VERSION,
+      ...(w.config.chronicle && { chronicle: { ...w.config.chronicle } }),
     };
     const text = saveMatch(match);
     return this.queue(async () => this.shelf.change({ about, text }, kind === 'auto' ? spare(await this.shelf.list(), about) : []));
@@ -84,6 +87,10 @@ export class Saves {
     return { match: loadMatch(text), run: newest?.id === about.id ? { match: about.match, root: about.root } : newRun(about.root) };
   }
   remove(id: string): Promise<void> { return this.queue(() => this.shelf.change(null, [id])); }
+  /** Takes away every automatic save of a Chronicle, once it is over or thrown away. */
+  forgetChronicle(id: string): Promise<void> {
+    return this.queue(async () => this.shelf.change(null, (await this.shelf.list()).filter(a => a.kind === 'auto' && a.chronicle?.id === id).map(a => a.id)));
+  }
   /** A finished run needs no automatic saves. Saves made by hand stay. */
   finish(match: string): Promise<void> {
     return this.queue(async () => this.shelf.change(null, (await this.shelf.list()).filter(a => a.kind === 'auto' && a.match === match).map(a => a.id)));
@@ -112,8 +119,12 @@ export function spare(all: About[], now: About): string[] {
   const others = new Map<string, number>();
   for (const a of autos) if (a.root !== now.root) others.set(a.root, Math.max(a.at, others.get(a.root) ?? 0));
   const live = new Set([...others].sort((a, b) => b[1] - a[1]).slice(0, MATCHES - 1).map(([m]) => m));
+  // A match of a Chronicle waits for as long as the story does, however many others are played meanwhile.
+  const tales = new Map<string, About>();
+  for (const a of autos) if (a.chronicle && a.chronicle.id !== now.chronicle?.id && a.at > (tales.get(a.chronicle.id)?.at ?? -1)) tales.set(a.chronicle.id, a);
+  const kept = new Set([...tales.values()].map(a => a.id));
   // Something further on in this same run can only come from a second window. It is not ours to remove.
-  return autos.filter(a => (a.root === now.root ? !keep.has(a.id) && !(a.match === now.match && a.tick > now.tick) : !live.has(a.root))).map(a => a.id);
+  return autos.filter(a => !kept.has(a.id) && (a.root === now.root ? !keep.has(a.id) && !(a.match === now.match && a.tick > now.tick) : !live.has(a.root))).map(a => a.id);
 }
 
 /** For tests, and for browsers that refuse to store anything. */
@@ -163,7 +174,7 @@ export interface ChronicleShelf {
 }
 export class MemoryChronicles implements ChronicleShelf {
   private readonly rows = new Map<string, Chronicle>();
-  async list(): Promise<Chronicle[]> { return structuredClone([...this.rows.values()]); }
+  async list(): Promise<Chronicle[]> { return readable(structuredClone([...this.rows.values()])); }
   async put(c: Chronicle): Promise<void> { this.rows.set(c.id, structuredClone(c)); }
   async remove(id: string): Promise<void> { this.rows.delete(id); }
 }
@@ -176,7 +187,7 @@ export class DatabaseChronicles implements ChronicleShelf {
     r.onupgradeneeded = () => { r.result.createObjectStore('chronicles', { keyPath: 'id' }); };
     return new DatabaseChronicles(await done(r));
   }
-  list(): Promise<Chronicle[]> { return done(this.db.transaction('chronicles').objectStore('chronicles').getAll() as IDBRequest<Chronicle[]>); }
+  async list(): Promise<Chronicle[]> { return readable(await done(this.db.transaction('chronicles').objectStore('chronicles').getAll() as IDBRequest<Chronicle[]>)); }
   put(c: Chronicle): Promise<void> { return this.change(s => s.put(c)); }
   remove(id: string): Promise<void> { return this.change(s => s.delete(id)); }
   private change(job: (s: IDBObjectStore) => void): Promise<void> {
@@ -186,6 +197,26 @@ export class DatabaseChronicles implements ChronicleShelf {
       job(t.objectStore('chronicles'));
     });
   }
+}
+
+/** What turns a story of one version into one of the next, by the version it starts from. */
+const UPDATES: Record<number, (old: Record<string, unknown>) => Record<string, unknown>> = {};
+/** A story as this version of the game knows it, or null when a later version wrote it. That one stays on the shelf untouched. */
+export function upToDate(raw: { version: number }): Chronicle | null {
+  let c = raw as unknown as Record<string, unknown> & { version: number };
+  while (c.version < CHRONICLE_VERSION) {
+    const update = UPDATES[c.version];
+    if (!update) return null;
+    c = { ...update(c), version: c.version + 1 };
+  }
+  return c.version === CHRONICLE_VERSION ? (c as unknown as Chronicle) : null;
+}
+/** Only stories that this version can read, brought up to date. */
+const readable = (rows: readonly Chronicle[]): Chronicle[] => rows.map(upToDate).filter(c => c !== null);
+
+/** Where Chronicles are kept. `lasting` is false when they will be gone with this window. */
+export async function openChronicles(): Promise<{ shelf: ChronicleShelf; lasting: boolean }> {
+  try { return { shelf: await DatabaseChronicles.open(), lasting: true }; } catch (e) { console.warn('Chronicles will not outlast this window', e); return { shelf: new MemoryChronicles(), lasting: false }; }
 }
 
 /** The best shelf this machine offers. */

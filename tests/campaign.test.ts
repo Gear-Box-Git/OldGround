@@ -5,8 +5,10 @@ import { remains, type Remains } from '../src/campaign/remains.ts';
 import { sampleChronicle } from '../src/campaign/sample.ts';
 import { checkCommand, createWorld, landFor, loadWorld, makeContext, saveWorld, type MatchConfig, type Setup } from '../src/sim/index.ts';
 import { Ground } from '../src/sim/types.ts';
+import { BALANCE } from '../src/sim/data/balance.ts';
+import { viewShare } from '../src/sim/systems/victory.ts';
 import { dist } from '../src/sim/core/dmath.ts';
-import { cellOf, cellX, cellZ } from '../src/sim/geometry.ts';
+import { atPeace, cellOf, cellX, cellZ } from '../src/sim/geometry.ts';
 
 const LAND = sampleChronicle().land;
 /** A match on the land of the sample, with every nation in its own seat. */
@@ -118,4 +120,28 @@ test('a Chronicle is kept whole, as plain data', async () => {
   expect(await shelf.list()).toEqual([{ ...c, played: 5 }]);
   expect(JSON.parse(JSON.stringify(c))).toEqual(c);
   await shelf.remove(c.id); expect(await shelf.list()).toEqual([]);
+});
+
+test('a nation that stands aside lives on in peace and decides nothing', () => {
+  const c = sample(); c.mapped = true;
+  c.players[1].role = 'aside';
+  c.players.push({ ...c.players[2], name: 'N3', people: 'keth', team: 3, role: 'away', setup: undefined });
+  const w = createWorld(c), hollin = w.towns.find(t => t.name === 'Hollin')!;
+  expect(w.players.map(p => p.alive)).toEqual([true, false, true, false]);
+  expect(w.towns.some(t => t.owner === 3)).toBe(false);
+  expect(w.companies.some(k => k.owner === 1)).toBe(false);
+  // Everyone knows the land from before.
+  for (const p of w.players) expect(p.known).toEqual(w.towns.map(t => t.id));
+  expect(atPeace(w, 0, 1)).toBe(true); expect(atPeace(w, 0, 2)).toBe(false);
+  const spears = w.companies.find(k => k.owner === 0 && !k.scouts)!;
+  expect(checkCommand(w, { type: 'attack', player: 0, companyIds: [spears.id], targetId: hollin.id, queue: false }, makeContext())).not.toBeNull();
+  expect(checkCommand(w, { type: 'offer-pact', player: 0, to: 1, kind: 'trade', why: null }, makeContext())).toContain('no part');
+  // Two sides are left, so it is won like a match of two.
+  expect(viewShare(w)).toBe(BALANCE.victory.longViewShare[2]);
+  const m = new Match(c, { world: w });
+  for (let i = 0; i < 300; i++) m.tick();
+  expect(w.outcome).toBeNull(); expect(hollin.owner).toBe(1); expect(hollin.people).toBeGreaterThan(40);
+  w.towns = w.towns.filter(t => t.owner !== 2);
+  for (let i = 0; i < 20; i++) m.tick();
+  expect(w.outcome).toMatchObject({ how: 'conquest', team: 0 });
 });

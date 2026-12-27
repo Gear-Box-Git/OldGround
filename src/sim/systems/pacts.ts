@@ -39,6 +39,7 @@ export const pacts: System = {
       check(world, c) {
         const them = world.players[c.to], pact = pactOf(world, c.player, c.to);
         if (!them || c.to === c.player) return 'A pact is made with someone else';
+        if (them.role) return `${them.name} has no part in this war`;
         if (!them.alive) return `${them.name} is out of this match`;
         if (them.team === world.players[c.player].team) return 'You are on the same side already';
         if (!hasMet(world, c.player, c.to)) return `Find a town of ${them.name} first`;
