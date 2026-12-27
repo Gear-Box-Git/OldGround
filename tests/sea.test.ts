@@ -138,7 +138,7 @@ describe('sea roads', () => {
 
   it('stop within seconds of a blockade, and go on once it is broken', () => {
     const b = shores().rich(), second = joined(b), veyle = b.world.towns[1];
-    b.run(1, { type: 'open-sea-road', player: 0, fromId: second.id, toId: b.town.id });
+    expect(b.run(1, { type: 'open-sea-road', player: 0, fromId: second.id, toId: b.town.id }).some(e => e.type === 'sea-road-opened' && e.owner === 0)).toBe(true);
     const [boat] = fleet(b, veyle);
     before(b.world, [boat], b.town);
     b.run(100);
