@@ -13,6 +13,8 @@ export interface Placement {
   ask: string;
   /** What to say when the spot will do. */
   ready: string;
+  /** Places that would do, shown on the land while the player looks for one. */
+  spots?: readonly Spot[];
   /** The order a click there would give, or null when the spot means nothing. */
   body(at: Spot, game: Game): CommandBody | null;
 }
@@ -33,7 +35,7 @@ export interface Game {
   /** Town being cut open, or null. */
   cutTown: number | null;
   /** The list open above the selected town's buttons. */
-  menu: 'none' | 'build' | 'muster' | 'clear' | 'landmark';
+  menu: 'none' | 'build' | 'muster' | 'clear' | 'landmark' | 'old-landmarks' | 'read';
   /** The list to call people up offers standing troops, not farmers. */
   standing: boolean;
   /** Set while the next click on the land places something. */

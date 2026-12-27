@@ -2,6 +2,7 @@
 import { AGES } from '../sim/data/ages.ts';
 import { BALANCE } from '../sim/data/balance.ts';
 import { BUILDINGS, GIFTS } from '../sim/data/buildings.ts';
+import { LANDMARKS } from '../sim/data/landmarks.ts';
 import { flies, unitAt } from '../sim/data/units.ts';
 import { musterCost } from '../sim/systems/combat.ts';
 import { sparePlot } from '../sim/systems/plans.ts';
@@ -14,6 +15,7 @@ import { act, arrange, deed, isWork, kindDoes, kindName, noPlot, NOT_YET, price,
 import { secondsToChoose } from './decide.ts';
 import { capital, count, el, number, setClass, setText, tip } from './dom.ts';
 import { keyOf, keys, type Action } from './keys.ts';
+import { landmarkAbout } from './landmarks.ts';
 import { isPlacement, offersFor, type Offer, type Picked } from './offers.ts';
 import type { Game, Panel } from './panel.ts';
 
@@ -47,14 +49,14 @@ export class DockPanel implements Panel {
   update(game: Game): void {
     const { world, me, selected } = game;
     const companies = world.companies.filter(c => selected.has(c.id) && c.owner === me);
-    const town = world.towns.find(t => selected.has(t.id)), mine = town?.owner === me, road = world.roads.find(r => selected.has(r.id) && r.owner === me);
+    const town = world.towns.find(t => selected.has(t.id)), mine = town?.owner === me, road = world.roads.find(r => selected.has(r.id) && r.owner === me), landmark = world.landmarks.find(l => selected.has(l.id));
     if (!mine || town.turning || town.free || town.captor !== null) { game.menu = 'none'; }
     // The Turning has the bottom of the screen to itself.
     setClass(this.root, 'hidden', game.burying !== null);
     if (game.burying) return;
-    const on: Picked = companies.length ? { type: 'army', companies } : town && mine && !town.free && town.captor === null ? { type: 'town', town } : town ? { type: 'their-town', town } : road ? { type: 'road', road } : { type: 'nation' };
-    const key = [companies.map(c => `${c.id}:${c.gear}`).join(), town?.id, town?.owner, town?.captor, town?.capital, town?.age, road?.id, game.menu, game.standing, !!town?.turning, town?.priority, world.roads.filter(r => r.a === town?.id).length,
-      JSON.stringify(game.placing), this.offers(game, on).map(o => o.id + o.label).join(), companies.length ? world.carts.some(c => c.owner === me) : 0, companies.some(c => c.queue.length), town && world.tick < town.resistsUntil, town?.free, town?.plots.map(p => p?.kind).join(), Object.values(keys()).join()].join('|');
+    const on: Picked = companies.length ? { type: 'army', companies } : town && mine && !town.free && town.captor === null ? { type: 'town', town } : town ? { type: 'their-town', town } : road ? { type: 'road', road } : landmark ? { type: 'landmark', landmark } : { type: 'nation' };
+    const key = [companies.map(c => `${c.id}:${c.gear}`).join(), town?.id, town?.owner, town?.captor, town?.capital, town?.age, road?.id, game.menu, game.standing, game.cutTown, !!town?.turning, town?.priority, world.roads.filter(r => r.a === town?.id).length,
+      typeof game.placing === 'object' && game.placing && 'body' in game.placing ? game.placing.name : JSON.stringify(game.placing), landmark?.id, this.offers(game, on).map(o => o.id + o.label).join(), companies.length ? world.carts.some(c => c.owner === me) : 0, companies.some(c => c.queue.length), town && world.tick < town.resistsUntil, town?.free, town?.plots.map(p => p?.kind).join(), Object.values(keys()).join()].join('|');
     if (key !== this.key) { this.key = key; this.rebuild(game, companies, town, mine, road, on); }
     for (const f of this.live) f();
   }
@@ -71,6 +73,7 @@ export class DockPanel implements Panel {
     else if (town && mine) this.town(game, town);
     else if (town) this.say(town.name, `${AGES[town.age].name}. ${under(town)}. The oldest town is always the best prize`);
     else if (road) this.road(game, road);
+    else if (on.type === 'landmark') this.landmark(game, on.landmark.id);
     else this.nation(game);
     for (const o of this.offers(game, on)) this.offer(game, on, o);
   }
@@ -82,11 +85,11 @@ export class DockPanel implements Panel {
     return offersFor(game, on).filter(({ does }) => { const body = typeof does === 'function' ? null : isPlacement(does) ? does.body(spot, game) : does; return !body || game.why(body) !== NOT_YET; });
   }
 
-  private offer(game: Game, on: Picked, { id, label, about, does, card }: Offer): void {
+  private offer(game: Game, on: Picked, { id, label, about, does, card, part, cost }: Offer): void {
     // What it says and costs can change while the button stands there.
     const now = (): Offer | undefined => offersFor(game, on).find(o => o.id === id), order = typeof does === 'function' || isPlacement(does) ? null : does;
-    const prevents = (): string | null => (!order ? null : isWork(order) ? prospect(game, order).never : game.why(order));
-    const small = el('span'), b = card ? el('button', 'choice', el('b', '', label), small) : el('button', 'act', label);
+    const prevents = (o = now()): string | null => (!order ? o?.never ?? null : isWork(order) ? prospect(game, order).never : game.why(order));
+    const small = el('span'), fill = el('i'), b = card ? el('button', 'choice', el('b', '', label), cost && el('em', '', cost), small, part !== undefined && el('div', 'bar', fill)) : el('button', 'act', label);
     b.dataset.act = id;
     b.addEventListener('click', e => {
       if (typeof does === 'function') does();
@@ -95,10 +98,15 @@ export class DockPanel implements Panel {
       else { const why = game.why(does); if (why) game.tell(why, { bad: true }); else game.send(does); }
       b.blur();
     });
-    const say = (): string => { const why = prevents(), text = now()?.about ?? about; return why ? `${text}. ${why}` : text; };
+    const say = (): string => { const o = now(), why = prevents(o); return [o?.about ?? about, o?.more, why].filter(Boolean).join('. '); };
     tip(b, say);
     (card ? this.choices : this.dock).append(b);
-    this.live.push(() => { setClass(b, 'off', prevents() !== null); if (card) setText(small, prevents() ?? now()?.about ?? about); });
+    this.live.push(() => {
+      const o = now(), why = prevents(o), wait = why ? undefined : o?.wait;
+      setClass(b, 'off', why !== null); setClass(b, 'wait', wait !== undefined);
+      if (card) setText(small, why ?? (wait ? `${wait}. Click to plan it` : o?.about ?? about));
+      if (part !== undefined) fill.style.width = `${((o?.part ?? part) * 100).toFixed(1)}%`;
+    });
   }
 
   private say(title: string, text: string): void { setText(this.title, title); setText(this.text, text); }
@@ -195,7 +203,8 @@ export class DockPanel implements Panel {
     const home = world.towns.find(o => o.owner === t.owner && o.capital);
     if (home && !t.capital && !world.roads.some(r => r.a === t.id)) this.lay(game, 'Build a road', 'Joins this town to the capital, so that its goods arrive', { type: 'build-road', fromId: t.id, toId: home.id });
 
-    if (game.menu === 'none') for (const [p, name, about] of [['food', 'Food first', 'More people farm'], ['building', 'Building first', 'More people cut timber and dig clay'], ['war', 'War first', 'More people dig metal']] as [Priority, string, string][]) {
+    // With the ground open, the cards are about what lies in it.
+    if (game.menu === 'none' && game.cutTown !== t.id) for (const [p, name, about] of [['food', 'Food first', 'More people farm'], ['building', 'Building first', 'More people cut timber and dig clay'], ['war', 'War first', 'More people dig metal']] as [Priority, string, string][]) {
       const b = el('button', `choice small${t.priority === p ? ' on' : ''}`, el('b', '', name)); b.dataset.first = p; tip(b, () => about);
       b.addEventListener('click', () => { game.send({ type: 'set-priority', townId: t.id, priority: p }); b.blur(); }); this.choices.append(b);
     }
@@ -243,6 +252,11 @@ export class DockPanel implements Panel {
     this.act(game, 'lane');
     this.lay(game, 'Second road', `Finds another way between the same towns, so that raiders cannot stop both. Costs ${price(BALANCE.roads.newRoadCost)}`, { type: 'build-road', fromId: road.a, toId: road.b });
     this.act(game, 'found');
+  }
+
+  private landmark(game: Game, id: number): void {
+    setClass(this.bar, 'hidden', false);
+    this.live.push(() => { const l = game.world.landmarks.find(l => l.id === id); if (l) { this.say(LANDMARKS[l.kind].name, landmarkAbout(game, l)); this.progress(l.progress < 1 ? l.progress : l.health / LANDMARKS[l.kind].health); } });
   }
 
   /** A town has fallen to you, and waits to hear what becomes of it. The choice stands at the top of the screen. */

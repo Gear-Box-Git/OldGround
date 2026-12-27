@@ -46,6 +46,8 @@ export class MinimapPanel implements Panel {
     c.drawImage(this.small, f.x, f.y, 376, 376);
     const hex = (h: number): string => '#' + h.toString(16).padStart(6, '0');
     for (const t of knownTowns(world, me)) { c.fillStyle = '#f7edd6'; c.fillRect(f.x + t.x * f.k - 9, t.z * f.k - 9, 18, 18); c.fillStyle = hex(TEAMS[t.owner].cloth); c.fillRect(f.x + t.x * f.k - 6, t.z * f.k - 6, 12, 12); }
+    // Landmarks are three-cornered, hollow while they rise.
+    for (const l of world.landmarks) { const x = f.x + l.x * f.k, y = l.z * f.k; c.beginPath(); c.moveTo(x, y - 11); c.lineTo(x + 10, y + 8); c.lineTo(x - 10, y + 8); c.closePath(); c.fillStyle = l.progress < 1 ? '#f7edd6' : hex(TEAMS[l.owner].cloth); c.fill(); c.strokeStyle = l.progress < 1 ? hex(TEAMS[l.owner].cloth) : '#f7edd6'; c.lineWidth = 3; c.stroke(); }
     for (const p of world.map.finds ?? []) { c.fillStyle = '#4a4340'; c.beginPath(); c.arc(f.x + p.x * f.k, p.z * f.k, 6.5, 0, 7); c.fill(); c.fillStyle = '#fff6df'; c.beginPath(); c.arc(f.x + p.x * f.k, p.z * f.k, 4.5, 0, 7); c.fill(); }
     for (const a of visibleCompanies(world, me)) { c.fillStyle = hex(TEAMS[a.owner].glow); c.beginPath(); c.arc(f.x + a.x * f.k, a.z * f.k, 5, 0, 7); c.fill(); }
     for (const p of this.pings) { const age = performance.now() / 1000 - p.since; if (age > 6) continue; c.strokeStyle = '#b8281c'; c.lineWidth = 5; c.beginPath(); c.arc(f.x + p.x * f.k, p.z * f.k, 8 + (age % 1) * 34, 0, 7); c.stroke(); }
