@@ -115,7 +115,7 @@ const towards = (w: World, me: number, to: Spot): string => {
 export const STEPS: readonly Step[] = [
   { id: 'look', title: 'Look around', text: () => `This is your land. Move the view with ${keyOf('up')}, ${keyOf('left')}, ${keyOf('down')} and ${keyOf('right')}, the arrow keys or the edge of the screen. The mouse wheel goes closer and further.`, done: l => l.seen.moved },
   { id: 'town', title: 'Click your town', text: 'It is small now. Everything you build from here on will stand on top of it.', done: l => { const t = home(l.world, l.me); return !!t && (l.selected.has(t.id) || t.plots.some(p => p)); }, spot: atTown },
-  { id: 'scouts', title: 'Send your scouts to the smoke', text: 'Smoke on the land means someone to meet or something to find. Click your scouts, then right-click a smoke. Whoever stands there first has it, and your rival can see the smoke too. While they walk, you build.',
+  { id: 'scouts', title: 'Send out your scouts', text: 'Under each smoke is a family or something to find. Click your scouts, then right-click a smoke. Be quick, because your rival sees it too.',
     done: ({ world, me }) => { const c = scouts(world, me); return !world.map.finds?.length || !c || c.order.type !== 'hold'; },
     spot: s => { const c = scouts(s.world, s.me); return !c ? null : s.selected.has(c.id) ? nearestFind(s.world, c) : c; } },
   build('kiln', 'Build a kiln', 'Choose Build, then the kiln, then a glowing plot. A kiln brings in more clay, and clay pays for the next age.'),
