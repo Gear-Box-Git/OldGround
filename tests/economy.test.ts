@@ -254,3 +254,34 @@ test('soldiers in a town that is cut off eat what they carry, and relief feeds t
   const left = b.town.people; b.run(300);
   expect(b.town.people).toBeGreaterThanOrEqual(left);
 });
+
+test('besiegers who step out for a moment do not relieve the town, and leaving does', () => {
+  const { b } = ringed(), foes = b.world.companies.filter(c => c.owner === 1);
+  b.run(400); expect(b.town.cutOff).toBe(true);
+  for (let i = 0; i < 6; i++) { for (const c of foes) c.z += 200; b.run(10); for (const c of foes) c.z -= 200; b.run(30); }
+  expect(b.town.cutOff).toBe(true);
+  expect(b.seen.filter(e => e.type === 'cut-off')).toHaveLength(1);
+  b.world.companies = b.world.companies.filter(c => c.owner === 0); b.run(120);
+  expect(b.town.cutOff).toBe(false);
+});
+
+test('soldiers at home in their own town ring no neighbour', () => {
+  const { b } = ringed();
+  addTown(b.world, 1, b.town.x, b.town.z + 125, false, 10); b.run(700);
+  expect(b.town.cutOff).toBeFalsy();
+});
+
+test('an army abroad gets its bread from a town that is not cut off', () => {
+  const b = new Bench().rich(), near = b.town, x = 256, z = 256; b.world.towns[1].people = 0;
+  addTown(b.world, 0, near.x > 256 ? 60 : 450, near.z, false, 5); near.ringed = 300; near.cutOff = true;
+  const c = put(addCompany(b.world, b.ctx, near, 'spears', false, 0), x, z); c.bread = 60; b.run(25);
+  const cart = b.world.carts.find(k => k.toId === c.id);
+  expect(cart).toBeDefined();
+  expect(dist(cart!.line[0], cart!.line[1], near.x, near.z)).toBeGreaterThan(100);
+});
+
+test('no camp can be pitched inside the ring, and a freed or captured town is no longer cut off', () => {
+  const { b } = ringed(); b.run(400);
+  expect(b.run(1, { type: 'build-depot', player: 0, x: b.town.x, z: b.town.z + 45 })).toContainEqual(expect.objectContaining({ type: 'rejected' }));
+  b.town.free = true; b.run(2); expect(b.town.cutOff).toBe(false);
+});

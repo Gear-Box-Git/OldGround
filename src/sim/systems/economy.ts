@@ -62,26 +62,36 @@ export function isRaided(world: World, town: Town, s: { x: number; z: number }):
 }
 
 /** Nothing gets into a town that has been ringed for a while: it starves unless it stands on a buried well. */
-export const isCutOff = (t: Town): boolean => (t.ringed ?? 0) >= seconds(BALANCE.siege.after) && giftLevel(t, 'well') === 0;
+export const isCutOff = (t: Town): boolean => t.cutOff === true && giftLevel(t, 'well') === 0;
 
-/** Once a second: is a stronger enemy camped round the town? Clears three times as fast as it builds up. */
+/**
+ * Once a second: is a stronger enemy camped round the town? A town is cut off when
+ * the ring has held for long enough, and free again only when it has been open for a
+ * third as long, so stepping out for a moment changes nothing. Soldiers who stand
+ * beside a town of their own are at home and ring nobody.
+ */
 function ring(world: World, t: Town): void {
   let friends = 0, enemies = 0;
   for (const c of world.companies) {
-    if (c.state === 'broken' || c.state === 'mustering' || dist(c.x, c.z, t.x, t.z) > BALANCE.siege.reach) continue;
-    if (allied(world, c.owner, t.owner)) friends += c.men; else enemies += c.men;
+    const d = dist(c.x, c.z, t.x, t.z);
+    if (c.state === 'broken' || c.state === 'mustering' || d > BALANCE.siege.reach) continue;
+    if (allied(world, c.owner, t.owner)) friends += c.men;
+    else if (!world.towns.some(o => o !== t && dist(o.x, o.z, c.x, c.z) < Math.min(d, BALANCE.siege.home) && allied(world, o.owner, c.owner))) enemies += c.men;
   }
   const now = t.ringed ?? 0, full = seconds(BALANCE.siege.after);
-  t.ringed = enemies >= 30 && enemies > friends * BALANCE.siege.odds ? Math.min(full, now + TICKS_PER_SECOND) : Math.max(0, now - TICKS_PER_SECOND * 3);
+  t.ringed = enemies >= BALANCE.siege.fewest && enemies > friends * BALANCE.siege.odds ? Math.min(full, now + TICKS_PER_SECOND) : Math.max(0, now - TICKS_PER_SECOND * 3);
+  if (t.ringed >= full) t.cutOff = true; else if (t.ringed === 0) t.cutOff = false;
 }
+const relieve = (t: Town): void => { t.ringed = 0; t.cutOff = false; };
 
 export const economy: System = {
   name: 'economy',
+  onCapture(_world, _ctx, town) { relieve(town); },
   run(world, ctx) {
     const perTick = 1 / (60 * TICKS_PER_SECOND);
     for (const t of world.towns) {
       const store = world.players[t.owner].goods;
-      if (t.free) { t.hungry = false; continue; }
+      if (t.free) { t.hungry = false; relieve(t); continue; }
       if (every(world, TICKS_PER_SECOND, t.id)) assignWorkers(t, store, s => isRaided(world, t, s), mouthsFor(world, t));
       const before = isCutOff(t);
       if (every(world, TICKS_PER_SECOND, t.id)) ring(world, t);
