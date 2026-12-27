@@ -24,6 +24,6 @@ export function runScouts(m: Mind): void {
     const worth = (f: Find): number => (knowsFind(world, player, f) ? (f.kind === 'family' ? f.amount : f.amount / 10) : 5) * WORTH - dist(c.x, c.z, f.x, f.z);
     const left = finds.filter(f => dist(f.x, f.z, home.x, home.z) < m.level.roams && !lost(c, f)).sort((a, b) => worth(b) - worth(a) || a.id - b.id);
     if (left.some(f => m.say({ type: 'move', companyIds: [c.id], x: f.x, z: f.z, fx: f.x - c.x, fz: f.z - c.z, queue: false }))) continue;
-    m.say({ type: 'send-home', companyIds: [c.id] });
+    m.say({ type: 'send-home', companyIds: [c.id], queue: false });
   }
 }

@@ -26,7 +26,7 @@ function follow(minutes: number, pause = 30): { times: Record<string, number>; m
     const call = (kind: UnitKind): boolean => send({ type: 'muster', townId: t.id, kind, standing: false });
     // Told once, a player goes on to the next smoke, and sends the scouts home after the last.
     const eyes = w.companies.find(c => c.owner === 0 && c.scouts && c.state === 'ready' && c.order.type === 'hold'), smoke = eyes && [...w.map.finds!].sort((a, b) => dist(a.x, a.z, eyes.x, eyes.z) - dist(b.x, b.z, eyes.x, eyes.z))[0];
-    if (eyes && (id === 'scouts' || times.scouts)) { if (!smoke) send({ type: 'send-home', companyIds: [eyes.id] }); else if (dist(smoke.x, smoke.z, eyes.x, eyes.z) > 12) send({ type: 'move', companyIds: [eyes.id], x: smoke.x, z: smoke.z, fx: 0, fz: 1, queue: false }); }
+    if (eyes && (id === 'scouts' || times.scouts)) { if (!smoke) send({ type: 'send-home', companyIds: [eyes.id], queue: false }); else if (dist(smoke.x, smoke.z, eyes.x, eyes.z) > 12) send({ type: 'move', companyIds: [eyes.id], x: smoke.x, z: smoke.z, fx: 0, fz: 1, queue: false }); }
     if (id === 'look') l.seen.moved = true;
     else if (id === 'town') l.selected = new Set([t.id]);
     else if (id === 'cut') l.seen.cut = true;

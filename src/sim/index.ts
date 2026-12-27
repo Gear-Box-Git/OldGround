@@ -11,7 +11,7 @@ import { shapeMound } from './geometry.ts';
 import { validateCommand } from './validate.ts';
 import type { MatchConfig, World } from './types.ts';
 
-export const WORLD_VERSION = 2;
+export const WORLD_VERSION = 3;
 
 export function createWorld(config: MatchConfig): World {
   const n = config.players.length;
@@ -25,7 +25,7 @@ export function createWorld(config: MatchConfig): World {
   const cells = world.map.size * world.map.size;
   world.land = new Uint8Array(cells);
   world.players = config.players.map(({ setup, ...p }, id) => ({
-    ...p, id, alive: true, goods: { ...BALANCE.start.goods, ...setup?.goods }, rares: [...setup?.rares ?? []], ideas: [...setup?.ideas ?? []], pendingIdeas: [],
+    ...p, id, alive: true, goods: { ...BALANCE.start.goods, ...setup?.goods }, rares: [...setup?.rares ?? []], ideas: [...setup?.ideas ?? []], pendingIdeas: [], plans: [],
     sight: new Uint8Array(cells), known: [], deepRootsSince: -1,
   }));
   for (const r of config.ruins ?? []) {

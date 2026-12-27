@@ -111,7 +111,7 @@ function turn(m: Mind, t: Town, buy: (w: Want | null, keep?: boolean) => boolean
   // Soldiers who stand idle go home first when hands are missing.
   if (short > 0 && m.level.tidy && t.capital && !m.foes.length && GOODS.every(g => world.players[m.player].goods[g] >= (a.cost[g] ?? 0) * 0.9)) {
     const idle = m.army.filter(c => c.homeId === t.id && c.order.type === 'hold' && dist(c.x, c.z, t.x, t.z) < 120).sort((x, y) => power(x) - power(y))[0];
-    if (idle) m.say({ type: 'send-home', companyIds: [idle.id] });
+    if (idle) m.say({ type: 'send-home', companyIds: [idle.id], queue: false });
   }
   // What the plan needs is still going up.
   if (t.plots.some(p => p && isGift(p.kind) && p.progress < 1 && plan.includes(p.kind))) return;

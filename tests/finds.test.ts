@@ -69,7 +69,7 @@ describe('scouts and finds', () => {
   });
   it('adds the scouts to the workers once they are sent home, and asks no homes for them before', () => {
     const { b, mine } = field(), before = b.town.people;
-    b.run(100, { type: 'send-home', player: 0, companyIds: [mine.id] });
+    b.run(100, { type: 'send-home', player: 0, companyIds: [mine.id], queue: false });
     expect(b.world.companies).not.toContain(mine);
     expect(b.town.people).toBeGreaterThanOrEqual(before + BALANCE.scouts.men);
   });
@@ -108,5 +108,12 @@ describe('scouts and finds', () => {
   it('does not count scouts when it names the first company', () => {
     const { b } = field();
     expect(addCompany(b.world, b.ctx, b.town, 'spears', false, 0).name).toMatch(/^First/);
+  });
+  it('is claimed on the way through a list of orders', () => {
+    const b = new Bench(3, { scouts: true }), c = b.world.companies[0], near = [...b.world.map.finds!].sort((p, q) => dist(p.x, p.z, c.x, c.z) - dist(q.x, q.z, c.x, c.z)).slice(0, 3);
+    b.world.companies = [c];
+    b.run(1, ...near.map((f, i) => ({ type: 'move' as const, player: 0, companyIds: [c.id], x: f.x, z: f.z, fx: 0, fz: 1, queue: i > 0 })));
+    b.run(3000);
+    expect(b.seen.filter(e => e.type === 'found').map(e => e.type === 'found' && e.findId)).toEqual(near.map(f => f.id));
   });
 });

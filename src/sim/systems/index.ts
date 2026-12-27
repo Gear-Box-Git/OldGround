@@ -6,6 +6,7 @@ import { finds } from './finds.ts';
 import { landmarks } from './landmarks.ts';
 import { movement } from './movement.ts';
 import { pacts } from './pacts.ts';
+import { plans } from './plans.ts';
 import { roads } from './roads.ts';
 import { siege } from './siege.ts';
 import { sight } from './sight.ts';
@@ -16,7 +17,7 @@ import { towns } from './towns.ts';
 import { tunnels } from './tunnels.ts';
 import { victory } from './victory.ts';
 
-export const SYSTEMS: readonly System[] = [towns, economy, roads, supply, movement, combat, siege, tunnels, sight, study, finds, landmarks, pacts, victory];
+export const SYSTEMS: readonly System[] = [plans, towns, economy, roads, supply, movement, combat, siege, tunnels, sight, study, finds, landmarks, pacts, victory];
 
 ALL.push(...SYSTEMS);
 

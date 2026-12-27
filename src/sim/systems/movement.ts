@@ -37,7 +37,9 @@ function goal(world: World, c: Company): { x: number; z: number } | null {
     return t && t.owner === c.owner ? t : nearestTown(world, c.owner, c.x, c.z) ?? null;
   }
   if (o.type === 'move') return o;
-  if (o.type === 'attack' || o.type === 'guard') return findCompany(world, o.targetId) ?? findTown(world, o.targetId) ?? world.carts.find(k => k.id === o.targetId) ?? null;
+  // A town that has come over to us since is no longer a target.
+  if (o.type === 'attack') { const t = findCompany(world, o.targetId) ?? findTown(world, o.targetId); return t && !allied(world, t.owner, c.owner) ? t : null; }
+  if (o.type === 'guard') return findCompany(world, o.targetId) ?? findTown(world, o.targetId) ?? world.carts.find(k => k.id === o.targetId) ?? null;
   return null;
 }
 
@@ -53,7 +55,7 @@ export const movement: System = {
         for (const p of lineUp(world, ctx, group, to.x, to.z, fx, fz)) {
           const order: Order = { type: 'move', x: p.x, z: p.z, fx, fz };
           if (id) order.march = { id, x: to.x, z: to.z, lane: (p.x - to.x) * rx + (p.z - to.z) * rz };
-          give(p.company, order, c.queue);
+          give(world, p.company, order, c.queue);
         }
       },
     },
@@ -64,28 +66,33 @@ export const movement: System = {
       },
       run(world, c, ctx) {
         const group = mine(world, c.companyIds, c.player), from = middle(group, c.queue), t = (findCompany(world, c.targetId) ?? findTown(world, c.targetId))!;
-        if (group.length === 1) { give(group[0], { type: 'attack', targetId: c.targetId }, c.queue); return; }
+        if (group.length === 1) { give(world, group[0], { type: 'attack', targetId: c.targetId }, c.queue); return; }
         // They come on in line, facing the target, and close in from there.
         const [rx, rz] = rightOf(t.x - from.x, t.z - from.z, group[0].fx, group[0].fz), id = newId(world), at = nearestStand(world, ctx, from.x, from.z);
         for (const p of lineUp(world, ctx, group, at.x, at.z, rz, -rx)) {
           const march: March = { id, x: t.x, z: t.z, lane: (p.x - at.x) * rx + (p.z - at.z) * rz };
-          give(p.company, { type: 'attack', targetId: c.targetId, march }, c.queue);
+          give(world, p.company, { type: 'attack', targetId: c.targetId, march }, c.queue);
         }
       },
     },
     guard: {
       check(world, c) {
         const t = findCompany(world, c.targetId) ?? findTown(world, c.targetId) ?? world.carts.find(k => k.id === c.targetId);
-        return some(world, c.companyIds, c.player) ?? (!t ? 'There is nothing to guard' : allied(world, t.owner, c.player) ? null : 'You can only guard friends');
+        return some(world, c.companyIds, c.player) ?? (!t ? 'There is nothing to guard' : allied(world, t.owner, c.player) ? full(world, c) : 'You can only guard friends');
       },
-      run(world, c) { for (const g of mine(world, c.companyIds, c.player)) setOrder(g, { type: 'guard', targetId: c.targetId }); } },
+      run(world, c) { for (const g of mine(world, c.companyIds, c.player)) give(world, g, { type: 'guard', targetId: c.targetId }, c.queue); } },
+    'drop-order': {
+      check: (world, c) => some(world, c.companyIds, c.player) ?? (mine(world, c.companyIds, c.player).some(g => g.queue.length) ? null : 'They have no order waiting'),
+      // Those with the longest list go first, so an order given to all of them later is the one that goes.
+      run(world, c) { const group = mine(world, c.companyIds, c.player), most = Math.max(...group.map(g => g.queue.length)); for (const g of group) if (g.queue.length === most) g.queue.pop(); },
+    },
     halt: { check: (world, c) => some(world, c.companyIds, c.player), run(world, c) { for (const g of mine(world, c.companyIds, c.player)) setOrder(g, { type: 'hold' }); } },
     charge: { check: (world, c) => some(world, c.companyIds, c.player), run(world, c) { for (const g of mine(world, c.companyIds, c.player)) g.charging = true; } },
     'set-frontage': {
       check: (world, c) => some(world, c.companyIds, c.player) ?? (Number.isInteger(c.frontage) && c.frontage >= 2 && c.frontage <= 20 ? null : 'Between 2 and 20 men wide'),
       run(world, c) { for (const g of mine(world, c.companyIds, c.player)) g.frontage = c.frontage; },
     },
-    'send-home': { check: (world, c) => some(world, c.companyIds, c.player), run(world, c) { for (const g of mine(world, c.companyIds, c.player)) setOrder(g, { type: 'home' }); } },
+    'send-home': { check: (world, c) => some(world, c.companyIds, c.player) ?? full(world, c), run(world, c) { for (const g of mine(world, c.companyIds, c.player)) give(world, g, { type: 'home' }, c.queue); } },
   },
 
   run(world, ctx) {
@@ -99,8 +106,13 @@ export const movement: System = {
 /** Combat holds a fighting company in place. Only the broken leave a fight. */
 const free = (c: Company): boolean => c.state !== 'mustering' && c.state !== 'digging' && c.state !== 'fighting';
 
-function give(c: Company, order: Order, queue: boolean): void {
-  if (!queue || (c.order.type === 'hold' && !c.queue.length)) setOrder(c, order);
+/** An order that never ends by itself, so nothing behind it would ever be carried out. */
+const endless = (world: World, o: Order): boolean => o.type === 'hold' || o.type === 'home' || (o.type === 'guard' && !world.carts.some(k => k.id === o.targetId));
+
+function give(world: World, c: Company, order: Order, queue: boolean): void {
+  // The next order takes the place of one that would never end.
+  if (queue && c.queue.length && endless(world, c.queue[c.queue.length - 1])) c.queue.pop();
+  if (!queue || (!c.queue.length && endless(world, c.order))) setOrder(c, order);
   else if (c.queue.length < MARCH.queue) c.queue.push(order);
 }
 
