@@ -20,7 +20,7 @@ const ids = list(400), pact = one('trade', 'sight', 'ally');
 
 /** Work that can be planned. */
 /** Orders that can wait on the list of planned work. */
-export const WORK: readonly string[] = ['build', 'muster', 'add-lane', 'build-road', 'found-town'] satisfies Work['type'][];
+export const WORK: readonly string[] = ['build', 'muster', 'add-lane', 'build-road', 'found-town', 'settle-ruin', 'build-lookout'] satisfies Work['type'][];
 const work: Rule = v => typeof v === 'object' && v !== null && WORK.includes((v as Work).type) && validateCommand({ ...v, player: 0 }) !== null;
 
 const FIELDS: { [T in CommandType]: Record<Exclude<keyof Extract<Command, { type: T }>, 'type' | 'player'>, Rule> } = {

@@ -3,6 +3,7 @@ import { BUILDINGS } from '../sim/data/buildings.ts';
 import { unitAt } from '../sim/data/units.ts';
 import { findRoad, findTown } from '../sim/geometry.ts';
 import { outlook, workCost } from '../sim/systems/plans.ts';
+import { findRuin } from '../sim/systems/ruins.ts';
 import type { Work, World } from '../sim/types.ts';
 import { price } from './actions.ts';
 import { button, el, setClass, setText, tip } from './dom.ts';
@@ -21,11 +22,14 @@ export function workName(world: World, w: Work): string {
     case 'add-lane': return 'New lane';
     case 'build-road': return 'New road';
     case 'found-town': return 'New town';
+    case 'settle-ruin': return `Settle ${findRuin(world, w.ruinId)?.name ?? 'an old mound'}`;
+    case 'build-lookout': return 'Lookout';
   }
 }
 /** The town it is for, and where to look for it. */
 function whereIs(world: World, w: Work): { town: string; at: Spot | null } {
-  if (w.type === 'found-town') return { town: '', at: { x: w.x, z: w.z } };
+  if (w.type === 'found-town' || w.type === 'build-lookout') return { town: '', at: { x: w.x, z: w.z } };
+  if (w.type === 'settle-ruin') return { town: '', at: findRuin(world, w.ruinId) ?? null };
   const road = w.type === 'add-lane' ? findRoad(world, w.roadId) : undefined, t = findTown(world, w.type === 'add-lane' ? road?.a ?? -1 : w.type === 'build-road' ? w.fromId : w.townId);
   return { town: t?.name ?? '', at: road ? middle(road.line) : t ?? null };
 }

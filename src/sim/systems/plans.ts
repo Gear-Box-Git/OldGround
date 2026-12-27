@@ -16,6 +16,8 @@ import { findRoad, findTown, TOWN_SPACING } from '../geometry.ts';
 import { AGES } from '../data/ages.ts';
 import { GOODS, type BuildingKind, type Goods, type Plan, type PlayerId, type Town, type Work, type World } from '../types.ts';
 import { laneCost } from './roads.ts';
+import { lookoutProblem, lookoutsAllowed } from './lookouts.ts';
+import { findRuin, ruinProblem, settleCost } from './ruins.ts';
 import { ALL, every, lacks, newId, noGoods, NOT_YET, type SimContext, type System } from './system.ts';
 import { fullStrength, musterCost } from './combat.ts';
 import { buildCost, foundCost, owned, siteProblem } from './towns.ts';
@@ -33,6 +35,8 @@ export function workCost(world: World, w: Work, player: PlayerId): Partial<Goods
     case 'add-lane': { const road = findRoad(world, w.roadId); return road ? laneCost(world, road) : {}; }
     case 'build-road': return BALANCE.roads.newRoadCost;
     case 'found-town': return foundCost(world, player);
+    case 'settle-ruin': return settleCost(world, player);
+    case 'build-lookout': return BALANCE.lookout.cost;
   }
 }
 
@@ -84,12 +88,26 @@ function hopeless(world: World, w: Work, player: PlayerId, ctx: SimContext): str
     }
     case 'found-town': {
       const sites = plans.flatMap(p => (p.work.type === 'found-town' ? [p.work] : []));
-      if (world.towns.filter(t => t.owner === player && !t.free).length + sites.length >= BALANCE.town.max) return 'A nation holds six towns at most';
+      if (townsToCome(world, player) >= BALANCE.town.max) return 'A nation holds six towns at most';
       if (sites.some(s => dist(s.x, s.z, w.x, w.z) < TOWN_SPACING)) return 'Too close to a town you have planned';
       return owned(world, w.fromId, player) ?? siteProblem(world, ctx, player, w.x, w.z);
     }
+    case 'settle-ruin': {
+      // Nobody needs to be there yet: the settlers wait for the scouts.
+      if (plans.some(p => p.work.type === 'settle-ruin' && p.work.ruinId === w.ruinId)) return 'You have planned to settle there';
+      if (townsToCome(world, player) >= BALANCE.town.max) return 'A nation holds six towns at most';
+      return owned(world, w.fromId, player) ?? (findRuin(world, w.ruinId) ? null : 'Someone has settled there already');
+    }
+    case 'build-lookout': {
+      const sites = plans.flatMap(p => (p.work.type === 'build-lookout' ? [p.work] : [])), most = lookoutsAllowed(world, player);
+      if (sites.some(s => dist(s.x, s.z, w.x, w.z) < BALANCE.lookout.apart)) return 'Too close to a lookout you have planned';
+      return lookoutProblem(world, ctx, player, w.x, w.z) ?? (world.lookouts.filter(l => l.owner === player).length + sites.length >= most ? `You can keep ${most} lookouts: ${BALANCE.lookout.perTown} for each town` : null);
+    }
   }
 }
+
+/** Towns a nation has, and those it has planned. */
+const townsToCome = (world: World, player: PlayerId): number => world.towns.filter(t => t.owner === player && !t.free).length + world.players[player].plans.filter(p => p.work.type === 'found-town' || p.work.type === 'settle-ruin').length;
 
 /** The town or road is gone, or somebody else's now, or the road is as good as it gets, so nothing can come of the plan. */
 function lost(world: World, w: Work, player: PlayerId): boolean {
@@ -99,12 +117,16 @@ function lost(world: World, w: Work, player: PlayerId): boolean {
     case 'add-lane': { const road = findRoad(world, w.roadId); return road?.owner !== player || road.lanes + (road.laneProgress >= 0 ? 1 : 0) >= WAYS[road.way].maxLanes; }
     case 'build-road': return !mine(w.fromId) || !mine(w.toId)?.capital || world.roads.filter(r => r.a === w.fromId && r.b === w.toId).length >= BALANCE.roads.maxRoutes;
     case 'found-town': return !mine(w.fromId);
+    case 'settle-ruin': return !mine(w.fromId) || !findRuin(world, w.ruinId);
+    case 'build-lookout': return false;
   }
 }
 
 /** Waiting alone will not help: the player has to do something first, or drop it. It stays on the list and says so, but holds nothing up. */
 function stuck(world: World, ctx: SimContext, w: Work, player: PlayerId): boolean {
   if (w.type === 'found-town') return siteProblem(world, ctx, player, w.x, w.z, OPEN) !== OPEN;
+  if (w.type === 'settle-ruin') { const r = findRuin(world, w.ruinId); return !r || ruinProblem(world, ctx, player, r, OPEN) !== OPEN; }
+  if (w.type === 'build-lookout') return lookoutProblem(world, ctx, player, w.x, w.z) !== null;
   const t = w.type === 'build' || w.type === 'muster' ? findTown(world, w.townId) : undefined;
   return !!t && (w.type === 'build' ? t.plots[w.plot] !== null : w.type === 'muster' && (fullStrength(world, player) || !comes(world, t, UNITS[w.kind].from)));
 }

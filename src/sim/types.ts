@@ -94,7 +94,7 @@ export interface Player {
   alive: boolean;
   /** The capital's store: the only goods a player can spend. */
   goods: Goods;
-  /** Rare goods this nation has now, each at most once. */
+  /** Rare goods this nation has now, each at most once, in the order of RARES. Worked out every second from who works where (systems/economy.ts). */
   rares: Rare[];
   ideas: IdeaKind[];
   /** Finished studies that wait for a choice between two ideas, the oldest first. */
@@ -113,7 +113,9 @@ export type Work =
   | { type: 'muster'; townId: EntityId; kind: UnitKind; standing: boolean }
   | { type: 'add-lane'; roadId: EntityId }
   | { type: 'build-road'; fromId: EntityId; toId: EntityId }
-  | { type: 'found-town'; fromId: EntityId; x: number; z: number };
+  | { type: 'found-town'; fromId: EntityId; x: number; z: number }
+  | { type: 'settle-ruin'; fromId: EntityId; ruinId: EntityId }
+  | { type: 'build-lookout'; x: number; z: number };
 /** Nothing is paid until the work starts. */
 export interface Plan { id: EntityId; work: Work }
 
@@ -206,7 +208,7 @@ export interface Town {
   chooseBy?: number;
 }
 
-/** An empty mound. Settling it recovers the layers. */
+/** An empty mound. Settling it recovers the layers. A layer can hold fewer than three buildings, or none. */
 export interface Ruin { id: EntityId; name: string; /** Whose town it last was, or null when nobody remembers. */ was: PlayerId | null; x: number; z: number; baseHeight: number; layers: Layer[] }
 
 export interface Lookout { id: EntityId; owner: PlayerId; x: number; z: number; progress: number; health: number }

@@ -5,6 +5,7 @@ import { AGES } from '../sim/data/ages.ts';
 import { GIFTS } from '../sim/data/buildings.ts';
 import { isCutOff } from '../sim/systems/economy.ts';
 import { roadLoad } from '../sim/systems/roads.ts';
+import { findRuin } from '../sim/systems/ruins.ts';
 import { CLAIM_TICKS } from '../sim/systems/finds.ts';
 import { sectionAngle, STORM_TICKS } from '../sim/systems/siege.ts';
 import { turned } from '../sim/town.ts';
@@ -62,7 +63,7 @@ export class LabelPanel implements Panel {
       // Planned work stands where it will be. In towns only while you look at one, or it would hide the houses.
       for (const { id, work } of world.players[me].plans) {
         const t = work.type === 'build' && game.selected.has(work.townId) ? findTown(world, work.townId) : undefined;
-        const at = work.type === 'found-town' ? work : t && work.type === 'build' ? plotPosition(t, work.plot) : null;
+        const at = work.type === 'found-town' || work.type === 'build-lookout' ? work : work.type === 'settle-ruin' ? findRuin(world, work.ruinId) : t && work.type === 'build' ? plotPosition(t, work.plot) : null;
         if (at) pin(`p${id}`, `${workName(world, work)}, planned`, at.x, groundAt(world.map, at.x, at.z) + 2, at.z, 'plan');
       }
       // Numbers only when there is an order to the orders.

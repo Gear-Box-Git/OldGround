@@ -8,7 +8,7 @@ import type { Age, BuildingKind, Clock, EntityId, Good, PlayerId, Priority, Rare
 import type { SimContext } from './systems/system.ts';
 
 export type CommandBody =
-  /** Building, calling up, lanes, roads and new towns: started at once, or not at all. */
+  /** Building, calling up, lanes, roads, new towns, settled ruins and lookouts: started at once, or not at all. */
   | Work
   /** The same, started as soon as it can be. It costs nothing until then. With `now` it starts at once if possible, ahead of the list, and only goes on the list if not. */
   | { type: 'plan'; work: Work; now: boolean }
@@ -19,7 +19,6 @@ export type CommandBody =
   | { type: 'clear-plot'; townId: EntityId; plot: number }
   | { type: 'set-priority'; townId: EntityId; priority: Priority }
   | { type: 'turn'; townId: EntityId; bury: number[] }
-  | { type: 'settle-ruin'; fromId: EntityId; ruinId: EntityId }
   | { type: 'capture-choice'; townId: EntityId; choice: 'keep' | 'strip' | 'free' }
   /** Calls everyone behind the walls, or sends them back to work. */
   | { type: 'ring-bell'; townId: EntityId }
@@ -27,7 +26,6 @@ export type CommandBody =
   | { type: 'move-town'; townId: EntityId; x: number; z: number }
   | { type: 'repair-walls'; townId: EntityId }
   // land and roads
-  | { type: 'build-lookout'; x: number; z: number }
   | { type: 'build-depot'; x: number; z: number }
   | { type: 'build-landmark'; townId: EntityId; kind: LandmarkKind; x: number; z: number }
   /** Joins the docks of two towns. Goods flow to the second, which is the capital. */
