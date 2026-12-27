@@ -22,7 +22,7 @@ const why: Rule = v => v === null || (typeof v === 'object' && Object.keys(v as 
 
 /** Work that can be planned. */
 /** Orders that can wait on the list of planned work. */
-export const WORK: readonly string[] = ['build', 'muster', 'add-lane', 'lay-rails', 'build-road', 'found-town', 'build-landmark'] satisfies Work['type'][];
+export const WORK: readonly string[] = ['build', 'muster', 'add-lane', 'lay-rails', 'build-road', 'found-town', 'settle-ruin', 'build-lookout', 'build-landmark'] satisfies Work['type'][];
 const work: Rule = v => typeof v === 'object' && v !== null && WORK.includes((v as Work).type) && validateCommand({ ...v, player: 0 }) !== null;
 
 const FIELDS: { [T in CommandType]: Record<Exclude<keyof Extract<Command, { type: T }>, 'type' | 'player'>, Rule> } = {
