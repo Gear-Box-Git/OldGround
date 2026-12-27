@@ -8,6 +8,7 @@
  */
 import { BALANCE } from '../data/balance.ts';
 import { BUILDINGS } from '../data/buildings.ts';
+import { LANDMARKS } from '../data/landmarks.ts';
 import { UNITS } from '../data/units.ts';
 import { WAYS } from '../data/ways.ts';
 import { dist } from '../core/dmath.ts';
@@ -34,6 +35,7 @@ export function workCost(world: World, w: Work, player: PlayerId): Partial<Goods
     case 'lay-rails': return {};
     case 'build-road': return BALANCE.roads.newRoadCost;
     case 'found-town': return foundCost(world, player);
+    case 'build-landmark': return LANDMARKS[w.kind].cost;
   }
 }
 
@@ -90,10 +92,15 @@ function hopeless(world: World, w: Work, player: PlayerId, ctx: SimContext): str
       if (sites.some(s => dist(s.x, s.z, w.x, w.z) < TOWN_SPACING)) return 'Too close to a town you have planned';
       return owned(world, w.fromId, player) ?? siteProblem(world, ctx, player, w.x, w.z);
     }
+    case 'build-landmark': {
+      if (plans.some(p => p.work.type === 'build-landmark' && p.work.kind === w.kind)) return 'That landmark is planned already';
+      const why = checkNow(world, w, player, ctx);
+      return why === lacks(world.players[player].goods, workCost(world, w, player)) ? null : why;
+    }
   }
 }
 
-/** The town or road is gone, or somebody else's now, or the road is as good as it gets, so nothing can come of the plan. */
+/** The town or road is gone, or somebody else's now, or the road is as good as it gets, or someone has finished the landmark, so nothing can come of the plan. */
 function lost(world: World, w: Work, player: PlayerId): boolean {
   const mine = (id: number): Town | undefined => { const t = findTown(world, id); return t && t.owner === player && !t.free ? t : undefined; };
   switch (w.type) {
@@ -102,12 +109,14 @@ function lost(world: World, w: Work, player: PlayerId): boolean {
     case 'lay-rails': { const road = findRoad(world, w.roadId); return road?.owner !== player || road.way !== 'road' || road.rails !== undefined; }
     case 'build-road': return !mine(w.fromId) || !mine(w.toId)?.capital || world.roads.filter(r => r.a === w.fromId && r.b === w.toId).length >= BALANCE.roads.maxRoutes;
     case 'found-town': return !mine(w.fromId);
+    case 'build-landmark': return !mine(w.townId) || world.landmarks.some(l => l.kind === w.kind && l.progress >= 1);
   }
 }
 
 /** Waiting alone will not help: the player has to do something first, or drop it. It stays on the list and says so, but holds nothing up. */
 function stuck(world: World, ctx: SimContext, w: Work, player: PlayerId): boolean {
   if (w.type === 'found-town') return siteProblem(world, ctx, player, w.x, w.z, OPEN) !== OPEN;
+  if (w.type === 'build-landmark') { const why = checkNow(world, w, player, ctx); return why !== null && why !== lacks(world.players[player].goods, workCost(world, w, player)); }
   const t = w.type === 'build' || w.type === 'muster' ? findTown(world, w.townId) : undefined;
   return !!t && (w.type === 'build' ? t.plots[w.plot] !== null : w.type === 'muster' && (fullStrength(world, player) || !comes(world, t, UNITS[w.kind].from)));
 }

@@ -1,5 +1,6 @@
 /** The list of planned work, under the goods that will pay for it. */
 import { BUILDINGS } from '../sim/data/buildings.ts';
+import { LANDMARKS } from '../sim/data/landmarks.ts';
 import { unitAt } from '../sim/data/units.ts';
 import { findRoad, findTown } from '../sim/geometry.ts';
 import { outlook, workCost } from '../sim/systems/plans.ts';
@@ -22,11 +23,12 @@ export function workName(world: World, w: Work): string {
     case 'lay-rails': return 'Railway';
     case 'build-road': return 'New road';
     case 'found-town': return 'New town';
+    case 'build-landmark': return LANDMARKS[w.kind].name;
   }
 }
 /** The town it is for, and where to look for it. */
 function whereIs(world: World, w: Work): { town: string; at: Spot | null } {
-  if (w.type === 'found-town') return { town: '', at: { x: w.x, z: w.z } };
+  if (w.type === 'found-town' || w.type === 'build-landmark') return { town: '', at: { x: w.x, z: w.z } };
   const onRoad = w.type === 'add-lane' || w.type === 'lay-rails', road = onRoad ? findRoad(world, w.roadId) : undefined, t = findTown(world, onRoad ? road?.a ?? -1 : w.type === 'build-road' ? w.fromId : w.townId);
   return { town: t?.name ?? '', at: road ? middle(road.line) : t ?? null };
 }
