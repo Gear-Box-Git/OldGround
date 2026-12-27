@@ -5,6 +5,7 @@ import { boost, boosts } from '../effects.ts';
 import { allied, cellOf, findCompany, inside, seconds, TICKS_PER_SECOND } from '../geometry.ts';
 import { canStand, findPath } from '../path.ts';
 import { nearestTown } from '../town.ts';
+import { isShip } from '../water.ts';
 import { isCutOff } from './economy.ts';
 import type { Company, Depot, Town, World } from '../types.ts';
 import { every, lacks, newId, noGoods, pay, type SimContext, type System } from './system.ts';
@@ -73,7 +74,7 @@ export const supply: System = {
   run(world, ctx) {
     const carried = boosts(world, 'bread-carried').map(k => k * B.carried);
     for (const c of world.companies) {
-      if (c.state === 'mustering' || c.scouts) continue;
+      if (c.state === 'mustering' || c.scouts || isShip(c)) continue; // boats live off the water
       const full = carried[c.owner];
       if (atHome(world, c)) { c.bread = Math.min(full, c.bread + B.refill / TICKS_PER_SECOND); continue; }
       const before = c.bread, camp = campFor(world, c, D.feeds, 1, true);

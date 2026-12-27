@@ -3,9 +3,12 @@ import { BALANCE } from '../data/balance.ts';
 import { MARCH } from '../data/march.ts';
 import { WAYS } from '../data/ways.ts';
 import { boost, boosts } from '../effects.ts';
-import { alongLine, allied, findCompany, findRoad, findTown, heightAt, seconds, TICKS_PER_SECOND } from '../geometry.ts';
+import { alongLine, allied, lineLength, findCompany, findRoad, findTown, heightAt, seconds, TICKS_PER_SECOND } from '../geometry.ts';
 import { dist } from '../core/dmath.ts';
+import { SEA } from '../data/sea.ts';
 import { addRoad } from '../spawn.ts';
+import { isShip, sails } from '../water.ts';
+import { hullOf, isShut, portOpen } from './sea.ts';
 import { countBuildings, giftLevel } from '../town.ts';
 import { GOODS, type Goods, type Road, type Town, type World } from '../types.ts';
 import { addGoods, every, lacks, newId, noGoods, pay, priced, totalGoods, type System } from './system.ts';
@@ -38,7 +41,7 @@ function toll(world: World, town: Town | undefined, full = 1): void {
   store[least] += BALANCE.gifts.toll * boost(world, town.owner, 'toll') * level * Math.min(1, full);
 }
 
-const p = { x: 0, z: 0 };
+const p = { x: 0, z: 0 }, NOWHERE = {} as Town;
 
 export const roads: System = {
   name: 'roads',
@@ -59,7 +62,7 @@ export const roads: System = {
         if (!a || !b || a === b || a.owner !== c.player || b.owner !== c.player) return 'A road joins two of your towns';
         if (a.free || a.captor !== null) return a.free ? 'A free town keeps its goods' : 'Decide what to do with this town first';
         if (!b.capital) return 'Goods only count at the capital, so the road must lead there';
-        if (world.roads.filter(r => r.a === a.id && r.b === b.id).length >= R.maxRoutes) return 'Two roads join these towns already. Add a lane';
+        if (world.roads.filter(r => r.a === a.id && r.b === b.id && r.way !== 'sea').length >= R.maxRoutes) return 'Two roads join these towns already. Add a lane';
         return lacks(world.players[c.player].goods, R.newRoadCost);
       },
       run(world, c, ctx) {
@@ -76,7 +79,7 @@ export const roads: System = {
         if (road.laneProgress >= 1 - 1e-9) { road.laneProgress = -1; road.lanes++; road.laneFreeAt.push(world.tick); ctx.events.push({ type: 'lane-finished', roadId: road.id }); }
       }
       const from = findTown(world, road.a), to = findTown(world, road.b);
-      if (!from || !to || world.tick < road.cutUntil) continue;
+      if (!from || !to || world.tick < road.cutUntil || (road.way === 'sea' && !(portOpen(world, from) && portOpen(world, to)))) continue;
       const waiting = totalGoods(from.waiting), { headway } = WAYS[road.way], size = cartLoad(world, road) * (countBuildings(from, 'market') > 0 ? 1.25 : 1);
       for (let lane = 0; lane < road.lanes; lane++) {
         const idle = world.tick - road.laneFreeAt[lane];
@@ -86,7 +89,7 @@ export const roads: System = {
         road.laneFreeAt[lane] = world.tick + seconds(headway);
         world.carts.push({
           id: newId(world), owner: road.owner, cargo: 'goods', load, roadId: road.id, toId: to.id,
-          line: road.line, at: 0, health: R.cartHealth * boost(world, road.owner, 'cart-health'), x: from.x, z: from.z,
+          line: road.line, at: 0, health: road.way === 'sea' ? hullOf(world, road.owner) : R.cartHealth * boost(world, road.owner, 'cart-health'), x: road.line[0], z: road.line[1],
         });
         break;
       }
@@ -109,14 +112,17 @@ export const roads: System = {
     const pace = boosts(world, 'cart-speed');
     const quick = new Set(world.towns.filter(t => t.capital && t.age >= 2).map(t => t.owner));
     for (const cart of world.carts) {
-      const slope = Math.abs(heightAt(world.map, cart.x, cart.z) - heightAt(world.map, cart.x + 1, cart.z + 1));
-      const way = cart.roadId === null ? undefined : findRoad(world, cart.roadId)?.way ?? 'road', speed = WAYS[way ?? 'road'].speed * (way === 'sea' ? 1 : pace[cart.owner]);
-      cart.at += (speed * (!way ? 0.8 : way === 'road' && quick.has(cart.owner) ? MARCH.roadSpeed : 1)) / (1 + slope * 0.6) / TICKS_PER_SECOND;
+      const way = cart.roadId === null ? undefined : findRoad(world, cart.roadId)?.way ?? 'road', bySea = way === 'sea' || (!way && (cart.cargo === 'goods' || cart.cargo === 'gift') && sails(world.map, cart.x, cart.z));
+      // Nobody sails into a port that is shut. They wait out of the way.
+      const waits = bySea && isShut(findTown(world, cart.toId) ?? NOWHERE) && lineLength(cart.line) - cart.at < SEA.standOff;
+      const slope = bySea ? 0 : Math.abs(heightAt(world.map, cart.x, cart.z) - heightAt(world.map, cart.x + 1, cart.z + 1));
+      const speed = WAYS[bySea ? 'sea' : way ?? 'road'].speed * (bySea ? 1 : pace[cart.owner]);
+      if (!waits) cart.at += (speed * (bySea ? 1 : !way ? 0.8 : way === 'road' && quick.has(cart.owner) ? MARCH.roadSpeed : 1)) / (1 + slope * 0.6) / TICKS_PER_SECOND;
       const arrived = alongLine(cart.line, cart.at, p);
       cart.x = p.x; cart.z = p.z;
       for (const e of world.companies) {
-        if (e.owner === cart.owner || e.scouts || e.state === 'broken' || dist(e.x, e.z, cart.x, cart.z) > 9 || allied(world, e.owner, cart.owner)) continue;
-        cart.health -= 60 / TICKS_PER_SECOND;
+        if (e.owner === cart.owner || e.scouts || e.state === 'broken' || isShip(e) !== bySea || dist(e.x, e.z, cart.x, cart.z) > (bySea ? SEA.hunt : 9) || (bySea && (e.state === 'fighting' || e.state === 'mustering')) || allied(world, e.owner, cart.owner)) continue;
+        cart.health -= (bySea ? SEA.sinks : 60) / TICKS_PER_SECOND;
         if (cart.health <= 0) {
           gone = true;
           // The raiders take half and the rest burns. The road stays shut for a short while.
@@ -131,7 +137,7 @@ export const roads: System = {
       if (cart.health > 0 && arrived && cart.cargo === 'goods') {
         const town = findTown(world, cart.toId);
         if (town && town.owner === cart.owner) {
-          addGoods(world.players[cart.owner].goods, cart.load);
+          addGoods(town.capital ? world.players[cart.owner].goods : town.waiting, cart.load);
           const full = totalGoods(cart.load) / WAYS[findRoad(world, cart.roadId ?? -1)?.way ?? 'road'].load;
           toll(world, town, full);
           toll(world, findTown(world, findRoad(world, cart.roadId ?? -1)?.a ?? -1), full);

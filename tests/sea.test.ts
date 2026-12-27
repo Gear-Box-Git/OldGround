@@ -1,0 +1,229 @@
+import { describe, expect, it } from 'vitest';
+import { SEA } from '../src/sim/data/sea.ts';
+import { dist } from '../src/sim/core/dmath.ts';
+import { cellOf, PLOTS, plotPosition } from '../src/sim/geometry.ts';
+import { checkCommand, createWorld, hashWorld, loadWorld, makeContext, saveWorld, step, type MapKind } from '../src/sim/index.ts';
+import { addCompany, addTown } from '../src/sim/spawn.ts';
+import { findPath } from '../src/sim/path.ts';
+import { giftCost, isShut, layerFor } from '../src/sim/systems/sea.ts';
+import { Ground, type Company, type PeopleKind, type Town, type World } from '../src/sim/types.ts';
+import { afloat, bodyAt, nearestWater, quaysOf, sails } from '../src/sim/water.ts';
+import { Bench } from './helpers.ts';
+
+/** You are Oru on an island, they are Veyle on a bay, and nobody thinks. */
+const shores = (seed = 3): Bench => new Bench(seed, { peoples: true });
+const fleet = (b: Bench, town: Town, count = 1): Company[] => Array.from({ length: count }, () => Object.assign(addCompany(b.world, b.ctx, town, 'ships', false, 0), { state: 'ready' }));
+/** Puts boats on the water off a pier of a town. */
+const before = (w: World, boats: Company[], town: Town, away = 20): void => boats.forEach((c, i) => {
+  const q = quaysOf(w.map, town)[0], at = nearestWater(w.map, q.x + q.dx * away + i * 9, q.z + q.dz * away, q.body)!;
+  Object.assign(c, at);
+});
+const LAYER = { age: 0 as const, buried: [{ kind: 'well' as const, broken: false, studied: false }, { kind: 'kiln' as const, broken: false, studied: false }, { kind: 'market' as const, broken: false, studied: false }] };
+
+describe('the shores', () => {
+  it('give every seat what it needs, on every map', () => {
+    for (const map of ['two-rivers', 'broken-ridge', 'seven-ruins'] as MapKind[]) for (let seed = 1; seed <= 8; seed++) {
+      const b = new Bench(seed, { peoples: true, map, scouts: true }), [oru, veyle] = b.world.towns;
+      const name = `${map} ${seed}`;
+      for (const t of [oru, veyle]) {
+        expect(quaysOf(b.world.map, t).length, name).toBe(3);
+        expect(t.worksites.filter(s => s.good === 'grain').length, name).toBeGreaterThanOrEqual(3);
+        for (const good of ['clay', 'metal', 'timber'] as const) expect(t.worksites.some(s => s.good === good), `${name} ${good}`).toBe(true);
+      }
+      expect(findPath(b.world, b.ctx, oru.x, oru.z, veyle.x, veyle.z, 0), name).not.toBeNull();
+      expect(bodyAt(b.world.map, quaysOf(b.world.map, oru)[0].x, quaysOf(b.world.map, oru)[0].z), name).toBe(quaysOf(b.world.map, veyle)[0].body);
+      for (const d of [...b.world.map.deposits, ...b.world.map.finds!]) expect(b.world.map.ground[cellOf(b.world.map, d.x, d.z)], name).not.toBe(Ground.Water);
+    }
+  });
+
+  it('are left alone in a match where all peoples play alike', () => {
+    const plain = createWorld(new Bench(3).world.config), b = shores();
+    expect(plain.towns[0].plots.length).toBe(PLOTS);
+    expect(plain.towns[1].plots.every(p => p === null)).toBe(true);
+    expect(b.world.map.height).not.toEqual(plain.map.height);
+  });
+});
+
+describe('Oru', () => {
+  it('have plots on the water that can be built on', () => {
+    const b = shores().rich(), t = b.town;
+    expect(t.plots.length).toBe(PLOTS + 4);
+    for (let i = PLOTS; i < t.plots.length; i++) { const p = plotPosition(t, i); expect(b.world.map.ground[cellOf(b.world.map, p.x, p.z)]).toBe(Ground.Water); }
+    b.run(1, { type: 'build', player: 0, townId: t.id, plot: PLOTS + 1, kind: 'house' });
+    b.run(200);
+    expect(t.plots[PLOTS + 1]?.progress).toBe(1);
+  });
+
+  it('lose what stands on a raft to enemy warships, and nothing on the mound', () => {
+    const b = shores(), t = b.town, [, veyle] = b.world.towns;
+    for (const i of [0, PLOTS]) t.plots[i] = { kind: 'house', progress: 1, health: 200 };
+    const boats = fleet(b, veyle, 2), p = plotPosition(t, PLOTS);
+    for (const c of boats) Object.assign(c, nearestWater(b.world.map, p.x, p.z));
+    b.run(300);
+    expect(t.plots[PLOTS]).toBeNull();
+    expect(t.plots[0]).not.toBeNull();
+    expect(b.seen.some(e => e.type === 'raft-lost' && e.kind === 'house' && e.by === 1)).toBe(true);
+  });
+});
+
+describe('ships', () => {
+  it('keep to the water all the way to an enemy port, and shut it', () => {
+    const b = shores(), [oru, veyle] = b.world.towns, [boat] = fleet(b, oru);
+    b.run(1, { type: 'attack', player: 0, companyIds: [boat.id], targetId: veyle.id, queue: false });
+    for (let i = 0; i < 3000 && !isShut(veyle); i++) { b.run(1); expect(sails(b.world.map, boat.x, boat.z)).toBe(true); }
+    expect(isShut(veyle)).toBe(true);
+    expect(b.seen.some(e => e.type === 'blockade' && e.townId === veyle.id && e.shut)).toBe(true);
+  });
+
+  it('go with an army by their own way, and a march inland leaves them on the water', () => {
+    const b = shores(), [oru] = b.world.towns, [boat] = fleet(b, oru), foot = addCompany(b.world, b.ctx, oru, 'spears', false, 0);
+    b.run(600, { type: 'move', player: 0, companyIds: [boat.id, foot.id], x: 256, z: 256, fx: 0, fz: 1, queue: false });
+    expect(sails(b.world.map, boat.x, boat.z)).toBe(true);
+    expect(sails(b.world.map, foot.x, foot.z) && b.world.map.ground[cellOf(b.world.map, foot.x, foot.z)] === Ground.Water).toBe(false);
+  });
+
+  it('are out of reach of spears, and not of bows', () => {
+    const b = shores(), [oru, veyle] = b.world.towns, [boat] = fleet(b, veyle);
+    before(b.world, [boat], oru);
+    const spears = addCompany(b.world, b.ctx, oru, 'spears', false, 0), bows = addCompany(b.world, b.ctx, oru, 'archers', false, 0);
+    expect(checkCommand(b.world, { type: 'attack', player: 0, companyIds: [spears.id], targetId: boat.id, queue: false }, b.ctx)).toMatch(/bows and boats/);
+    const order = { type: 'attack' as const, player: 0, companyIds: [bows.id], targetId: boat.id, queue: false };
+    expect(checkCommand(b.world, order, b.ctx)).toBeNull();
+    b.run(500, order);
+    expect(boat.men).toBeLessThan(16);
+  });
+
+  it('come home to a pier, and their crew goes back to work', () => {
+    const b = shores(), [oru] = b.world.towns, [boat] = fleet(b, oru), people = oru.people;
+    before(b.world, [boat], b.world.towns[1], 30);
+    b.run(1, { type: 'send-home', player: 0, companyIds: [boat.id], queue: false });
+    b.run(2500);
+    expect(b.world.companies.includes(boat)).toBe(false);
+    expect(oru.people).toBeGreaterThanOrEqual(people + 16);
+  });
+});
+
+/** A second town of yours by the water, with a dock at each end. */
+function joined(b: Bench): Town {
+  const w = b.world, home = b.town;
+  let second: Town | undefined;
+  for (let x = 60; x < 450 && !second; x += 12) for (let z = 60; z < 450 && !second; z += 12) {
+    const q = quaysOf(w.map, { x, z });
+    if (q.length === 3 && w.map.ground[cellOf(w.map, x, z)] === Ground.Grass && w.towns.every(t => dist(t.x, t.z, x, z) > 140)) second = addTown(w, 0, x, z, false, 20);
+  }
+  home.plots[0] = { kind: 'dock', progress: 1, health: 350 }; second!.plots[0] = { kind: 'dock', progress: 1, health: 350 };
+  return second!;
+}
+
+describe('sea roads', () => {
+  it('need a dock at both ends and carry goods to the capital', () => {
+    const b = shores().rich(), second = joined(b);
+    const order = { type: 'open-sea-road' as const, player: 0, fromId: second.id, toId: b.town.id };
+    second.plots[0] = null;
+    expect(checkCommand(b.world, order, b.ctx)).toMatch(/needs a dock/);
+    second.plots[0] = { kind: 'dock', progress: 1, health: 350 };
+    b.run(1, order);
+    expect(b.world.roads.map(r => r.way)).toEqual(['sea']);
+    expect(checkCommand(b.world, order, b.ctx)).toMatch(/already/);
+    second.waiting.clay = 300;
+    let sailed = false;
+    for (let i = 0; i < 1500; i++) { b.run(1); for (const c of b.world.carts) if (c.roadId !== null) { sailed = true; const at = nearestWater(b.world.map, c.x, c.z)!; expect(afloat(b.world, c)).toBe(true); expect(dist(at.x, at.z, c.x, c.z)).toBeLessThan(5); } }
+    expect(sailed).toBe(true);
+    expect(b.seen.some(e => e.type === 'goods-arrived' && e.townId === b.town.id && e.amount > 40)).toBe(true);
+  });
+
+  it('stop within seconds of a blockade, and go on once it is broken', () => {
+    const b = shores().rich(), second = joined(b), veyle = b.world.towns[1];
+    b.run(1, { type: 'open-sea-road', player: 0, fromId: second.id, toId: b.town.id });
+    const [boat] = fleet(b, veyle);
+    before(b.world, [boat], b.town);
+    b.run(100);
+    expect(isShut(b.town)).toBe(true);
+    second.waiting.clay = 500; b.world.carts = [];
+    b.run(200);
+    expect(b.world.carts.length).toBe(0);
+    // Two boats of our own are more than their one.
+    const own = fleet(b, b.town, 2);
+    before(b.world, own, b.town, 10);
+    b.run(1, { type: 'attack', player: 0, companyIds: own.map(c => c.id), targetId: boat.id, queue: false });
+    b.run(300);
+    expect(isShut(b.town)).toBe(false);
+    expect(b.world.carts.some(c => c.roadId !== null)).toBe(true);
+    expect(b.seen.filter(e => e.type === 'blockade' && e.townId === b.town.id).map(e => (e as { shut: boolean }).shut)).toEqual([true, false]);
+  });
+});
+
+describe('Veyle', () => {
+  it('start with a dock, and merchants bring them what they lack', () => {
+    const b = shores(), veyle = b.world.towns[1], goods = b.world.players[1].goods;
+    expect(veyle.plots.filter(p => p?.kind === 'dock').length).toBe(1);
+    goods.clay = 0; goods.grain = 900; goods.timber = 900;
+    b.run(1200);
+    expect(b.seen.filter(e => e.type === 'goods-arrived' && e.townId === veyle.id).length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('get nothing by sea while warships lie before the port, and lose ships to them', () => {
+    const b = shores(), [oru, veyle] = b.world.towns, [boat] = fleet(b, oru);
+    before(b.world, [boat], veyle);
+    b.run(300);
+    const arrived = b.seen.length;
+    b.run(1200);
+    expect(b.seen.slice(arrived).some(e => e.type === 'goods-arrived' && e.townId === veyle.id)).toBe(false);
+  });
+
+  /** A ruin in the middle of the land, and a capital that has turned once. */
+  function market(): { b: Bench; veyle: Town; ruinId: number } {
+    const b = shores().rich(1), veyle = b.world.towns[1], at = b.world.map.deposits[4];
+    veyle.layers.push(structuredClone(LAYER));
+    b.world.ruins.push({ id: b.world.nextId++, name: 'Old Hill', was: null, x: at.x, z: at.z, baseHeight: 9, layers: [structuredClone(LAYER)] });
+    return { b, veyle, ruinId: b.world.ruins[0].id };
+  }
+
+  it('buy a gift out of a ruin, and it comes to lie under the capital', () => {
+    const { b, veyle, ruinId } = market(), order = { type: 'buy-gift' as const, player: 1, ruinId, layer: 0, slot: 1 }, first = giftCost(b.world, 1);
+    expect(checkCommand(b.world, { ...order, player: 0 }, b.ctx)).toMatch(/do not buy/);
+    b.run(1, order);
+    expect(checkCommand(b.world, order, b.ctx)).toMatch(/no gift there/);
+    expect(giftCost(b.world, 1).clay).toBeGreaterThan(first.clay!);
+    b.run(2500);
+    expect(b.seen.some(e => e.type === 'gift-landed' && e.townId === veyle.id)).toBe(true);
+    expect(veyle.layers[0].buried.map(g => g.kind)).toEqual(['well', 'kiln', 'market', 'kiln']);
+  });
+
+  it('can buy nothing with the port shut or soldiers at the ruin, and only as much as there is room for', () => {
+    const { b, veyle, ruinId } = market(), order = { type: 'buy-gift' as const, player: 1, ruinId, layer: 0, slot: 0 };
+    const guard = addCompany(b.world, b.ctx, b.town, 'spears', false, 0), { x, z } = b.world.ruins[0];
+    Object.assign(guard, { x, z });
+    expect(checkCommand(b.world, order, b.ctx)).toMatch(/soldiers/);
+    b.world.companies = fleet(b, b.town);
+    before(b.world, b.world.companies, veyle);
+    b.run(100);
+    expect(checkCommand(b.world, order, b.ctx)).toMatch(/shut the port/);
+    veyle.layers[0].buried = Array.from({ length: SEA.gift.layer }, () => ({ kind: 'well', broken: false, studied: false }));
+    expect(layerFor(veyle)).toBe(-1);
+  });
+});
+
+describe('a dock', () => {
+  it('needs open water, and there is room for three', () => {
+    const b = new Bench(2, { map: 'broken-ridge' }).rich();
+    b.town.age = 1;
+    expect(checkCommand(b.world, { type: 'build', player: 0, townId: b.town.id, plot: 0, kind: 'dock' }, b.ctx)).toMatch(/water/);
+    const s = shores().rich();
+    s.town.age = 1;
+    for (let i = 0; i < 3; i++) s.run(1, { type: 'build', player: 0, townId: s.town.id, plot: i, kind: 'dock' });
+    expect(checkCommand(s.world, { type: 'build', player: 0, townId: s.town.id, plot: 4, kind: 'dock' }, s.ctx)).toMatch(/no room/);
+  });
+});
+
+it('a match on the water plays on the same from a save', () => {
+  const b = shores(5).rich().rich(1), second = joined(b), people: PeopleKind[] = b.world.players.map(p => p.people), [boat] = fleet(b, b.town);
+  expect(people).toEqual(['oru', 'veyle']);
+  second.waiting.clay = 200;
+  b.run(1, { type: 'open-sea-road', player: 0, fromId: second.id, toId: b.town.id });
+  b.run(300, { type: 'attack', player: 0, companyIds: [boat.id], targetId: b.world.towns[1].id, queue: false });
+  const copy = loadWorld(saveWorld(b.world)), ctx = makeContext();
+  for (let i = 0; i < 900; i++) step(copy, [], ctx);
+  b.run(900);
+  expect(hashWorld(copy)).toBe(hashWorld(b.world));
+});

@@ -7,6 +7,7 @@ import { BALANCE } from '../data/balance.ts';
 import { CELL, heightAt, moundFoot, sharesSight, stepsOf, townEyeHeight } from '../geometry.ts';
 import { boost, boosts } from '../effects.ts';
 import { Ground, type Lookout, type MapState, type Town, type World } from '../types.ts';
+import { footing } from '../water.ts';
 import { seesTown } from '../view.ts';
 import { every, type SimContext, type System } from './system.ts';
 
@@ -120,7 +121,7 @@ function look(world: World, ctx: SimContext, player: number): void {
   const towns = boosts(world, 'town-sight'), eyes = boosts(world, 'company-sight');
   for (const t of world.towns) if (ours(t.owner)) see(ofTown(map, ctx, t, towns[t.owner]));
   for (const l of world.lookouts) if (ours(l.owner) && l.progress >= 1) see(ofLookout(map, ctx, l));
-  for (const c of world.companies) if (ours(c.owner)) see(viewFrom(map, ctx, c.id, c.x, c.z, heightAt(map, c.x, c.z) + S.eye, S.company * eyes[c.owner]));
+  for (const c of world.companies) if (ours(c.owner)) see(viewFrom(map, ctx, c.id, c.x, c.z, footing(map, c) + S.eye, S.company * eyes[c.owner]));
   const known = world.players[player].known;
   for (const t of world.towns) if (!known.includes(t.id) && seesTown(world, player, t)) known.push(t.id);
 }

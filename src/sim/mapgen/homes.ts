@@ -1,5 +1,8 @@
-/** What the land round a start looks like for a people that needs a certain kind of place: a mountainside for Keth, a shore for Oru. */
-import type { MapState, PeopleKind } from '../types.ts';
+/** What the land round a start looks like for a people that needs a certain kind of place: a mountainside for Keth, a shore for Oru and Veyle. */
+import { clamp, dcos, dist, dsin, smoothstep, TAU } from '../core/dmath.ts';
+import { noise2 } from '../core/rng.ts';
+import { CELL, cellX, cellZ, mapWidth } from '../geometry.ts';
+import { Ground, type MapState, type PeopleKind } from '../types.ts';
 
 /**
  * Changes the finished map round one start, before the town stands there: height,
@@ -9,5 +12,114 @@ import type { MapState, PeopleKind } from '../types.ts';
  */
 export type ShapeHome = (map: MapState, start: { x: number; z: number }, seed: number, takeId: () => number) => void;
 
-/** Empty until the areas for the peoples fill it in. */
-export const HOMES: Partial<Record<PeopleKind, ShapeHome>> = {};
+interface Spot { x: number; z: number }
+
+/** Bed of the sea, and the height of a causeway: dry, but low. */
+const BED = 0.6, CAUSEWAY = 5.4;
+/** Metres from the edge of the map to the shore, all the way round, and how far things on land keep from the edge then. */
+const SHORE = 26, INLAND = 44;
+
+/** Straight out from a start to the nearest edge of the map. */
+function seaward(map: MapState, s: Spot): Spot {
+  const w = mapWidth(map), gaps = [s.x, w - s.x, s.z, w - s.z], i = gaps.indexOf(Math.min(...gaps));
+  return [{ x: -1, z: 0 }, { x: 1, z: 0 }, { x: 0, z: -1 }, { x: 0, z: 1 }][i];
+}
+
+/** Lowers or raises each corner to what `shape` says, and paints the ground that changed. */
+function reshape(map: MapState, shape: (x: number, z: number, h: number) => number): void {
+  const n = map.size, w = n + 1, H = map.height, was = H.slice();
+  for (let i = 0; i < w * w; i++) H[i] = shape((i % w) * CELL, Math.floor(i / w) * CELL, was[i]);
+  for (let c = 0; c < n * n; c++) {
+    const i = Math.floor(c / n) * w + (c % n);
+    if (H[i] === was[i] && H[i + 1] === was[i + 1] && H[i + w] === was[i + w] && H[i + w + 1] === was[i + w + 1]) continue;
+    const h = (H[i] + H[i + 1] + H[i + w] + H[i + w + 1]) / 4, slope = Math.max(Math.abs(H[i] - H[i + w + 1]), Math.abs(H[i + 1] - H[i + w])), old = map.ground[c];
+    map.ground[c] = h < map.waterLevel - 0.6 ? Ground.Water : h < map.waterLevel + 0.9 ? Ground.Sand : slope > 5.5 ? Ground.Rock : old === Ground.Forest ? old : Ground.Grass;
+  }
+  map.version++;
+}
+
+/** The sea lies all round the map and takes in the mouths of the rivers. It is the same for every seat, however often this is asked for. */
+function coast(map: MapState, seed: number): void {
+  const w = mapWidth(map);
+  if (map.ground[Math.floor(map.size / 2)] === Ground.Water && map.ground[Math.floor(map.size / 2) * map.size] === Ground.Water && map.ground[0] === Ground.Water && map.ground[Math.floor(map.size / 4)] === Ground.Water) return;
+  reshape(map, (x, z, h) => {
+    const d = Math.min(x, z, w - x, w - z), even = noise2(x / 40, z / 40, seed + 21) + noise2((w - x) / 40, (w - z) / 40, seed + 21), t = smoothstep(SHORE - 8, SHORE + 11, d + even * 4);
+    return t < 1 && h > BED ? BED + (h - BED) * t : h;
+  });
+}
+
+/** Moves clay, metal and finds that lie in the water now to the nearest dry ground that people can walk to. */
+function toDryLand(map: MapState, start: Spot, clear: number): void {
+  const n = map.size, w = n + 1, H = map.height, width = mapWidth(map), reach = new Uint8Array(n * n), queue = [Math.floor(start.z / CELL) * n + Math.floor(start.x / CELL)];
+  reach[queue[0]] = 1;
+  for (let i = 0; i < queue.length; i++) {
+    const c = queue[i], x = c % n;
+    for (const d of [x > 0 ? c - 1 : -1, x < n - 1 ? c + 1 : -1, c - n, c + n]) {
+      if (d < 0 || d >= n * n || reach[d] || map.ground[d] === Ground.Water) continue;
+      const k = Math.floor(d / n) * w + (d % n);
+      if (Math.max(Math.abs(H[k] - H[k + w + 1]), Math.abs(H[k + 1] - H[k + w])) > 1.6 * CELL) continue;
+      reach[d] = 1; queue.push(d);
+    }
+  }
+  const things: Spot[] = [...map.deposits, ...map.finds ?? []];
+  const fits = (x: number, z: number, self: Spot): boolean => {
+    if (Math.min(x, z) < INLAND || Math.max(x, z) > width - INLAND) return false;
+    const c = Math.floor(z / CELL) * n + Math.floor(x / CELL);
+    return reach[c] === 1 && (map.ground[c] === Ground.Grass || map.ground[c] === Ground.Forest || map.ground[c] === Ground.Rock)
+      && map.starts.every(s => dist(s.x, s.z, x, z) > (s === start ? clear : 46)) && things.every(o => o === self || dist(o.x, o.z, x, z) > 18);
+  };
+  for (const t of things) {
+    if (fits(t.x, t.z, t)) continue;
+    let done = false;
+    for (let r = 4; r < width && !done; r += 4) {
+      const around = Math.max(8, Math.floor(r / 3));
+      // Whatever lay in reach of the town still does.
+      let best: Spot | null = null, bd = Infinity;
+      for (let i = 0; i < around; i++) {
+        const a = (i / around) * TAU, x = Math.round(t.x + dsin(a) * r), z = Math.round(t.z + dcos(a) * r), d = dist(x, z, start.x, start.z);
+        if (d < bd && fits(x, z, t)) { bd = d; best = { x, z }; }
+      }
+      if (best) { t.x = best.x; t.z = best.z; done = true; }
+    }
+  }
+}
+
+/** Oru live on an island: open water all round, a channel out to sea, and two low causeways to the fields. */
+const ISLAND = 41, MOAT = 58, LANE = 7;
+const oru: ShapeHome = (map, s, seed) => {
+  coast(map, seed);
+  const out = seaward(map, s), level = map.waterLevel + 4.5;
+  // Both causeways lead inland, one to each side.
+  const ways = [1, -1].map(side => ({ x: -out.x * 0.64 - out.z * 0.77 * side, z: -out.z * 0.64 + out.x * 0.77 * side }));
+  reshape(map, (x, z, h) => {
+    const dx = x - s.x, dz = z - s.z, d = dist(x, z, s.x, s.z), along = dx * out.x + dz * out.z, across = Math.abs(dx * out.z - dz * out.x);
+    if (d > 125 && (along < 0 || across > 40)) return h;
+    const wobble = noise2(x / 17, z / 17, seed + 31) * 2.5, far = MOAT + 12 * Math.max(0, d > 0 ? along / d : 0) + wobble;
+    const ring = smoothstep(ISLAND - 3, ISLAND + 6, d) * (1 - smoothstep(far - 4, far + 9, d)), channel = along > ISLAND ? (1 - smoothstep(13, 24, across + wobble)) * smoothstep(ISLAND, ISLAND + 8, along) : 0;
+    const wet = Math.max(ring, channel);
+    // The ground of the island and the far bank is level enough to walk on and to plough.
+    let to = d < far + 45 && h > level ? level + (h - level) * smoothstep(far + 16, far + 45, d) : h;
+    to = to > BED ? to + (BED - to) * wet : to;
+    let lane = 0;
+    for (const w of ways) { const on = dx * w.x + dz * w.z, off = Math.abs(dx * w.z - dz * w.x); if (on > 0 && d < far + 22) lane = Math.max(lane, 1 - smoothstep(LANE - 2, LANE + 5, off)); }
+    return lane > 0 && to < CAUSEWAY ? to + (CAUSEWAY - to) * lane : to;
+  });
+  // Room for the first fields on the far bank.
+  for (let c = 0; c < map.ground.length; c++) if (map.ground[c] === Ground.Forest && dist(cellX(map, c), cellZ(map, c), s.x, s.z) < 96) map.ground[c] = Ground.Grass;
+  toDryLand(map, s, MOAT + 6);
+};
+
+/** Veyle live on a bay: deep water comes right up to the town on the side of the sea. */
+const veyle: ShapeHome = (map, s, seed) => {
+  coast(map, seed);
+  const out = seaward(map, s);
+  reshape(map, (x, z, h) => {
+    const dx = x - s.x, dz = z - s.z, along = dx * out.x + dz * out.z, across = Math.abs(dx * out.z - dz * out.x), wobble = noise2(x / 21, z / 21, seed + 33) * 4;
+    const wet = smoothstep(39, 50, along + wobble * 0.4 - clamp(across - 34, 0, 60) * 0.35) * (1 - smoothstep(56, 82, across + wobble));
+    return h > BED ? h + (BED - h) * wet : h;
+  });
+  toDryLand(map, s, 46);
+};
+
+/** Only in matches where each people plays in its own way. */
+export const HOMES: Partial<Record<PeopleKind, ShapeHome>> = { oru, veyle };

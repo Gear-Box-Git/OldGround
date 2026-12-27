@@ -6,7 +6,8 @@ import { unitAt } from './data/units.ts';
 import { boost } from './effects.ts';
 import { clamp, dcos, dist, dsin, TAU } from './core/dmath.ts';
 import { alongLine, cellOf, cellX, cellZ, heightAt, inside, lineLength, moundFoot, PLOTS, shapeMound, stepsOf, WALL_SECTIONS } from './geometry.ts';
-import { canStand, findPath } from './path.ts';
+import { canStand, findPath, findWater } from './path.ts';
+import { nearestWater, quaysOf, raftSpots, waysOf } from './water.ts';
 import { newId, noGoods, type SimContext } from './systems/system.ts';
 import { Ground, type Age, type Company, type PeopleKind, type Road, type RoadWay, type Town, type UnitKind, type World } from './types.ts';
 
@@ -20,6 +21,8 @@ export function addTown(world: World, owner: number, x: number, z: number, capit
     waiting: noGoods(), walls: [], repairs: 0, free: false, turning: null, resistsUntil: 0, storm: null, hungry: false, studies: [], captor: null,
   };
   shapeMound(world.map, x, z, town.baseHeight, 0);
+  const rafts = waysOf(world, town)?.rafts ?? 0;
+  if (rafts > 0) { town.rafts = raftSpots(world.map, town, rafts); for (const _ of town.rafts) town.plots.push(null); }
   world.towns.push(town);
   addWorksites(world, town);
   return town;
@@ -69,7 +72,7 @@ function fieldSpot(world: World, town: Town): { x: number; z: number } | null {
   for (const radius of [50, 58, 70, 82]) for (let i = 0; i < 20; i++) {
     const a = (i / 20) * TAU + radius, x = town.x + dsin(a) * radius, z = town.z + dcos(a) * radius;
     if (!inside(map, x, z, 16) || world.towns.some(t => dist(t.x, t.z, x, z) < 42 || t.worksites.some(s => dist(s.x, s.z, x, z) < 21))) continue;
-    if (world.roads.some(r => toLine(r.line, x, z) < FIELD_CLEAR)) continue;
+    if (world.roads.some(r => r.way !== 'sea' && toLine(r.line, x, z) < FIELD_CLEAR)) continue;
     let flat = true;
     for (const [ox, oz] of [[-7, -6], [7, -6], [-7, 6], [7, 6], [0, 0]]) {
       const g = map.ground[cellOf(map, x + ox, z + oz)];
@@ -103,7 +106,7 @@ function together(a: number[], b: number[], from: Town, to: Town): boolean {
 
 /** A way that swings out to one side of the straight line, so one raid cannot shut both roads. */
 function secondRoute(world: World, ctx: SimContext, from: Town, to: Town): number[] | null {
-  const dx = to.x - from.x, dz = to.z - from.z, l = dist(from.x, from.z, to.x, to.z), first = world.roads.find(r => r.a === from.id && r.b === to.id);
+  const dx = to.x - from.x, dz = to.z - from.z, l = dist(from.x, from.z, to.x, to.z), first = world.roads.find(r => r.a === from.id && r.b === to.id && r.way !== 'sea');
   if (!first || l < 1) return null;
   const mid = { x: 0, z: 0 };
   alongLine(first.line, first.length / 2, mid);
@@ -119,16 +122,19 @@ function secondRoute(world: World, ctx: SimContext, from: Town, to: Town): numbe
   return best;
 }
 
+/** A sea road runs from pier to pier, any other from the middle of one town to the middle of the other. */
 export function addRoad(world: World, ctx: SimContext, from: Town, to: Town, way: RoadWay = 'road'): Road | null {
-  const line = world.roads.some(r => r.a === from.id && r.b === to.id) ? secondRoute(world, ctx, from, to) : findPath(world, ctx, from.x, from.z, to.x, to.z, from.owner);
+  const sea = way === 'sea', start = sea ? quaysOf(world.map, from)[0] : from, end = sea ? quaysOf(world.map, to)[0] : to;
+  if (!start || !end) return null;
+  const line = sea ? findWater(world, ctx, start.x, start.z, end.x, end.z) : world.roads.some(r => r.a === from.id && r.b === to.id && r.way !== 'sea') ? secondRoute(world, ctx, from, to) : findPath(world, ctx, from.x, from.z, to.x, to.z, from.owner);
   if (!line) return null;
-  line.unshift(from.x, from.z);
+  line.unshift(start.x, start.z);
   const road: Road = {
     id: newId(world), owner: from.owner, way, a: from.id, b: to.id, line, length: lineLength(line),
     lanes: 1, laneProgress: -1, laneFreeAt: [0], cutUntil: 0,
   };
   world.roads.push(road);
-  clearFields(world, road);
+  if (!sea) clearFields(world, road);
   return road;
 }
 
@@ -139,8 +145,9 @@ export function addCompany(world: World, ctx: SimContext, town: Town, kind: Unit
   const n = world.companies.filter(c => c.owner === town.owner && !c.scouts && c.kind === kind).length;
   const slot = world.companies.filter(c => c.homeId === town.id).length;
   // Form up outside the south gate, or as near to it as there is ground that leads somewhere.
+  const berth = u.moves === 'water' ? berthFor(world, town) : null;
   let a = ((slot % 8) - 3.5) * 0.3, r = moundFoot(stepsOf(town)) + 4;
-  for (let i = 0; i < 40; i++) {
+  if (!berth) for (let i = 0; i < 40; i++) {
     const ta = a + i * 0.7, tr = r + Math.floor(i / 9) * 7 - (i > 17 ? 16 : 0), x = town.x + dsin(ta) * tr, z = town.z + dcos(ta) * tr;
     if (inside(world.map, x, z, 4) && canStand(world, ctx, x, z) && findPath(world, ctx, x, z, town.x, town.z, town.owner)) { a = ta; r = tr; break; }
   }
@@ -151,8 +158,22 @@ export function addCompany(world: World, ctx: SimContext, town: Town, kind: Unit
     order: { type: 'hold' }, queue: [], path: [], state: 'ready', timer: 0, charging: false, rank,
     record: { fights: 0, felled: 0, since: town.age },
   };
+  if (berth) Object.assign(company, berth);
   world.companies.push(company);
   return company;
+}
+
+/** Where new boats lie: off a pier, clear of the boats already there, facing out. */
+function berthFor(world: World, town: Town): { x: number; z: number; fx: number; fz: number } | null {
+  const quays = quaysOf(world.map, town);
+  let best: { x: number; z: number; fx: number; fz: number } | null = null, most = -1;
+  for (const q of quays) for (const out of [6, 14, 22]) for (const side of [0, 10, -10]) {
+    const at = nearestWater(world.map, q.x + q.dx * out - q.dz * side, q.z + q.dz * out + q.dx * side, q.body, 24);
+    if (!at) continue;
+    const clear = Math.min(12, ...world.companies.map(c => dist(c.x, c.z, at.x, at.z)));
+    if (clear > most) { most = clear; best = { ...at, fx: q.dx, fz: q.dz }; }
+  }
+  return best;
 }
 
 /** The handful that every nation starts with. They are nobody's farmers yet, so they need no homes until they come back. */

@@ -16,6 +16,7 @@ import type { Handler, CommandType } from '../commands.ts';
 import { findRoad, findTown, TOWN_SPACING } from '../geometry.ts';
 import { AGES } from '../data/ages.ts';
 import { GOODS, type BuildingKind, type Goods, type Plan, type PlayerId, type Town, type Work, type World } from '../types.ts';
+import { dockProblem } from '../water.ts';
 import { laneCost } from './roads.ts';
 import { ALL, every, lacks, newId, noGoods, NOT_YET, type SimContext, type System } from './system.ts';
 import { fullStrength, musterCost } from './combat.ts';
@@ -62,6 +63,7 @@ function hopeless(world: World, w: Work, player: PlayerId, ctx: SimContext): str
       if (w.plot >= t.plots.length) return 'There is no such plot';
       if (t.plots[w.plot]) return 'That plot is taken';
       if (plannedPlots(world, t).includes(w.plot)) return 'Something is planned there already';
+      if (w.kind === 'dock') { const dry = dockProblem(world.map, t); if (dry) return dry; }
       return (t.turning?.to ?? t.age) < b.age ? `Needs the ${AGES[b.age].name}` : null;
     }
     case 'muster': {
@@ -104,7 +106,7 @@ function lost(world: World, w: Work, player: PlayerId): boolean {
   switch (w.type) {
     case 'build': case 'muster': return !mine(w.townId);
     case 'add-lane': { const road = findRoad(world, w.roadId); return road?.owner !== player || road.lanes + (road.laneProgress >= 0 ? 1 : 0) >= WAYS[road.way].maxLanes; }
-    case 'build-road': return !mine(w.fromId) || !mine(w.toId)?.capital || world.roads.filter(r => r.a === w.fromId && r.b === w.toId).length >= BALANCE.roads.maxRoutes;
+    case 'build-road': return !mine(w.fromId) || !mine(w.toId)?.capital || world.roads.filter(r => r.a === w.fromId && r.b === w.toId && r.way !== 'sea').length >= BALANCE.roads.maxRoutes;
     case 'found-town': return !mine(w.fromId);
     case 'build-landmark': return !mine(w.townId) || world.landmarks.some(l => l.kind === w.kind && l.progress >= 1);
   }
