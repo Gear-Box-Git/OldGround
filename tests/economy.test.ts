@@ -9,6 +9,8 @@ import { conquestClock } from '../src/sim/systems/victory.ts';
 import type { Company, GiftKind, Good, Town } from '../src/sim/types.ts';
 import { Bench } from './helpers.ts';
 
+/** Ticks a nation must hold every rival's seat. */
+const CLOCK = BALANCE.victory.conquestSeconds * 10;
 const staff = (t: Town, good: Good): number => t.worksites.reduce((n, s) => n + (s.good === good ? s.workers : 0), 0);
 const bury = (t: Town, ...kinds: GiftKind[]): void => { t.layers.push({ age: 0, buried: kinds.map(kind => ({ kind, broken: false, studied: false })) }); };
 const put = (c: Company, x: number, z: number): Company => Object.assign(c, { x, z, order: { type: 'hold' } });
@@ -128,17 +130,17 @@ test('a town with a buried well keeps growing on an empty store', () => {
   expect(b.town.people).toBeGreaterThan(17);
 });
 
-test('holding a rival’s first capital for three minutes wins, and winning it back stops the clock', () => {
+test('holding a rival’s first capital for two minutes wins, and winning it back stops the clock', () => {
   const b = new Bench(), seat = b.world.towns[1]; b.world.players[1].goods.grain = 1e5;
   const heir = addTown(b.world, 1, 60, 60, false, 10);
   expect(conquestClock(b.world)).toBeNull();
   const take = (by: number): void => { seat.owner = by; seat.capital = false; heir.capital = true; seat.resistsUntil = b.world.tick + BALANCE.town.resists * 10; };
-  take(0); b.run(1700);
+  take(0); b.run(CLOCK - 100);
   expect(b.world.outcome).toBeNull();
   expect(conquestClock(b.world)).toMatchObject({ team: 0 });
   take(1); b.run(20); expect(conquestClock(b.world)).toBeNull();
   b.run(200); expect(b.world.outcome).toBeNull();
-  take(0); b.run(1830);
+  take(0); b.run(CLOCK + 30);
   expect(b.world.outcome).toMatchObject({ how: 'conquest', team: 0 });
 });
 
@@ -164,7 +166,7 @@ test('a rival who resigns starts the clock rather than ending the match', () => 
   addTown(b.world, 1, 60, 60, false, 5); b.world.towns[1].owner = 0;
   b.run(2500); b.run(1, { type: 'resign', player: 2 }); b.run(60);
   expect(b.world.outcome).toBeNull();
-  expect(conquestClock(b.world)!.ticksLeft).toBeGreaterThan(1700);
+  expect(conquestClock(b.world)!.ticksLeft).toBeGreaterThan(CLOCK - 100);
 });
 
 test('farmers feed a captured town that still resists', () => {
@@ -223,4 +225,65 @@ test('a road says once that it is full, and again only after it has cleared', ()
   t.waiting.clay = 600; b.run(300); expect(told()).toBe(1);
   t.waiting.clay = 0; b.run(20); expect(told()).toBe(1);
   t.waiting.clay = 600; b.run(20); expect(told()).toBe(2);
+});
+
+const ringed = (o: { well?: boolean; defenders?: number } = {}): { b: Bench; guard: Company } => {
+  const b = new Bench().rich(), t = b.town, rival = b.world.towns[1];
+  b.world.players[1].goods.grain = 1e6; t.people = 40; t.age = 1; t.walls = Array(8).fill(300); t.worksites = [];
+  if (o.well) bury(t, 'well');
+  let guard!: Company;
+  for (let i = 0; i < (o.defenders ?? 1); i++) guard = put(addCompany(b.world, b.ctx, t, 'spears', false, 0), t.x + i * 8 - 8, t.z);
+  for (let i = 0; i < 3; i++) put(addCompany(b.world, b.ctx, rival, 'spears', false, 0), t.x - 20 + i * 20, t.z + 95);
+  return { b, guard };
+};
+
+test('a town ringed by a stronger enemy is cut off and starves, but not one on a buried well', () => {
+  const people = (o: Parameters<typeof ringed>[0]): number => { const { b } = ringed(o); b.run(900); return b.town.people; };
+  expect(people({})).toBeLessThan(28);
+  expect(people({ well: true })).toBeGreaterThanOrEqual(40);
+  // With as many defenders outside as attackers, the way in stays open.
+  expect(people({ defenders: 3 })).toBeGreaterThanOrEqual(40);
+});
+
+test('soldiers in a town that is cut off eat what they carry, and relief feeds them again', () => {
+  const { b, guard } = ringed();
+  b.run(900);
+  expect(guard.bread).toBeLessThan(BALANCE.bread.carried - 40);
+  expect(b.seen.filter(e => e.type === 'cut-off')).toHaveLength(1);
+  b.world.companies = b.world.companies.filter(c => c.owner === 0);
+  b.run(200);
+  expect(guard.bread).toBe(BALANCE.bread.carried);
+  const left = b.town.people; b.run(300);
+  expect(b.town.people).toBeGreaterThanOrEqual(left);
+});
+
+test('besiegers who step out for a moment do not relieve the town, and leaving does', () => {
+  const { b } = ringed(), foes = b.world.companies.filter(c => c.owner === 1);
+  b.run(400); expect(b.town.cutOff).toBe(true);
+  for (let i = 0; i < 6; i++) { for (const c of foes) c.z += 200; b.run(10); for (const c of foes) c.z -= 200; b.run(30); }
+  expect(b.town.cutOff).toBe(true);
+  expect(b.seen.filter(e => e.type === 'cut-off')).toHaveLength(1);
+  b.world.companies = b.world.companies.filter(c => c.owner === 0); b.run(120);
+  expect(b.town.cutOff).toBe(false);
+});
+
+test('soldiers at home in their own town ring no neighbour', () => {
+  const { b } = ringed();
+  addTown(b.world, 1, b.town.x, b.town.z + 125, false, 10); b.run(700);
+  expect(b.town.cutOff).toBeFalsy();
+});
+
+test('an army abroad gets its bread from a town that is not cut off', () => {
+  const b = new Bench().rich(), near = b.town, x = 256, z = 256; b.world.towns[1].people = 0;
+  addTown(b.world, 0, near.x > 256 ? 60 : 450, near.z, false, 5); near.ringed = 300; near.cutOff = true;
+  const c = put(addCompany(b.world, b.ctx, near, 'spears', false, 0), x, z); c.bread = 60; b.run(25);
+  const cart = b.world.carts.find(k => k.toId === c.id);
+  expect(cart).toBeDefined();
+  expect(dist(cart!.line[0], cart!.line[1], near.x, near.z)).toBeGreaterThan(100);
+});
+
+test('no camp can be pitched inside the ring, and a freed or captured town is no longer cut off', () => {
+  const { b } = ringed(); b.run(400);
+  expect(b.run(1, { type: 'build-depot', player: 0, x: b.town.x, z: b.town.z + 45 })).toContainEqual(expect.objectContaining({ type: 'rejected' }));
+  b.town.free = true; b.run(2); expect(b.town.cutOff).toBe(false);
 });

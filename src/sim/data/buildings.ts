@@ -32,6 +32,6 @@ export const GIFTS: Record<GiftKind, GiftData> = {
   barracks: { name: 'Barracks', gives: 'New soldiers start trained', again: 'They start one rank higher' },
   kiln: { name: 'Kiln', gives: 'Walls mend themselves', again: 'They mend twice as fast' },
   market: { name: 'Market', gives: 'Passing traders pay a toll', again: 'The toll grows as much again' },
-  well: { name: 'Well', gives: 'The town never starves, and people arrive sooner', again: 'They arrive sooner still' },
+  well: { name: 'Well', gives: 'The town never starves, even in a siege', again: 'People arrive a quarter sooner' },
   shrine: { name: 'Shrine', gives: 'Your people never flee', again: 'Companies raised here hold longer' },
 };

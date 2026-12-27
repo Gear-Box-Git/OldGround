@@ -11,6 +11,14 @@ export const BALANCE = {
   raidReach: 22,
   /** Grain one person eats in a minute. */
   eats: 2,
+  siege: {
+    /** A town is ringed when enemies this near have this many times the soldiers of its friends there. Metres. */
+    reach: 145, odds: 1.2,
+    /** Fewer men than this ring nothing, and nor do soldiers this near a town of their own. Metres. */
+    fewest: 30, home: 60,
+    /** Seconds until a ringed town is cut off, and then between people who slip away, down to this many. */
+    after: 20, leaves: 2, least: 4,
+  },
   /** Seconds between new people while there is food and room. */
   growth: 8,
   houseHomes: 10,
@@ -60,5 +68,5 @@ export const BALANCE = {
   },
   sight: { town: 130, perLayer: 22, company: 60, eye: 2 },
   muster: { seconds: 12 },
-  victory: { deepRootsSeconds: 480, longViewShare: 0.6, conquestSeconds: 180 },
+  victory: { deepRootsSeconds: 480, longViewShare: 0.6, conquestSeconds: 120 },
 } as const;
