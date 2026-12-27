@@ -169,7 +169,12 @@ export const sea: System = {
         if (quaysOf(world.map, a)[0].body !== quaysOf(world.map, b)[0].body) return 'No ship can sail from one to the other';
         return lacks(world.players[c.player].goods, SEA.roadCost);
       },
-      run(world, c, ctx) { if (addRoad(world, ctx, findTown(world, c.fromId)!, findTown(world, c.toId)!, 'sea')) pay(world.players[c.player].goods, SEA.roadCost); },
+      run(world, c, ctx) {
+        const road = addRoad(world, ctx, findTown(world, c.fromId)!, findTown(world, c.toId)!, 'sea');
+        if (!road) return;
+        pay(world.players[c.player].goods, SEA.roadCost);
+        ctx.events.push({ type: 'sea-road-opened', roadId: road.id, owner: c.player });
+      },
     },
     'buy-gift': {
       check(world, c) {
