@@ -3,7 +3,6 @@ import { RARES_DATA } from '../data/rares.ts';
 import { knowsDeposit, knowsRuin, knowsTown } from '../view.ts';
 import { AGES } from '../data/ages.ts';
 import { BALANCE } from '../data/balance.ts';
-import { TREK } from '../data/trek.ts';
 import { BUILDINGS } from '../data/buildings.ts';
 import { dist } from '../core/dmath.ts';
 import { boost } from '../effects.ts';
@@ -11,7 +10,7 @@ import { cellOf, findTown, inside, moundFoot, seconds, shapeMound, stepsOf, TICK
 import { findPath } from '../path.ts';
 import { addTown, joinRoad, fullWalls } from '../spawn.ts';
 import { dockProblem } from '../water.ts';
-import { byLandmark, countBuildings, giftLevel, homesIn, peopleOf, ridesOut } from '../town.ts';
+import { byLandmark, countBuildings, giftLevel, homesIn, peopleOf } from '../town.ts';
 import { GIFT_KINDS, Ground, type Age, type BuildingKind, type GiftKind, type Goods, type Rare, type Town, type World } from '../types.ts';
 import { landmarkGap } from './landmarks.ts';
 import { ALL, lacks, NOT_YET, pay, priced, type SimContext, type System } from './system.ts';
@@ -151,7 +150,7 @@ export const towns: System = {
       const mend = giftLevel(t, 'kiln');
       if (mend > 0) for (let i = 0; i < t.walls.length; i++) if (t.walls[i] > 0) t.walls[i] = Math.min(AGES[t.age].wall, t.walls[i] + (BALANCE.gifts.wallMend * mend * boost(world, t.owner, 'mend')) / TICKS_PER_SECOND);
 
-      const pace = BALANCE.growth / AGES[t.age].growth / boost(world, t.owner, 'growth') / (1 + ridesOut(t) * TREK.outriders.people) / (1 + 0.25 * (countBuildings(t, 'well') > 0 ? 1 : 0) + 0.25 * Math.max(0, giftLevel(t, 'well') - 1));
+      const pace = BALANCE.growth / AGES[t.age].growth / boost(world, t.owner, 'growth') / (1 + 0.25 * (countBuildings(t, 'well') > 0 ? 1 : 0) + 0.25 * Math.max(0, giftLevel(t, 'well') - 1));
       if (world.tick % seconds(pace) === 0 && !t.hungry && world.tick >= t.resistsUntil && peopleOf(world, t) < homesIn(t) && t.captor === null) t.people++;
 
       if (t.turning && --t.turning.ticksLeft <= 0) {
