@@ -52,9 +52,9 @@ jobs:
           $p = Start-Process -FilePath "release/win-unpacked/Old Ground.exe" -ArgumentList "--smoke=$PWD\shots\windows.png" -PassThru -Wait
           Get-Content shots/windows.json
           exit $p.ExitCode
-      - name: Open it and close it, twice
+      - name: Open it and close it, once settled and once at once
         shell: pwsh
-        run: 1..2 | ForEach-Object { ./tools/close.ps1 "release/win-unpacked/Old Ground.exe" }
+        run: 15, 1 | ForEach-Object { ./tools/close.ps1 "release/win-unpacked/Old Ground.exe" -open $_ -limit 10 }
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: windows-picture, path: shots/, if-no-files-found: ignore }
@@ -82,9 +82,9 @@ jobs:
             Get-Content shots/windows.json
             if ($p.ExitCode -ne 0) { exit $p.ExitCode }
           }
-      - name: Open the single file and close it, twice
+      - name: Open the single file and close it, once settled and once at once
         shell: pwsh
-        run: 1..2 | ForEach-Object { ./tools/close.ps1 (Get-Item release/OldGround-*.exe).FullName }
+        run: 15, 1 | ForEach-Object { ./tools/close.ps1 (Get-Item release/OldGround-*.exe).FullName -open $_ -limit 10 }
       - uses: actions/upload-artifact@v7
         with: { name: downloads, path: "release/OldGround-*", retention-days: 14 }
   # The only test machines with a graphics card. It tells us the speed; it does not fail the build.

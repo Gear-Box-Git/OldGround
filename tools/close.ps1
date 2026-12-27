@@ -1,6 +1,6 @@
 # Opens the packaged game on Windows as a player does, closes its window, and says how long both took.
-# pwsh tools/close.ps1 "release/win-unpacked/Old Ground.exe"
-param([Parameter(Mandatory)] [string] $exe, [int] $limit = 0)
+# pwsh tools/close.ps1 "release/win-unpacked/Old Ground.exe" -open <seconds it stays open> -limit <most seconds to close>
+param([Parameter(Mandatory)] [string] $exe, [int] $open = 15, [int] $limit = 0)
 $ErrorActionPreference = 'Stop'
 $before = @(Get-Process 'Old Ground' -ErrorAction SilentlyContinue).Count
 if ($before) { throw 'The game is already open' }
@@ -14,7 +14,7 @@ while (-not $window) {
   $window = Get-Process 'Old Ground' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
 }
 'Window after {0:n1} s' -f $clock.Elapsed.TotalSeconds
-Start-Sleep -Seconds 15
+Start-Sleep -Seconds $open
 $clock.Restart(); $said = @{}
 [void] $window.CloseMainWindow()
 while ($true) {
