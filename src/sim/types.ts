@@ -37,6 +37,9 @@ export type UnitKind = (typeof UNIT_KINDS)[number];
 
 export type PeopleKind = 'oru' | 'keth' | 'tamsi' | 'veyle';
 export type Priority = 'food' | 'building' | 'war';
+/** How well a computer plays. What each can do is in ai/levels.ts. */
+export const DIFFICULTIES = ['easy', 'fair', 'hard'] as const;
+export type Difficulty = (typeof DIFFICULTIES)[number];
 export type MapKind = 'two-rivers' | 'broken-ridge' | 'seven-ruins';
 
 export const Ground = { Grass: 0, Forest: 1, Rock: 2, Sand: 3, Water: 4 } as const;
@@ -91,7 +94,7 @@ export interface Player {
   team: number;
   controller: 'human' | 'computer';
   /** Computer opponents only. */
-  difficulty: 'easy' | 'fair' | 'hard';
+  difficulty: Difficulty;
   alive: boolean;
   /** The capital's store: the only goods a player can spend. */
   goods: Goods;
@@ -398,14 +401,48 @@ export interface Clock { how: Exclude<Victory, 'last-standing'>; team: number; s
 /** `team` is null when nobody is left standing. */
 export interface Outcome { how: Victory; team: number | null; tick: number }
 
+/** A town that stood before the match began. */
+export interface TownSetup {
+  name: string;
+  x: number; z: number;
+  age: Age;
+  layers: Layer[];
+  people: number;
+  /** Who built it. Left out: the nation that brings it. */
+  folk?: PeopleKind;
+  /** Height of the ground under the mound. Left out: that of the land there. A town on an old mound needs it. */
+  baseHeight?: number;
+  /** It was settled on an old mound, so it has neither steps nor wagons, whoever built it. */
+  mound?: boolean;
+  /** Keth: how many steps are cut below it by now. Left out: as many as a new town has. */
+  steps?: number;
+  /** What stands on it, plot by plot. A building that is not whole says how far it is. */
+  plots?: (BuildingKind | Pick<Building, 'kind' | 'progress'> | null)[];
+  /** A friend that takes no orders. */
+  free?: boolean;
+}
+/** A road between two towns of one nation: 0 is its capital, 1 the first of `Setup.towns`, and so on. */
+export interface RoadSetup { a: number; b: number; way: RoadWay; lanes: number }
+
 /** What a player brings into a match, for the campaign. Everything left out starts as usual. */
 export interface Setup {
   goods?: Partial<Goods>;
   ideas?: IdeaKind[];
   rares?: Rare[];
-  capital?: { name?: string; age?: Age; layers?: Layer[]; people?: number };
-  companies?: (Pick<Company, 'kind' | 'name' | 'rank' | 'record'> & { standing?: boolean })[];
+  /** With `x` and `z` the nation begins there and not at its place on the map. */
+  capital?: Partial<TownSetup>;
+  /** More towns that are theirs from the start. */
+  towns?: TownSetup[];
+  /** Left out: one road from each of `towns` to the capital. */
+  roads?: RoadSetup[];
+  /** `gear` left out: that of the town they come from. `home` counts towns as in RoadSetup. Ships lie at another town if there is no water at theirs, and are left out if there is none at all. */
+  companies?: (Pick<Company, 'kind' | 'name' | 'rank' | 'record'> & { gear?: Age; standing?: boolean; home?: number })[];
 }
+/**
+ * One land for many matches. It comes out the same whoever plays on it, for how
+ * many ages and with what already standing, because nothing but this decides it.
+ */
+export interface LandPlan { seed: number; /** The people that the ground of each starting place is shaped for: 2 to 8 places. Player 0 begins at the first, unless their setup says where. */ places: PeopleKind[] }
 
 export interface MatchConfig {
   seed: number;
@@ -416,9 +453,15 @@ export interface MatchConfig {
   scouts?: boolean;
   /** Each people plays in its own way (data/peoples.ts): rafts, harbours and so on. Left out, all four play alike, as in the first match and the lessons. */
   peoples?: boolean;
-  players: { name: string; people: PeopleKind; team: number; controller: 'human' | 'computer'; difficulty: 'easy' | 'fair' | 'hard'; setup?: Setup }[];
-  /** Old mounds on the map: the campaign's ruins. */
-  ruins?: { name: string; x: number; z: number; layers: Layer[] }[];
+  players: { name: string; people: PeopleKind; team: number; controller: 'human' | 'computer'; difficulty: Difficulty; setup?: Setup }[];
+  /** The campaign's ruins, in place of those that the map would have. `was`: whose town it last was, if a player of this match. */
+  ruins?: { name: string; x: number; z: number; layers: Layer[]; baseHeight?: number; was?: PlayerId | null }[];
+  /** The campaign's land. Left out: a new one from `seed`, made for these players. `map` still says what kind it is. */
+  land?: LandPlan;
+  /** Pacts that hold from the first tick. */
+  pacts?: Pick<Pact, 'a' | 'b' | 'kind'>[];
+  /** Which match of which Chronicle this is, so that a save finds its way back to it. The rules never look at it. */
+  chronicle?: { id: string; match: number };
 }
 
 export interface World {

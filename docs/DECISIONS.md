@@ -336,3 +336,11 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **N12. A list, a lesson and the card of the rivals share the right side of the screen, so they take turns.** Opening a list closes the rivals, and opening the rivals hides the lesson. While a list is open a lesson shows its name only. A lesson about a danger closes the card of the rivals. On a small screen a long list shows names and prices, and the tips have the rest.
 - **N13. When the place to click is out of view the lesson has a button "Show me",** and while something it asked for is being built it says to wait. Before, a newcomer who pressed whatever glowed called up four companies of miners.
 - **N14. Keth and Tamsi have lessons of their own,** for cutting a step, moving to fresh grass, wagons under attack, and a rival's town seen on the road. While a town of yours is on the road no other lesson comes, unless it is about a danger. Lessons that speak of guns and mounds leave towns on wagons out, because nothing lies under them.
+
+## The Chronicle
+
+- **H1. One land, drawn once.** A Chronicle has a square kilometre with eight starting places, and all seven matches are played on it. So the river by your first town is the same river in the seventh match, and the map between matches shows the ground that you will fight on. Nations start at any of the places, or wherever their town stands by then.
+- **H2. Between matches what stands counts:** towns, layers, buildings, roads, ruins and companies. Sieges, half-dug tunnels, carts on the road and half a Turning end with the match. Wagons on the move are back at their old camp. An old company that is running or taking up new weapons when it ends still counts, and one that was only being called up does not.
+- **H3. A Chronicle is not a saved match.** It is a small file of its own that says what stands where. Saved matches break when the rules change, and nobody should lose a story of seven evenings to an update.
+- **H4. A name that still stands on the map is not given twice** on such a land. A new town called like the ruin across the river would spoil the story.
+- **H5. The Chronicle is for one player.** The design speaks of "your story" and of a map that you made yourself. Playing one together can come after 1.0. Nothing in its data stands in the way.
