@@ -35,7 +35,7 @@ export const severalLeft = (m: Mind): boolean => new Set(m.world.players.filter(
 /**
  * Whether the match gives a beaten nation the time to come back. A short match between two sides doesn't: whoever waits
  * behind the walls there only waits for the end, so it is better fought out in the field. What helps in long matches, such as
- * a Turning with raiders about or fewer riders, is known only to computers above easy, and it made the short ones slower: 57% of 120 ended in 15 to 25 minutes, not 75%.
+ * a Turning with raiders about or fewer riders, made the short ones slower: 57% of 120 ended in 15 to 25 minutes, not 75%.
  */
 export const isLong = (m: Mind): boolean => m.level.tidy && (m.world.config.maxAge > 2 || severalLeft(m));
 

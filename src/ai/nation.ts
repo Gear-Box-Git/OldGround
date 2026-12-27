@@ -112,7 +112,10 @@ function build(m: Mind, t: Town, kind: BuildingKind): Want | null {
 
 function setPriority(m: Mind, t: Town): void {
   const goods = m.world.players[m.player].goods;
-  const priority = goods.grain < 50 ? 'food' : t.age >= 1 && goods.metal < 150 && goods.clay > 200 ? 'war' : 'building';
+  // In a long match metal is dug for the next Turning too, when it is what holds that up.
+  const age = m.capital?.age ?? 0, next = isLong(m) && age > 0 && age < m.world.config.maxAge ? AGES[age + 1].cost : null, part = (g: 'metal' | 'clay' | 'timber'): number => goods[g] / (next?.[g] ?? 1);
+  const metal = goods.metal < 150 || (next !== null && part('metal') < 1 && part('metal') < Math.min(part('clay'), part('timber')) * (t.priority === 'war' ? 0.9 : 0.6));
+  const priority = goods.grain < 50 ? 'food' : t.age >= 1 && metal && goods.clay > 200 ? 'war' : 'building';
   if (priority !== t.priority) m.say({ type: 'set-priority', townId: t.id, priority });
 }
 
@@ -143,7 +146,9 @@ function turn(m: Mind, t: Town, buy: (w: Want | null, keep?: boolean) => boolean
   for (const i of bury) { const k = left.indexOf(t.plots[i]!.kind as GiftKind); if (k >= 0) { left.splice(k, 1); chosen.push(i); } }
   for (const i of bury) if (chosen.length < 3 && !chosen.includes(i)) chosen.push(i);
   const { reason } = turningNeeds(world, t), body: CommandBody = { type: 'turn', townId: t.id, bury: chosen.slice(0, 3) };
-  if (!reason || short < 8) buy({ cost: a.cost, body });
+  // In a long match the goods are put aside even while people are missing. Otherwise each waits for the other: with the metal always
+  // spent on soldiers nobody was called home, and a nation of five hundred stood in the Bell Age for half an hour.
+  if (!reason || short < 8 || (t.capital && isLong(m))) buy({ cost: a.cost, body });
 }
 /**
  * Whether a town can open its gates with these enemies about. A raider or two always hang about in a war, and whoever
