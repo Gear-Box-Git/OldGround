@@ -8,6 +8,10 @@ import { findPath } from '../src/sim/path.ts';
 import { giftCost, isShut, layerFor } from '../src/sim/systems/sea.ts';
 import { Ground, type Company, type PeopleKind, type Town, type World } from '../src/sim/types.ts';
 import { afloat, bodyAt, nearestWater, quaysOf, sails } from '../src/sim/water.ts';
+import { Match, quickMatch } from '../src/app/match.ts';
+import type { SimEvent } from '../src/sim/index.ts';
+import type { Game } from '../src/ui/panel.ts';
+import { seaOffers } from '../src/ui/sea.ts';
 import { Bench } from './helpers.ts';
 
 /** You are Oru on an island, they are Veyle on a bay, and nobody thinks. */
@@ -226,4 +230,48 @@ it('a match on the water plays on the same from a save', () => {
   for (let i = 0; i < 900; i++) step(copy, [], ctx);
   b.run(900);
   expect(hashWorld(copy)).toBe(hashWorld(b.world));
+});
+
+describe('computers at sea', () => {
+  const duel = (): Match => { const c = quickMatch(3, { peoples: true, scouts: true }); c.players.forEach(p => { p.controller = 'computer'; p.difficulty = 'hard'; }); return new Match(c); };
+  const cues = (m: Match, ticks: number, stop: (e: SimEvent) => boolean): boolean => { for (let i = 0; i < ticks; i++) if (m.tick()!.some(stop)) return true; return false; };
+  /** A Bronze Age port with an enemy on the water before it. */
+  const besieged = (): { m: Match; t: Town } => {
+    const m = duel(), { world: w, ctx } = m, [foe, t] = w.towns;
+    for (const o of [t, foe]) { o.age = 1; o.people = 70; }
+    before(w, [Object.assign(addCompany(w, ctx, foe, 'ships', false, 0), { state: 'ready' })], t);
+    w.players[0].controller = 'human'; w.config.players[0].controller = 'human';
+    Object.assign(w.players[1].goods, { grain: 600, timber: 600, clay: 600, metal: 600 });
+    return { m, t };
+  };
+  it('call up war boats when their port is shut, and open it again', () => {
+    const { m, t } = besieged();
+    expect(cues(m, 200, e => e.type === 'blockade' && e.shut)).toBe(true);
+    expect(cues(m, 1800, e => e.type === 'blockade' && !e.shut)).toBe(true);
+    expect(isShut(t)).toBe(false);
+  });
+  it('buy gifts, build docks and shut the ports of others', () => {
+    const m = duel(), seen = new Set<string>();
+    for (let i = 0; i < 12_000 && !m.world.outcome; i++) for (const e of m.tick()!) seen.add(e.type === 'mustered' ? m.world.companies.find(c => c.id === e.companyId)?.kind ?? '' : e.type);
+    for (const what of ['gift-bought', 'gift-landed', 'ships', 'blockade']) expect(seen, what).toContain(what);
+  }, 60_000);
+});
+
+describe('buttons for the sea', () => {
+  const game = (b: Bench, menu = 'none'): Game => ({ world: b.world, me: 1, menu }) as unknown as Game;
+  it('show what is for sale only as far as it can be seen', () => {
+    const b = shores(), t = b.world.towns[1], ids = (menu: string): string[] => seaOffers(game(b, menu), { type: 'town', town: t }).map(o => o.label);
+    b.world.ruins = [{ id: 900, name: 'Old Hill', was: null, x: t.x, z: t.z + 90, baseHeight: 0, layers: [structuredClone(LAYER)] }];
+    expect(ids('none')).toContain('Buy a gift');
+    b.world.players[1].sight[cellOf(b.world.map, t.x, t.z + 90)] = 1;
+    expect(ids('gifts').filter(l => l.includes('Old Hill'))).toEqual(['Unknown gift, Old Hill']);
+    b.world.players[1].sight[cellOf(b.world.map, t.x, t.z + 90)] = 2;
+    expect(ids('gifts').filter(l => l.includes('Old Hill'))).toEqual(['Well, Old Hill', 'Kiln, Old Hill', 'Market, Old Hill']);
+  });
+  it('offer a sea road only between towns on the same water', () => {
+    const b = shores(), t = b.world.towns[1], q = quaysOf(b.world.map, t)[0];
+    const far = addTown(b.world, 1, q.x - q.dx * 60 + 90, q.z - q.dz * 60, false, 20), label = (o: Town): boolean => seaOffers(game(b), { type: 'town', town: o }).some(x => x.id === 'open-sea-road');
+    expect(label(t)).toBe(false);
+    expect(label(far)).toBe(quaysOf(b.world.map, far)[0]?.body === q.body);
+  });
 });

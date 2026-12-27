@@ -25,7 +25,7 @@ interface Want { cost: Partial<Goods>; body: CommandBody }
 
 export function runNation(m: Mind): void {
   const { world, player, mine, capital, level } = m;
-  const purse = { ...world.players[player].goods }, used = new Set<string>();
+  const { purse } = m, used = new Set<string>();
   /** Buys it, or puts its price aside so that nothing less important eats it. */
   const buy = (w: Want | null, keep = true): boolean => {
     if (!w) return false;
@@ -49,7 +49,7 @@ export function runNation(m: Mind): void {
   const active = mine.filter(t => !t.turning && t.captor === null && world.tick >= t.resistsUntil).sort((a, b) => Number(b.capital) - Number(a.capital) || b.people - a.people);
   for (const t of active) {
     setPriority(m, t);
-    if (peopleOf(world, t) >= homesIn(t) - 4 && have(t, 'house') < Math.min(level.houses, t.capital ? 6 : 8) && !t.plots.some(p => p?.kind === 'house' && p.progress < 1)) buy(build(m, t, 'house'));
+    if (peopleOf(world, t) >= homesIn(t) - 4 && have(t, 'house') < Math.min(level.houses, roomForHouses(t)) && !t.plots.some(p => p?.kind === 'house' && p.progress < 1)) buy(build(m, t, 'house'));
   }
   // People arrive town by town, so a well and another town are what makes a nation grow.
   if (level.grows > 2) for (const t of active) if (have(t, 'well') === 0) buy(build(m, t, 'well'));
@@ -81,6 +81,9 @@ export function runNation(m: Mind): void {
     for (const kind of ['granary', 'well', 'kiln', 'market', 'shrine'] as const) if (t.plots.filter(p => !p).length > 3 && have(t, kind) === 0) { buy(build(m, t, kind), false); break; }
   }
 }
+
+/** Houses never take the plots that a capital needs for its three gifts, its soldiers and its docks. */
+const roomForHouses = (t: Town): number => (t.capital ? t.plots.length - 6 - have(t, 'dock') : 8);
 
 /** With stores that nobody uses up, hands are what is missing, and another town brings them. */
 function townsWanted(m: Mind): number {

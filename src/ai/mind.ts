@@ -1,10 +1,10 @@
 /** What a bot sees and thinks with during one thought. */
 import { dist } from '../sim/core/dmath.ts';
-import { unitOf } from '../sim/data/units.ts';
+import { unitOf, walks } from '../sim/data/units.ts';
 import { allied } from '../sim/geometry.ts';
 import type { CommandBody } from '../sim/commands.ts';
 import type { SimContext } from '../sim/systems/system.ts';
-import type { Company, PlayerId, Town, World } from '../sim/types.ts';
+import type { Company, Goods, PlayerId, Town, World } from '../sim/types.ts';
 import { knownTowns, visibleCompanies } from '../sim/view.ts';
 import type { Character } from './characters.ts';
 import type { Level } from './levels.ts';
@@ -13,9 +13,9 @@ export interface Sights {
   /** Own towns that take orders. */
   mine: Town[];
   capital: Town | undefined;
-  /** Own companies that can take an order now. Scouts are not soldiers: see scouts.ts. */
+  /** Own companies on land that can take an order now. Scouts are not soldiers: see scouts.ts. For boats see sea.ts. */
   army: Company[];
-  /** Enemy companies in sight that can still fight. Scouts do no harm, so they are left out. */
+  /** Enemy companies on land, in sight, that can still fight. Scouts do no harm, so they are left out. */
   foes: Company[];
   /** Enemy towns seen at some time. */
   marks: Town[];
@@ -28,6 +28,8 @@ export interface Mind extends Sights {
   player: PlayerId;
   level: Level;
   who: Character;
+  /** What is left to spend in this thought, after what has been bought and what has been put aside. */
+  purse: Goods;
   can(body: CommandBody): boolean;
   /** Gives an order if it is allowed, and tells whether it was. */
   say(body: CommandBody): boolean;
@@ -37,8 +39,8 @@ export function look(world: World, player: PlayerId): Sights {
   const mine = world.towns.filter(t => t.owner === player && !t.free);
   return {
     mine, capital: mine.find(t => t.capital),
-    army: world.companies.filter(c => c.owner === player && !c.scouts && c.state !== 'mustering' && c.state !== 'broken' && c.order.type !== 'home'),
-    foes: visibleCompanies(world, player).filter(c => !c.scouts && !allied(world, c.owner, player) && c.state !== 'broken' && c.state !== 'mustering'),
+    army: world.companies.filter(c => c.owner === player && walks(c) && !c.scouts && c.state !== 'mustering' && c.state !== 'broken' && c.order.type !== 'home'),
+    foes: visibleCompanies(world, player).filter(c => walks(c) && !c.scouts && !allied(world, c.owner, player) && c.state !== 'broken' && c.state !== 'mustering'),
     marks: knownTowns(world, player).filter(t => !allied(world, t.owner, player)),
   };
 }

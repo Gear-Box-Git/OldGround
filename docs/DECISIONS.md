@@ -186,3 +186,18 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **L6. Two lookouts for each town,** 45 metres apart. With more, the cheapest way to own the map would be to fill it with towers. Scouts cannot burn one, or the first scouts would end them all.
 - **L7. Everyone has the same first rare good, out of reach of the capital but in reach of a second town.** The others lie further in. Oil is left out where a match ends before the Engine Age, and amber where there are no pacts to buy.
 - **L8. In a match of two, the middle mound lies between two rivers** and has room for only two fields. It has the most gifts and the least bread.
+
+## The sea, Oru and Veyle
+
+- **W1. Where boats go follows from the land alone.** Water deeper than a hand floats a boat, fords can be sailed slowly and waded, and two places are joined when their water is. Nothing about it is saved, so a save from before needs no change.
+- **W2. A dock stands on an ordinary plot, and its pier on the nearest shore.** A town has room for three piers and needs open water within 84 metres. A lone pond does not count.
+- **W3. A sea road costs 80 timber and no lanes.** It carries less than a widened road, but nobody on foot can stop it. It adds to the road between two towns instead of replacing it.
+- **W4. More warships than friends within 60 metres of a pier shut the port after four seconds, and it opens as fast.** Counting strength, not single boats, means that a blockade is broken by winning at sea and never by sneaking past. Trade ships wait outside instead of sailing to their end, and sink when a warship comes within 24 metres.
+- **W5. Boats and soldiers only shoot at each other,** except at a ford, where both can reach. Archers on the shore are the answer of someone without a dock.
+- **W6. Crews need no bread.** They live off the water, so a blockade ends when somebody fights it, not when a timer runs out.
+- **W7. Oru live on an island in a moat with two causeways,** made at the start of the match on any map. They have four plots on rafts beside the twelve on the mound. Rafts can be burned by warships and by nobody else. Their Turnings take a third longer: long enough to be caught, and short enough to still be worth it. Half as long again lost them too many matches. In 80 matches between computers each, they won 49% against a people without rules and 46% against Veyle.
+- **W8. Every dock of a Veyle town brings a merchant every 25 seconds,** with whatever the nation has least of. In return their own people cut, dig and mine a tenth less. They start with a dock. The less they can do without the port, the more a blockade hurts, so this one number sets how helpless they are. With a sixth less they won only a third of their matches, and with a tenth less they won 54% of 72 against a people without rules.
+- **W9. Gifts are bought out of ruins, and no player has to agree.** A ruin is what a stripped or old town leaves behind. Each one bought makes the next half as dear again, a layer holds six at most, and nobody sells with soldiers at the ruin. The gift travels as a cart and then a ship, and can be lost on the way. A match with Veyle in it always has two old mounds, or they would have nothing to buy.
+- **W10. A ruin out of sight sells an unknown gift.** Seeing it first lets you choose, which gives scouts and lookouts a use for Veyle.
+- **W11. In the setup, "all alike" stays the first choice for a people** until all four have rules of their own.
+- **W12. Computers buy boats only with people to spare.** The next Turning needs hands, and boats called up too early made them lose. A port in danger comes before that.

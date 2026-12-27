@@ -18,8 +18,8 @@ export interface PeopleData {
 }
 
 export const PEOPLES: Record<PeopleKind, PeopleData> = {
-  oru: { name: 'Oru', of: 'the river islands', way: 'They live on an island, with extra plots on rafts beside it. Hard to reach, and their Turnings take longer.', towns: ['Orumai', 'Hollin', 'Tarn', 'Sedgemoor', 'Ilwey', 'Pellan'], effects: { 'turning-time': 1.5 }, rafts: 4 },
+  oru: { name: 'Oru', of: 'the river islands', way: 'They live on an island, with extra plots on rafts beside it. Hard to reach, and their Turnings take longer.', towns: ['Orumai', 'Hollin', 'Tarn', 'Sedgemoor', 'Ilwey', 'Pellan'], effects: { 'turning-time': 1.35 }, rafts: 4 },
   keth: { name: 'Keth', of: 'the high slopes', way: 'They build up a mountainside in steps. They see far from the start, but every sack of grain is carried up.', towns: ['Kethra', 'Dunmarrow', 'Skarn', 'Ossel', 'Vaith', 'Brack'], effects: {} },
   tamsi: { name: 'Tamsi', of: 'the open plain', way: 'They have no mound. Their gifts travel in wagons, so the town can move, and be robbed on the road.', towns: ['Tamsin', 'Ashfold', 'Korrel', 'Wend', 'Ulmar', 'Sarrow'], effects: {} },
-  veyle: { name: 'Veyle', of: 'the harbours', way: 'Merchants call at their port, and they buy buried gifts out of old ruins. Rich, and helpless when the port is blocked.', towns: ['Vess', 'Merrow', 'Calder', 'Lisk', 'Averne', 'Thole'], effects: { 'work-grain': 0.9, 'work-timber': 0.85, 'work-clay': 0.85, 'work-metal': 0.85 }, merchants: true, buysGifts: true, starts: ['dock'] },
+  veyle: { name: 'Veyle', of: 'the harbours', way: 'Merchants call at their port, and they buy buried gifts out of old ruins. Rich, and helpless when the port is blocked.', towns: ['Vess', 'Merrow', 'Calder', 'Lisk', 'Averne', 'Thole'], effects: { 'work-timber': 0.9, 'work-clay': 0.9, 'work-metal': 0.9 }, merchants: true, buysGifts: true, starts: ['dock'] },
 };
