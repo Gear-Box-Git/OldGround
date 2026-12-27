@@ -6,6 +6,8 @@ export const BALANCE = {
   /** Worker places at one field, timber camp or pit. */
   places: { grain: 7, timber: 9, clay: 10, metal: 9, rare: 4 },
   rares: {
+    /** A small town has no hands to spare for them. From here on their crew is the first to be filled. */
+    people: 12,
     /** A deposit takes its people first, once a town has this many at home. */
     least: 12,
     /** Everyone has one between these distances from their start: out of the capital's reach, in reach of a second town. Metres. */

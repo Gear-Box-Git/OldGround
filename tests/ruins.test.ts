@@ -70,6 +70,32 @@ describe('rare goods', () => {
   }, 60_000);
 });
 
+describe('working a rare good', () => {
+  const at = (rare: string, people = 30) => { const b = new Bench(4).rich(), t = b.town; t.people = people; t.worksites.push({ id: 9001, good: rare as 'salt', x: t.x + 60, z: t.z, workers: 0, maxWorkers: 4 }); return { b, t, p: b.world.players[0] }; };
+  it('takes a few hands, gives it to the nation, and stops when nobody dares to go there', () => {
+    const { b, t, p } = at('salt'), site = t.worksites.at(-1)!;
+    expect(b.run(25)).toContainEqual({ type: 'rare-gained', player: 0, rare: 'salt' });
+    expect(p.rares).toEqual(['salt']); expect(site.workers).toBe(4);
+    expect(t.worksites.reduce((n, s) => n + s.workers, 0)).toBeLessThanOrEqual(Math.floor(t.people));
+    const foe = send(b, 1, site);
+    expect(b.run(25)).toContainEqual({ type: 'rare-lost', player: 0, rare: 'salt' });
+    b.world.companies = b.world.companies.filter(c => c !== foe); b.run(25);
+    expect(p.rares).toEqual(['salt']);
+  });
+  it('waits until a town has people to spare, and until a road leads home', () => {
+    const small = at('dye', BALANCE.rares.people - 3); small.b.run(25); expect(small.p.rares).toEqual([]);
+    const { b, t, p } = at('dye'); b.run(25); expect(p.rares).toEqual(['dye']);
+    t.capital = false; b.run(25); expect(p.rares).toEqual([]);
+  });
+  it('opens riders without a stable, until riders run on engines', () => {
+    const { b, t } = at('horses'), call: Command = { type: 'muster', player: 0, townId: t.id, kind: 'riders', standing: false };
+    t.people = 60; ['house', 'house', 'house'].forEach((kind, i) => { t.plots[i] = { kind: kind as 'house', progress: 1, health: 300 }; }); t.age = 1;
+    expect(checkCommand(b.world, call, b.ctx)).toBe('Needs a stable');
+    b.run(25); expect(checkCommand(b.world, call, b.ctx)).toBeNull();
+    t.age = 5; expect(checkCommand(b.world, call, b.ctx)).toBe('Needs a stable');
+  });
+});
+
 describe('settling an old mound', () => {
   it('gives the new town its height and its whole gifts, and joins it to the capital', () => {
     const { b, r } = ruined(), layers = structuredClone(r.layers), people = b.town.people;

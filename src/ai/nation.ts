@@ -10,7 +10,7 @@ import type { CommandBody } from '../sim/commands.ts';
 import { laneCost, roadLoad } from '../sim/systems/roads.ts';
 import { musterCost } from '../sim/systems/combat.ts';
 import { buildCost, foundCost, turningNeeds } from '../sim/systems/towns.ts';
-import { countBuildings, homesIn, peopleOf } from '../sim/town.ts';
+import { countBuildings, hasMounts, homesIn, peopleOf } from '../sim/town.ts';
 import { GIFT_KINDS, Ground, GOODS, type BuildingKind, type GiftKind, type Goods, type Town, type UnitKind } from '../sim/types.ts';
 import { sightAt } from '../sim/view.ts';
 import { armyMix, burialPlan, type FieldKind } from './characters.ts';
@@ -134,7 +134,7 @@ function recruit(m: Mind, towns: Town[], buy: (w: Want | null, keep?: boolean) =
     if (have(t, 'barracks') === 0) { if (t.capital || t.people > 30) buy(build(m, t, 'barracks')); continue; }
     if (t.age >= 1 && t.capital) {
       if (have(t, 'workshop') === 0) buy(build(m, t, 'workshop'));
-      if (have(t, 'stable') === 0) buy(build(m, t, 'stable'), false);
+      if (have(t, 'stable') === 0 && !hasMounts(m.world, m.player, 'riders', t.age)) buy(build(m, t, 'stable'), false);
     }
     if (buy(muster(m, t, false))) return;
   }
@@ -159,7 +159,7 @@ function muster(m: Mind, t: Town, urgent: boolean): Want | null {
   kinds.push(...(Object.keys(mix) as FieldKind[]).sort((a, b) => count(a) / mix[a] - count(b) / mix[b]));
   for (const kind of kinds) {
     const u = unitAt(kind, t.age);
-    if (t.age < u.age || countBuildings(t, u.from) === 0 || t.people < u.men + (urgent ? 4 : kind === 'siege' || t.age === 0 ? 12 : 20) || homesIn(t) < u.men + 4) continue;
+    if (t.age < u.age || (countBuildings(t, u.from) === 0 && !hasMounts(world, m.player, kind, t.age)) || t.people < u.men + (urgent ? 4 : kind === 'siege' || t.age === 0 ? 12 : 20) || homesIn(t) < u.men + 4) continue;
     return { cost: musterCost(world, m.player, kind, t.age), body: { type: 'muster', townId: t.id, kind, standing: false } };
   }
   return null;
