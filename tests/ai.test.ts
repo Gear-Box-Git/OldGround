@@ -30,7 +30,7 @@ describe('computer opponents', () => {
   }, 60_000);
 
   it('carry nothing over from one thought to the next', () => {
-    const match = versus(21, ['fair', 'hard']), bots = (match as unknown as { bots: Map<number, ReturnType<typeof createBot>> }).bots;
+    const match = versus(22, ['fair', 'hard']), bots = (match as unknown as { bots: Map<number, ReturnType<typeof createBot>> }).bots;
     let thoughts = 0;
     // The first tick makes the bots.
     run(match, 1);

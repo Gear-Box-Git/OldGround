@@ -1,24 +1,43 @@
 name: Release
 # Started by hand: Actions, Release, Run workflow. It releases the version in package.json,
-# with the notes in docs/releases/v<version>.md, and makes the tag.
-on: workflow_dispatch
-permissions: { contents: write }
+# with the notes in docs/releases/v<version>.md, and makes the tag. To release an older commit
+# than the newest one, give its full id.
+on:
+  workflow_dispatch:
+    inputs:
+      commit: { description: "Commit to release, as a full id. Empty: the newest", type: string, default: "" }
+      publish: { description: "Publish it. Off: only build and play it", type: boolean, default: true }
+permissions: { contents: read }
+concurrency: { group: release }
 jobs:
-  windows:
-    runs-on: windows-latest
-    timeout-minutes: 45
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with: { ref: "${{ inputs.commit || github.sha }}" }
       - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: npm run check
+  windows:
+    needs: check
+    permissions: { contents: write }
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: "${{ inputs.commit || github.sha }}" }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
       - name: Read the version
         shell: bash
         run: |
           v=$(node -p "require('./package.json').version")
           test -f "docs/releases/v$v.md"
           echo "VERSION=$v" >> "$GITHUB_ENV"
+          echo "COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
       - run: npm run dist:win
       - name: Play both downloads
         shell: pwsh
@@ -32,10 +51,13 @@ jobs:
             Get-Content shots/windows.json
             if ($p.ExitCode -ne 0) { exit $p.ExitCode }
           }
+      - uses: actions/upload-artifact@v7
+        with: { name: downloads, path: "release/OldGround-*", retention-days: 14 }
       - name: Publish
+        if: inputs.publish
         shell: bash
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           pre=$([[ "$VERSION" == 0.* ]] && echo --prerelease || true)
           (cd release && sha256sum OldGround-*.exe OldGround-*.zip > SHA256.txt)
-          gh release create "v$VERSION" release/OldGround-*.exe release/OldGround-*.zip release/SHA256.txt --target "$GITHUB_SHA" --title "Old Ground $VERSION" --notes-file "docs/releases/v$VERSION.md" $pre
+          gh release create "v$VERSION" release/OldGround-*.exe release/OldGround-*.zip release/SHA256.txt --target "$COMMIT" --title "Old Ground $VERSION" --notes-file "docs/releases/v$VERSION.md" $pre

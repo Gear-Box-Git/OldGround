@@ -13,8 +13,8 @@ export interface Placement {
   ask: string;
   /** What to say when the spot will do. */
   ready: string;
-  /** What to say when `body` is null. "Point at your land" when left out. */
-  miss?: string;
+  /** What to say when the mouse is over nothing that would do. */
+  none?: string;
   /** Places that would do, shown on the land while the player looks for one. */
   spots?: readonly Spot[];
   /** The order a click there would give, or null when the spot means nothing. */

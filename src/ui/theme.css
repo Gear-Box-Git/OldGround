@@ -7,7 +7,7 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--amber); color: var(--ink); font: 19px/1.35 var(--text); user-select: none; }
 #land { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
 #ui { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
-#ui .card, #ui button, #ui .live { pointer-events: auto; }
+#ui .card, #ui button, #ui .live, #ui .tells { pointer-events: auto; }
 h1, h2, h3 { font-family: var(--title); font-weight: 700; margin: 0; line-height: 1.05; }
 h2 { font-size: 26px; } h3 { font-size: 22px; } p { margin: 3px 0 0; }
 .card { background: var(--paper); border-radius: 5px; box-shadow: var(--drop); padding: 13px 20px; }
@@ -31,6 +31,8 @@ kbd { font: 700 15px/1 var(--text); padding: 3px 6px; border-radius: 3px; backgr
 .goods span { padding: 0 18px; border-left: 2px solid var(--tan); white-space: nowrap; } .goods span:first-child { border: 0; } .goods em { font-style: normal; color: var(--brick); margin-right: 8px; } .goods .low { color: var(--red); }
 .age { position: absolute; right: 28px; top: 24px; font: 700 30px/1.1 var(--title); padding: 9px 20px 11px !important; }
 button.clock { position: absolute; right: 28px; top: 88px; font-weight: 700; font-size: 16px; padding: 5px 12px; }
+.rares { position: absolute; right: 28px; top: 134px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; } .rare { padding: 4px 12px 4px 9px !important; font-weight: 700; font-size: 16px; }
+.rare i { display: inline-block; width: 11px; height: 11px; margin-right: 9px; transform: rotate(45deg); background: #f4f1ea; border: 2px solid var(--ink); } .rare.amber i { background: #e3a53c; } .rare.horses i { background: #7a4a2a; } .rare.dye i { background: #8a3f97; } .rare.oil i { background: #211c1c; }
 .soil { position: absolute; left: 28px; top: 24px; width: 58px; height: 372px; padding: 5px; display: flex; flex-direction: column-reverse; gap: 2px; background: var(--paper); }
 .soil i { flex: 1; background: #e3d5b0; display: grid; place-items: center; color: #fff; font: 700 20px var(--text); }
 .news { position: absolute; left: 50%; top: 84px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 7px; align-items: center; width: 620px; }
@@ -101,7 +103,7 @@ button.clock { position: absolute; right: 28px; top: 88px; font-weight: 700; fon
 .totals { width: 100%; margin-top: 12px; } .totals th, .totals td:not(:first-child) { text-align: right; }
 .storyback { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); }
 
-.tight .goods { left: 92px; top: 16px; font-size: 18px; } .tight .goods span { padding: 0 11px; } .tight .soil { left: 16px; top: 16px; height: 280px; } .tight .age { right: 16px; top: 16px; font-size: 26px; } .tight button.clock { right: 16px; top: 70px; }
+.tight .goods { left: 92px; top: 16px; font-size: 18px; } .tight .goods span { padding: 0 11px; } .tight .soil { left: 16px; top: 16px; height: 280px; } .tight .age { right: 16px; top: 16px; font-size: 26px; } .tight button.clock { right: 16px; top: 70px; } .tight .rares { right: 16px; top: 112px; }
 .tight .plans { left: 92px; top: 68px; width: min(270px, calc(50% - 300px)); min-width: 212px; padding: 6px 10px 8px !important; } .tight .plans .rows { max-height: 230px; }
 .tight .map { left: 16px; bottom: 16px; width: 196px; height: 156px; } .tight .groups { left: 16px; bottom: 182px; flex-flow: row wrap; max-width: 196px; } .tight .foot { left: 226px; right: 16px; bottom: 16px; gap: 7px; }
 .tight .about { flex-basis: 300px; min-width: 260px; padding: 8px 14px; font-size: 17px; min-height: 70px; } .tight h2 { font-size: 23px; } .tight .dock { gap: 7px; } .tight .act { padding: 9px 13px; font-size: 17px; } .tight .dock .count { min-width: 90px; padding: 7px 10px; font-size: 16px; } .tight .dock .count b { font-size: 20px; }

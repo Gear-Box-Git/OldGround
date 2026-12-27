@@ -14,7 +14,7 @@ import { boost, boosts } from '../effects.ts';
 import { allied, cellOf, findCart, findCompany, findTown, heightAt, inside, seconds, TICKS_PER_SECOND, TOWN_RADIUS } from '../geometry.ts';
 import { canStand } from '../path.ts';
 import { addCompany } from '../spawn.ts';
-import { countBuildings, gatesOpen, giftLevel, homesIn } from '../town.ts';
+import { hasMounts, countBuildings, gatesOpen, giftLevel, homesIn } from '../town.ts';
 import type { Age, Company, Goods, Town, UnitKind, World } from '../types.ts';
 import { footing, isFord, isShip, portFor, quaysOf } from '../water.ts';
 import { isHungry } from './supply.ts';
@@ -43,7 +43,7 @@ export const combat: System = {
         if (u.soon) return NOT_YET;
         if (c.standing) return t.age < 3 ? `Standing troops need the ${AGES[3].name}` : 'Standing troops are not ready yet';
         if (t.age < u.age) return `Needs the ${AGES[u.age].name}`;
-        if (countBuildings(t, u.from) === 0) return `Needs a ${u.from}`;
+        if (countBuildings(t, u.from) === 0 && !hasMounts(world, c.player, c.kind, t.age)) return `Needs a ${u.from}`;
         if (homesIn(t) < u.men + 4) return `Needs ${u.men + 4} people at home. Build a house first`;
         if (t.people < u.men + 4) return `Needs ${u.men + 4} people at home`;
         if (fullStrength(world, c.player)) return `${BALANCE.muster.most} companies is the most`;

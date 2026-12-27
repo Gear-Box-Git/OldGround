@@ -8,6 +8,7 @@ import { BALANCE } from '../sim/data/balance.ts';
 import type { CommandBody, Company, Road, Town } from '../sim/index.ts';
 import type { Landmark } from '../sim/types.ts';
 import { price } from './actions.ts';
+import { landOffers } from './land.ts';
 import { landmarks } from './landmarks.ts';
 import type { Game, Placement } from './panel.ts';
 import { seaOffers } from './sea.ts';
@@ -61,7 +62,7 @@ const camp: Offers = (_, on) => (on.type === 'army' && on.companies.some(walks)
   ? [{ id: 'build-depot', label: 'Pitch a camp', about: `A camp near the front keeps bread for every company close to it. Costs ${price(BALANCE.depot.cost)}`, does: CAMP }] : []);
 
 /** In the order they stand on the screen. */
-const OFFERS: readonly Offers[] = [study, landmarks, walls, camp, seaOffers];
+const OFFERS: readonly Offers[] = [study, landmarks, walls, camp, landOffers, seaOffers];
 
 export const offersFor = (game: Game, on: Picked): Offer[] => OFFERS.flatMap(o => o(game, on));
 export const isPlacement = (does: Offer['does']): does is Placement => typeof does === 'object' && 'body' in does;

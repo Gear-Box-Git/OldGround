@@ -191,10 +191,19 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **L2. Someone has to be there to settle a mound:** scouts, a company, or your own land over it, and no rival beside it. So a match on Seven Ruins is a race on foot, and scouts matter past the first minutes. Settling can be planned before anyone arrives, and it costs less than founding a town.
 - **L3. The new town starts in the first age on a tall mound.** It has the height, the layers and the gifts at once, but not the later age. A ruin somebody studied before can be studied again by a new owner.
 - **L4. Two buryings of one age share a layer.** A ruin can hold an age that its new town has yet to pass, and two layers with one name could not be read.
-- **L5. What a ruin holds shows only while you see it.** That it is there stays known.
+- **L5. What a ruin holds is known to whoever has seen it once,** and stays known. Before that, its tag says only how deep it is. At first it showed only while somebody stood there, and players in the playtest had to write it down.
 - **L6. Two lookouts for each town,** 45 metres apart. With more, the cheapest way to own the map would be to fill it with towers. Scouts cannot burn one, or the first scouts would end them all.
 - **L7. Everyone has the same first rare good, out of reach of the capital but in reach of a second town.** The others lie further in. Oil is left out where a match ends before the Engine Age, and amber where there are no pacts to buy.
 - **L8. In a match of two, the middle mound lies between two rivers** and has room for only two fields. It has the most gifts and the least bread.
+- **L9. A crew of four works a rare good, and more would add nothing.** They are taken first once a town has twelve people. The nation has the good while they work it and a road leads home, and for twenty seconds after, so a rider who gallops past takes nothing. A raid has to stay.
+- **L10. Everyone hears who settled a ruin,** as they do of a smoke. The others have to know that they must look elsewhere.
+- **L11. Lookouts keep clear of fields, pits and old mounds,** so a tower never stands in the way of what a town could work.
+- **L12. A refusal says nothing about what you have not seen.** To settle a mound or to build beyond your border, you need people there, and that answer comes before every other. Otherwise the button would work as a radar for hidden goods, towns and borders.
+- **L13. A stripped town cannot be settled again at once.** Its people hide in the walls for as long as they would have resisted a captor. Without this, stripping a town and settling its ruin gave more than capturing it, and sooner.
+- **L14. A town is not founded on top of a rare good that its owner knows of,** because nobody could work it then.
+- **L15. A lookout left alone mends itself,** 5 points a second, so that a raid has to be finished to count.
+- **L16. Computers leave a contested mound for another,** unless they have soldiers to win it with. Two sets of scouts used to stare at each other on the middle mound for minutes.
+- **L17. Measured over 40 matches between fair computers on each map:** the first seat wins 53% on Two Rivers, 53% on the Broken Ridge and 46% on Seven Ruins. The middle match takes 20 to 21 minutes. On Seven Ruins 3 of 40 are still open after 40 minutes. The first mound there is settled after two to five minutes.
 
 ## The sea, Oru and Veyle
 

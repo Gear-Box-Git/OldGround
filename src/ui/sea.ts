@@ -37,7 +37,7 @@ export const seaOffers: Offers = (game, on) => {
   if (on.type === 'army' && on.companies.some(isShip)) {
     const companyIds = on.companies.filter(isShip).map(c => c.id);
     const lie: Placement = {
-      name: 'blockade', size: SEA.blockade.reach, ask: 'Choose the water before an enemy port', ready: 'The port lies within reach. Click to shut it', miss: knownPorts(game).length ? 'Point at an enemy town with a dock, or at the water before it' : 'You have not found an enemy port yet. Send someone to look along the shores',
+      name: 'blockade', size: SEA.blockade.reach, ask: 'Choose the water before an enemy port', ready: 'The port lies within reach. Click to shut it', none: knownPorts(game).length ? 'Point at an enemy town with a dock, or at the water before it' : 'You have not found an enemy port yet. Send someone to look along the shores',
       body: spot => { const q = portBefore(game, spot), at = q && !sails(world.map, spot.x, spot.z) ? { x: q.x + q.dx * 24, z: q.z + q.dz * 24 } : spot; return q && { type: 'move', companyIds, x: at.x, z: at.z, fx: q.x - at.x, fz: q.z - at.z || 1, queue: false }; },
     };
     out.push({ id: 'blockade', label: 'Shut a port', about: `Lie before an enemy port. After ${SEA.blockade.after} seconds no ship goes in or out, until stronger ships drive yours away`, does: lie });

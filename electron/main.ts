@@ -72,10 +72,13 @@ void app.whenReady().then(async () => {
     if (leaving || win.webContents.isCrashed()) return;
     e.preventDefault(); leaving = true;
     if (!smoke) win.hide();
+    const start = Date.now(), steps: string[] = [], done = (step: string): void => void steps.push(`${step} after ${Date.now() - start} ms`);
+    // If it was slow, say where. Without such a report, a slow end came after this, in Chromium or Windows.
+    app.once('quit', () => { done('quit'); if (!smoke && Date.now() - start > 3000) writeReport(`Old Ground ${app.getVersion()}\nClosing was slow: ${steps.join(', ')}\n`); });
     const save = win.webContents.executeJavaScript('window.oldground?.closing()').catch(() => {});
     void Promise.race([save, wait(6000)])
       // The others in a network match have to hear of it before the program is gone.
-      .then(() => Promise.race([wires.stop(), wait(1500)])).then(() => win.destroy());
+      .then(() => { done('saved'); return Promise.race([wires.stop(), wait(1500)]); }).then(() => { done('others told'); win.destroy(); });
   });
   let deaths = 0;
   win.webContents.on('render-process-gone', (_e, d) => {

@@ -5,8 +5,7 @@ import { PEOPLES } from '../sim/data/peoples.ts';
 import { button, el, setClass } from './dom.ts';
 
 export interface Choice { map: MapKind; difficulty: MatchConfig['players'][number]['difficulty']; rivals: number; /** Who you are. 'alike': all four peoples play by the same rules. */ people: PeopleKind | 'alike' }
-/** Seven Ruins waits for its ruins, in stage 2. */
-export const OPEN_MAPS: readonly MapKind[] = ['two-rivers', 'broken-ridge'];
+export const OPEN_MAPS: readonly MapKind[] = ['two-rivers', 'broken-ridge', 'seven-ruins'];
 /** Peoples with a way of their own that a player can choose. */
 export const OPEN_PEOPLES: readonly PeopleKind[] = ['oru', 'veyle'];
 export const FIRST_CHOICE: Choice = { map: 'two-rivers', difficulty: 'easy', rivals: 1, people: 'alike' };
