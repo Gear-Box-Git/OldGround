@@ -17,6 +17,8 @@ import type { Game, Placement, Spot } from './panel.ts';
 
 /** Ruins shown in the list of gifts, the nearest first. */
 const SELLERS = 4;
+/** And no more gifts than fit above the bar on a small screen. */
+const WARES = 8;
 
 const homeOf = (world: World, player: number): Town | undefined => world.towns.find(t => t.owner === player && t.capital);
 /** The port of an enemy that a point on the water lies before. */
@@ -54,7 +56,7 @@ export const seaOffers: Offers = (game, on) => {
     r.layers.forEach((l, layer) => l.buried.forEach((b, slot) => {
       const name = read ? GIFTS[b.kind].name : 'Unknown gift';
       // Two of a kind are one card, and what nobody has looked at is a guess whichever it is.
-      if (b.broken || seen.has(name)) return;
+      if (b.broken || seen.has(name) || out.filter(o => o.card).length >= WARES) return;
       seen.add(name);
       const body: CommandBody = { type: 'buy-gift', ruinId: r.id, layer, slot };
       out.push({ id: `gift-${r.id}-${layer}-${slot}`, label: `${name}, ${r.name}`, about: `${price(giftCost(world, me))}. ${read ? GIFTS[b.kind].gives : 'Send someone to look, and you can choose'}`, does: body, card: true });
