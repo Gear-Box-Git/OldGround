@@ -7,6 +7,8 @@ import { preview } from 'vite';
 const server = await preview({ preview: { port: 4181, host: '127.0.0.1' }, logLevel: 'error' });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+// The test machines draw without a graphics card, up to a second a frame. This checks what happens, not how fast.
+context.setDefaultTimeout(120_000);
 await context.addInitScript('globalThis.__name = f => f');
 mkdirSync('shots', { recursive: true });
 let bad = 0;

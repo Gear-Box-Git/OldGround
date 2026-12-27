@@ -37,6 +37,8 @@ const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--ena
 let bad = 0;
 const take = async (name: string): Promise<void> => {
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  // Without a graphics card one picture can take the slower test machines over half a minute.
+  page.setDefaultTimeout(120_000);
   page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning' && !/GPU stall|swiftshader/i.test(m.text())) { console.log(name, m.text().slice(0, 600)); if (m.type() === 'error') bad++; } });
   page.on('pageerror', e => { bad++; console.log(name, 'threw', e.message); });
   // tsx wraps named functions with this helper, which the page does not have.
