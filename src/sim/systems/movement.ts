@@ -13,7 +13,8 @@ import { boosts } from '../effects.ts';
 import { allied, cellOf, findCompany, findTown, heightAt, inside, TICKS_PER_SECOND, TOWN_RADIUS, WALL_RADIUS } from '../geometry.ts';
 import { Finder, nearestStand, roomAt, type Grid } from '../path.ts';
 import { nearestTown } from '../town.ts';
-import { Ground, type Company, type EntityId, type March, type Order, type World } from '../types.ts';
+import { canBreakGround, findTunnel } from '../tunnel.ts';
+import { Ground, type Company, type EntityId, type March, type Order, type Town, type World } from '../types.ts';
 import { isHungry } from './supply.ts';
 import { every, newId, type SimContext, type System } from './system.ts';
 
@@ -41,6 +42,8 @@ function goal(world: World, c: Company): { x: number; z: number } | null {
   // A town that has come over to us since is no longer a target.
   if (o.type === 'attack') { const t = findCompany(world, o.targetId) ?? findTown(world, o.targetId); return t && !allied(world, t.owner, c.owner) ? t : null; }
   if (o.type === 'guard') return findCompany(world, o.targetId) ?? findTown(world, o.targetId) ?? world.carts.find(k => k.id === o.targetId) ?? null;
+  if (o.type === 'dig') return findTown(world, o.townId) ?? null;
+  if (o.type === 'counter-dig') return findTown(world, findTunnel(world, o.tunnelId)?.townId ?? -1) ?? null;
   return null;
 }
 
@@ -191,6 +194,7 @@ function nearEnough(world: World, finder: Finder, c: Company): number {
     const n = world.companies.filter(g => g.owner === c.owner && g.order.type === 'guard' && g.order.targetId === o.targetId).length;
     return 14 + (n > 4 ? Math.sqrt(n) * 4.5 : 0);
   }
+  if (o.type === 'dig' || o.type === 'counter-dig') { const t = goal(world, c); return t && canBreakGround(world, c, t as Town) ? Infinity : 0; }
   if (o.type !== 'attack') return 8;
   const town = findTown(world, o.targetId);
   // Archers wait for a wall to fall, out of reach of stones.
