@@ -111,5 +111,6 @@ What a player may know comes from `src/sim/view.ts`. Bots, renderer and interfac
 - `npm run balance -- [matches]` plays many matches at once and reports length, winners, ages, roads and gifts. Run it before and after a change to numbers. `--set long` and the other sets in the file are what we judge the game by, and `[balance long,four]` in a commit message lets GitHub play them.
 - `npm run bench -- 40 --late` times a war of the last age with computers giving the orders.
 - `npm run story -- [size]` plays the Chronicle's screens from the first page to the last, closes the game on the way, and opens each at every window size.
+- `npm run night -- 40` plays whole matches of every kind, saves and opens each several times, and fails when a copy goes its own way or a world holds nonsense. `[night]` in a commit message on a branch plays 500 on GitHub, 100 of them on Windows.
 - Decisions the design leaves open are recorded in [DECISIONS.md](DECISIONS.md).
 - The design and its pictures live outside this repository. Threads of this project find copies of the pictures in the project's files under `concept/`.

@@ -14,8 +14,8 @@ export interface SimContext {
 export interface System {
   name: string;
   handlers?: Handlers;
-  /** Runs once a tick, in the order of systems/index.ts. */
-  run?(world: World, ctx: SimContext): void;
+  /** Runs once a tick, in the order of systems/index.ts. One with much to do is a generator that yields where the screen may draw in between. */
+  run?(world: World, ctx: SimContext): void | Generator<void, void, void>;
   /** A town has just changed hands: `town.owner` is the new owner already. */
   onCapture?(world: World, ctx: SimContext, town: Town, from: PlayerId): void;
   /** A town has just finished a Turning. */

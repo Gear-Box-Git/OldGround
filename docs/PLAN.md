@@ -106,7 +106,7 @@ The game is all there on one machine. Now it gets its campaign, is played togeth
 - `app/main.ts` belongs to 3.7. 3.2 and 3.3 bring their screens in files of their own and add a line or two there.
 - The rules in `sim/systems` are nobody's own now. Whoever finds a fault there fixes it in a small pull request with a test.
 - Numbers in `sim/data` belong to 3.5. Who needs another number for a fix asks there, or says so in the pull request.
-- Raising `WORLD_VERSION` makes every saved match unreadable, and people have saves now. Do it only when there is no other way, together with 3.8. It must never cost anyone a Chronicle.
+- Raising `WORLD_VERSION` makes every saved match unreadable, and people have saves now. Do it only when there is no other way, together with 3.8, and add to `UPDATES` in `app/match.ts` what brings an older world up to date, or `tests/old-saves.test.ts` fails. It must never cost anyone a Chronicle.
 - A change that three-age or seven-age matches can feel comes with `npm run balance` before and after.
 
 **Stage 3 is done when**

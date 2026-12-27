@@ -3,6 +3,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, screen, shell
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, normalize, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import { Wires, type Beacon } from './wires.ts';
 
 const WEB = join(__dirname, '..', 'web');
@@ -35,9 +36,18 @@ function writeReport(text: string): void {
     for (const old of readdirSync(REPORTS).filter(f => f.endsWith('.txt')).sort().slice(0, -REPORTS_KEPT)) rmSync(join(REPORTS, old));
   } catch (e) { console.error('No report could be written', e); }
 }
-/** Things the game asks of its window. Only these two exist. */
+/** The last saves of matches that broke, packed small enough to send. */
+function writeMatch(text: string): void {
+  try {
+    mkdirSync(REPORTS, { recursive: true });
+    writeFileSync(join(REPORTS, `${new Date().toISOString().replace(/[:.]/g, '-')}.match.gz`), gzipSync(text.slice(0, 50_000_000)));
+    for (const old of readdirSync(REPORTS).filter(f => f.endsWith('.match.gz')).sort().slice(0, -3)) rmSync(join(REPORTS, old));
+  } catch (e) { console.error('The match could not be kept', e); }
+}
+/** Things the game asks of its window. Only these three exist. */
 async function answer(path: string, request: Request): Promise<Response> {
-  if (path === '/-/report') writeReport(await request.text());
+  if (path === '/-/match') writeMatch(await request.text());
+  else if (path === '/-/report') writeReport(await request.text());
   else if (path === '/-/reports') { mkdirSync(REPORTS, { recursive: true }); await shell.openPath(REPORTS); }
   else return new Response('Not found', { status: 404 });
   return new Response(null, { status: 204 });
@@ -137,7 +147,8 @@ async function smokeTest(win: BrowserWindow, file: string, errors: string[]): Pr
   const back = Number(await run(`const o = window.oldground, { saves } = await o.shelf, last = await saves.last(); if (!last) return -1; await o.resume(last); return o.session.world.tick`));
   if (back < saved || back > saved + 1) errors.push(`Saved at tick ${saved}, but went on from ${back}`);
   await run(`await fetch('/-/report', { method: 'POST', body: 'A test report' })`);
-  if (!readdirSync(REPORTS).length) errors.push('No error report was written');
+  await run(`await fetch('/-/match', { method: 'POST', body: 'A test match' })`);
+  if (!['.txt', '.match.gz'].every(end => readdirSync(REPORTS).some(f => f.endsWith(end)))) errors.push('No error report was written, or no match with it');
   // Closing the window in the ordinary way saves too. A second window looks.
   const end = Number(await run('const s = window.oldground.session; s.skip(37); return s.world.tick'));
   await new Promise<void>(done => { win.once('closed', () => done()); win.close(); });

@@ -12,7 +12,7 @@ import { VEHICLES } from '../models/vehicles.ts';
 import { TEAMS } from '../palette.ts';
 import { Pool } from '../pool.ts';
 import { resample, ribbon, ribbonMaterial } from '../ribbon.ts';
-import type { Layer, View } from '../view.ts';
+import { tickOf, type Layer, type View } from '../view.ts';
 
 const p = { x: 0, z: 0 }, ahead = { x: 0, z: 0 };
 const rgb = (h: number): [number, number, number] => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
@@ -81,8 +81,8 @@ export class RoadLayer implements Layer {
     for (const c of world.carts) {
       if (!canSee(world, me, c) || afloat(world, c)) { this.rolls.delete(c.id); continue; }
       let roll = this.rolls.get(c.id);
-      if (!roll) this.rolls.set(c.id, roll = { tick: world.tick, from: c.at, at: c.at });
-      if (roll.tick !== world.tick) { roll.from = Math.abs(c.at - roll.at) < 6 ? roll.at : c.at; roll.at = c.at; roll.tick = world.tick; }
+      if (!roll) this.rolls.set(c.id, roll = { tick: tickOf(view), from: c.at, at: c.at });
+      if (roll.tick !== tickOf(view)) { roll.from = Math.abs(c.at - roll.at) < 6 ? roll.at : c.at; roll.at = c.at; roll.tick = tickOf(view); }
       const road = world.roads.find(r => r.id === c.roadId), lanes = road?.lanes ?? 1, sender = world.towns.find(t => t.owner === c.owner && t.capital)?.age ?? 0;
       if (road?.way === 'rail') for (const [kind, back] of TRAIN) this.drive(view, c, kind, back, (c.id % Math.min(2, lanes) - (Math.min(2, lanes) - 1) / 2) * 3.4);
       else this.drive(view, c, byRoad(sender), 0, (c.id % lanes - (lanes - 1) / 2) * 2.4);

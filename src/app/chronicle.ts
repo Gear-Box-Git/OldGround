@@ -189,11 +189,11 @@ export class Chronicles {
     } catch (e) { this.table.title(); this.failed(e); }
   }
 
-  /** What the pause menu has for a match of a Chronicle. `end` stops the match and forgets its saves. */
-  giveUp(world: World, end: () => void): HTMLElement {
+  /** What the pause menu has for a match of a Chronicle. `whole` finishes the tick under way and gives the world, and `end` stops the match and forgets its saves. */
+  giveUp(whole: () => World, end: () => void): HTMLElement {
     return button('Give up this match', () => {
       const box = el('div', 'full how', el('div', 'card', el('h2', '', 'Give up this match?'), el('p', '', 'It is written down as lost. Everything stays as it stands now, and the story goes on with the next match.'),
-        el('div', 'row', button('Stay', () => box.remove()), button('Give it up', () => { box.remove(); void this.told(world).then(kept => { if (kept) end(); return this.back(world); }); }, 'quiet'))));
+        el('div', 'row', button('Stay', () => box.remove()), button('Give it up', () => { box.remove(); const world = whole(); void this.told(world).then(kept => { if (kept) end(); return this.back(world); }); }, 'quiet'))));
       this.table.ui.append(box);
     }, 'quiet');
   }

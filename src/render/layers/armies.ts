@@ -19,7 +19,7 @@ import { banner } from '../models/figures.ts';
 import { TEAMS } from '../palette.ts';
 import { Eye, Pool } from '../pool.ts';
 import { ribbonMaterial } from '../ribbon.ts';
-import type { Layer, View } from '../view.ts';
+import { tickOf, type Layer, type View } from '../view.ts';
 
 /**
  * What we remember of each man or machine: where it is, its heading, its stride or how far its wheels have
@@ -31,6 +31,8 @@ const MAN = 7;
 /** What an aircraft is doing. It leaves along its runway and comes back along it. */
 const Stage = { Parked: 0, Leaving: 1, Flying: 2, Coming: 3, Landing: 4, Taxiing: 5 } as const;
 interface Shown {
+  /** The company itself, which the world may drop a moment before we are told. */
+  of: Company;
   x: number; z: number; fx: number; fz: number; tick: number; px: number; pz: number;
   men: Float32Array; count: number;
   /** The trucks they ride in, and whether they are aboard. */
@@ -144,7 +146,9 @@ export class ArmyLayer implements Layer {
       if (!canSee(world, me, c)) continue;
       here.add(c.id); this.company(view, c);
     }
-    for (const id of this.shown.keys()) if (!here.has(id)) this.shown.delete(id);
+    // Whoever fell in a tick that is not over yet stands until it is, and then its men go down.
+    const between = tickOf(view) !== world.tick, alive = between ? new Set(world.companies.map(c => c.id)) : here;
+    for (const [id, s] of this.shown) if (!here.has(id)) { if (between && !alive.has(id)) this.company(view, { ...s.of, men: s.alive }); else this.shown.delete(id); }
     this.fallen = this.fallen.filter(f => (f.age += view.dt) < LIE);
     for (const f of this.fallen) this.lie(world, f);
     for (const p of this.pools.values()) p.end();
@@ -211,8 +215,8 @@ export class ArmyLayer implements Layer {
     const look = lookOf(c), count = pieces(look, c.men), was = this.shown.get(c.id);
     // New gear makes new men of them, on the same spot.
     let s = was && was.look === look ? was : undefined;
-    if (!s) this.shown.set(c.id, s = { x: c.x, z: c.z, fx: c.fx, fz: c.fz, tick: view.world.tick, px: c.x, pz: c.z, men: empty(Math.max(count, pieces(look, c.maxMen))), count, trucks: look.ride ? empty(Math.ceil(c.maxMen / look.ride.per)) : null, look, cloth: TEAMS[c.owner].cloth, alive: c.men, shot: -99, target: -1 });
-    if (s.tick !== view.world.tick) { s.px = s.x; s.pz = s.z; s.x = c.x; s.z = c.z; s.tick = view.world.tick; }
+    if (!s) this.shown.set(c.id, s = { of: c, x: c.x, z: c.z, fx: c.fx, fz: c.fz, tick: tickOf(view), px: c.x, pz: c.z, men: empty(Math.max(count, pieces(look, c.maxMen))), count, trucks: look.ride ? empty(Math.ceil(c.maxMen / look.ride.per)) : null, look, cloth: TEAMS[c.owner].cloth, alive: c.men, shot: -99, target: -1 });
+    if (s.tick !== tickOf(view)) { s.px = s.x; s.pz = s.z; s.x = c.x; s.z = c.z; s.tick = tickOf(view); }
     // Men of a gun's crew fall beside it while the gun itself stands.
     if (look.gait === 'gun' && c.men < s.alive) for (let k = c.men; k < s.alive; k++) { const i = Math.floor(k / look.per), at = k % look.per; if (i < s.count && at < look.posts!.length && i < count && !Number.isNaN(s.men[i * MAN])) this.crewman(view, s, i, at); }
     // Men fall in the front ranks, and the last man of all runs up into the gap.
