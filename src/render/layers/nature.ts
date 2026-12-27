@@ -5,6 +5,8 @@ import { SITE } from '../../sim/data/landmarks.ts';
 import { CELL, moundFoot, stepsOf } from '../../sim/geometry.ts';
 import type { SimEvent, World } from '../../sim/index.ts';
 import { Ground } from '../../sim/types.ts';
+import { sightAt } from '../../sim/view.ts';
+import { airstrip, STRIP, type Airstrip } from '../airstrip.ts';
 import { groundAt } from '../ground.ts';
 import { landMaterial } from '../materials.ts';
 import { boulder, cypress, palm, reeds, tree } from '../models/nature.ts';
@@ -18,6 +20,8 @@ export class NatureLayer implements Layer {
   private readonly others: Record<'cypress' | 'palm' | 'reeds', Pool>;
   private readonly world: World;
   private roads = 0;
+  /** Runways we have seen. Nothing grows on them. */
+  private readonly strips = new Map<number, Airstrip | null>();
 
   constructor(world: World) {
     this.world = world;
@@ -32,7 +36,8 @@ export class NatureLayer implements Layer {
     const { map, towns, landmarks } = this.world, n = map.size, pools = [...this.trees, ...this.rocks, ...Object.values(this.others)];
     for (const p of pools) p.begin();
     const free = (x: number, z: number): boolean => landmarks.every(l => Math.hypot(l.x - x, l.z - z) > SITE.radius + 6) && towns.every(t => Math.hypot(t.x - x, t.z - z) > moundFoot(stepsOf(t)) + 5 && t.worksites.every(s => Math.hypot(s.x - x, s.z - z) > 9.5))
-      && this.world.roads.every(r => { for (let i = 0; i + 3 < r.line.length; i += 2) if (toSegment(x, z, r.line, i) < 3.4) return false; return true; });
+      && this.world.roads.every(r => { for (let i = 0; i + 3 < r.line.length; i += 2) if (toSegment(x, z, r.line, i) < 3.4) return false; return true; })
+      && [...this.strips.values()].every(s => { if (!s) return true; const dx = x - s.x, dz = z - s.z, out = dx * s.ox + dz * s.oz; return Math.abs(dx * s.dx + dz * s.dz) > STRIP.half + 3 || out < -STRIP.wide / 2 - 12 || out > (s.sheds ? STRIP.deep : STRIP.wide / 2 + 9) + 3; });
     for (let cz = 0; cz < n; cz++) for (let cx = 0; cx < n; cx++) {
       const g = map.ground[cz * n + cx], roll = hash2(cx, cz, 11);
       const x = (cx + hash2(cx, cz, 12)) * CELL, z = (cz + hash2(cx, cz, 13)) * CELL, turn = roll * 40, size = 0.78 + hash2(cx, cz, 14) * 0.5;
@@ -50,6 +55,9 @@ export class NatureLayer implements Layer {
 
   events(events: readonly SimEvent[]): void { if (events.some(e => e.type === 'terrain-changed' || e.type === 'town-founded' || e.type === 'landmark-started' || e.type === 'landmark-lost')) this.plant(); }
   update(view: View): void {
+    let cleared = false;
+    for (const t of this.world.towns) if (sightAt(this.world, view.me, t.x, t.z) === 2) { const s = airstrip(this.world, t); if ((this.strips.get(t.id) ?? null) !== s) { this.strips.set(t.id, s); cleared = true; } }
+    if (cleared) this.plant();
     // A new road clears the trees in its way.
     if (this.roads !== this.world.roads.length) { this.roads = this.world.roads.length; this.plant(); }
     for (const p of [...this.trees, ...this.rocks, ...Object.values(this.others)]) p.show(view.camera);

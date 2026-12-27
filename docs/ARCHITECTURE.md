@@ -74,6 +74,7 @@ Units are metres, seconds and people. +x is east, +z is south, and models face +
 - **An age's look:** one file in `src/render/models/ages` that fills in `AgeStyle`, listed in `STYLES`.
 - **Part of the picture:** one file in `src/render/layers` that implements `Layer`.
 - **A panel:** one file in `src/ui` that implements `Panel`.
+- **A form of a company:** its numbers in `FORMS` (`sim/data/units.ts`), its look in `render/looks.ts`, its model in `render/models/{troops,vehicles,ships,aircraft}.ts` and its voice in `gunfire` (`audio/ears.ts`). `npm run shots -- war-bell war-engine war-flight war-signal coast` shows them all.
 - **A sound:** a recipe in `src/audio/sounds.ts`, its loudness in `MANNERS`, and the event that causes it in `ears.ts`. Then `npm run listen` writes the set scenes to `shots/sound` as sound files and pictures.
 
 What a player may know comes from `src/sim/view.ts`. Bots, renderer and interface all go through it, so nobody sees through hills.
