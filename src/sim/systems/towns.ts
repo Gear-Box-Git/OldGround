@@ -8,7 +8,7 @@ import { findPath } from '../path.ts';
 import { addRoad, addTown, fullWalls } from '../spawn.ts';
 import { countBuildings, giftLevel, homesIn, peopleOf } from '../town.ts';
 import { GIFT_KINDS, Ground, type Age, type GiftKind, type Town, type World } from '../types.ts';
-import { ALL, lacks, pay, type System } from './system.ts';
+import { ALL, lacks, pay, type SimContext, type System } from './system.ts';
 
 /** Why a player cannot give a town orders, or null. */
 export const owned = (world: World, id: number, player: number): string | null => {
@@ -33,6 +33,19 @@ export function turningNeeds(world: World, town: Town): { to: Age; reason: strin
   else reason = lacks(world.players[town.owner].goods, a.cost);
   if (!reason && town.plots.filter(p => p && p.progress >= 1 && isGift(p.kind)).length < BALANCE.turning.burials) reason = 'Needs three finished buildings to bury';
   return { to, reason };
+}
+
+/** Why no town can stand here, or null. Goods and people are another matter. */
+export function siteProblem(world: World, ctx: SimContext, player: number, x: number, z: number, short: string | null = null): string | null {
+  if (!Number.isFinite(x) || !Number.isFinite(z) || !inside(world.map, x, z, 44)) return 'Too close to the edge of the land';
+  if (world.land[cellOf(world.map, x, z)] !== player + 1) return 'You can only settle land your towns can see';
+  if (world.map.ground[cellOf(world.map, x, z)] === Ground.Water) return 'Too wet to settle';
+  if (world.towns.some(t => dist(t.x, t.z, x, z) < TOWN_SPACING)) return 'Too close to another town';
+  // What is short comes before the search for a way, which takes longest.
+  if (short) return short;
+  // A town whose goods can never arrive would be money thrown away: river islands have no ford.
+  const capital = world.towns.find(t => t.owner === player && t.capital);
+  return capital && findPath(world, ctx, x, z, capital.x, capital.z, player) ? null : 'No cart could reach the capital from there';
 }
 
 export const towns: System = {
@@ -86,16 +99,8 @@ export const towns: System = {
         if (bad) return bad;
         const mine = world.towns.filter(t => t.owner === c.player && !t.free);
         if (mine.length >= BALANCE.town.max) return 'A nation holds six towns at most';
-        if (!Number.isFinite(c.x) || !Number.isFinite(c.z) || !inside(world.map, c.x, c.z, 44)) return 'Too close to the edge of the land';
-        if (world.land[cellOf(world.map, c.x, c.z)] !== c.player + 1) return 'You can only settle land your towns can see';
-        if (world.map.ground[cellOf(world.map, c.x, c.z)] === Ground.Water) return 'Too wet to settle';
-        if (world.towns.some(t => dist(t.x, t.z, c.x, c.z) < TOWN_SPACING)) return 'Too close to another town';
-        if (findTown(world, c.fromId)!.people < BALANCE.town.settlers + 6) return `Needs ${BALANCE.town.settlers + 6} people at home`;
-        const short = lacks(world.players[c.player].goods, BALANCE.town.found);
-        if (short) return short;
-        // A town whose goods can never arrive would be money thrown away: river islands have no ford.
-        const capital = world.towns.find(t => t.owner === c.player && t.capital)!;
-        return findPath(world, ctx, c.x, c.z, capital.x, capital.z, c.player) ? null : 'No cart could reach the capital from there';
+        const people = findTown(world, c.fromId)!.people < BALANCE.town.settlers + 6 ? `Needs ${BALANCE.town.settlers + 6} people at home` : null;
+        return siteProblem(world, ctx, c.player, c.x, c.z, people ?? lacks(world.players[c.player].goods, BALANCE.town.found));
       },
       run(world, c, ctx) {
         const from = findTown(world, c.fromId)!;

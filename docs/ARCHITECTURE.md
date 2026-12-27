@@ -49,6 +49,7 @@ Units are metres, seconds and people. +x is east, +z is south, and models face +
 
 ## Adding things
 
+- **Work that a store pays for** (`Work` in `types.ts`): add its command there instead of in `CommandBody`, then its price and what can never come of it in `systems/plans.ts`, and players can plan it.
 - **A command:** add it to `CommandBody`, then give one system a handler. Two handlers for one command is an error at start-up.
 - **A system:** one file in `src/sim/systems`, exported as a `System`, listed in `systems/index.ts`.
 - **An age's look:** one file in `src/render/models/ages` that fills in `AgeStyle`, listed in `STYLES`.

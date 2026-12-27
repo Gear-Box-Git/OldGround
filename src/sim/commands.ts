@@ -2,32 +2,37 @@
  * Everything a player can do. People, computer opponents, replays and the
  * network all go through these commands, and nothing else changes the world.
  */
-import type { Age, BuildingKind, EntityId, PlayerId, Priority, UnitKind, World } from './types.ts';
+import type { Age, BuildingKind, EntityId, PlayerId, Priority, Work, World } from './types.ts';
 import type { SimContext } from './systems/system.ts';
 
 export type CommandBody =
+  /** Building, calling up, lanes, roads and new towns: started at once, or not at all. */
+  | Work
+  /** The same, started as soon as it can be. It costs nothing until then. With `now` it starts at once if possible, ahead of the list, and only goes on the list if not. */
+  | { type: 'plan'; work: Work; now: boolean }
+  | { type: 'unplan'; planId: EntityId }
+  /** Moves a plan to the top of the list. */
+  | { type: 'plan-first'; planId: EntityId }
   // towns
-  | { type: 'build'; townId: EntityId; plot: number; kind: BuildingKind }
   | { type: 'clear-plot'; townId: EntityId; plot: number }
   | { type: 'set-priority'; townId: EntityId; priority: Priority }
   | { type: 'turn'; townId: EntityId; bury: number[] }
-  | { type: 'found-town'; fromId: EntityId; x: number; z: number }
   | { type: 'settle-ruin'; fromId: EntityId; ruinId: EntityId }
   | { type: 'capture-choice'; townId: EntityId; choice: 'keep' | 'strip' | 'free' }
   | { type: 'ring-bell'; townId: EntityId }
   | { type: 'repair-walls'; townId: EntityId }
   // land and roads
-  | { type: 'add-lane'; roadId: EntityId }
-  | { type: 'build-road'; fromId: EntityId; toId: EntityId }
   | { type: 'build-lookout'; x: number; z: number }
   | { type: 'build-depot'; x: number; z: number }
   | { type: 'build-landmark'; townId: EntityId; kind: string; x: number; z: number }
   // armies
-  | { type: 'muster'; townId: EntityId; kind: UnitKind; standing: boolean }
-  | { type: 'send-home'; companyIds: EntityId[] }
+  /** `queue` puts an order behind the ones they have. */
+  | { type: 'send-home'; companyIds: EntityId[]; queue: boolean }
   | { type: 'move'; companyIds: EntityId[]; x: number; z: number; fx: number; fz: number; queue: boolean }
   | { type: 'attack'; companyIds: EntityId[]; targetId: EntityId; queue: boolean }
-  | { type: 'guard'; companyIds: EntityId[]; targetId: EntityId }
+  | { type: 'guard'; companyIds: EntityId[]; targetId: EntityId; queue: boolean }
+  /** Takes back the last order that still waits. */
+  | { type: 'drop-order'; companyIds: EntityId[] }
   | { type: 'charge'; companyIds: EntityId[] }
   | { type: 'halt'; companyIds: EntityId[] }
   | { type: 'set-frontage'; companyIds: EntityId[]; frontage: number }
