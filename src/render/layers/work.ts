@@ -9,7 +9,7 @@ import { landMaterial } from '../materials.ts';
 import { boat, LOADS, worker, type LoadKind } from '../models/figures.ts';
 import { camp } from '../models/camp.ts';
 import { findPath, gates } from '../../sim/path.ts';
-import { isFord, sails } from '../../sim/water.ts';
+import { isFord, sails, waysOf } from '../../sim/water.ts';
 import { waysIn } from '../models/town.ts';
 import { hangar } from '../models/ages/flight.ts';
 import { quay, TRADERS } from '../models/harbour.ts';
@@ -190,9 +190,9 @@ export class WorkLayer implements Layer {
     for (const [id, s] of this.strips) if (!world.towns.some(t => t.id === id)) { this.root.remove(s.mesh); s.mesh.geometry.dispose(); this.strips.delete(id); }
   }
 
-  /** Boats that come and go, for the picture only. A town with a real dock has real trade ships instead. */
+  /** Boats that come and go, for the picture only. A town with a real dock has real trade ships instead, and where merchants would call, an empty shore says that a dock is missing. */
   private fleet(view: View, t: Town, cloth: number): void {
-    const { world, me, time } = view, map = world.map, stage = countBuildings(t, 'dock') > 0 ? -1 : t.age < 4 ? 0 : t.age < 5 ? 1 : 2;
+    const { world, me, time } = view, map = world.map, stage = countBuildings(t, 'dock') > 0 || waysOf(world, t)?.merchants ? -1 : t.age < 4 ? 0 : t.age < 5 ? 1 : 2;
     if (this.stages.get(t.id) !== stage && sightAt(world, me, t.x, t.z) === 2) {
       const old = this.drawn.get(-t.id);
       if (old) { this.root.remove(old); old.geometry.dispose(); this.drawn.delete(-t.id); }

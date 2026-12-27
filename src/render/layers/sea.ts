@@ -52,7 +52,7 @@ export class SeaLayer implements Layer {
     }
     for (const r of world.roads) if (r.way === 'sea') for (let d = 22; d < r.length - 14; d += 26) {
       alongLine(r.line, d, p);
-      if (r.owner === me || sightAt(world, me, p.x, p.z) > 0) this.buoys.add(p.x, level + Math.sin(time * 1.6 + d) * 0.12, p.z, time * 0.1 + d, 1.25, TEAMS[r.owner].cloth, Math.sin(time * 1.3 + d) * 0.09, Math.cos(time * 1.1 + d) * 0.09);
+      if (r.owner === me || sightAt(world, me, p.x, p.z) > 0) this.buoys.add(p.x, level + Math.sin(time * 1.6 + d) * 0.12, p.z, time * 0.1 + d, view.selected.has(r.id) ? 2.1 : 1.25, TEAMS[r.owner].cloth, Math.sin(time * 1.3 + d) * 0.09, Math.cos(time * 1.1 + d) * 0.09);
     }
     for (const p of Object.values(this.ships)) p.end();
     this.buoys.end();

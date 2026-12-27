@@ -30,10 +30,12 @@ export function runSea(m: Mind): void {
   const ports = mine.filter(t => piersOf(world.map, t).length).flatMap(t => quaysOf(world.map, t)[0] ?? []), threat = foes.filter(f => ports.some(q => dist(q.x, q.z, f.x, f.z) < ALARM));
 
   trade(m, home);
-  const prey = target(m, home), wanted = threat.length ? Math.ceil(powerOf(threat) * 1.3) : prey ? m.level.boats + (m.level.boats && waysOf(world, prey.town)?.merchants ? 1 : 0) : 0;
+  // A nation that lives by its port is worth a boat before most other things. The easiest rivals leave a new player time to learn.
+  const prey = world.tick < m.level.warFrom * 400 ? null : target(m, home), rich = prey !== null && waysOf(world, prey.town)?.merchants === true;
+  const wanted = threat.length ? Math.ceil(powerOf(threat) * 1.3) : prey ? m.level.boats + (rich && m.level.boats > 1 ? 1 : 0) : 0;
   // A shut port costs more than anything else that boats could be spared for.
-  if (fleet.length < Math.min(wanted, m.level.boats ? 6 : 1)) callUp(m, threat.length > 0);
-  if (ready.length) sail(m, ready, threat, foes, ports, prey?.quay);
+  if (fleet.length < Math.min(wanted, m.level.boats ? 6 : 1)) callUp(m, threat.length > 0, rich);
+  if (ready.length) sail(m, ready, threat, foes, ports, prey?.quay, rich ? 1 : m.level.boats);
 }
 
 /** Buys it out of what is left in this thought. `spare` is how many times its price must be there. */
@@ -101,21 +103,21 @@ function target(m: Mind, home: Town): { town: Town; quay: Quay } | null {
   return best;
 }
 
-function callUp(m: Mind, urgent: boolean): void {
+function callUp(m: Mind, urgent: boolean, rich: boolean): void {
   const { world, player } = m, towns = m.mine.filter(t => t.age >= 1 && !t.turning && t.captor === null && world.tick >= t.resistsUntil && quaysOf(world.map, t).length).sort((a, b) => b.people - a.people);
   // An army on land comes first, unless the port is in danger.
-  if (!urgent && m.army.length < 4) return;
+  if (!urgent && m.army.length < (rich ? 1 : 4)) return;
   for (const t of towns) if (piersOf(world.map, t).length) {
     // Crews are people that the next Turning may be short of. The hardest rivals think a shut port is worth the wait.
-    const stay = urgent ? 4 : m.level.boats > 1 ? 16 : t.capital && t.age < world.config.maxAge ? AGES[t.age + 1].people : 20;
-    if (t.people >= unitAt('ships', t.age).men + stay) { buy(m, musterCost(world, player, 'ships', t.age), { type: 'muster', townId: t.id, kind: 'ships', standing: false }, urgent ? 1 : 1.5); return; }
+    const stay = urgent ? 4 : rich || m.level.boats > 1 ? 14 : t.capital && t.age < world.config.maxAge ? AGES[t.age + 1].people : 20;
+    if (t.people >= unitAt('ships', t.age).men + stay) { buy(m, musterCost(world, player, 'ships', t.age), { type: 'muster', townId: t.id, kind: 'ships', standing: false }, urgent || rich ? 1 : 1.5); return; }
   }
-  if (!towns.some(t => t.plots.some(p => p?.kind === 'dock')) && towns[0]) dock(m, towns[0], urgent ? 1 : 1.5);
+  if (!towns.some(t => t.plots.some(p => p?.kind === 'dock')) && towns[0]) dock(m, towns[0], urgent || rich ? 1 : 1.5);
 }
 
 const goingTo = (c: Company, at: Spot): boolean => c.order.type === 'move' && dist(c.order.x, c.order.z, at.x, at.z) < 25;
 /** Drives off whoever lies before its own ports, and otherwise lies before someone else's. */
-function sail(m: Mind, fleet: Company[], threat: readonly Company[], foes: readonly Company[], ports: readonly Quay[], prey: Quay | undefined): void {
+function sail(m: Mind, fleet: Company[], threat: readonly Company[], foes: readonly Company[], ports: readonly Quay[], prey: Quay | undefined, party: number): void {
   const { map } = m.world, idle = fleet.filter(c => c.state !== 'fighting'), strength = powerOf(fleet);
   const go = (list: readonly Company[], at: Spot, face: Spot): void => {
     const group = list.filter(c => !goingTo(c, at) && dist(c.x, c.z, at.x, at.z) > 25);
@@ -145,6 +147,6 @@ function sail(m: Mind, fleet: Company[], threat: readonly Company[], foes: reado
   }
   // They leave together, and what has left goes on.
   const under = fit.some(c => prey && dist(c.x, c.z, prey.x, prey.z) < 90 || c.order.type === 'move');
-  if (prey && (under || fleet.length >= m.level.boats)) go(fit, before(prey, 32), prey);
+  if (prey && (under || fleet.length >= party)) go(fit, before(prey, 32), prey);
   else if (base) go(fit, before(base, 16), before(base, 60));
 }

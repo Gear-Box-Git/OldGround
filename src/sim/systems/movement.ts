@@ -6,16 +6,16 @@
  * the middle of the group. In a narrow place the lanes close up and the line
  * becomes a column; past it, the line forms again by the same rules.
  */
-import { clamp, len } from '../core/dmath.ts';
+import { clamp, dist, len } from '../core/dmath.ts';
 import { MARCH } from '../data/march.ts';
 import { SEA } from '../data/sea.ts';
 import { unitOf } from '../data/units.ts';
 import { boosts } from '../effects.ts';
-import { allied, cellOf, findCompany, findTown, heightAt, inside, TICKS_PER_SECOND, TOWN_RADIUS, WALL_RADIUS } from '../geometry.ts';
-import { canStand, Finder, nearestStand, roomAt, type Grid } from '../path.ts';
+import { allied, cellOf, findCompany, findTown, heightAt, inside, lineLength, TICKS_PER_SECOND, TOWN_RADIUS, WALL_RADIUS } from '../geometry.ts';
+import { canStand, Finder, findWater, nearestStand, roomAt, type Grid } from '../path.ts';
 import { nearestTown } from '../town.ts';
 import { Ground, type Company, type EntityId, type March, type Order, type World } from '../types.ts';
-import { bodyAt, isFord, isShip, nearestWater, portFor, quaysOf, watersOf } from '../water.ts';
+import { bodyAt, isFord, isShip, nearestWater, portFor, quaysOf, sails, watersOf } from '../water.ts';
 import { isHungry } from './supply.ts';
 import { every, newId, type SimContext, type System } from './system.ts';
 
@@ -120,8 +120,17 @@ export const movement: System = {
 
 /** Boats and those on foot each go their own way, whoever they were ordered with. */
 const parts = (group: Company[]): Company[][] => [group.filter(c => !isShip(c)), group.filter(isShip)].filter(p => p.length);
-const standFor = (world: World, ctx: SimContext, c: Company, x: number, z: number): { x: number; z: number } =>
-  (isShip(c) ? nearestWater(world.map, x, z, bodyAt(world.map, c.x, c.z)) ?? { x: c.x, z: c.z } : nearestStand(world, ctx, x, z));
+function standFor(world: World, ctx: SimContext, c: Company, x: number, z: number): { x: number; z: number } {
+  if (!isShip(c)) return nearestStand(world, ctx, x, z);
+  const { map } = world, at = nearestWater(map, x, z, bodyAt(map, c.x, c.z)) ?? { x: c.x, z: c.z }, straight = dist(c.x, c.z, x, z);
+  if (sails(map, x, z)) return at;
+  // Sent onto land, boats keep to their own shore. The nearest water may be another river, a long way round.
+  const way = findWater(world, ctx, c.x, c.z, at.x, at.z);
+  if (way && lineLength([c.x, c.z, ...way]) < straight * 2 + 60) return at;
+  let far = 0;
+  while (far + 2 < straight && sails(map, c.x + ((x - c.x) * (far + 2)) / straight, c.z + ((z - c.z) * (far + 2)) / straight)) far += 2;
+  return { x: c.x + ((x - c.x) * far) / (straight || 1), z: c.z + ((z - c.z) * far) / (straight || 1) };
+}
 /** Whether a company can harm another at all: the water keeps blades apart, except at a ford. */
 export const reaches = (world: World, c: Company, e: Company): boolean => unitOf(c).ranged > 0 || isShip(c) === isShip(e) || isFord(world.map, e.x, e.z) || isFord(world.map, c.x, c.z);
 

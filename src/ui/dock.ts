@@ -17,7 +17,7 @@ import { capital, count, el, number, setClass, setText, tip } from './dom.ts';
 import { keyOf, keys, type Action } from './keys.ts';
 import { landmarkAbout } from './landmarks.ts';
 import { isPlacement, offersFor, type Offer, type Picked } from './offers.ts';
-import { merchantText, seaRoadText } from './sea.ts';
+import { dockText, merchantText, seaRoadText } from './sea.ts';
 import type { Game, Panel } from './panel.ts';
 
 const isGift = (kind: string): kind is GiftKind => (GIFT_KINDS as readonly string[]).includes(kind);
@@ -183,7 +183,7 @@ export class DockPanel implements Panel {
       if (held) { this.say(t.name, `Its people resist you for ${held} more seconds. No work, no building and no soldiers until then`); this.progress(1 - held / BALANCE.town.resists); return; }
       if (!t.capital) {
         const live = world.roads.filter(r => r.a === t.id), wait = GOODS.reduce((n, g) => n + t.waiting[g], 0), load = Math.min(1, ...live.map(r => roadLoad(world, r)));
-        this.say(`${t.name}, ${AGES[t.age].name}`, live.length ? `${people}. ${number(wait)} goods wait for a cart. ${live.length > 1 ? 'Its roads carry' : 'The road carries'} ${number(live.reduce((n, r) => n + roadCapacity(world, r), 0))} a minute${load >= 0.95 ? ' and is full' : ''}` : `${people}. No road to the capital, so nothing arrives`);
+        this.say(`${t.name}, ${AGES[t.age].name}`, live.length ? `${people}. ${number(wait)} goods wait for a cart. ${live.length > 1 ? 'Its roads carry' : 'The road carries'} ${number(live.reduce((n, r) => n + roadCapacity(world, r), 0))} a minute${load >= 0.95 ? (live.length > 1 ? ' and are full' : ' and is full') : ''}` : `${people}. No road to the capital, so nothing arrives`);
         this.progress(load); return;
       }
       if (t.age >= world.config.maxAge) { this.say(`${t.name}, ${AGES[t.age].name}`, `${people}. ${capital(count(giftCount(t)))} gifts below. Take every rival capital to win`); this.progress(1); return; }
@@ -212,7 +212,7 @@ export class DockPanel implements Panel {
     if (game.menu === 'build') for (const [kind, b] of Object.entries(BUILDINGS) as [BuildingKind, (typeof BUILDINGS)[BuildingKind]][]) {
       if (b.soon || b.age > t.age + 1 || b.age > world.config.maxAge) continue;
       const gift = isGift(kind) ? ` Buried: ${GIFTS[kind].gives.toLowerCase()}` : '';
-      this.work(game, `${b.name}, ${price(buildCost(world, t.owner, kind))}`, `${b.does}.${gift}`, () => ({ type: 'build', townId: t.id, plot: sparePlot(world, t), kind }),
+      this.work(game, `${b.name}, ${price(buildCost(world, t.owner, kind))}`, `${b.does}.${kind === 'dock' ? dockText(world, t) : gift}`, () => ({ type: 'build', townId: t.id, plot: sparePlot(world, t), kind }),
         () => { game.placing = { build: kind, townId: t.id }; game.renderer.look(t.x, t.z); }, ['build', kind], () => noPlot(game, t));
     }
     if (game.menu === 'build' && t.plots.some(p => p)) {
@@ -222,7 +222,7 @@ export class DockPanel implements Panel {
     if (game.menu === 'clear') for (const [kind, b] of Object.entries(BUILDINGS) as [BuildingKind, (typeof BUILDINGS)[BuildingKind]][]) {
       // The newest goes first.
       const plot = t.plots.findLastIndex(p => p?.kind === kind), many = t.plots.filter(p => p?.kind === kind).length, body: CommandBody = { type: 'clear-plot', townId: t.id, plot };
-      if (plot >= 0) this.choice(game, `Pull down ${many > 1 ? `one of ${count(many)} ` : 'the '}${b.name.toLowerCase()}${many > 1 ? 's' : ''}`, b.does, body, () => { game.send(body); game.menu = 'build'; }, ['clear', kind]);
+      if (plot >= 0) this.choice(game, `Pull down ${many > 1 ? `one of ${count(many)} ` : 'the '}${b.name.toLowerCase()}${many > 1 ? 's' : ''}`, kind === 'dock' ? `${b.does}.${dockText(world, t)}` : b.does, body, () => { game.send(body); game.menu = 'build'; }, ['clear', kind]);
     }
     if (game.menu === 'muster') for (const kind of UNIT_KINDS) {
       const u = unitAt(kind, t.age), body: Work = { type: 'muster', townId: t.id, kind, standing: false };

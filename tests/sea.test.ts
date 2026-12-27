@@ -260,7 +260,8 @@ describe('computers at sea', () => {
 describe('buttons for the sea', () => {
   const game = (b: Bench, menu = 'none'): Game => ({ world: b.world, me: 1, menu }) as unknown as Game;
   it('show what is for sale only as far as it can be seen', () => {
-    const b = shores(), t = b.world.towns[1], ids = (menu: string): string[] => seaOffers(game(b, menu), { type: 'town', town: t }).map(o => o.label);
+    const b = shores(), t = b.world.towns[1]; t.layers = [structuredClone(LAYER)];
+    const ids = (menu: string): string[] => seaOffers(game(b, menu), { type: 'town', town: t }).map(o => o.label);
     b.world.ruins = [{ id: 900, name: 'Old Hill', was: null, x: t.x, z: t.z + 90, baseHeight: 0, layers: [structuredClone(LAYER)] }];
     expect(ids('none')).toContain('Buy a gift');
     b.world.players[1].sight[cellOf(b.world.map, t.x, t.z + 90)] = 1;
@@ -343,5 +344,28 @@ describe('what the review of the sea found', () => {
     oru.owner = 1; boat.state = 'broken'; boat.order = { type: 'home' }; boat.nerve = 0;
     b.run(5);
     expect(b.world.companies).not.toContain(boat);
+  });
+});
+
+describe('what the playtest of the sea found', () => {
+  it('boats sent onto land stay on their own shore', () => {
+    const b = shores(), t = b.world.towns[1], [boat] = fleet(b, t);
+    before(b.world, [boat], t);
+    const from = { x: boat.x, z: boat.z }, q = quaysOf(b.world.map, t)[0];
+    for (const [x, z] of [[t.x, t.z], [t.x - q.dx * 50, t.z - q.dz * 50], [t.x + q.dz * 50 - q.dx * 30, t.z + q.dx * 50 - q.dz * 30]]) {
+      b.run(1, { type: 'move', player: 1, companyIds: [boat.id], x, z, fx: 1, fz: 0, queue: false });
+      const o = boat.order;
+      if (o.type !== 'move') continue;
+      expect(sails(b.world.map, o.x, o.z)).toBe(true);
+      expect(dist(o.x, o.z, from.x, from.z)).toBeLessThan(170);
+    }
+  });
+  it('a port can be shut with a click on its town, and only one with a dock', () => {
+    const b = shores(), [, foe] = b.world.towns, boats = fleet(b, b.world.towns[0]), w = b.world;
+    w.players[0].known.push(foe.id);
+    const game = { world: w, me: 0, menu: 'none' } as unknown as Game, body = (): unknown => { const does = seaOffers(game, { type: 'army', companies: boats })[0].does; return typeof does === 'object' && 'body' in does ? does.body(foe, game) : null; };
+    expect(body()).toMatchObject({ type: 'move' });
+    foe.plots = foe.plots.map(() => null);
+    expect(body()).toBeNull();
   });
 });

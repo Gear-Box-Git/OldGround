@@ -26,7 +26,7 @@ export const SEA = {
   burn: { reach: 30, each: 0.6, mends: 2 },
 
   /** Merchants from over the sea: seconds between two for each dock, how far off they come into sight, and what one brings before the age counts. */
-  merchant: { every: 25, from: 230, load: 18 },
+  merchant: { every: 25, from: 230, load: 19 },
   /** What a bought gift costs, and how much more each one before it makes the next. What one is worth in each good to raiders, who save half of it. A layer has room for so many. Nobody sells with an enemy this near the ruin. */
   gift: { cost: { timber: 90, clay: 90 }, more: 0.5, worth: 100, layer: 6, guarded: 45 },
 } as const;
