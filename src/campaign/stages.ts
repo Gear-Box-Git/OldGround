@@ -35,7 +35,7 @@ export const STAGES: readonly Stage[] = [
 
 export const RULES = {
   /** The weaker side of a war is made up for with companies and goods, by at most this much. */
-  help: 2.2,
+  help: 2.6,
   /** Share of a town's homes that are filled when a match begins. */
   filled: { capital: 0.75, other: 0.6 },
   /** Of an army that was lost with the last town, this share finds its way back. */

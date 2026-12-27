@@ -139,5 +139,5 @@ test('the longer a war of a Chronicle lasts, the less land settles it', () => {
     w.tick += 10; victory.run!(w, b.ctx);
     return w.clocks.filter(c => c.how === 'long-view').map(c => c.team);
   };
-  expect(own(0.5, 0.4)).toEqual([0]); expect(own(0.4, 0.5)).toEqual([1]); expect(own(0.3, 0.2)).toEqual([]);
+  expect(own(0.5, 0.4)).toEqual([0]); expect(own(0.4, 0.5)).toEqual([1]); expect(own(W.least - 0.03, 0.05)).toEqual([]); expect(own(0.3, 0.3)).toEqual([]);
 });

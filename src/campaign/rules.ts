@@ -137,7 +137,7 @@ function matchFor(chronicle: Chronicle, marchId: string): MatchConfig {
   const worth = (side: readonly NationId[]): number => side.reduce((s, n) => s + weight(c, n, limit(stage, n, allies, rivals)), 0);
   // Above 1 when we are the stronger side. Whoever is weaker has more companies and fuller stores.
   // Towns count for more than their number, because each of them feeds and builds for the whole war.
-  const odds = worth(ours) / worth(rivals), lead = clamp(odds * Math.sqrt(odds), 1 / RULES.help, RULES.help);
+  const odds = worth(ours) / worth(rivals), lead = clamp(odds * odds, 1 / RULES.help, RULES.help);
   const mine = c.veterans.slice(0, stage.companies), most = stage.companies, rank = mine.length ? mine.reduce((s, v) => s + v.rank, 0) / mine.length : 0;
   const armies = new Map<NationId, number>([[0, Math.max(mine.length, Math.round(most * clamp(1 / lead, 0.5, 1)))]]);
   for (const n of allies) armies.set(n, Math.round(most * 0.75));
