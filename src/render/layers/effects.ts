@@ -105,20 +105,20 @@ export class EffectLayer implements Layer {
     this.flash(x, y, z, big ? big * 1.5 : fire === 'burst' ? 0.5 : 0.7, wait, big ? 0.16 : 0.1);
     // Black powder makes round white clouds. Later powder makes hardly any.
     if (fire === 'cannon') for (let i = 0; i < 4; i++) { const on = 0.6 + i * 0.75; this.puff(x + Math.sin(turn) * on, y + i * 0.12, z + Math.cos(turn) * on, 1.15 - Math.abs(i - 1.4) * 0.16, 3 + i * 0.35, 0xfffdf6, 0xf1ede6, 0.8, 0.8, wait + i * 0.03); }
-    else if (fire === 'musket') this.puff(x + Math.sin(turn) * 0.5, y, z + Math.cos(turn) * 0.5, 0.62, 2.3, 0xfffdf6, 0xf1ede6, 0.7, 0.3, wait);
+    else if (fire === 'musket') for (const [on, size] of [[0.5, 0.6], [1.3, 0.42]]) this.puff(x + Math.sin(turn) * on, y, z + Math.cos(turn) * on, size, 2.3, 0xfffdf6, 0xf1ede6, 0.7, 0.4, wait);
     else if (fire === 'rifle') this.puff(x + Math.sin(turn) * 0.4, y, z + Math.cos(turn) * 0.4, 0.36, 1.3, 0xf6f2ea, 0xefeae2, 0.7, 0.2, wait);
     else if (fire === 'shell') this.puff(x + Math.sin(turn), y, z + Math.cos(turn), 0.75, 1.5, 0xd8d2c8, 0xe6e1d8, 1, 0.4, wait);
-    else if (fire === 'rocket' || fire === 'salvo') for (let i = 0; i < 2; i++) this.puff(x - Math.sin(turn) * (1.4 + i), y - 0.4, z - Math.cos(turn) * (1.4 + i), 0.65, 1.8, 0xf3efe7, 0xe6e1d8, 0.6, 0.6, wait);
+    else if (fire === 'rocket' || fire === 'salvo') for (let i = 0; i < (fire === 'salvo' ? 3 : 1); i++) this.puff(x - Math.sin(turn) * (1.4 + i), y - 0.4, z - Math.cos(turn) * (1.4 + i), fire === 'salvo' ? 0.8 : 0.34, fire === 'salvo' ? 1.9 : 0.9, 0xf3efe7, 0xe6e1d8, 0.6, 0.6, wait);
   }
 
   /** One volley of a company at a point. `wide` is how far its shots stray there. */
   private volley(view: View, id: number, fire: Fire, tx: number, ty: number, tz: number, wide: number, most = 99): void {
     const map = view.world.map, from = this.armies.muzzles(view.world, id), n = from.length, floor = (x: number, z: number): number => Math.max(map.waterLevel, groundAt(map, x, z));
     if (!n) return;
-    const skip = Math.max(1, Math.ceil(n / Math.min(most, fire === 'musket' || fire === 'rifle' ? 12 : fire === 'arrow' ? 14 : 20))), first = Math.floor(Math.random() * skip);
+    const skip = Math.max(1, Math.ceil(n / Math.min(most, fire === 'musket' || fire === 'rifle' ? 9 : fire === 'arrow' ? 14 : 20))), first = Math.floor(Math.random() * skip);
     for (let i = first; i < n; i += skip) {
       const { x, y, z, turn } = from[i], wait = (fire === 'cannon' || fire === 'shell' || fire === 'salvo' ? (i / n) * 0.6 : Math.random() * 0.5) + 0.02, aim = (spread = wide): [number, number, number] => { const bx = tx + any(spread), bz = tz + any(spread); return [bx, ty > -1e5 ? ty + any(2) : floor(bx, bz) + 0.4, bz]; };
-      if (fire !== 'bombs' && fire !== 'arrow') this.report(x, y, z, turn, fire, wait);
+      if (fire !== 'bombs' && fire !== 'arrow' && (fire !== 'rocket' || n < 9 || i % 3 === 0)) this.report(x, y, z, turn, fire, wait);
       switch (fire) {
         case 'arrow': this.shoot(x, y, z, ...aim(), 'arrow', 1, wait); break;
         case 'musket': case 'rifle': { const [bx, by, bz] = aim(); this.raise(bx, by - 0.4, bz, 0.5, 0.9, 0.3, 0.4); break; }
@@ -127,7 +127,11 @@ export class EffectLayer implements Layer {
         case 'shell': this.shoot(x, y, z, ...aim(wide * 0.7), 'shell', 1, wait); break;
         case 'rocket': if (n < 9 || i % 3 === 0) this.shoot(x, y, z, ...aim(), 'rocket', 0.7, wait, y > ty + 8 ? 0 : 0.05); break;
         case 'salvo': for (let k = 0; k < 4; k++) this.shoot(x + any(1.2), y, z + any(1.2), ...aim(wide * 1.5), 'rocket', 1.15, wait + k * 0.2, 0.3); break;
-        case 'bombs': for (let k = 0; k < 2; k++) this.shoot(x, y, z, ...aim(wide * 1.4), 'bomb', 1, wait + k * 0.25); break;
+        case 'bombs': 
+          // Every other one drops a bomb that falls almost straight down. The rest fire on what is below.
+          if (i % 2) { const [bx, by, bz] = aim(wide); this.shoot(x, y, z, x + (bx - x) * 0.4, by - 0.4 + floor(x + (bx - x) * 0.4, z + (bz - z) * 0.4) - floor(bx, bz), z + (bz - z) * 0.4, 'bomb', 1, wait); }
+          else for (let k = 0; k < 4; k++) this.shoot(x, y, z, ...aim(), 'tracer', 1, wait + k * 0.12);
+          break;
       }
     }
   }
@@ -207,6 +211,13 @@ export class EffectLayer implements Layer {
       // Only feet that really move raise dust.
       if (Math.hypot(c.x - ox, c.z - oz) < 0.2 || !near(c.x, c.z)) continue;
       if (riders || n % 2 === c.id % 2) for (let i = 0; i < (riders ? 3 : 1); i++) this.raise(c.x - c.fx * 3, groundAt(map, c.x, c.z), c.z - c.fz * 3, riders ? 1.6 : 1.1, 1.7, 7, riders ? 0.34 : 0.22);
+    }
+    for (const c of world.carts) {
+      const rail = world.roads.find(r => r.id === c.roadId)?.way === 'rail';
+      if ((!rail && world.towns.find(t => t.owner === c.owner && t.capital)?.age !== 4) || !near(c.x, c.z) || !canSee(world, me, c)) continue;
+      const l = Math.hypot(c.x - (was.get(c.id)?.[0] ?? c.x), c.z - (was.get(c.id)?.[1] ?? c.z)) || 1, dx = (c.x - (was.get(c.id)?.[0] ?? c.x)) / l, dz = (c.z - (was.get(c.id)?.[1] ?? c.z)) / l;
+      this.was.set(c.id, [c.x, c.z]);
+      this.puff(c.x + dx * 2.6, groundAt(map, c.x, c.z) + 4.4, c.z + dz * 2.6, rail ? 0.72 : 0.42, rail ? 3.6 : 2.4, 0xe4dfd7, 0xf8f5ef, 1.5, 0.15);
     }
     // Ships with fires in them smoke wherever they go.
     for (const c of world.companies) if (c.kind === 'ships' && c.gear > 3 && canSee(world, me, c) && near(c.x, c.z)) for (const m of this.armies.muzzles(world, c.id)) if (n % 2 === 0 || m.speed > 1) { const back = c.gear > 5 ? 14 : 10.5; this.puff(m.x - Math.sin(m.turn) * back, map.waterLevel + (c.gear > 5 ? 6.4 : 7.8), m.z - Math.cos(m.turn) * back, 0.5, 3.2, 0x6b625c, 0xcfc8bf, 1.1, 0.2); }

@@ -39,9 +39,11 @@ export const AIRCRAFT = {
     wing(k, [0.1, -3.4, -4.6, 0.3], [2.1, -3.75, -4.6, 0.32], 0.1, [TEAM, S.linen]);
     k.faces([[[0.06, 0.3, -3.3], [0.06, 1.75, -4.4], [0.06, 1.7, -5], [0.06, 0.2, -4.8]], [[-0.06, 0.2, -4.8], [-0.06, 1.7, -5], [-0.06, 1.75, -4.4], [-0.06, 0.3, -3.3]]], TEAM);
     k.ball(0.5, S.curtain, { y: 0.55, z: 0.2 }, 0.8, 5);
-    if (k.fine) for (const x of [-1.5, 1.5]) k.box(0.1, 0.95, 0.12, S.steelDark, { x, y: -1.15, z: 1.1 }).drum(0.34, 0.34, 0.2, 8, S.rubber, { x: x - 0.1, y: -1.2, z: 1.1, rz: -Math.PI / 2 }, false);
   }),
   spinner: () => both(k => { for (const r of [0, 2.094, 4.189]) k.box(0.2, 1.5, 0.07, S.gunmetal, { rz: r }, 0.6); }),
+
+  /** Wheels, which fold away in the air. */
+  undercarriage: () => both(k => { for (const [x, z] of [[-1.35, 0.9], [1.35, 0.9], [0, -2.6]]) k.box(0.1, 0.85, 0.12, S.steelDark, { x, y: -1.15, z }).box(0.22, 0.62, 0.62, S.rubber, { x, y: -1.6, z }); }),
 
   /** Swept wings and a tail in the owner's colour. */
   jet: () => both(k => {
@@ -51,8 +53,7 @@ export const AIRCRAFT = {
     wing(k, [0.3, -3.1, -4.6, 0.1], [2, -4.4, -5.2, 0.15], 0.1, [S.steel, TEAM]);
     for (const s of [-1, 1]) { const f = [[s * 0.45, 0.3, -2.6], [s * 0.95, 2.1, -4.3], [s * 0.95, 2.05, -5], [s * 0.45, 0.2, -4.5]]; k.faces([f, [...f].reverse()], TEAM); k.box(0.42, 0.55, 2.6, S.steelDark, { x: s * 0.75, y: -0.42, z: 0.2 }); }
     k.ball(0.46, S.curtain, { y: 0.5, z: 2.1 }, 0.8, 5);
-    if (k.fine) for (const [x, z] of [[0, 3], [-0.9, -1.2], [0.9, -1.2]]) k.box(0.1, 0.8, 0.12, S.steelDark, { x, y: -1.15, z }).drum(0.26, 0.26, 0.16, 7, S.rubber, { x: x - 0.08, y: -1.25, z, rz: -Math.PI / 2 }, false);
   }),
 } as const;
 /** How high the body rides above the runway. */
-export const STANCE = 1.52;
+export const STANCE = 1.58;

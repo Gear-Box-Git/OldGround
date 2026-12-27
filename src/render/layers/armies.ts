@@ -46,7 +46,7 @@ const LIE = 14, MOST_FALLEN = 320;
 /** How high aircraft fly over the ground, and how wide they circle. */
 const ALOFT = 22, CIRCLE = 22;
 /** Metal parts that never bend. Everything else has legs, wheels or a weapon that moves. */
-const STIFF: ReadonlySet<ModelName> = new Set(['carTurret', 'tankTurret', 'warboat', 'gunship', 'ironclad', 'warship', 'propeller', 'spinner', 'jet']);
+const STIFF: ReadonlySet<ModelName> = new Set(['carTurret', 'tankTurret', 'warboat', 'gunship', 'ironclad', 'warship', 'propeller', 'spinner', 'undercarriage', 'jet']);
 
 /** Among trees a banner is carried high, so it can be seen. */
 const forest = (view: View, x: number, z: number): boolean => view.world.map.ground[cellOf(view.world.map, x, z)] === Ground.Forest;
@@ -373,6 +373,7 @@ export class ArmyLayer implements Layer {
       if (!this.eye.sees(px, y, pz, 30)) continue;
       const pitch = m[o + 4] < 0.3 && m[o + 5] < 12 && look.model === 'propeller' ? -0.12 : 0;
       pool.add(px, y, pz, m[o + 2], look.size, s.cloth, pitch, m[o + 3]);
+      if (m[o + 4] < 5) this.pool('undercarriage').add(px, y, pz, m[o + 2], look.size, 0xffffff, pitch, m[o + 3]);
       if (look.model === 'propeller') { const nose = 3.2 * look.size; this.pool('spinner').add(px + Math.sin(m[o + 2]) * nose, y - Math.sin(pitch) * nose, pz + Math.cos(m[o + 2]) * nose, m[o + 2], look.size, 0xffffff, pitch, m[o + 5] > 1 ? time * 23 + i : i); }
     }
     ring(mx, my - STANCE, mz, up ? 2.6 : 3.4);
