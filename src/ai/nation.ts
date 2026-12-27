@@ -165,13 +165,16 @@ const rank = (plan: GiftKind[], k: BuildingKind): number => { const i = plan.ind
 
 /** Calls people up until the nation has its army, or `share` of it while something else matters more. */
 function recruit(m: Mind, towns: Town[], buy: (w: Want | null, keep?: boolean) => boolean, share: number): void {
-  if (armySize(m) >= wantedArmy(m) * share) {
-    // An army that can open no wall is no use, however large it is.
-    const guns = m.world.companies.some(c => c.owner === m.player && !c.scouts && unitOf(c).siege >= 0.5);
-    if (m.world.config.maxAge > 2 && !guns && armySize(m) >= 5) for (const t of towns) if (buy(muster(m, t, false, ['siege']))) return;
-    return;
+  const size = armySize(m), full = size >= wantedArmy(m) * share, long = m.world.config.maxAge > 2;
+  // An army that can open no wall is no use, however large it is.
+  if (size >= 5 && (long ? full : m.marks.some(t => t.walls.length)) && !m.world.companies.some(c => c.owner === m.player && !c.scouts && unitOf(c).siege >= 0.5)) {
+    for (const t of towns) if (buy(muster(m, t, false, ['siege']))) return;
+    // With everyone under arms nobody is left to build the rams, and two armies would look at each other's walls for ever.
+    const seat = m.capital, away = seat && !long && have(seat, 'workshop') > 0 && seat.people < 24 && !near(m.foes, seat, 75).length
+      ? m.army.filter(c => c.homeId === seat.id && c.order.type === 'hold' && c.state === 'ready').sort((x, y) => power(x) - power(y))[0] : undefined;
+    if (away) { m.say({ type: 'send-home', companyIds: [away.id], queue: false }); return; }
   }
-  // Whoever has the most hands sends them, so no town is emptied while another idles.
+  if (full) return;
   for (const t of [...towns].sort((a, b) => b.people - a.people)) {
     if (have(t, 'barracks') === 0) { if (t.capital || t.people > 30) buy(build(m, t, 'barracks')); continue; }
     if (t.age >= 1 && t.capital) {

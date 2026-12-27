@@ -131,7 +131,10 @@ test('a town founded while the clock runs is told to everyone too', () => {
 
 test('the longer a war of a Chronicle lasts, the less land settles it', () => {
   const b = sides(2), w = b.world, W = V.longViewWar, need = (minutes: number): number => { w.tick = minutes * 600; return viewShare(w); };
-  expect(need(0)).toBe(0.6); expect(need(60)).toBe(0.6);
+  // Any other match asks for less only when it has gone on for long: seven ages later than three.
+  const L = V.longViewLate;
+  expect(need(0)).toBe(0.6); expect(need(L.from.short)).toBe(0.6); expect(need(L.from.short + 20)).toBeCloseTo(0.6 - 20 * L.perMinute); expect(need(300)).toBe(L.least);
+  w.config.maxAge = 6; expect(need(L.from.long)).toBe(0.6); expect(need(L.from.long + 20)).toBeCloseTo(0.6 - 20 * L.perMinute); w.config.maxAge = 2;
   w.config.chronicle = { id: 'a', match: 4 };
   expect(need(0)).toBeCloseTo(0.6 + W.more); expect(need(20)).toBeCloseTo(0.6 + W.more - 20 * W.perMinute); expect(need(200)).toBe(W.least);
   // And at last the age no longer matters.
@@ -145,5 +148,7 @@ test('the longer a war of a Chronicle lasts, the less land settles it', () => {
     w.tick += 10; victory.run!(w, b.ctx);
     return w.clocks.filter(c => c.how === 'long-view').map(c => c.team);
   };
-  expect(own(0.5, 0.4)).toEqual([0]); expect(own(0.4, 0.5)).toEqual([1]); expect(own(W.least - 0.03, 0.05)).toEqual([]); expect(own(0.25, 0.25)).toEqual([]);
+  expect(own(0.5, 0.4)).toEqual([0]); expect(own(0.4, 0.5)).toEqual([1]); expect(own(W.least - 0.03, 0.01)).toEqual([]); expect(own(0.25, 0.25)).toEqual([]);
+  // A count that runs outlasts a short moment in which the other owns a little more, but not a real loss.
+  expect(own(0.3, 0.2)).toEqual([0]); expect(own(0.3, 0.3 + V.longViewSlack / 2)).toEqual([0, 1]); expect(own(0.3, 0.32 + V.longViewSlack)).toEqual([1]);
 });
