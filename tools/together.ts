@@ -31,9 +31,10 @@ async function copy(): Promise<{ app: ElectronApplication; page: Page }> {
   if (SMALL) {
     // The picture must not take the whole machine from the match.
     await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.unmaximize(); w.setContentSize(1024, 640); });
-    await page.getByRole('button', { name: 'Settings' }).click();
-    await page.getByRole('button', { name: /^Fast/ }).click();
-    await page.getByRole('button', { name: 'Close' }).click();
+    // Clicked from inside the page, because a mouse waits for a picture, and the first one at full quality can take minutes.
+    await page.waitForFunction(() => (window as any).oldground?.session && document.querySelector('.menu'));
+    for (const name of ['Settings', 'Fast', 'Close']) await page.evaluate(n => { [...document.querySelectorAll('button')].find(b => b.textContent!.startsWith(n))!.click(); }, name);
+    console.log('     it draws lightly', since());
   }
   await page.getByRole('button', { name: 'Play together' }).click();
   return { app, page };
