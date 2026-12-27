@@ -183,7 +183,7 @@ function defend(m: Mind, main: Company[]): Set<number> {
  * capitals is drawn by lot, so that nobody can set a clock by it. With several
  * rivals the wars have to begin sooner, or the last of them would never be over.
  */
-const peaceUntil = (m: Mind, seat: boolean): number => Math.max(m.level.warFrom, (m.world.config.maxAge - 2) * (seat ? 9.5 + 2.5 * hash2(m.world.config.seed, m.player, 57) : 6) * (severalLeft(m) ? 0.75 : 1));
+const peaceUntil = (m: Mind, seat: boolean): number => Math.max(m.level.warFrom, (m.world.config.maxAge - 2) * (seat ? 10.5 + 2.5 * hash2(m.world.config.seed, m.player, 57) : 6) * (severalLeft(m) ? 0.75 : 1));
 
 /** The town worth most for the walk: seats, old layers, weak towns, and above all open gates. */
 function chooseTarget(m: Mind, from: Spot, race: Race | null): Town | undefined {

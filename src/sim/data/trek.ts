@@ -7,13 +7,13 @@ export const TREK = {
   /** A camp nearer than this to the last one is still on the same grass. */
   least: 60,
   /** The wagons draw together and stand while an enemy is this near. He takes a gift every so many seconds, unless he is fighting. */
-  reach: 16, robs: 6,
+  reach: 16, robs: 8,
   /** Share of the wall that stands when the ring closes again. Roads are open again after so many seconds. */
   ring: 0.5, roads: 15,
   /** What the fields give on fresh grass and on grass that is eaten down, and the seconds between the two. */
-  grass: { fresh: 1.2, eaten: 0.85, seconds: 600 },
+  grass: { fresh: 1.15, eaten: 0.85, seconds: 600 },
   /** Every other town rises with each layer and sees further. From the Bell Age on Tamsi riders make up for it: past so many layers each counts this much for how far the town sees. */
-  outriders: { from: 2, each: 2 },
+  outriders: { from: 2, each: 2.5 },
   /** Metres that wagons look round for another place when theirs is taken. */
   search: 180,
   /** The column on the road: two files, so far apart, with this between one pair and the next. A pair for every so many people. */
