@@ -145,6 +145,7 @@ const SETS: Record<string, string> = {
   landmarks: '800 80 --ages 6 --map all --favour 0',
   'late-landmarks': '320 80 --ages 6 --map all --favour 4',
   gifts: '200 40 --gifts',
+  wagons: '120 80 --ages 6 --map all --peoples tamsi,plain',
   peoples: '216 80 --ages 6 --peoples all --map all',
 };
 
