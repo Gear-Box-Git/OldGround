@@ -3,7 +3,7 @@
 #   tools/apart.sh [guests] [computers] [minutes] [speed]
 # The host sits at home behind a router that lets nobody in until the game asks it to (miniupnpd).
 # The guests are out on "the internet". One in fifty packets is lost. On the way the cable of one guest is
-# pulled out, another's computer goes to sleep, and the last one's is a slow machine.
+# pulled out, another's computer goes to sleep, and the last one's needs a quarter more time than there is.
 # Needs: iproute2 iptables nftables miniupnpd python3. With the kernel's netem, packets also take 60 to 100 ms.
 set -e
 cd "$(dirname "$0")/.."
@@ -63,7 +63,7 @@ TSX=node_modules/.bin/tsx
 WAY=1 in_ host $TSX tools/apart.ts host "$GUESTS" "$COMPUTERS" "$MINUTES" "$SPEED" > "$LOG/host.txt" 2>&1 & HOST=$!
 for _ in $(seq 60); do grep -q 'way in' "$LOG/host.txt" && break; sleep 0.5; done
 for i in $(seq 1 "$GUESTS"); do
-  WORK=0; [ "$i" = "$GUESTS" ] && WORK=$((100 / SPEED + 1))
+  WORK=0; [ "$i" = "$GUESTS" ] && WORK=$((125 / SPEED))
   in_ "g$i" node --import tsx tools/apart.ts join 5.5.5.1 "${NAMES[$((i - 1))]}" $WORK > "$LOG/${NAMES[$((i - 1))]}.txt" 2>&1 & PID[$i]=$!
 done
 PART=$((MINUTES * 60 / SPEED / 8 + 2))

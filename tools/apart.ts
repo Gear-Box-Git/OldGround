@@ -1,7 +1,7 @@
 /**
  * One network match between machines, without a screen:
  *   npm run apart -- host [guests] [computers] [minutes] [speed]
- *   npm run apart -- join <address> <name> [milliseconds of work added to each tick]
+ *   npm run apart -- join <address> <name> [milliseconds that each tick takes at least]
  * Start the host, then the guests on other machines. Everyone tells the hash of the same last tick, and
  * the host ends with an error unless all of them are the same. `speed` 1 is the pace of a real match.
  * tools/apart.sh puts each player on a network of its own on one Linux machine, with a real router between.
@@ -71,9 +71,10 @@ async function join(address: string, name: string, work: number): Promise<void> 
     if (g.phase === 'lobby' && !g.room!.seats[g.seat].ready) { g.choose({ ready: true }); await rested(200); }
     const m = match as Match | null;
     let ran = 0;
-    while (m && ran < 12 && m.tick()) {
+    // A slow machine is one that needs so long for a tick. Its own work counts, or a fast-forwarded match would make it slower and slower.
+    for (let from = performance.now(); m && ran < 12 && m.tick(); from = performance.now()) {
       ran++; for (const body of bot.think(m.world, m.ctx)) m.turns.submit(me, body);
-      if (work) { const until = performance.now() + work; while (performance.now() < until); }
+      while (performance.now() < from + work);
     }
     // The host stops at its last tick. Nothing new for two seconds, with the line still up, is the end.
     if (m && m.world.tick !== seen) { seen = m.world.tick; still = performance.now(); told = false; } else if (m && !told && g.why() === null && performance.now() - still > 2000) { told = true; g.say(`${END}${m.world.tick} ${hashWorld(m.world)}`); }

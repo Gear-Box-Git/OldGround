@@ -9,11 +9,19 @@ import { _electron, type ElectronApplication, type Page } from 'playwright';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 mkdirSync('shots', { recursive: true });
-const errors: string[] = [];
+const errors: string[] = [], began = Date.now(), pages: Page[] = [];
+/** A test that hangs has to say where, before whoever runs it gives up. */
+setTimeout(() => {
+  console.error(`Still not done after ${since()}. The last thing that went well is above.`, errors);
+  void Promise.race([Promise.allSettled(pages.map((p, i) => shot(p, `stuck-${i}`))), new Promise(r => setTimeout(r, 20_000))]).then(() => process.exit(1));
+}, 10 * 60_000).unref();
+const since = (): string => `${Math.round((Date.now() - began) / 1000)} s`;
 async function copy(): Promise<{ app: ElectronApplication; page: Page }> {
   // Each copy keeps its own settings, as on its own machine.
   const app = await _electron.launch({ args: ['.', '--no-sandbox', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', `--user-data-dir=${mkdtempSync(join(tmpdir(), 'oldground-'))}`] });
-  const page = await app.firstWindow();
+  console.log('     a program runs', since());
+  const page = await app.firstWindow(); pages.push(page);
+  console.log('     a window is open', since());
   page.on('pageerror', e => errors.push(e.message));
   page.setDefaultTimeout(60_000);
   await page.getByRole('button', { name: 'Play together' }).click();
@@ -21,7 +29,7 @@ async function copy(): Promise<{ app: ElectronApplication; page: Page }> {
 }
 const shot = (p: Page, name: string): Promise<unknown> => p.screenshot({ path: `shots/together-${name}.png` });
 const tick = (p: Page): Promise<number> => p.evaluate(() => (window as any).oldground.session.world.tick);
-const check = (ok: boolean, what: string): void => { console.log(ok ? 'ok  ' : 'BAD ', what); if (!ok) errors.push(what); };
+const check = (ok: boolean, what: string): void => { console.log(ok ? 'ok  ' : 'BAD ', what, `(${since()})`); if (!ok) errors.push(what); };
 
 const [one, two] = await Promise.all([copy(), copy()]), ada = one.page, bo = two.page;
 await ada.getByLabel('Your name').fill('Ada');
@@ -116,4 +124,6 @@ const alone = await tick(bo);
 await bo.waitForFunction(n => (window as any).oldground.session.world.tick > n + 20, alone);
 check(true, 'the guest plays on alone');
 await two.app.close();
-if (errors.length) { console.error(errors); process.exit(1); }
+if (errors.length) console.error(errors);
+// On Windows a program that has gone can leave something open here.
+process.exit(errors.length ? 1 : 0);
