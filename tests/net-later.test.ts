@@ -96,6 +96,7 @@ test('the pace follows the slowest machine, and recovers', async () => {
   expect(waited).toBe(0);
   expect(t.match!.world.tick - from).toBeGreaterThan(360);
   expect(t.said.filter(s => /so that Cy can keep up/.test(s))).toHaveLength(1);
+  expect(t.said.filter(s => /can keep up/.test(s))).toHaveLength(1);
   expect(t.host.slowest()).toBe(2);
   expect(t.host.room.seats[2].away).toBe(false);
   cy.tick = tick; await t.run(400);

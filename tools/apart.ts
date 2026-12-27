@@ -51,7 +51,8 @@ async function host([guests = 1, computers = 0, minutes = 5, speed = 1]: number[
     await rested(due - performance.now() > 2 ? 1 : 0);
   }
   const mine = `${m.world.tick} ${hashWorld(m.world)}`, people = h.room.seats.filter((s, i) => i && s.kind === 'human' && !s.away).map(s => s.name), wait = performance.now();
-  while (people.some(n => !ends.has(n)) && performance.now() - wait < 60_000) { h.pulse(); await rested(20); }
+  // Someone may have taken a long wait for the end, and says so again later.
+  while (people.some(n => ends.get(n) !== mine) && performance.now() - wait < 60_000) { h.pulse(); await rested(20); }
   const good = people.filter(n => ends.get(n) === mine);
   console.log(`Host at ${mine}. In step: ${good.join(', ') || 'nobody'}. Not: ${people.filter(n => !good.includes(n)).map(n => `${n} at ${ends.get(n) ?? '?'}`).join(', ') || 'nobody'}. Put right on the way: ${h.drifts.length}. ${((performance.now() - began) / 1000).toFixed(0)} s.`, m.world.outcome ?? '');
   for (const d of h.drifts) console.log(d);

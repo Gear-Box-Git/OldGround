@@ -51,8 +51,8 @@ export interface Kept { world: World; /** Orders that were on their way. */ pend
 export interface Drift { tick: number; name: string; where: string[] }
 
 /** What a seat has used up. It belongs to the seat, so that connecting again does not wipe it clean. */
-interface Allowance { budget: number; pauses: number; drifts: number; patience: number; returns: number; /** Everyone was told that the match is slower for this one. */ blamed: boolean }
-const fresh = (): Allowance => ({ budget: BURST, pauses: 0, drifts: 0, patience: PATIENCE_MS, returns: RETURNS, blamed: false });
+interface Allowance { budget: number; pauses: number; drifts: number; patience: number; returns: number; /** Milliseconds for which this one slowed the match down, since it last ran at full pace. */ slow: number; /** Everyone was told of it. */ blamed: boolean }
+const fresh = (): Allowance => ({ budget: BURST, pauses: 0, drifts: 0, patience: PATIENCE_MS, returns: RETURNS, slow: 0, blamed: false });
 
 interface Guest {
   link: Link;
@@ -278,16 +278,21 @@ export class Host implements TurnSource {
   }
 
   /** The guest who is furthest behind and has us slow down, or -1. The host can go on without them. */
-  slowest(): number { return this.pace < 0.9 || this.slow().length ? this.last()?.seat ?? -1 : -1; }
+  slowest(): number { const [stops] = this.slow(); return stops ? stops.seat : this.pace < 0.9 ? this.slower() : -1; }
+  /** Whoever is a moment behind just now need not be the reason, so this asks who was the reason for longest. */
+  private slower(): number { const most = Math.max(...this.used.map(u => u.slow)); return most > 0 ? this.used.findIndex(u => u.slow === most) : -1; }
   private late(g: Guest): number { return this.sealed - g.at - this.room.seats[g.seat].ping / TICK_MS; }
   private last(): Guest | null { return [...this.guests].filter(g => g.seat >= 0 && !g.catching).sort((a, b) => this.late(b) - this.late(a))[0] ?? null; }
 
   private setPace(passed: number): void {
     const g = this.last(), lag = g ? this.late(g) : 0;
-    if (lag > LAGS) this.pace = Math.max(LEAST_PACE, this.pace - SLOWER * passed);
+    // Once everyone stands still for them, going slower would not help.
+    if (g && lag > LAGS && !this.why) { this.pace = Math.max(LEAST_PACE, this.pace - SLOWER * passed); this.used[g.seat].slow += passed * 1000; }
     else if (lag < KEEPS_UP) this.pace = Math.min(1, this.pace + FASTER * passed);
     this.slowFor = this.pace < 0.9 ? this.slowFor + passed * 1000 : 0;
-    if (g && this.slowFor > TELL_PACE_MS && !this.used[g.seat].blamed) { this.used[g.seat].blamed = true; this.tellSaid(null, `The match runs a little slower now, so that ${this.room.seats[g.seat].name} can keep up`); }
+    if (this.pace === 1) for (const u of this.used) u.slow = 0;
+    const seat = this.slowFor > TELL_PACE_MS ? this.slower() : -1;
+    if (seat > 0 && !this.used[seat].blamed && !this.room.seats[seat].away) { this.used[seat].blamed = true; this.tellSaid(null, `The match runs a little slower now, so that ${this.room.seats[seat].name} can keep up`); }
   }
 
   // ------------------------------------------------------------------ hearing guests
@@ -454,6 +459,7 @@ export class Host implements TurnSource {
     const seat = this.room.seats[g.seat];
     if (this.phase === 'lobby') { this.empty(g.seat, 'open'); this.tellRoom(); return; }
     if (this.pausedBy === g.seat) this.pausedBy = -1;
+    this.used[g.seat].slow = 0;
     if (!seat.away) {
       seat.away = true; seat.ping = 0;
       this.hand(g.seat, 'computer');
