@@ -22,6 +22,8 @@ const SHARES: Record<Priority, Record<Good, number>> = {
  */
 export function assignWorkers(town: Town, store?: Goods, shut?: (s: Worksite) => boolean, mouths = town.people - freeEaters(town)): void {
   const room: Record<Good, number> = { grain: 0, timber: 0, clay: 0, metal: 0 }, staff = { ...room }, pull = { ...room };
+  // A town that has them at work already keeps them there when a company is called up.
+  const spares = town.people >= (town.worksites.some(s => !(s.good in room) && s.workers > 0) ? BALANCE.rares.keeps : BALANCE.rares.least);
   for (const s of town.worksites) { s.workers = 0; if (s.good in room && !shut?.(s)) room[s.good as Good] += s.maxWorkers; }
   for (const g of GOODS) {
     const held = store ? store[g] + town.waiting[g] : 0;
@@ -29,7 +31,7 @@ export function assignWorkers(town: Town, store?: Goods, shut?: (s: Worksite) =>
   }
   let left = Math.floor(town.people);
   // A few hands go to a rare good before anything else, for what it gives does not grow with more of them.
-  if (left >= BALANCE.rares.people) for (const s of town.worksites) if (!(s.good in room) && !shut?.(s)) left -= s.workers = s.maxWorkers;
+  if (spares) for (const s of town.worksites) if (!(s.good in room) && !shut?.(s) && left >= s.maxWorkers) left -= s.workers = s.maxWorkers;
   // Bread first when the store is low: enough farmers for every mouth.
   if (store && store.grain < Math.max(60, mouths)) {
     const each = BALANCE.workRate.grain * AGES[town.age].work;
@@ -92,7 +94,11 @@ function raresOf(world: World, player: PlayerId): Rare[] {
   const has = new Set(world.config.players[player].setup?.rares);
   for (const t of world.towns) {
     if (t.owner !== player || t.free || t.captor !== null || world.tick < t.resistsUntil || isCutOff(t) || !(t.capital || world.roads.some(r => r.a === t.id && r.owner === player))) continue;
-    for (const s of t.worksites) if (s.workers > 0 && !(s.good in BALANCE.workRate)) has.add(s.good as Rare);
+    for (const s of t.worksites) if (!(s.good in BALANCE.workRate)) {
+      if (s.workers > 0) s.worked = world.tick;
+      // What is in store lasts a little, so a rider who gallops past takes nothing away.
+      if (s.worked !== undefined && world.tick - s.worked < seconds(BALANCE.rares.lasts)) has.add(s.good as Rare);
+    }
   }
   return RARES.filter(r => has.has(r));
 }

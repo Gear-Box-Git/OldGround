@@ -13,7 +13,9 @@ import { buildCost, foundCost, turningNeeds } from '../sim/systems/towns.ts';
 import { countBuildings, hasMounts, homesIn, peopleOf } from '../sim/town.ts';
 import { GIFT_KINDS, Ground, GOODS, type BuildingKind, type GiftKind, type Goods, type Town, type UnitKind } from '../sim/types.ts';
 import { sightAt } from '../sim/view.ts';
+import { settleCost } from '../sim/systems/ruins.ts';
 import { armyMix, burialPlan, type FieldKind } from './characters.ts';
+import { occupied, wantedRuin } from './land.ts';
 import { near, nearest, power, powerOf, type Mind, type Spot } from './mind.ts';
 
 const isGift = (k: BuildingKind): k is GiftKind => (GIFT_KINDS as readonly string[]).includes(k);
@@ -54,13 +56,17 @@ export function runNation(m: Mind): void {
   // People arrive town by town, so a well and another town are what makes a nation grow.
   if (level.grows > 2) for (const t of active) if (have(t, 'well') === 0) buy(build(m, t, 'well'));
   const settle = (): void => {
-    if (!capital || mine.length >= townsWanted(m) || capital.people < BALANCE.town.settlers + 8) return;
+    if (!capital || capital.people < BALANCE.town.settlers + 8) return;
+    // An old mound with someone waiting on it comes before any other place: it costs less, and there are gifts in it.
+    const ruin = wantedRuin(m);
+    if (ruin && occupied(m, ruin)) { buy({ cost: settleCost(world, player), body: { type: 'settle-ruin', fromId: capital.id, ruinId: ruin.id } }); return; }
+    if (mine.length >= townsWanted(m)) return;
     const site = findSite(m, capital);
     // No good place in this handful of tries: keep the price ready for the next.
     if (site) buy({ cost: foundCost(world, player), body: { type: 'found-town', fromId: capital.id, ...site } });
     else if (level.saves) for (const g of GOODS) purse[g] = Math.max(0, purse[g] - (foundCost(world, player)[g] ?? 0));
   };
-  if (world.tick > 1200 && mine.length < level.grows) settle();
+  if (mine.length < level.grows + level.mounds && (world.tick > 1200 || world.ruins.length)) settle();
   // A full road is work thrown away.
   const widen = (): void => { for (const r of world.roads) if (r.owner === player && r.laneProgress < 0 && r.lanes < 3 && roadLoad(world, r) >= 1) buy({ cost: laneCost(world, r), body: { type: 'add-lane', roadId: r.id } }, level.grows > 2); };
   if (capital && capital.age > 0) widen();
@@ -83,7 +89,7 @@ export function runNation(m: Mind): void {
 }
 
 /** With stores that nobody uses up, hands are what is missing, and another town brings them. */
-function townsWanted(m: Mind): number {
+export function townsWanted(m: Mind): number {
   const goods = m.world.players[m.player].goods, idle = m.level.grows > 1 && GOODS.every(g => goods[g] > 500) ? 2 : 0;
   return Math.min(m.level.towns, Math.max(1, m.who.towns + m.level.grows - 2)) + idle;
 }
@@ -179,7 +185,7 @@ function findSite(m: Mind, from: Town): Spot | null {
     const x = Math.round(from.x + Math.sin(a) * d), z = Math.round(from.z + Math.cos(a) * d);
     if (!inside(map, x, z, 46) || world.land[cellOf(map, x, z)] !== player + 1 || !m.can({ type: 'found-town', fromId: from.id, x, z })) continue;
     let score = -d * 0.01;
-    for (const p of map.deposits) if (dist(p.x, p.z, x, z) < 78 && dist(p.x, p.z, x, z) > 42 && sightAt(world, player, p.x, p.z) > 0 && !m.mine.some(t => t.worksites.some(s => dist(s.x, s.z, p.x, p.z) < WORKSITE_RADIUS))) score += p.good === 'clay' || p.good === 'metal' ? 1 : 0.5;
+    for (const p of map.deposits) if (dist(p.x, p.z, x, z) < 78 && dist(p.x, p.z, x, z) > 42 && sightAt(world, player, p.x, p.z) > 0 && !m.mine.some(t => t.worksites.some(s => dist(s.x, s.z, p.x, p.z) < WORKSITE_RADIUS))) score += p.good === 'clay' || p.good === 'metal' ? 1 : (world.players[player].rares as string[]).includes(p.good) ? 0 : 1.5;
     for (let k = 0; k < 12; k++) {
       const g = map.ground[cellOf(map, x + Math.sin(k * 0.524) * 58, z + Math.cos(k * 0.524) * 58)];
       score += g === Ground.Grass ? 0.12 : g === Ground.Forest ? 0.1 : g === Ground.Water ? -0.1 : 0;

@@ -143,7 +143,7 @@ export interface Worksite {
   good: Good | Rare;
   x: number; z: number;
   workers: number;
-  maxWorkers: number;
+  maxWorkers: number; /** Tick at which a rare good was last worked here. */ worked?: Tick
 }
 
 /** Scholars at work in one buried building. */

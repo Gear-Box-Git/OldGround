@@ -78,12 +78,13 @@ describe('working a rare good', () => {
     expect(p.rares).toEqual(['salt']); expect(site.workers).toBe(4);
     expect(t.worksites.reduce((n, s) => n + s.workers, 0)).toBeLessThanOrEqual(Math.floor(t.people));
     const foe = send(b, 1, site);
-    expect(b.run(25)).toContainEqual({ type: 'rare-lost', player: 0, rare: 'salt' });
+    b.run(BALANCE.rares.lasts * 5); expect(p.rares).toEqual(['salt']);
+    expect(b.run(BALANCE.rares.lasts * 5 + 25)).toContainEqual({ type: 'rare-lost', player: 0, rare: 'salt' });
     b.world.companies = b.world.companies.filter(c => c !== foe); b.run(25);
     expect(p.rares).toEqual(['salt']);
   });
   it('waits until a town has people to spare, and until a road leads home', () => {
-    const small = at('dye', BALANCE.rares.people - 3); small.b.run(25); expect(small.p.rares).toEqual([]);
+    const small = at('dye', BALANCE.rares.least - 3); small.b.run(25); expect(small.p.rares).toEqual([]);
     const { b, t, p } = at('dye'); b.run(25); expect(p.rares).toEqual(['dye']);
     t.capital = false; b.run(25); expect(p.rares).toEqual([]);
   });
