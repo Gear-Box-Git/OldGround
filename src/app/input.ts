@@ -1,5 +1,6 @@
 /** Mouse and keyboard on the land. */
 import { dist } from '../sim/core/dmath.ts';
+import { SITE } from '../sim/data/landmarks.ts';
 import { plotPosition, TOWN_RADIUS } from '../sim/geometry.ts';
 import { plannedPlots } from '../sim/systems/plans.ts';
 import { canSee, knowsTown } from '../sim/view.ts';
@@ -72,13 +73,15 @@ export class Input {
     if (game.placing) game.placing = null;
     else if (game.burying) stopTurning(game);
     else if (game.menu !== 'none') game.menu = 'none';
+    // The Study button leaves the ground open.
+    else if (game.cutTown !== null) game.cutTown = null;
     else return false;
     return true;
   }
 
   private ground(e: At): Spot | null { return this.game.renderer.pick((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2); }
 
-  /** Company, or else town, or else one of your roads, under the mouse. */
+  /** Company, or else town, or else landmark, or else one of your roads, under the mouse. */
   private thingAt(e: At): number | null {
     const g = this.ground(e), { world, me } = this.game;
     if (!g) return null;
@@ -87,6 +90,8 @@ export class Input {
     if (best !== null) return best;
     const town = world.towns.find(t => knowsTown(world, me, t) && dist(t.x, t.z, g.x, g.z) < TOWN_RADIUS);
     if (town) return town.id;
+    const landmark = world.landmarks.find(l => dist(l.x, l.z, g.x, g.z) < SITE.radius + 2);
+    if (landmark) return landmark.id;
     bd = 6;
     for (const r of world.roads) if (r.owner === me) for (let i = 0; i + 3 < r.line.length; i += 2) {
       const [ax, az, bx, bz] = r.line.slice(i, i + 4), l2 = (bx - ax) ** 2 + (bz - az) ** 2, t = l2 ? Math.max(0, Math.min(1, ((g.x - ax) * (bx - ax) + (g.z - az) * (bz - az)) / l2)) : 0;
@@ -119,7 +124,7 @@ export class Input {
     if (!body) return;
     if (isWork(body)) { if (!arrange(game, body, more)) return; }
     else { const why = game.why(body); if (why) { game.tell(why, { bad: true }); return; } game.send(body); }
-    if (!more || body.type !== 'build') { game.placing = null; if (body.type === 'build') game.menu = 'none'; }
+    if (!more || body.type !== 'build') { game.placing = null; game.menu = 'none'; }
   }
 
   private pick(e: PointerEvent): void {
@@ -193,6 +198,7 @@ export class Input {
       const seen = body && isWork(body) ? prospect(game, body) : null;
       game.siteProblem = !body ? (p !== 'town' && p.none) || 'Point at your land' : seen ? seen.never : game.why(body);
       game.siteWaits = seen?.wait ?? null;
+      if (p !== 'town') for (const s of p.spots ?? []) out.push({ kind: 'plot', x: s.x, z: s.z, fx: 0, fz: 0, age: 0, size: 2.2 });
       // An old mound is taken whole, so the ring lies round it.
       const ruin = body?.type === 'settle-ruin' ? game.world.ruins.find(r => r.id === body.ruinId) : undefined, spot = ruin ?? g;
       if (spot) out.push({ kind: game.siteProblem ? 'bad' : 'good', x: spot.x, z: spot.z, fx: 0, fz: 0, age: 0, size: p === 'town' ? TOWN_RADIUS + 4 : p.size });

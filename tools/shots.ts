@@ -44,6 +44,18 @@ const SCENES: Record<string, Scene> = {
   lookouts: g => { const w = g.world, t = w.towns[0]; w.players[1].controller = 'human'; Object.assign(w.players[0].goods, { timber: 900 }); g.skip(2);
     const spots: any[] = []; for (let i = 0; i < 90 && spots.length < 2; i++) { const a = i * 0.7, body = { type: 'build-lookout', x: Math.round(t.x + Math.sin(a) * 62), z: Math.round(t.z + Math.cos(a) * 62) }; if (!g.why(body)) { g.send(body); g.skip(spots.length ? 80 : 160); spots.push(body); } }
     w.lookouts[0].health = 80; g.renderer.jump((spots[0].x + spots[1].x + t.x) / 3, (spots[0].z + spots[1].z + t.z) / 3); g.renderer.setZoom(150); },
+  // Scholars in three rooms at once, and the choice their work leads to.
+  study: g => { SCENES.cut(g); const w = g.world, t = w.towns[0]; t.people = 90; for (const [layer, slot] of [[0, 1], [1, 0], [1, 2]]) g.send({ type: 'study', townId: t.id, layer, slot }); g.skip(880); w.players[0].pendingIdeas = [{ townId: t.id, options: ['drill', 'muster'] }]; g.select([t.id]); g.cutTown = t.id; g.skip(1); },
+  // A landmark most of the way up, a finished one, and a rival's.
+  landmarks: g => { SCENES.cut(g); g.cutTown = null; const w = g.world, t = w.towns[0]; t.people = 90; g.skip(1);
+    const spots: { x: number; z: number }[] = []; for (let i = 0; i < 400 && spots.length < 3; i++) { const a = 0.2 + i * 2.4, r = 58 + (i % 14) * 5, at = { x: Math.round(t.x + Math.sin(a) * r), z: Math.round(t.z + Math.cos(a) * r) }; Object.assign(w.players[0].goods, { grain: 5000, timber: 5000, clay: 5000, metal: 5000 });
+      if (!g.why({ type: 'build-landmark', townId: t.id, kind: ['stair-of-days', 'open-stage', 'mile-stones'][spots.length], ...at })) { g.send({ type: 'build-landmark', townId: t.id, kind: ['stair-of-days', 'open-stage', 'mile-stones'][spots.length], ...at }); g.skip(1); if (spots.length < 2) w.landmarks.at(-1).progress = 1; spots.push(at); } }
+    const last = w.landmarks.at(-1); last.kind = 'hall-of-tides'; last.progress = 0.84; g.select([]); g.renderer.jump((last.x * 2 + t.x) / 3, (last.z * 2 + t.z) / 3 + 6); g.renderer.setZoom(170); },
+  // Where a landmark can go, and one that enemies burn.
+  placing: g => { SCENES.cut(g); g.cutTown = null; const w = g.world, t = w.towns[0]; Object.assign(w.players[0].goods, { grain: 5000, timber: 5000, clay: 5000, metal: 5000 }); g.skip(1); g.select([t.id]); g.menu = 'landmark'; g.draw(0); document.querySelector<HTMLElement>('[data-act=landmark-open-stage]')!.click(); g.renderer.setZoom(400); },
+  burning: g => { SCENES.landmarks(g); const w = g.world, l = w.landmarks.at(-1); l.progress = 0.6; l.health *= 0.55;
+    for (const dx of [-7, 7]) w.companies.push({ id: w.nextId++, owner: 1, kind: 'spears', gear: 1, name: 'Raiders', homeId: w.towns[1].id, standing: false, men: 20, maxMen: 20, wound: 0, nerve: 100, bread: 170, x: l.x + dx, z: l.z + 18, fx: 0, fz: -1, frontage: 7, order: { type: 'hold' }, queue: [], path: [], state: 'ready', timer: 0, charging: false, rank: 0, record: { fights: 0, felled: 0, since: 0 } });
+    g.skip(3); g.renderer.setZoom(130); },
 };
 /** Scenes that are played on another map than Two Rivers. */
 const ON: Record<string, string> = { ruins: 'seven-ruins', settled: 'seven-ruins' };

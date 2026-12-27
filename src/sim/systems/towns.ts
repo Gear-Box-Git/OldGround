@@ -9,8 +9,9 @@ import { boost } from '../effects.ts';
 import { cellOf, findTown, inside, moundFoot, seconds, shapeMound, stepsOf, TICKS_PER_SECOND, TOWN_SPACING } from '../geometry.ts';
 import { findPath } from '../path.ts';
 import { addRoad, addTown, fullWalls } from '../spawn.ts';
-import { countBuildings, giftLevel, homesIn, peopleOf } from '../town.ts';
+import { byLandmark, countBuildings, giftLevel, homesIn, peopleOf } from '../town.ts';
 import { GIFT_KINDS, Ground, type Age, type BuildingKind, type GiftKind, type Goods, type Rare, type Town, type World } from '../types.ts';
+import { landmarkGap } from './landmarks.ts';
 import { ALL, lacks, NOT_YET, pay, priced, type SimContext, type System } from './system.ts';
 
 /** Why a player cannot give a town orders, or null. */
@@ -52,6 +53,7 @@ export function siteProblem(world: World, ctx: SimContext, player: number, x: nu
   // Only what they know of. Anything else would give its place away.
   const under = world.map.deposits.find(d => d.good in RARES_DATA && dist(d.x, d.z, x, z) < BALANCE.rares.clear && knowsDeposit(world, player, d));
   if (under) return `The town would cover the ${RARES_DATA[under.good as Rare].name.toLowerCase()} there. Stand a little further off, and your people can work it`;
+  if (byLandmark(world, x, z, landmarkGap(world))) return 'Too close to a landmark';
   if (world.ruins.some(r => dist(r.x, r.z, x, z) < TOWN_SPACING)) return 'Too close to an old mound. Settle that instead';
   // What is short comes before the search for a way, which takes longest.
   if (short) return short;

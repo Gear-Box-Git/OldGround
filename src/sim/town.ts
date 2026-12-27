@@ -1,6 +1,8 @@
 /** Questions about towns that several systems, the interface and computer opponents ask. */
 import { BALANCE } from './data/balance.ts';
 import { AGES } from './data/ages.ts';
+import { STUDY } from './data/ideas.ts';
+import { SITE } from './data/landmarks.ts';
 import { dist } from './core/dmath.ts';
 import { unitAt } from './data/units.ts';
 import type { Age, BuildingKind, GiftKind, Town, UnitKind, World } from './types.ts';
@@ -47,3 +49,7 @@ export function nearestTown(world: World, owner: number, x: number, z: number): 
 export const turned = (town: Town): number => (town.turning ? 1 - Math.min(1, town.turning.ticksLeft / town.turning.ticks) : 0);
 /** Gates stand open during a Turning; a town without walls is always open. */
 export const gatesOpen = (town: Town): boolean => town.turning !== null || town.walls.length === 0 || town.walls.some(h => h <= 0);
+/** People who are down below reading, and so work nowhere else. */
+export const scholarsOf = (town: Town): number => town.studies.length * STUDY.scholars;
+/** Whether a landmark, risen or rising, stands within `gap` metres of a point. */
+export const byLandmark = (world: World, x: number, z: number, gap: number): boolean => world.landmarks.some(l => dist(l.x, l.z, x, z) < SITE.radius + gap);

@@ -44,11 +44,14 @@ const TOWER: Placement = {
   body: at => ({ type: 'build-lookout', x: Math.round(at.x), z: Math.round(at.z) }),
 };
 
+/** Why a player can keep no more lookouts than now. */
+const full = (game: Game): string | undefined => { const most = lookoutsAllowed(game.world, game.me); return game.world.lookouts.filter(l => l.owner === game.me).length >= most ? `You can keep ${most} lookouts: ${BALANCE.lookout.perTown} for each town` : undefined; };
+
 export const landOffers: Offers = (game, on) => {
   const { world, me } = game, home = sender(game), cost = `Costs ${price(settleCost(world, me))}, and ${BALANCE.town.settlers} people move there`;
   const mine = world.lookouts.filter(l => l.owner === me).length, most = lookoutsAllowed(world, me);
-  const tower = { id: 'build-lookout', label: 'Lookout', about: `A tower that sees far, and what it sees is your land until somebody burns it. You have ${mine} of ${most}. Costs ${price(BALANCE.lookout.cost)}`, does: TOWER,
-    no: mine >= most ? `You can keep ${most} lookouts: ${BALANCE.lookout.perTown} for each town` : null };
+  const tower = { id: 'build-lookout', label: 'Lookout', about: `A tower that sees far, and what it sees is your land until somebody burns it. You have ${mine} of ${most}. Costs ${price(BALANCE.lookout.cost)}`, does: () => { const why = full(game); if (why) game.tell(why, { bad: true }); else game.placing = TOWER; },
+    never: full(game) };
   if (on.type === 'army') {
     const lead = on.companies[0], r = lead ? nearestRuin(game, lead, BALANCE.ruin.reach) : null;
     return [...(r && home ? [{ id: 'settle-here', label: `Settle ${r.name}`, about: `${ruinHolds(game, r)}. ${cost}`, does: { type: 'settle-ruin' as const, fromId: home.id, ruinId: r.id } }] : []),
@@ -94,7 +97,7 @@ export class LandPanel implements Panel {
         // Who works it shows only while you can see it.
         const by = world.towns.find(t => (ally(t.owner) || canSee(world, me, d2(d, t.owner))) && t.worksites.some(s => s.workers > 0 && s.x === d.x && s.z === d.z));
         pin(`d${d.id}`, by ? `${RARES_DATA[d.good].name}, ${by.owner === me ? 'yours' : world.players[by.owner].name}` : RARES_DATA[d.good].name, d.x, 6, d.z, by && !ally(by.owner) ? 'red' : '',
-          `${RARES_DATA[d.good].does}. ${by?.owner === me ? 'Your people work it' : `A town of yours ${BALANCE.rares.clear} to 80 metres away works it, once it has ${BALANCE.rares.least} people at home and a road to the capital`}`);
+          `${RARES_DATA[d.good].does}. ${by?.owner === me ? 'Your people work it' : `Found a town near by, but not on top of it, and your people work it, once ${BALANCE.rares.least} live there and a road leads to your capital`}`);
       }
     }
     for (const [k, t] of this.tags) if (!used.has(k)) { t.remove(); this.tags.delete(k); }

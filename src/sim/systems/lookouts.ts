@@ -4,6 +4,7 @@ import { dist } from '../core/dmath.ts';
 import { allied, atPeace, cellOf, inside, moundFoot, seconds, TICKS_PER_SECOND } from '../geometry.ts';
 import { canStand } from '../path.ts';
 import type { PlayerId, World } from '../types.ts';
+import { byLandmark } from '../town.ts';
 import { knowsDeposit, knowsTown, sightAt } from '../view.ts';
 import { lacks, newId, pay, type SimContext, type System } from './system.ts';
 
@@ -23,6 +24,7 @@ export function lookoutProblem(world: World, ctx: SimContext, player: PlayerId, 
   if (o >= 0 && !allied(world, o, player)) return `That is the land of ${world.players[o].name}`;
   if (world.towns.some(t => knowsTown(world, player, t) && t.worksites.some(s => dist(s.x, s.z, x, z) < L.work)) || world.map.deposits.some(d => knowsDeposit(world, player, d) && dist(d.x, d.z, x, z) < L.work)) return 'That is a place for people to work. A lookout would be in their way';
   if (world.ruins.some(r => dist(r.x, r.z, x, z) < moundFoot(r.layers.length))) return 'An old mound is for settling, not for a lookout';
+  if (byLandmark(world, x, z, 7)) return 'A landmark stands there';
   if (world.towns.some(t => dist(t.x, t.z, x, z) < L.apart)) return 'Too close to a town, which sees as far by itself';
   if (world.towns.some(t => !allied(world, t.owner, player) && knowsTown(world, player, t) && dist(t.x, t.z, x, z) < L.clear)) return 'Too close to an enemy town';
   const mine = world.lookouts.filter(l => l.owner === player), most = lookoutsAllowed(world, player);

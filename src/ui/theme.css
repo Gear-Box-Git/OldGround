@@ -20,7 +20,7 @@ button:disabled, button.act.off { background: #cdbf9f; color: #4d3d2c; } button:
 button.quiet { background: var(--tan); color: var(--ink); }
 button.card { color: var(--ink); font-weight: 400; text-align: left; }
 button.choice { background: var(--paper); color: var(--ink); text-align: left; padding: 9px 14px; border-top: 6px solid var(--teal); font-weight: 400; font-size: 16px; line-height: 1.25; }
-button.choice b { display: block; font-size: 18px; } button.choice.off { background: #e6d9ba; color: #655340; border-color: #b9a57c; }
+button.choice b { display: block; font-size: 18px; } button.choice em { display: block; font-style: normal; font-weight: 700; color: var(--brick); } button.choice.off { background: #e6d9ba; color: #655340; border-color: #b9a57c; }
 button.choice.wait { border-color: var(--amber); } button.choice.on { background: #cfebe5; } button.choice.small { padding: 5px 14px 7px; }
 kbd { font: 700 15px/1 var(--text); padding: 3px 6px; border-radius: 3px; background: #00000030; margin-left: 8px; vertical-align: 2px; white-space: nowrap; }
 .bar { height: 11px; border-radius: 6px; background: var(--tan); margin-top: 9px; overflow: hidden; } .bar i { display: block; height: 100%; background: var(--teal); } .bar.bad i { background: var(--red); }
@@ -49,6 +49,10 @@ button.clock { position: absolute; right: 28px; top: 88px; font-weight: 700; fon
 .dock .count { min-width: 118px; padding: 12px; border-top: 6px solid var(--teal); font-weight: 700; font-size: 18px; line-height: 1.25; } .dock .count b { display: block; color: var(--brick); font-size: 24px; line-height: 1.15; }
 .act { padding: 12px 20px; } .act.on { background: #0b6f73; } .act kbd { margin-left: 10px; }
 .choices { display: flex; flex-wrap: wrap-reverse; gap: 8px; } .choices .choice { width: 232px; } .choices .choice.small { width: auto; min-width: 128px; } .choices .act { padding: 8px 16px; font-size: 17px; }
+/* What waits for an answer, or grows, is larger than a list of things to buy. */
+.choices .choice[data-act^='idea-'], .choices .choice[data-act='study-complete'], .choices .choice[data-act='landmark-rising'] { width: 300px; padding: 11px 18px 12px; font-size: 17px; } .choices [data-act^='idea-'] b, .choices [data-act='study-complete'] b, .choices [data-act='landmark-rising'] b { font: 700 24px/1.1 var(--title); margin-bottom: 3px; }
+.choices [data-act='study-complete'], .choices [data-act='landmark-rising'] { border-top-color: var(--paper); } .choices [data-act='study-complete'] + [data-act^='idea-'] + [data-act^='idea-'] { border-top-color: var(--red); } .choice .bar { margin-top: 8px; }
+.tight .choices .choice[data-act^='idea-'], .tight .choices .choice[data-act='study-complete'], .tight .choices .choice[data-act='landmark-rising'] { width: 232px; padding: 6px 12px 8px; font-size: 15px; } .tight .choices [data-act^='idea-'] b, .tight .choices [data-act='study-complete'] b, .tight .choices [data-act='landmark-rising'] b { font-size: 19px; }
 .groups { position: absolute; left: 28px; bottom: 236px; display: flex; flex-direction: column; gap: 5px; align-items: flex-start; }
 .chip { background: var(--paper); color: var(--ink); font-size: 16px; padding: 4px 12px 5px 6px; box-shadow: 0 3px 0 #00000045; } .chip kbd { margin: 0 8px 0 0; background: var(--teal); color: #fff; } .chip.on { background: #cfebe5; } .chip.bad kbd { background: var(--red); }
 
@@ -87,7 +91,7 @@ button.clock { position: absolute; right: 28px; top: 88px; font-weight: 700; fon
 .full > .card { max-width: 860px; max-height: calc(100% - 32px); overflow-y: auto; padding: 24px 32px; } .full > * { flex: none; } .full > .card { flex: 0 1 auto; }
 .full.menu { background: linear-gradient(#f2b53c00 20%, #33211ac0); } .full h1 { font-size: 112px; color: var(--paper); text-shadow: 0 5px 0 #33211a; } .menu > p { color: var(--paper); font-size: 24px; font-weight: 700; margin: 0 0 14px; text-shadow: 0 2px 0 #33211a; }
 .full .row { display: flex; gap: 12px; justify-content: center; margin-top: 16px; flex-wrap: wrap; } .menu .row { margin: 0; }
-.full table { text-align: left; border-spacing: 14px 4px; font-size: 17px; } .how td:first-child { font-weight: 700; white-space: nowrap; }
+.full table { text-align: left; border-spacing: 14px 4px; font-size: 17px; } .known { max-height: 30vh; overflow-y: auto; } .known p { text-align: left; } .how td:first-child { font-weight: 700; white-space: nowrap; }
 .full h3 { text-align: left; margin-top: 16px; }
 .saves { display: grid; gap: 8px; max-height: 420px; overflow-y: auto; margin: 12px 0; padding-bottom: 5px; } .save { display: flex; gap: 8px; } .save .choice { flex: 1; } .save button:not(.choice) { padding: 8px 14px; font-size: 16px; background: var(--brick); }
 .picks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 7px 0 0; } .picks.four { grid-template-columns: repeat(4, 1fr); } .picks.three { grid-template-columns: repeat(3, 1fr); } .picks.two { grid-template-columns: 1fr 1fr; }

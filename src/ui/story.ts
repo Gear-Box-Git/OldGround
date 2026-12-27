@@ -3,10 +3,12 @@ import { LAYER_COLOURS, TEAMS } from '../render/palette.ts';
 import { BALANCE } from '../sim/data/balance.ts';
 import { AGES } from '../sim/data/ages.ts';
 import { GIFTS } from '../sim/data/buildings.ts';
+import { IDEAS } from '../sim/data/ideas.ts';
 import { dist } from '../sim/core/dmath.ts';
 import { peopleOf } from '../sim/town.ts';
 import type { SimEvent, World } from '../sim/index.ts';
 import type { Company, Town } from '../sim/types.ts';
+import { landmarkName } from './landmarks.ts';
 import { button, capital, clock, count, el, listed, number } from './dom.ts';
 
 export interface Line { tick: number; text: string; /** Whose doing it was, for the colour. */ who: number | null; weight: number }
@@ -49,6 +51,9 @@ export class Story {
         f.to = w.tick; f.lost[e.owner]++;
         break;
       }
+      case 'idea-chosen': this.add(w, `${name(e.player)} learned ${IDEAS[e.idea].name} from what lay buried`, e.player, 1); break;
+      case 'landmark-finished': { const l = w.landmarks.find(l => l.id === e.landmarkId); if (l) this.add(w, `${name(l.owner)} finished ${landmarkName(l.kind)}`, l.owner, 5); break; }
+      case 'landmark-lost': if (e.by === null) this.add(w, `${name(e.owner)} lost ${landmarkName(e.kind)}`, e.owner, 6); else if (e.by !== e.owner) this.add(w, `${name(e.owner)} came too late with ${landmarkName(e.kind)}`, e.owner, 4); break;
       case 'player-out': this.add(w, `${name(e.player)} had no town left`, e.player, 10); break;
       case 'match-over': this.closeFight(w); break;
     }

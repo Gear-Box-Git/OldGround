@@ -1,6 +1,7 @@
 /** Trees, reeds and rocks. They stand where the map says forest, rock and shore, and make way for towns. */
 import * as THREE from 'three';
 import { hash2 } from '../../sim/core/rng.ts';
+import { SITE } from '../../sim/data/landmarks.ts';
 import { CELL, moundFoot, stepsOf } from '../../sim/geometry.ts';
 import type { SimEvent, World } from '../../sim/index.ts';
 import { RARES_DATA } from '../../sim/data/rares.ts';
@@ -32,9 +33,9 @@ export class NatureLayer implements Layer {
   }
 
   private plant(): void {
-    const { map, towns } = this.world, n = map.size, pools = [...this.trees, ...this.rocks, ...Object.values(this.others)];
+    const { map, towns, landmarks } = this.world, n = map.size, pools = [...this.trees, ...this.rocks, ...Object.values(this.others)];
     for (const p of pools) p.begin();
-    const free = (x: number, z: number): boolean => towns.every(t => Math.hypot(t.x - x, t.z - z) > moundFoot(stepsOf(t)) + 5 && t.worksites.every(s => Math.hypot(s.x - x, s.z - z) > 9.5))
+    const free = (x: number, z: number): boolean => landmarks.every(l => Math.hypot(l.x - x, l.z - z) > SITE.radius + 6) && towns.every(t => Math.hypot(t.x - x, t.z - z) > moundFoot(stepsOf(t)) + 5 && t.worksites.every(s => Math.hypot(s.x - x, s.z - z) > 9.5))
       && this.open.every(o => Math.hypot(o.x - x, o.z - z) > o.r)
       && this.world.roads.every(r => { for (let i = 0; i + 3 < r.line.length; i += 2) if (toSegment(x, z, r.line, i) < 3.4) return false; return true; });
     for (let cz = 0; cz < n; cz++) for (let cx = 0; cx < n; cx++) {
@@ -52,7 +53,7 @@ export class NatureLayer implements Layer {
     for (const p of pools) p.end();
   }
 
-  events(events: readonly SimEvent[]): void { if (events.some(e => e.type === 'terrain-changed' || e.type === 'town-founded')) this.plant(); }
+  events(events: readonly SimEvent[]): void { if (events.some(e => e.type === 'terrain-changed' || e.type === 'town-founded' || e.type === 'landmark-started' || e.type === 'landmark-lost')) this.plant(); }
   update(view: View): void {
     // A new road clears the trees in its way, and so does a lookout. What nobody has seen leaves the woods as they are, or the gap would tell of it.
     const { map, lookouts, roads } = this.world, had = this.open.length;
