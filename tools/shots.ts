@@ -31,6 +31,28 @@ const SCENES: Record<string, Scene> = {
     while (t.age < to) { rich(); t.people = 90; set(['granary', 'barracks', 'kiln']); g.skip(1); g.send({ type: 'turn', townId: t.id, bury: [0, 1, 2] }); g.skip(410); }
     rich(); t.people = 110; set(['granary', 'market', 'barracks', 'kiln', 'well', 'shrine', 'stable', 'workshop', 'house', ...(to > 3 ? ['factory'] : []), ...(to > 4 ? ['airfield'] : [])]); g.skip(90); g.renderer.setZoom(165); },
   bell: g => { g.wanted = 3; SCENES.age(g); }, engine: g => { g.wanted = 4; SCENES.age(g); }, flight: g => { g.wanted = 5; SCENES.age(g); }, signal: g => { g.wanted = 6; SCENES.age(g); },
+  // Two armies of one age beside that capital, all of them shooting. `g.army` lists kind, gear, metres from the middle, and metres up or down the line.
+  war: g => { const age = g.wanted, w = g.world; SCENES.age(g); const [t, u] = w.towns, m = w.map, dir = 1; let cx = 0, cz = 0, most = -1;
+    // The widest meadow there is.
+    for (let z = 20; z < m.size - 20; z += 3) for (let x = 20; x < m.size - 20; x += 3) { let n = 0; for (let a = -14; a <= 14; a += 2) for (let b = -16; b <= 16; b += 2) if (m.ground[(z + a) * m.size + x + b] === 0) n++; if (n > most && w.towns.every((o: any) => Math.hypot(o.x - x * 4, o.z - z * 4) > 105)) { most = n; cx = x * 4; cz = z * 4; } }
+    const men: Record<string, number> = { riders: 12, siege: 12, planes: 6, ships: 16 }, wide: Record<string, number> = { spears: 7, archers: 10, riders: 4, siege: 3, planes: 3, ships: 2 }, line: [string, number, number, number][] = [];
+    for (const [i, z] of [-44, -26, -8, 10, 28].entries()) line.push([i % 2 ? 'spears' : 'archers', age, 21, z], ['spears', age, 34, z + 4]);
+    for (const z of [-34, -4, 26]) line.push(['siege', age, 54, z]);
+    for (const x of [22, 40]) line.push(['riders', age, x, 46]);
+    if (age > 4) line.push(['planes', age, 14, -12]);
+    w.players.forEach((p: any) => { p.goods.grain = 9000; });
+    for (const [o, side] of [[t, -1], [u, 1]] as [any, number][]) for (const [kind, gear, x, z] of line) { const n = men[kind] ?? 20; w.companies.push({ id: w.nextId++, owner: o.owner, kind, gear, name: 'x', homeId: o.id, standing: false, men: n, maxMen: n, wound: 0, nerve: 100, bread: 180, x: cx + side * dir * x, z: cz + z, fx: -side * dir, fz: 0, frontage: wide[kind], order: { type: 'hold' }, queue: [], path: [], state: kind === 'planes' ? 'fighting' : 'ready', timer: 0, charging: false, rank: 0, record: { fights: 0, felled: 0, since: 0 } }); }
+    // Everybody can see everything, and the shots are on their way when the picture is taken.
+    w.players[0].sight.fill(2); g.renderer.jump(cx, cz + 4); g.renderer.setZoom(150); for (let i = 0; i < 8; i++) g.draw(0.08);
+    const r = g.renderer, view = { world: w, me: 0, dt: 0, time: r.clock, blend: 1, selected: new Set(), hovered: null, marks: [], cutTown: null, burying: null, camera: r.camera, focus: r.focus, zoom: r.zoom };
+    const fire = (kinds: string[]) => r.events(w.companies.filter((c: any) => kinds.includes(c.kind)).map((c: any) => ({ type: 'volley', companyId: c.id, targetId: w.companies.filter((o: any) => o.owner !== c.owner && o.kind !== 'planes').sort((p: any, q: any) => Math.hypot(p.x - c.x, p.z - c.z) - Math.hypot(q.x - c.x, q.z - c.z))[0].id })), view);
+    fire(['siege', 'planes']); for (let i = 0; i < 9; i++) g.draw(0.08); view.time = r.clock; fire(['spears', 'archers', 'riders', 'siege'].filter(k => age > 3 || k !== 'spears')); for (let i = 0; i < 7; i++) g.draw(0.05); g.still = true; },
+  'war-bell': g => { g.wanted = 3; SCENES.war(g); }, 'war-engine': g => { g.wanted = 4; SCENES.war(g); }, 'war-flight': g => { g.wanted = 5; SCENES.war(g); }, 'war-signal': g => { g.wanted = 6; SCENES.war(g); },
+  // The busy coast of the Signal Age, on a map with a river by the capital.
+  coast: g => { g.wanted = 6; SCENES.age(g); const w = g.world, t = w.towns[0]; w.players[0].sight.fill(2);
+    const add = (kind: string, gear: number, n: number, x: number, z: number, fx: number, fz: number, state: string, wide: number) => w.companies.push({ id: w.nextId++, owner: 0, kind, gear, name: 'x', homeId: t.id, standing: false, men: n, maxMen: n, wound: 0, nerve: 100, bread: 180, x: t.x + x, z: t.z + z, fx, fz, frontage: wide, order: { type: 'hold' }, queue: [], path: [], state, timer: 0, charging: false, rank: 0, record: { fights: 0, felled: 0, since: 0 } });
+    add('riders', 6, 12, 20, 82, 1, 0, 'ready', 4); add('riders', 6, 12, 38, 82, 1, 0, 'ready', 4); add('spears', 6, 20, 66, 66, 1, 0, 'ready', 7); add('planes', 5, 6, 88, 12, 1, 0.3, 'marching', 3); add('planes', 5, 6, 0, 0, 1, 0, 'ready', 3); add('ships', 6, 16, 105, -44, 0.2, 1, 'ready', 2);
+    g.select([t.id]); g.renderer.jump(t.x + 32, t.z + 6); g.renderer.setZoom(215); },
   nation: g => { SCENES.bronze(g); const w = g.world, t = w.towns[0]; Object.assign(w.players[0].goods, { grain: 900, timber: 900, clay: 900, metal: 300 });
     g.skip(30); let made = 0; for (let i = 0; i < 60 && made < 2; i++) { const a = i * 0.7, body = { type: 'found-town', fromId: t.id, x: Math.round(t.x + Math.sin(a) * 125), z: Math.round(t.z + Math.cos(a) * 125) }; if (!g.why(body)) { g.send(body); g.skip(1); made++; } }
     for (const o of w.towns) if (o.owner === 0) o.people = Math.max(o.people, 30); g.skip(900); g.select([]); g.renderer.setZoom(330); },
@@ -50,8 +72,22 @@ const SCENES: Record<string, Scene> = {
     const line = w.carts.find((c: any) => c.roadId === null && c.owner === 0 && c.at < 60).line, x = line[line.length - 2], z = line[line.length - 1], dx = (x - t.x) / Math.hypot(x - t.x, z - t.z), dz = (z - t.z) / Math.hypot(x - t.x, z - t.z);
     for (const side of [-1, 1]) w.companies.push({ id: w.nextId++, owner: 1, kind: 'ships', gear: 1, name: 'x', homeId: foe.id, standing: false, men: 16, maxMen: 16, wound: 0, nerve: 100, bread: 200, breath: 100, rank: 0, kills: 0, x: x + dx * 32 - dz * side * 8, z: z + dz * 32 + dx * side * 8, fx: -dx, fz: -dz, frontage: 2, order: { type: 'hold' }, queue: [], path: [], state: 'ready', engaged: 0, since: 0, scouts: false });
     g.skip(120); g.select([]); g.renderer.jump(x, z); g.renderer.setZoom(190); },
+  // Scholars in three rooms at once, and the choice their work leads to.
+  study: g => { SCENES.cut(g); const w = g.world, t = w.towns[0]; t.people = 90; for (const [layer, slot] of [[0, 1], [1, 0], [1, 2]]) g.send({ type: 'study', townId: t.id, layer, slot }); g.skip(880); w.players[0].pendingIdeas = [{ townId: t.id, options: ['drill', 'muster'] }]; g.select([t.id]); g.cutTown = t.id; g.skip(1); },
+  // A landmark most of the way up, a finished one, and a rival's.
+  landmarks: g => { SCENES.cut(g); g.cutTown = null; const w = g.world, t = w.towns[0]; t.people = 90; g.skip(1);
+    const spots: { x: number; z: number }[] = []; for (let i = 0; i < 400 && spots.length < 3; i++) { const a = 0.2 + i * 2.4, r = 58 + (i % 14) * 5, at = { x: Math.round(t.x + Math.sin(a) * r), z: Math.round(t.z + Math.cos(a) * r) }; Object.assign(w.players[0].goods, { grain: 5000, timber: 5000, clay: 5000, metal: 5000 });
+      if (!g.why({ type: 'build-landmark', townId: t.id, kind: ['stair-of-days', 'open-stage', 'mile-stones'][spots.length], ...at })) { g.send({ type: 'build-landmark', townId: t.id, kind: ['stair-of-days', 'open-stage', 'mile-stones'][spots.length], ...at }); g.skip(1); if (spots.length < 2) w.landmarks.at(-1).progress = 1; spots.push(at); } }
+    const last = w.landmarks.at(-1); last.kind = 'hall-of-tides'; last.progress = 0.84; g.select([]); g.renderer.jump((last.x * 2 + t.x) / 3, (last.z * 2 + t.z) / 3 + 6); g.renderer.setZoom(170); },
+  // Where a landmark can go, and one that enemies burn.
+  placing: g => { SCENES.cut(g); g.cutTown = null; const w = g.world, t = w.towns[0]; Object.assign(w.players[0].goods, { grain: 5000, timber: 5000, clay: 5000, metal: 5000 }); g.skip(1); g.select([t.id]); g.menu = 'landmark'; g.draw(0); document.querySelector<HTMLElement>('[data-act=landmark-open-stage]')!.click(); g.renderer.setZoom(400); },
+  burning: g => { SCENES.landmarks(g); const w = g.world, l = w.landmarks.at(-1); l.progress = 0.6; l.health *= 0.55;
+    for (const dx of [-7, 7]) w.companies.push({ id: w.nextId++, owner: 1, kind: 'spears', gear: 1, name: 'Raiders', homeId: w.towns[1].id, standing: false, men: 20, maxMen: 20, wound: 0, nerve: 100, bread: 170, x: l.x + dx, z: l.z + 18, fx: 0, fz: -1, frontage: 7, order: { type: 'hold' }, queue: [], path: [], state: 'ready', timer: 0, charging: false, rank: 0, record: { fights: 0, felled: 0, since: 0 } });
+    g.skip(3); g.renderer.setZoom(130); },
 };
 
+/** Scenes on other land than the usual. */
+const SEEDS: Record<string, number> = { coast: 9 };
 const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(SCENES);
 mkdirSync('shots', { recursive: true });
 const server = await preview({ preview: { port: 4179, host: '127.0.0.1' }, logLevel: 'error' });
@@ -69,21 +105,21 @@ const take = async (name: string): Promise<void> => {
   await page.goto('http://127.0.0.1:4179/', { timeout: 90_000 });
   await page.waitForFunction(() => (window as any).oldground?.session);
   await page.evaluate(() => document.fonts.ready);
-  await page.evaluate(({ code, table, title }) => {
+  await page.evaluate(({ code, table, title, seed }) => {
     const o = (window as any).oldground;
-    if (!title) { if (/^(oru|veyle)/.test(code)) o.play({ map: 'two-rivers', difficulty: 'easy', rivals: 1, people: /^oru/.test(code) ? 'oru' : 'veyle' }, 3); else o.play(7); document.querySelector('.help')?.remove(); }
+    if (!title) { if (/^(oru|veyle)/.test(code)) o.play({ map: 'two-rivers', difficulty: 'easy', rivals: 1, people: /^oru/.test(code) ? 'oru' : 'veyle' }, 3); else o.play(seed); document.querySelector('.help')?.remove(); }
     const g = o.session; g.paused = true;
     const SCENES: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(table)) SCENES[k] = new Function('SCENES', `return (${v})`)(SCENES);
     (SCENES[code] as (g: unknown) => void)(g);
     // A few frames so models are built and the camera arrives.
-    for (let i = 0; i < 14; i++) g.draw(0.08);
+    if (!g.still) for (let i = 0; i < 14; i++) g.draw(0.08);
     g.draw(0);
     // Drawing on and on would keep the camera waiting on a slow machine.
     g.stop();
     // Without a graphics card, drawing on would leave no time to take the picture.
     g.stop();
-  }, { code: name, title: name === 'title', table: Object.fromEntries(Object.entries(SCENES).map(([k, v]) => [k, v.toString()])) });
+  }, { code: name, title: name === 'title', seed: SEEDS[name] ?? 7, table: Object.fromEntries(Object.entries(SCENES).map(([k, v]) => [k, v.toString()])) });
   await page.screenshot({ path: `shots/${name}.png`, timeout: 90_000 });
   const s = await page.evaluate(() => (window as any).oldground.session.renderer.stats());
   console.log(`shots/${name}.png`, s);

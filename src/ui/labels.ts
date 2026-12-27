@@ -2,7 +2,7 @@
 import { cellOf, findTown, plotPosition, WALL_RADIUS } from '../sim/geometry.ts';
 import { groundAt } from '../render/ground.ts';
 import { AGES } from '../sim/data/ages.ts';
-import { GIFTS } from '../sim/data/buildings.ts';
+import { SITE } from '../sim/data/landmarks.ts';
 import { isCutOff } from '../sim/systems/economy.ts';
 import { roadLoad } from '../sim/systems/roads.ts';
 import { findRuin } from '../sim/systems/ruins.ts';
@@ -12,17 +12,23 @@ import { turned } from '../sim/town.ts';
 import { canSee, knownTowns, knowsFind, sightAt } from '../sim/view.ts';
 import type { Company } from '../sim/index.ts';
 import { cutReached, roomHeight, roomPosition } from '../render/layers/cutaway.ts';
+import { topOf } from '../render/models/landmarks.ts';
 import { el } from './dom.ts';
 import { stops } from './orders.ts';
 import type { Game, Panel } from './panel.ts';
 import { middle, pinTo } from './pins.ts';
 import { kindName } from './actions.ts';
+import { landmarkLabel } from './landmarks.ts';
 import { workName } from './plans.ts';
 import { seaTags } from './sea.ts';
+import { roomLabel } from './study.ts';
 
 const SIDES = ['South', 'South-east', 'East', 'North-east', 'North', 'North-west', 'West', 'South-west'];
 /** Companies this near each other in the same trouble share one tag. Metres at a zoom of 150. */
 const TOGETHER = 28;
+/** Below this zoom every landmark on screen has its name, and beyond it only one in the middle. */
+const NEAR = 210;
+const nearTo = (a: { x: number; z: number }, b: { x: number; z: number }): boolean => Math.hypot(a.x - b.x, a.z - b.z) < SITE.radius * 3;
 
 export class LabelPanel implements Panel {
   readonly root = el('div', 'tags');
@@ -33,7 +39,7 @@ export class LabelPanel implements Panel {
     const pin = (key: string, text: string, x: number, y: number, z: number, cls = ''): void => { pinTo(this.root, this.tags, used, game, key, text, x, y, z, cls); };
     if (game.cutTown !== null) {
       const t = findTown(world, game.cutTown);
-      if (t && cutReached(t)) t.layers.forEach((l, i) => l.buried.forEach((b, s) => { const p = roomPosition(t, i, s); pin(`room${i}.${s}`, b.broken ? `${GIFTS[b.kind].name}, lost` : GIFTS[b.kind].name, p.x, p.y + roomHeight(t, i) + 0.35, p.z, `room ${b.broken ? 'red' : 'dark'}`); }));
+      if (t && cutReached(t)) t.layers.forEach((l, i) => l.buried.forEach((b, s) => { const p = roomPosition(t, i, s); const { text, cls } = roomLabel(t, i, s, b); pin(`room${i}.${s}`, text, p.x, p.y + roomHeight(t, i) + 0.35, p.z, `room ${cls}`); }));
     } else {
       for (const t of knownTowns(world, me)) {
         const rival = !ally(t.owner), y = groundAt(world.map, t.x, t.z) + [8, 13, 13, 28, 18, 34, 40][t.age], seen = canSee(world, me, t);
@@ -58,6 +64,11 @@ export class LabelPanel implements Panel {
       seaTags(game, pin);
       for (const d of world.depots) if (canSee(world, me, d)) pin(`d${d.id}`, d.progress < 1 ? `Camp, ${Math.round(d.progress * 100)}%` : d.owner === me ? `Your camp, ${Math.floor(d.grain)} grain` : 'Enemy camp', d.x, groundAt(world.map, d.x, d.z) + 6, d.z, ally(d.owner) ? '' : 'red');
 
+      // Everybody follows a landmark while it rises. One that stands is named when you come close.
+      for (const l of world.landmarks) {
+        const { text, trouble } = landmarkLabel(world, l), friend = ally(l.owner);
+        if (l.progress < 1 || trouble || renderer.zoom < NEAR || nearTo(renderer.focus, l)) pin(`l${l.id}`, text, l.x, groundAt(world.map, l.x, l.z) + Math.max(6, topOf(l.kind) * Math.min(1, l.progress + 0.12)) + 2, l.z, friend ? (trouble ? 'red' : 'dark') : trouble ? 'dark' : 'red');
+      }
       for (const f of world.map.finds ?? []) {
         const known = knowsFind(world, me, f), watched = known && f.claim !== null && (ally(f.claim.by) || sightAt(world, me, f.x, f.z) === 2), what = !known ? 'Smoke' : f.kind === 'family' ? `A family of ${f.amount}` : `${f.amount} ${f.kind}`;
         pin(`f${f.id}`, watched && f.claim ? `${what}, ${Math.round((f.claim.ticks / CLAIM_TICKS) * 100)}%` : what, f.x, groundAt(world.map, f.x, f.z) + 7, f.z, watched && f.claim && !ally(f.claim.by) ? 'red' : '');

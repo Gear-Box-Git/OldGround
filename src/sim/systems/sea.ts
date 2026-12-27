@@ -11,7 +11,7 @@ import { findWater } from '../path.ts';
 import { addRoad } from '../spawn.ts';
 import { GOODS, type BuriedBuilding, type Cart, type Company, type Goods, type PlayerId, type Ruin, type Town, type World } from '../types.ts';
 import { knowsRuin } from '../view.ts';
-import { isShip, piersOf, quaysOf, watersOf, waysOf, type Quay } from '../water.ts';
+import { bodyAt, isShip, piersOf, quaysOf, watersOf, waysOf, type Quay } from '../water.ts';
 import { every, lacks, newId, noGoods, pay, priced, type SimContext, type System } from './system.ts';
 import { owned } from './towns.ts';
 
@@ -30,8 +30,10 @@ const portProblem = (world: World, t: Town): string | null =>
 // ---------------------------------------------------------------- gifts out of ruins
 
 /** Bought gifts that lie in the capital or are on their way. Each makes the next one dearer. */
-const bought = (world: World, player: PlayerId): number =>
-  (capitalOf(world, player)?.layers.reduce((n, l) => n + Math.max(0, l.buried.length - 3), 0) ?? 0) + world.carts.filter(c => c.cargo === 'gift' && c.owner === player).length;
+export const bought = (world: World, player: PlayerId): number => (capitalOf(world, player)?.layers.reduce((n, l) => n + l.buried.filter(b => b.bought).length, 0) ?? 0) + coming(world, player);
+const coming = (world: World, player: PlayerId): number => world.carts.filter(c => c.cargo === 'gift' && c.owner === player).length;
+/** How many more gifts could lie under a town. */
+const roomIn = (town: Town): number => town.layers.reduce((n, l) => n + Math.max(0, SEA.gift.layer - l.buried.filter(b => !b.broken).length), 0);
 export function giftCost(world: World, player: PlayerId): Partial<Goods> { return priced(SEA.gift.cost, 1 + SEA.gift.more * bought(world, player)); }
 export const canBuyGifts = (world: World, player: PlayerId): boolean => world.config.peoples === true && PEOPLES[world.players[player].people].buysGifts === true;
 /** Where the next gift goes: the layer with the most room, the older one first. */
@@ -48,15 +50,20 @@ export function saleProblem(world: World, player: PlayerId, ruin: Ruin): string 
   const port = portProblem(world, home);
   if (port) return port;
   if (home.layers.length === 0) return 'It has to lie under your capital, which has no buried layer yet';
-  if (layerFor(home) < 0) return 'There is no room for more gifts under your capital';
+  if (roomIn(home) <= coming(world, player)) return 'There is no room for more gifts under your capital';
   if (world.companies.some(c => !c.scouts && c.state !== 'broken' && c.state !== 'mustering' && dist(c.x, c.z, ruin.x, ruin.z) < SEA.gift.guarded && !atPeace(world, c.owner, player))) return 'Nobody digs there with enemy soldiers so near';
   return null;
 }
 
 /** Puts a gift that has come ashore under the town. A broken room is cleared for it before a new one is dug. */
-function land(ctx: SimContext, town: Town, gift: BuriedBuilding): void {
+function land(world: World, ctx: SimContext, town: Town, gift: BuriedBuilding): void {
   const layer = layerFor(town);
-  if (layer < 0) return;
+  // Something else has taken its place since. Whoever paid for it is not the poorer.
+  if (layer < 0) {
+    for (const g of GOODS) world.players[town.owner].goods[g] += (SEA.gift.cost as Partial<Goods>)[g] ?? 0;
+    ctx.events.push({ type: 'rejected', player: town.owner, command: 'buy-gift', reason: 'No room is left for the gift. You have its price back' });
+    return;
+  }
   const { buried } = town.layers[layer], hole = buried.findIndex(b => b.broken), slot = hole < 0 ? buried.length : hole;
   buried[slot] = gift;
   ctx.events.push({ type: 'gift-landed', townId: town.id, layer, slot });
@@ -114,13 +121,15 @@ function watch(world: World, ctx: SimContext, t: Town): void {
   const quays = quaysOf(world.map, t), side = world.players.map(() => 0);
   let friends = 0, by = -1;
   if (quays.length && piersOf(world.map, t).length) for (const c of world.companies) {
-    if (!atWar(c) || !quays.some(q => dist(q.x, q.z, c.x, c.z) < SEA.blockade.reach)) continue;
+    if (!atWar(c) || !quays.some(q => dist(q.x, q.z, c.x, c.z) < SEA.blockade.reach && q.body === bodyAt(world.map, c.x, c.z))) continue;
     const weight = c.men * unitOf(c).health;
     if (allied(world, c.owner, t.owner)) friends += weight; else if (!atPeace(world, c.owner, t.owner)) side[c.owner] += weight;
   }
   const enemies = side.reduce((a, b) => a + b, 0);
   if (enemies > friends) by = side.indexOf(Math.max(...side));
   const was = isShut(t), had = t.blockade;
+  // Without a dock there is no port to shut or to open.
+  if (!piersOf(world.map, t).length) { delete t.blockade; return; }
   if (by >= 0) t.blockade = { by, ticks: Math.min(BLOCKADE_TICKS * 2, (had?.ticks ?? 0) + TICKS_PER_SECOND) };
   else if (had && (had.ticks -= TICKS_PER_SECOND) <= 0) delete t.blockade;
   if (isShut(t) !== was) ctx.events.push({ type: 'blockade', townId: t.id, by: (t.blockade ?? had)!.by, shut: !was });
@@ -179,7 +188,7 @@ export const sea: System = {
         line.unshift(ruin.x, ruin.z);
         const load = noGoods(), cart = ship(world, c.player, 'gift', load, home, line);
         for (const g of GOODS) load[g] = SEA.gift.worth;
-        cart.gift = { kind: room.kind, broken: false, studied: room.studied };
+        cart.gift = { kind: room.kind, broken: false, studied: false, bought: true };
         room.broken = true;
         world.carts.push(cart);
         ctx.events.push({ type: 'gift-bought', ruinId: ruin.id, by: c.player, cartId: cart.id });
@@ -196,11 +205,21 @@ export const sea: System = {
     let gone = false;
     for (const c of world.carts) if (c.cargo === 'gift' && c.at >= lineLength(c.line)) {
       const town = findTown(world, c.toId);
-      if (town?.owner === c.owner && c.gift) land(ctx, town, c.gift);
+      if (town?.owner === c.owner && c.gift) land(world, ctx, town, c.gift);
       c.health = 0; gone = true;
     }
     if (gone) world.carts = world.carts.filter(c => c.health > 0);
   },
   // Whoever takes a town takes the war out of its harbour, until their enemies come back.
-  onCapture(_world, _ctx, t) { delete t.blockade; },
+  onCapture(_world, _ctx, t) { delete t.blockade; for (const l of t.layers) for (const b of l.buried) delete b.bought; },
+  // The mound has grown over the old shore, so the piers have moved, and the sea roads with them.
+  onTurned(world, ctx, t) {
+    for (const r of world.roads.filter(r => r.way === 'sea' && (r.a === t.id || r.b === t.id))) {
+      const [a, b] = [r.a, r.b].map(id => { const o = findTown(world, id); return o && quaysOf(world.map, o)[0]; }), line = a && b ? findWater(world, ctx, a.x, a.z, b.x, b.z) : null, old = r.length;
+      if (!line) { world.roads = world.roads.filter(o => o !== r); continue; }
+      line.unshift(a!.x, a!.z);
+      r.line = line; r.length = lineLength(line);
+      for (const c of world.carts) if (c.roadId === r.id) { c.line = line; c.at *= r.length / (old || 1); }
+    }
+  },
 };

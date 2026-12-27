@@ -2,6 +2,7 @@
 import { AGES } from '../sim/data/ages.ts';
 import { BALANCE } from '../sim/data/balance.ts';
 import { BUILDINGS } from '../sim/data/buildings.ts';
+import { WAYS } from '../sim/data/ways.ts';
 import { unitAt } from '../sim/data/units.ts';
 import { dist } from '../sim/core/dmath.ts';
 import { hash2 } from '../sim/core/rng.ts';
@@ -25,7 +26,8 @@ interface Want { cost: Partial<Goods>; body: CommandBody }
 
 export function runNation(m: Mind): void {
   const { world, player, mine, capital, level } = m;
-  const { purse } = m, used = new Set<string>();
+  const purse = { ...world.players[player].goods }, used = new Set<string>();
+  for (const g of GOODS) purse[g] = Math.max(0, purse[g] - m.spent[g]);
   /** Buys it, or puts its price aside so that nothing less important eats it. */
   const buy = (w: Want | null, keep = true): boolean => {
     if (!w) return false;
@@ -62,7 +64,7 @@ export function runNation(m: Mind): void {
   };
   if (world.tick > 1200 && mine.length < level.grows) settle();
   // A full road is work thrown away.
-  const widen = (): void => { for (const r of world.roads) if (r.owner === player && r.laneProgress < 0 && r.lanes < 3 && roadLoad(world, r) >= 1) buy({ cost: laneCost(world, r), body: { type: 'add-lane', roadId: r.id } }, level.grows > 2); };
+  const widen = (): void => { for (const r of world.roads) if (r.owner === player && r.laneProgress < 0 && r.lanes < WAYS[r.way].maxLanes && roadLoad(world, r) >= 1) buy({ cost: laneCost(world, r), body: { type: 'add-lane', roadId: r.id } }, level.grows > 2); };
   if (capital && capital.age > 0) widen();
   if (capital && active.includes(capital)) {
     const early = m.who.warFirst && capital.age >= 1;
@@ -72,7 +74,7 @@ export function runNation(m: Mind): void {
     if (level.grows < 3 || capital.age > 0 || mine.length > 1) recruit(m, active, buy, capital.age === 0 ? 0.35 : 1);
   }
   if (capital) {
-    for (const t of active) if (!t.capital && !world.roads.some(r => r.a === t.id && r.b === capital.id)) buy({ cost: BALANCE.roads.newRoadCost, body: { type: 'build-road', fromId: t.id, toId: capital.id } });
+    for (const t of active) if (!t.capital && !world.roads.some(r => r.a === t.id && r.b === capital.id && r.way !== 'sea')) buy({ cost: BALANCE.roads.newRoadCost, body: { type: 'build-road', fromId: t.id, toId: capital.id } });
     if (capital.age >= 1) settle(); else widen();
   }
   for (const t of active) if (!t.capital) turn(m, t, buy);

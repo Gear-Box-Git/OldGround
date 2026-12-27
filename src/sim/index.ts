@@ -4,7 +4,7 @@ import { makeRng } from './core/rng.ts';
 import { BALANCE } from './data/balance.ts';
 import { BUILDINGS } from './data/buildings.ts';
 import { PEOPLES } from './data/peoples.ts';
-import { HOMES } from './mapgen/homes.ts';
+import { shapeHomes } from './mapgen/homes.ts';
 import { generateLand } from './mapgen/index.ts';
 import { addCompany, addScouts, addTown, fullWalls } from './spawn.ts';
 import { assignWorkers } from './systems/economy.ts';
@@ -31,7 +31,7 @@ export function createWorld(config: MatchConfig): World {
     rares: RARES.filter(r => (r === 'oil' ? config.maxAge >= 4 : r !== 'amber' || new Set(config.players.map(p => p.team)).size > 2)),
   });
   world.map = map; world.ruins = ruins;
-  if (config.peoples) config.players.forEach((p, i) => HOMES[p.people]?.(map, map.starts[i], config.seed, ruins));
+  if (config.peoples) shapeHomes(map, config.players.map(p => p.people), config.seed, ruins, () => world.nextId++);
   const cells = world.map.size * world.map.size;
   world.land = new Uint8Array(cells);
   world.players = config.players.map(({ setup, ...p }, id) => ({

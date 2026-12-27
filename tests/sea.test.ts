@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { SEA } from '../src/sim/data/sea.ts';
 import { dist } from '../src/sim/core/dmath.ts';
-import { cellOf, PLOTS, plotPosition } from '../src/sim/geometry.ts';
+import { cellOf, PLOTS, plotPosition, shapeMound } from '../src/sim/geometry.ts';
 import { checkCommand, createWorld, hashWorld, loadWorld, makeContext, saveWorld, step, type MapKind } from '../src/sim/index.ts';
 import { addCompany, addTown } from '../src/sim/spawn.ts';
 import { findPath } from '../src/sim/path.ts';
 import { giftCost, isShut, layerFor } from '../src/sim/systems/sea.ts';
 import { Ground, type Company, type PeopleKind, type Town, type World } from '../src/sim/types.ts';
-import { afloat, bodyAt, nearestWater, quaysOf, sails } from '../src/sim/water.ts';
+import { afloat, bodyAt, nearestWater, quaysOf, sails, watersOf } from '../src/sim/water.ts';
 import { Match, quickMatch } from '../src/app/match.ts';
 import type { SimEvent } from '../src/sim/index.ts';
 import type { Game } from '../src/ui/panel.ts';
@@ -273,5 +273,75 @@ describe('buttons for the sea', () => {
     const far = addTown(b.world, 1, q.x - q.dx * 60 + 90, q.z - q.dz * 60, false, 20), label = (o: Town): boolean => seaOffers(game(b), { type: 'town', town: o }).some(x => x.id === 'open-sea-road');
     expect(label(t)).toBe(false);
     expect(label(far)).toBe(quaysOf(b.world.map, far)[0]?.body === q.body);
+  });
+});
+
+describe('what the review of the sea found', () => {
+  it('ports lie on open water with any number of players, and stay there as mounds grow', () => {
+    for (const map of ['two-rivers', 'broken-ridge', 'seven-ruins'] as MapKind[]) for (const n of [2, 4, 6, 8]) for (let seed = 1; seed <= 9; seed += n > 4 ? 4 : 2) {
+      const w = createWorld({ seed, map, maxAge: 2, scouts: true, peoples: true, players: Array.from({ length: n }, (_, i) => ({ name: `P${i}`, people: i % 2 ? 'veyle' as const : 'oru' as const, team: i, controller: 'human' as const, difficulty: 'fair' as const })) });
+      for (let layers = 0; layers < 3; layers++) {
+        if (layers) { for (const t of w.towns) shapeMound(w.map, t.x, t.z, t.baseHeight, layers); w.map.version++; }
+        const waters = watersOf(w.map), sea = waters.size.indexOf(Math.max(...waters.size));
+        for (const t of w.towns) {
+          const name = `${map} ${n} ${seed} ${t.name} ${layers}`;
+          expect(quaysOf(w.map, t)[0]?.body, name).toBe(sea);
+          for (const q of quaysOf(w.map, t)) for (const r of t.rafts ?? []) expect(dist(q.x, q.z, r.x, r.z), name).toBeGreaterThanOrEqual(SEA.quayGap);
+          if (!layers) for (const good of ['clay', 'metal'] as const) expect(t.worksites.some(s => s.good === good), `${name} ${good}`).toBe(true);
+        }
+      }
+    }
+  }, 60_000);
+
+  /** Veyle with one layer below and two full ruins that they can see. */
+  const shop = (): Bench => {
+    const b = shores().rich(1), t = b.world.towns[1];
+    t.layers = [structuredClone(LAYER)];
+    b.world.ruins = [0, 1].map(i => ({ id: 900 + i, name: `Hill ${i}`, was: null, x: t.x, z: t.z + 90 + i, baseHeight: 0, layers: [structuredClone(LAYER)] }));
+    b.world.players[1].sight.fill(2);
+    return b;
+  };
+  it('nobody can pay for a gift that has no room to lie in', () => {
+    const b = shop(), said: string[] = [];
+    for (let i = 0; i < 6; i++) for (const e of b.run(1, { type: 'buy-gift', player: 1, ruinId: 900 + Math.floor(i / 3), layer: 0, slot: i % 3 })) if (e.type === 'rejected') said.push(e.reason);
+    expect(b.world.carts.filter(c => c.cargo === 'gift').length).toBe(3);
+    expect(said).toEqual(Array(3).fill('There is no room for more gifts under your capital'));
+  });
+  it('only bought gifts make the next one dearer, and they do so in a broken room as well', () => {
+    const b = shop(), [layer] = b.world.towns[1].layers, first = giftCost(b.world, 1);
+    layer.buried.push({ kind: 'well', broken: false, studied: false });
+    expect(giftCost(b.world, 1)).toEqual(first);
+    layer.buried[0] = { kind: 'kiln', broken: false, studied: false, bought: true };
+    expect(giftCost(b.world, 1).timber).toBe(SEA.gift.cost.timber * 1.5);
+  });
+  it('a ship stays a ship when its road is given up', () => {
+    const b = shores(), t = b.world.towns[1], q = quaysOf(b.world.map, t)[0], line = [q.x + q.dx * 60, q.z + q.dz * 60, q.x, q.z].map((v, i) => (i < 2 ? Math.max(6, v) : v));
+    b.world.carts = [{ id: 950, owner: 1, cargo: 'goods', load: { grain: 0, timber: 10, clay: 0, metal: 0 }, roadId: 12345, toId: t.id, line, at: 0, health: 80, x: line[0], z: line[1] }];
+    before(b.world, fleet(b, b.world.towns[0]), t, 30);
+    const lost = b.run(80).find(e => e.type === 'cart-lost');
+    expect(lost).toMatchObject({ owner: 1, ship: true });
+  });
+  it('a sea road follows its piers after a Turning', () => {
+    const b = shores().rich(1), w = b.world, t = w.towns[1], q = quaysOf(w.map, t)[0];
+    t.age = 1; t.people = 60; t.plots = t.plots.map((_, i) => (i < 3 ? { kind: 'well', progress: 1, health: 300 } : i === 3 ? { kind: 'dock', progress: 1, health: 350 } : null));
+    w.roads = [{ id: 951, owner: 1, way: 'sea', a: t.id, b: t.id, line: [q.x, q.z, q.x, q.z], length: 1, lanes: 1, laneProgress: -1, laneFreeAt: [0], cutUntil: 0 }];
+    b.run(1, { type: 'turn', player: 1, townId: t.id, bury: [0, 1, 2] }); b.run(420);
+    expect(t.age).toBe(2);
+    const now = quaysOf(w.map, t)[0];
+    expect(w.roads.filter(r => r.id === 951).every(r => r.line[0] === now.x && r.line[1] === now.z)).toBe(true);
+  });
+  it('a dock pulled down under blockade is no news of a port that opens', () => {
+    const b = shores(), t = b.world.towns[1];
+    before(b.world, fleet(b, b.world.towns[0], 2), t);
+    b.run(80); expect(isShut(t)).toBe(true);
+    t.plots = t.plots.map(p => (p?.kind === 'dock' ? null : p));
+    expect(b.run(60).filter(e => e.type === 'blockade')).toEqual([]);
+    expect(t.blockade).toBeUndefined();
+  });
+  it('a beaten boat without a harbour is lost', () => {
+    const b = shores(), [oru] = b.world.towns, [boat] = fleet(b, oru);
+    oru.owner = 1; boat.state = 'broken'; boat.order = { type: 'home' }; boat.nerve = 0;
+    b.run(5);
+    expect(b.world.companies).not.toContain(boat);
   });
 });

@@ -65,20 +65,23 @@ export const bodyAt = (map: MapState, x: number, z: number): number => watersOf(
 
 /**
  * Where the docks of a town have their piers, the first one nearest to it. Empty when
- * the water is too far away, or is only a pond.
+ * the water is too far away, or is only a pond. Where more than one water is in reach,
+ * the widest has them, for the others may lead nowhere. They keep clear of its rafts.
  */
-export function quaysOf(map: MapState, town: { x: number; z: number }): readonly Quay[] {
-  const waters = watersOf(map), key = `${town.x},${town.z}`, had = waters.quays.get(key);
+export function quaysOf(map: MapState, town: { x: number; z: number; rafts?: readonly { x: number; z: number }[] }): readonly Quay[] {
+  const waters = watersOf(map), key = `${town.x},${town.z}${town.rafts ? '~' : ''}`, had = waters.quays.get(key);
   if (had) return had;
   const n = map.size, r = SEA.quayReach, near: { c: number; d: number }[] = [], out: Quay[] = [];
   for (let z = Math.max(1, Math.floor((town.z - r) / CELL)); z <= Math.min(n - 2, (town.z + r) / CELL); z++) for (let x = Math.max(1, Math.floor((town.x - r) / CELL)); x <= Math.min(n - 2, (town.x + r) / CELL); x++) {
     const c = z * n + x, d = dist(cellX(map, c), cellZ(map, c), town.x, town.z);
     if (d < r && d > TOWN_RADIUS + 6 && map.ground[c] === Ground.Water && waters.cost[c] > 0 && waters.size[waters.body[c]] >= SEA.pond) near.push({ c, d });
   }
+  let widest = 0;
+  for (const { c } of near) if (waters.size[waters.body[c]] > waters.size[widest]) widest = waters.body[c];
   near.sort((a, b) => a.d - b.d || a.c - b.c);
   for (const { c, d } of near) {
     const x = cellX(map, c), z = cellZ(map, c), body = waters.body[c];
-    if (out.length && (out[0].body !== body || out.some(q => dist(q.x, q.z, x, z) < SEA.quayGap))) continue;
+    if (body !== widest || out.some(q => dist(q.x, q.z, x, z) < SEA.quayGap) || town.rafts?.some(r => dist(r.x, r.z, x, z) < SEA.quayGap)) continue;
     out.push({ x, z, dx: (x - town.x) / d, dz: (z - town.z) / d, body });
     if (out.length === SEA.quays) break;
   }
@@ -156,7 +159,9 @@ export const onRaft = (plot: number): boolean => plot >= PLOTS;
 
 /** A ship rather than a cart: on a sea road, or a merchant or a bought gift that has reached the water. */
 export function afloat(world: World, cart: Cart): boolean {
-  if (cart.roadId !== null) return world.roads.find(r => r.id === cart.roadId)?.way === 'sea';
+  const road = cart.roadId === null ? undefined : world.roads.find(r => r.id === cart.roadId);
+  // Under way when its road was given up, it is still what it was.
+  if (road) return road.way === 'sea';
   return (cart.cargo === 'gift' || cart.cargo === 'goods') && inside(world.map, cart.x, cart.z) && sails(world.map, cart.x, cart.z);
 }
 

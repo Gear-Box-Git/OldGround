@@ -12,7 +12,7 @@ import { allied, inside, PLOTS } from '../sim/geometry.ts';
 import type { CommandBody } from '../sim/commands.ts';
 import { musterCost } from '../sim/systems/combat.ts';
 import { roadLoad } from '../sim/systems/roads.ts';
-import { canBuyGifts, giftCost, isShut, portOpen, saleProblem } from '../sim/systems/sea.ts';
+import { bought, canBuyGifts, giftCost, isShut, portOpen, saleProblem } from '../sim/systems/sea.ts';
 import { buildCost } from '../sim/systems/towns.ts';
 import { GOODS, type Company, type Goods, type Town } from '../sim/types.ts';
 import { knowsRuin, readsRuin, visibleCompanies } from '../sim/view.ts';
@@ -38,8 +38,8 @@ export function runSea(m: Mind): void {
 
 /** Buys it out of what is left in this thought. `spare` is how many times its price must be there. */
 function buy(m: Mind, cost: Partial<Goods>, body: CommandBody, spare = 1): boolean {
-  if (GOODS.some(g => m.purse[g] < (cost[g] ?? 0) * spare) || !m.say(body)) return false;
-  for (const g of GOODS) m.purse[g] -= cost[g] ?? 0;
+  if (GOODS.some(g => m.world.players[m.player].goods[g] - m.spent[g] < (cost[g] ?? 0) * spare) || !m.say(body)) return false;
+  for (const g of GOODS) m.spent[g] += cost[g] ?? 0;
   return true;
 }
 /** One dock at a time, on the mound and as far as can be from where the nation builds next. */
@@ -70,8 +70,8 @@ function trade(m: Mind, home: Town): void {
 
 /** The gift it likes best among those it can read, or else one by lot. */
 function gifts(m: Mind, home: Town): void {
-  const { world, player } = m, extra = home.layers.reduce((n, l) => n + Math.max(0, l.buried.length - 3), 0) + world.carts.filter(c => c.owner === player && c.cargo === 'gift').length;
-  if (extra >= m.level.bargains) return;
+  const { world, player } = m;
+  if (bought(world, player) >= m.level.bargains) return;
   let best: CommandBody | null = null, most = -Infinity;
   for (const r of world.ruins) {
     if (!knowsRuin(world, player, r) || saleProblem(world, player, r)) continue;

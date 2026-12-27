@@ -330,7 +330,7 @@ function reap(world: World, ctx: SimContext): void {
   let gone = false;
   for (const c of world.companies) {
     if (c.men <= 0) { gone = true; ctx.events.push({ type: 'destroyed', companyId: c.id, owner: c.owner, x: c.x, z: c.z }); continue; }
-    if (c.order.type !== 'home') continue;
+    if (c.order.type !== 'home' && !(c.state === 'broken' && isShip(c))) continue;
     if (isShip(c)) {
       const port = portFor(world, c), town = port && world.towns.find(t => t.owner === c.owner && !t.free && quaysOf(world.map, t).includes(port));
       if (town && dist(port.x, port.z, c.x, c.z) < 12) { town.people += c.men; c.men = 0; gone = true; }

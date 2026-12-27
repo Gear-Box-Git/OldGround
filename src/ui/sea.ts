@@ -8,7 +8,8 @@ import type { CommandBody, Road, SimEvent, Town, World } from '../sim/index.ts';
 import { roadCapacity } from '../sim/systems/roads.ts';
 import { canBuyGifts, giftCost, isShut, merchantLoad } from '../sim/systems/sea.ts';
 import { canSee, knownTowns, knowsRuin, readsRuin, sightAt } from '../sim/view.ts';
-import { isShip, piersOf, quaysOf, sails, waysOf, type Quay } from '../sim/water.ts';
+import { bodyAt, isShip, piersOf, quaysOf, sails, waysOf, type Quay } from '../sim/water.ts';
+import { groundAt } from '../render/ground.ts';
 import { price } from './actions.ts';
 import type { NewsPanel } from './news.ts';
 import type { Offer, Offers } from './offers.ts';
@@ -22,7 +23,7 @@ const homeOf = (world: World, player: number): Town | undefined => world.towns.f
 function portBefore(game: Game, at: Spot): Quay | null {
   const { world, me } = game;
   let best: Quay | null = null, bd: number = SEA.blockade.reach;
-  for (const t of knownTowns(world, me)) if (!allied(world, t.owner, me)) for (const q of quaysOf(world.map, t)) { const d = dist(q.x, q.z, at.x, at.z); if (d < bd) { bd = d; best = q; } }
+  for (const t of knownTowns(world, me)) if (!allied(world, t.owner, me)) if (piersOf(world.map, t).length) for (const q of quaysOf(world.map, t)) { const d = dist(q.x, q.z, at.x, at.z); if (d < bd && q.body === bodyAt(world.map, at.x, at.z)) { bd = d; best = q; } }
   return best;
 }
 
@@ -72,7 +73,7 @@ export function seaNews(news: NewsPanel, game: Game, e: SimEvent): void {
       const t = world.towns.find(t => t.id === e.townId); if (!t) break;
       const at = portOf(world, t);
       if (allied(world, t.owner, me)) news.say(game, e.shut ? `Enemy warships have shut the port of ${t.name}. Nothing goes in or out` : `The port of ${t.name} is open again`, { bad: e.shut, at });
-      else if (allied(world, e.by, me)) news.say(game, e.shut ? `You have shut the port of ${t.name}` : `Ships sail from ${t.name} again`, { at });
+      else if (allied(world, e.by, me)) news.say(game, e.shut ? `${e.by === me ? 'You have' : `${world.players[e.by].name} has`} shut the port of ${t.name}` : `Ships sail from ${t.name} again`, { at });
       break;
     }
     case 'raft-lost': {
@@ -83,7 +84,7 @@ export function seaNews(news: NewsPanel, game: Game, e: SimEvent): void {
     case 'gift-bought': {
       const c = world.carts.find(c => c.id === e.cartId), at = c && { x: c.x, z: c.z };
       if (e.by === me) news.say(game, 'The gift is dug out. It is on its way home', { at });
-      else if (at && canSee(world, me, { owner: e.by, ...at })) news.say(game, `${world.players[e.by].name} carries off a gift. Stop it before it is home`, { at });
+      else if (at && canSee(world, me, { owner: e.by, ...at })) news.say(game, `${world.players[e.by].name} carries off a gift${allied(world, e.by, me) ? '' : '. Stop it before it is home'}`, { at });
       break;
     }
     case 'gift-landed': {
@@ -95,8 +96,8 @@ export function seaNews(news: NewsPanel, game: Game, e: SimEvent): void {
 }
 
 /** What a cart that was lost had been, in words for one and for many. */
-export const lostGoods = (world: World, at: Spot): { one: string; many: (n: number) => string } =>
-  (sails(world.map, at.x, at.z) ? { one: 'Warships sank a trade ship of yours', many: n => `${n} of your trade ships were sunk` } : { one: 'A cart was lost on the road', many: n => `${n} carts were lost on the road` });
+export const lostGoods = (ship: boolean): { one: string; many: (n: number) => string } =>
+  (ship ? { one: 'Warships sank a trade ship of yours', many: n => `${n} of your trade ships were sunk` } : { one: 'A cart was lost on the road', many: n => `${n} carts were lost on the road` });
 
 /** Tags on ports that are shut and on bought gifts under way. */
 export function seaTags(game: Game, pin: (key: string, text: string, x: number, y: number, z: number, cls?: string) => void): void {
@@ -106,13 +107,15 @@ export function seaTags(game: Game, pin: (key: string, text: string, x: number, 
     if (t.blockade && piersOf(world.map, t).length && (ours || sightAt(world, me, portOf(world, t).x, portOf(world, t).z) === 2 || allied(world, t.blockade.by, me))) { const q = quaysOf(world.map, t)[0]; pin(`q${t.id}`, isShut(t) ? 'Port shut by warships' : 'Warships before the port', q.x, y + 7, q.z, ours ? 'red' : 'dark'); }
     if (ours) t.plots.forEach((b, i) => { if (!b || i < 12 || b.progress < 1 || b.health >= BUILDINGS[b.kind].health * 0.97) return; const p = plotPosition(t, i); pin(`b${t.id}.${i}`, `${BUILDINGS[b.kind].name} burning, ${Math.ceil((b.health / BUILDINGS[b.kind].health) * 100)}%`, p.x, y + 6, p.z, 'red'); });
   }
-  for (const c of world.carts) if (c.cargo === 'gift' && canSee(world, me, c)) pin(`k${c.id}`, c.owner === me ? `${c.gift ? GIFTS[c.gift.kind].name : 'A gift'}, on its way home` : 'A stolen gift', c.x, Math.max(y, 0) + 6, c.z, c.owner === me ? '' : 'red');
+  for (const c of world.carts) if (c.cargo === 'gift' && canSee(world, me, c)) pin(`k${c.id}`, c.owner === me ? `${c.gift ? GIFTS[c.gift.kind].name : 'A gift'}, on its way home` : allied(world, c.owner, me) ? 'An ally’s gift' : 'A gift for a rival', c.x, Math.max(y, groundAt(world.map, c.x, c.z)) + 6, c.z, allied(world, c.owner, me) ? '' : 'red');
 }
 
 /** What a sea road does now, for the bar at the bottom. */
 export function seaRoadText(world: World, r: Road): string {
   const from = world.towns.find(t => t.id === r.a), to = world.towns.find(t => t.id === r.b), shut = [from, to].find(t => t && isShut(t));
-  return shut ? `Enemy warships lie before ${shut.name}, so the ships wait. Drive them off with war boats` : `Its ships carry ${Math.round(roadCapacity(world, r))} goods a minute to ${to?.name ?? 'the capital'}. Only warships can stop them`;
+  const bare = [from, to].find(t => t && !piersOf(world.map, t).length), cut = Math.ceil((r.cutUntil - world.tick) / 10);
+  if (bare) return `No ship sails, because ${bare.name} has no dock any more`;
+  return shut ? `Enemy warships lie before ${shut.name}, so the ships wait. Drive them off with war boats` : cut > 0 ? `A ship was sunk here. The next one sails in ${cut} seconds` : `Its ships carry ${Math.round(roadCapacity(world, r))} goods a minute to ${to?.name ?? 'the capital'}. Only warships can stop them`;
 }
 /** What the merchants bring a town, or null when none call there. */
 export function merchantText(world: World, t: Town): string | null {

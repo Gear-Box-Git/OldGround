@@ -18,6 +18,8 @@ interface Spot { x: number; z: number }
 const BED = 0.6, CAUSEWAY = 5.4;
 /** Metres from the edge of the map to the shore, all the way round, and how far things on land keep from the edge then. */
 const SHORE = 26, INLAND = 44;
+/** A town works pits no further away than this. See `addWorksites` in spawn.ts. */
+const REACH = 80;
 
 /** Straight out from a start to the nearest edge of the map. */
 function seaward(map: MapState, s: Spot): Spot {
@@ -48,8 +50,8 @@ function coast(map: MapState, seed: number): void {
   });
 }
 
-/** Moves clay, metal and finds that lie in the water now to the nearest dry ground that people can walk to. */
-function toDryLand(map: MapState, start: Spot, clear: number, ruins: readonly Spot[]): void {
+/** Tells where on dry ground, in walking distance of a start, something can lie. */
+function dryLand(map: MapState, start: Spot, clear: number, ruins: readonly Spot[]): (x: number, z: number, self?: Spot) => boolean {
   const n = map.size, w = n + 1, H = map.height, width = mapWidth(map), reach = new Uint8Array(n * n), queue = [Math.floor(start.z / CELL) * n + Math.floor(start.x / CELL)];
   reach[queue[0]] = 1;
   for (let i = 0; i < queue.length; i++) {
@@ -61,14 +63,18 @@ function toDryLand(map: MapState, start: Spot, clear: number, ruins: readonly Sp
       reach[d] = 1; queue.push(d);
     }
   }
-  const things: Spot[] = [...map.deposits, ...map.finds ?? []];
-  const fits = (x: number, z: number, self: Spot): boolean => {
+  return (x, z, self) => {
+    const things: Spot[] = [...map.deposits, ...map.finds ?? []];
     if (Math.min(x, z) < INLAND || Math.max(x, z) > width - INLAND) return false;
     const c = Math.floor(z / CELL) * n + Math.floor(x / CELL);
     return reach[c] === 1 && (map.ground[c] === Ground.Grass || map.ground[c] === Ground.Forest || map.ground[c] === Ground.Rock)
       && map.starts.every(s => dist(s.x, s.z, x, z) > (s === start ? clear : 46)) && ruins.every(r => dist(r.x, r.z, x, z) > 50) && things.every(o => o === self || dist(o.x, o.z, x, z) > 18);
   };
-  for (const t of things) {
+}
+/** Moves clay, metal and finds that lie in the water now to the nearest dry ground that people can walk to. */
+function toDryLand(map: MapState, start: Spot, clear: number, ruins: readonly Spot[]): void {
+  const fits = dryLand(map, start, clear, ruins), width = mapWidth(map);
+  for (const t of [...map.deposits, ...map.finds ?? []]) {
     if (fits(t.x, t.z, t)) continue;
     let done = false;
     for (let r = 4; r < width && !done; r += 4) {
@@ -122,4 +128,22 @@ const veyle: ShapeHome = (map, s, seed, ruins) => {
 };
 
 /** Only in matches where each people plays in its own way. */
-export const HOMES: Partial<Record<PeopleKind, ShapeHome>> = { oru, veyle };
+const HOMES: Partial<Record<PeopleKind, ShapeHome>> = { oru, veyle };
+
+/** Shapes the land round every start for the people who will live there. */
+export function shapeHomes(map: MapState, peoples: readonly PeopleKind[], seed: number, ruins: readonly Spot[], takeId: () => number): void {
+  peoples.forEach((p, i) => HOMES[p]?.(map, map.starts[i], seed, ruins));
+  // Where one shore after another pushed the clay or the metal out of reach, the town gets a pit of its own.
+  peoples.forEach((p, i) => {
+    const start = map.starts[i];
+    if (!HOMES[p]) return;
+    for (const good of ['clay', 'metal'] as const) {
+      if (map.deposits.some(d => d.good === good && dist(d.x, d.z, start.x, start.z) < REACH)) continue;
+      const fits = dryLand(map, start, MOAT + 6, ruins);
+      search: for (let r = 64; r < REACH; r += 4) for (let k = 0; k < 32; k++) {
+        const a = (k / 32) * TAU, x = Math.round(start.x + dsin(a) * r), z = Math.round(start.z + dcos(a) * r);
+        if (fits(x, z)) { map.deposits.push({ id: takeId(), good, x, z }); break search; }
+      }
+    }
+  });
+}

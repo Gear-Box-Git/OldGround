@@ -14,12 +14,12 @@ import { fork } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Match, quickMatch } from '../src/app/match.ts';
+import { FORKS, openForks } from '../src/sim/data/ideas.ts';
 import { hash2 } from '../src/sim/core/rng.ts';
 import { GIFT_KINDS, GOODS, type Age, type GiftKind, type Goods, type MapKind, type PeopleKind } from '../src/sim/types.ts';
 import { peopleOf } from '../src/sim/town.ts';
 import { roadLoad } from '../src/sim/systems/roads.ts';
 import { isShut } from '../src/sim/systems/sea.ts';
-import { sails } from '../src/sim/water.ts';
 
 /** What one match came to. Times are in minutes, and -1 means it never happened. */
 interface Report {
@@ -38,6 +38,8 @@ interface Report {
   full: number;
   /** Each player's docks, war boats, bought gifts that came home, seconds of shut port, and trade ships sunk. */
   sea: { docks: number; boats: number; gifts: number; shut: number; sunk: number }[];
+  /** Every idea that was chosen, and what became of landmarks: finished, lost to a faster rival, burnt. */
+  ideas: string[]; landmarks: { kind: string; end: 'done' | 'late' | 'burnt'; owner: number; at: number }[];
 }
 type Level = 'easy' | 'fair' | 'hard';
 interface Job { seed: number; minutes: number; map: MapKind; levels: Level[]; lots: boolean; ages: Age; peoples: PeopleKind[] | null }
@@ -47,7 +49,7 @@ function play({ seed, minutes, map, levels, lots, ages, peoples }: Job): Report 
   if (peoples) config.peoples = true;
   config.players.forEach((p, i) => { p.controller = 'computer'; p.difficulty = levels[i]; if (peoples) p.people = peoples[i]; });
   const match = new Match(config), w = match.world, now = (): number => w.tick / 600;
-  const r: Report = { seed, length: minutes, winner: -1, how: 'no winner', bronze: [-1, -1], road: [-1, -1], second: [-1, -1], blood: -1, capitalFell: -1, comeback: null, gifts: [[], []], marks: [], cartsSent: 0, cartsLost: 0, lanes: 0, hungry: 0, full: 0, sea: [0, 1].map(() => ({ docks: 0, boats: 0, gifts: 0, shut: 0, sunk: 0 })) };
+  const r: Report = { seed, length: minutes, winner: -1, how: 'no winner', bronze: [-1, -1], road: [-1, -1], second: [-1, -1], blood: -1, capitalFell: -1, comeback: null, gifts: [[], []], marks: [], cartsSent: 0, cartsLost: 0, lanes: 0, hungry: 0, full: 0, ideas: [], landmarks: [], sea: [0, 1].map(() => ({ docks: 0, boats: 0, gifts: 0, shut: 0, sunk: 0 })) };
   let capitals = w.towns.map(t => t.id), firstLoser = -1, roadSeconds = 0, fullSeconds = 0;
   const first = [...capitals], turnings = [0, 0];
   while (w.tick < minutes * 600 && !w.outcome) {
@@ -68,11 +70,14 @@ function play({ seed, minutes, map, levels, lots, ages, peoples }: Job): Report 
         capitals = capitals.map(id => (id === e.townId ? -1 : id));
       } else if (e.type === 'broke' && r.blood < 0) r.blood = now();
       else if (e.type === 'goods-arrived') r.cartsSent++;
-      else if (e.type === 'cart-lost') { r.cartsLost++; r.cartsSent++; if (sails(w.map, e.x, e.z)) r.sea[e.owner].sunk++; }
+      else if (e.type === 'cart-lost') { r.cartsLost++; r.cartsSent++; if (e.ship) r.sea[e.owner].sunk++; }
       else if (e.type === 'gift-landed') r.sea[w.towns.find(t => t.id === e.townId)!.owner].gifts++;
       else if (e.type === 'mustered') { const c = w.companies.find(c => c.id === e.companyId); if (c?.kind === 'ships') r.sea[c.owner].boats++; }
       else if (e.type === 'lane-finished') r.lanes++;
       else if (e.type === 'hungry') r.hungry++;
+      else if (e.type === 'idea-chosen') r.ideas.push(e.idea);
+      else if (e.type === 'landmark-finished') { const l = w.landmarks.find(l => l.id === e.landmarkId); if (l) r.landmarks.push({ kind: l.kind, end: 'done', owner: l.owner, at: now() }); }
+      else if (e.type === 'landmark-lost') r.landmarks.push({ kind: e.kind, end: e.by === null ? 'burnt' : 'late', owner: e.owner, at: now() });
     }
     if (w.tick % 10 === 0) for (const t of w.towns) { const s = r.sea[t.owner]; if (isShut(t)) s.shut++; s.docks = Math.max(s.docks, t.plots.filter(p => p?.kind === 'dock').length); }
     if (w.tick % 10 === 0) for (const road of w.roads) { roadSeconds++; if (roadLoad(w, road) >= 0.95) fullSeconds++; }
@@ -114,6 +119,14 @@ function summary(all: Report[]): string {
   line('Winners\' first burials', GIFT_KINDS.map(k => `${k} ${percent(picks.filter(g => g.includes(k)).length, picks.length)}`).join(', '));
   const sides = all.flatMap(r => (r.winner < 0 ? [] : r.gifts.map((g, i) => ({ g, won: r.winner === i })))).filter(s => s.g.length);
   line('Wins with each buried', GIFT_KINDS.map(k => { const s = sides.filter(x => x.g.includes(k)); return `${k} ${s.length ? percent(s.filter(x => x.won).length, s.length) : '-'}`; }).join(', '));
+  const count = (list: string[]): string => { const n = new Map<string, number>(); for (const k of list) n.set(k, (n.get(k) ?? 0) + 1); return [...n].sort((a, b) => b[1] - a[1]).map(([k, c]) => `${k} ${c}`).join(', ') || 'none'; };
+  line('Ideas', `${(mean(all.map(r => r.ideas.length))).toFixed(1)} a match`);
+  for (const [kind] of Object.entries(FORKS)) line(`  ${kind}`, openForks(kind as GiftKind).map(f => f.map(i => `${i} ${all.reduce((n, r) => n + r.ideas.filter(x => x === i).length, 0)}`).join(' or ')).join(', '));
+  const marks = all.flatMap(r => r.landmarks);
+  line('Landmarks', (['done', 'late', 'burnt'] as const).map(e => `${e} ${(marks.filter(l => l.end === e).length / all.length).toFixed(1)}`).join(', ') + ' a match');
+  for (const e of ['done', 'late', 'burnt'] as const) line(`  ${e}`, count(marks.filter(l => l.end === e).map(l => l.kind)));
+  const more = won.map(r => ({ r, n: [0, 1].map(o => r.landmarks.filter(l => l.end === 'done' && l.owner === o).length) })).filter(x => x.n[0] !== x.n[1]);
+  line('Wins with more landmarks', percent(more.filter(x => x.n[x.r.winner] > x.n[1 - x.r.winner]).length, more.length));
   return out.join('\n');
 }
 

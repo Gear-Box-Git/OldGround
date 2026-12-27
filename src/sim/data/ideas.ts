@@ -9,10 +9,14 @@
  */
 import type { GiftKind } from '../types.ts';
 import type { Effects } from './effects.ts';
+import { isSoon, type Needs } from './soon.ts';
 
-export interface IdeaData { name: string; does: string; effects: Effects }
+/** A pair of scholars goes down to each building, for this many seconds. This many people have to stay at work above. */
+export const STUDY = { scholars: 2, seconds: 90, least: 8 } as const;
 
-const idea = (name: string, does: string, effects: Effects): IdeaData => ({ name, does, effects });
+export interface IdeaData { name: string; does: string; effects: Effects; /** Worth nothing without this. Its fork is not offered while nobody can make one. */ needs?: Needs }
+
+const idea = (name: string, does: string, effects: Effects, needs?: Needs): IdeaData => ({ name, does, effects, ...(needs && { needs }) });
 
 export const IDEAS = {
   terraces: idea('Terraces', 'Fields give a fifth more grain', { 'work-grain': 1.2 }),
@@ -47,8 +51,8 @@ export const IDEAS = {
   'shared-tools': idea('Shared tools', 'Buildings cost a fifth less', { 'build-cost': 0.8 }),
   'road-gangs': idea('Road gangs', 'Lanes are laid in half the time', { 'lane-time': 0.5 }),
   'light-packs': idea('Light packs', 'New towns cost a third less', { 'found-cost': 0.67 }),
-  'deep-shafts': idea('Deep shafts', 'Your miners dig a third faster', { dig: 1.33 }),
-  'listening-wells': idea('Listening wells', 'Your towns hear tunnels from half as far again', { listen: 1.5 }),
+  'deep-shafts': idea('Deep shafts', 'Your miners dig a third faster', { dig: 1.33 }, 'miners'),
+  'listening-wells': idea('Listening wells', 'Your towns hear tunnels from half as far again', { listen: 1.5 }, 'miners'),
 
   'high-watch': idea('High watch', 'Your towns see a tenth further', { 'town-sight': 1.1 }),
   'far-eyes': idea('Far eyes', 'Your companies see a third further', { 'company-sight': 1.33 }),
@@ -68,3 +72,5 @@ export const FORKS: Record<GiftKind, readonly Fork[]> = {
   well: [['plumb-line', 'shared-tools'], ['road-gangs', 'light-packs'], ['deep-shafts', 'listening-wells']],
   shrine: [['high-watch', 'far-eyes'], ['short-rites', 'long-memory'], ['steady-hearts', 'mercy']],
 };
+/** Forks that mean something in this version. */
+export const openForks = (kind: GiftKind): readonly Fork[] => FORKS[kind].filter(f => !f.some(i => isSoon(IDEAS[i])));

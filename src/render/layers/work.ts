@@ -9,8 +9,12 @@ import { landMaterial } from '../materials.ts';
 import { boat, LOADS, worker, type LoadKind } from '../models/figures.ts';
 import { camp } from '../models/camp.ts';
 import { findPath, gates } from '../../sim/path.ts';
-import { isFord, piersOf, sails } from '../../sim/water.ts';
+import { isFord, sails } from '../../sim/water.ts';
 import { waysIn } from '../models/town.ts';
+import { hangar } from '../models/ages/flight.ts';
+import { quay, TRADERS } from '../models/harbour.ts';
+import { airstrip, STRIP, type Airstrip } from '../airstrip.ts';
+import { countBuildings } from '../../sim/town.ts';
 import { STUFF as S, TEAMS } from '../palette.ts';
 import { Eye, Pool } from '../pool.ts';
 import type { Layer, View } from '../view.ts';
@@ -27,7 +31,8 @@ const chance = (a: number, b: number): number => { const v = Math.sin(a * 127.1 
 export class WorkLayer implements Layer {
   readonly root = new THREE.Group();
   private readonly people: Record<LoadKind, Pool>;
-  private readonly boats: Pool;
+  private readonly boats: Record<'boat' | keyof typeof TRADERS, Pool>;
+  private readonly strips = new Map<number, { strip: Airstrip; mesh: THREE.Mesh }>();
   private readonly eye = new Eye();
   private readonly mat = landMaterial({ grain: 0.2 });
   private readonly cloths = TEAMS.map(t => landMaterial({ team: t.cloth, grain: 0.12 }));
@@ -35,18 +40,22 @@ export class WorkLayer implements Layer {
   private readonly drawn = new Map<number, THREE.Mesh>();
   private readonly ways = new Map<string, { line: number[]; length: number }>();
   private readonly ctx = makeContext();
+  /** Which landing stands at each town: planks, then a quay. -1 for none. */
+  private readonly stages = new Map<number, number>();
   private readonly water = new Map<number, (Waterway & { length: number }) | null>();
 
   constructor() {
     const posed = { posed: true }, mat = landMaterial(posed);
     this.people = Object.fromEntries(LOADS.map(l => [l, new Pool(this.root, worker(l), mat, 64, true, posed)])) as Record<LoadKind, Pool>;
-    this.boats = new Pool(this.root, boat(), landMaterial(), 16);
+    const hulls = landMaterial(), fleet = (g: THREE.BufferGeometry): Pool => new Pool(this.root, g, hulls, 8);
+    this.boats = { boat: fleet(boat()), steamer: fleet(TRADERS.steamer()), freighter: fleet(TRADERS.freighter()) };
   }
 
   update(view: View): void {
     const { world, me, time } = view, pools = Object.values(this.people), sites = new Set<number>();
     for (const p of pools) { p.begin(); p.lod(view.zoom > 200); }
-    this.boats.begin(); this.eye.look(view.camera);
+    for (const p of Object.values(this.boats)) { p.begin(); p.lod(view.zoom > 260); }
+    this.eye.look(view.camera);
     for (const t of world.towns) {
       if (!knowsTown(world, me, t)) continue;
       const cloth = TEAMS[t.owner].cloth, ways = gates(world, t), key = `${t.id}|${t.age > 0}|${ways.join()}`;
@@ -62,7 +71,8 @@ export class WorkLayer implements Layer {
     for (const [id, m] of this.drawn) if (id > 0 ? !sites.has(id) : !world.towns.some(t => t.id === -id)) { this.root.remove(m); m.geometry.dispose(); this.drawn.delete(id); if (id < 0) this.water.delete(-id); }
     this.camps(view);
     for (const p of pools) p.end();
-    this.boats.end();
+    for (const p of Object.values(this.boats)) p.end();
+    this.airstrips(view);
   }
 
   /** Supply camps. One out of sight stays as we last saw it. */
@@ -156,39 +166,75 @@ export class WorkLayer implements Layer {
     if (t.turning) build(t.x, t.z, 9, 10, 8.4);
   }
 
-  private fleet(view: View, t: Town, cloth: number): void {
-    const { world, me, time } = view, map = world.map;
-    let w = this.water.get(t.id);
-    // A town with a dock has real ships and a pier for them.
-    if (piersOf(map, t).length) {
-      const m = this.drawn.get(-t.id);
-      if (m) { this.root.remove(m); m.geometry.dispose(); this.drawn.delete(-t.id); }
-      this.water.delete(t.id); return;
+  /** The runway of each town that has an airfield, with sheds behind it where there is room. */
+  private airstrips(view: View): void {
+    const { world, me } = view;
+    for (const t of world.towns) {
+      // What is out of sight stays as it was last seen.
+      if (sightAt(world, me, t.x, t.z) < 2) continue;
+      const strip = airstrip(world, t), had = this.strips.get(t.id);
+      if (had?.strip === strip || (!had && !strip)) continue;
+      if (had) { this.root.remove(had.mesh); had.mesh.geometry.dispose(); this.strips.delete(t.id); }
+      if (!strip) continue;
+      const k = new Kit(9), map = world.map, base = groundAt(map, strip.x, strip.z), y = (a: number, b: number): number => groundAt(map, strip.x + strip.dx * a + strip.ox * b, strip.z + strip.dz * a + strip.oz * b) - base, half = STRIP.half, wide = STRIP.wide / 2, bits = 27;
+      const sheet = (a0: number, a1: number, b0: number, b1: number, lift: number, paint: number): void => { k.faces([[[a0, y(a0, b1) + lift, b1], [a1, y(a1, b1) + lift, b1], [a1, y(a1, b0) + lift, b0], [a0, y(a0, b0) + lift, b0]]], paint); };
+      k.vary = 0;
+      for (let i = 0; i < bits; i++) for (const [b0, b1] of [[-wide, 0], [0, wide]]) sheet(-half + (i / bits) * half * 2, -half + ((i + 1) / bits) * half * 2, b0, b1, 0.22, S.asphalt);
+      for (let a = -half + 2.5; a < half - 3; a += 5.2) sheet(a, a + 2.8, -0.22, 0.22, 0.28, S.concrete);
+      if (strip.sheds) for (const a of [-18, -5.5, 7]) k.group({ x: a, y: Math.min(y(a - 4, 16), y(a + 4, 16), y(a, 22)) - 0.1, z: 19, ry: Math.PI }, () => hangar(k, 9.5, 7));
+      k.drum(0.07, 0.05, 4.4, 5, S.linen, { x: 17, y: y(17, 17), z: 17 }).drum(0.42, 0.2, 1.9, 7, S.crane, { x: 17, y: y(17, 17) + 4.2, z: 17, rz: -1.5 });
+      const mesh = new THREE.Mesh(k.geometry(), this.mat);
+      mesh.position.set(strip.x, base, strip.z); mesh.rotation.y = Math.atan2(strip.ox, strip.oz); mesh.castShadow = mesh.receiveShadow = true;
+      this.root.add(mesh); this.strips.set(t.id, { strip, mesh });
     }
+    for (const [id, s] of this.strips) if (!world.towns.some(t => t.id === id)) { this.root.remove(s.mesh); s.mesh.geometry.dispose(); this.strips.delete(id); }
+  }
+
+  /** Boats that come and go, for the picture only. A town with a real dock has real trade ships instead. */
+  private fleet(view: View, t: Town, cloth: number): void {
+    const { world, me, time } = view, map = world.map, stage = countBuildings(t, 'dock') > 0 ? -1 : t.age < 4 ? 0 : t.age < 5 ? 1 : 2;
+    if (this.stages.get(t.id) !== stage && sightAt(world, me, t.x, t.z) === 2) {
+      const old = this.drawn.get(-t.id);
+      if (old) { this.root.remove(old); old.geometry.dispose(); this.drawn.delete(-t.id); }
+      this.water.delete(t.id); this.stages.set(t.id, stage);
+    }
+    if ((this.stages.get(t.id) ?? stage) < 0) return;
+    let w = this.water.get(t.id);
     if (w === undefined) {
       const found = waterway(map, t.x, t.z, 105);
       this.water.set(t.id, w = found && { ...found, length: lineLength(found.line) });
-      if (w) { const m = this.landing(world, w); this.drawn.set(-t.id, m); this.root.add(m); }
+      if (w) { const m = this.landing(world, w, t.age); this.drawn.set(-t.id, m); this.root.add(m); }
     }
     if (!w) return;
-    const boats = Math.min(4, 1 + Math.floor(t.people / 16)), rest = 7, speed = 2.6, sail = w.length / speed, round = (sail + rest) * 2, y = map.waterLevel;
+    // The bigger they are, the fewer there are, and the further apart they keep.
+    const lane = [1.6, 2.7, 4][stage], boats = Math.min([4, 3, 2][stage], 1 + Math.floor(t.people / 16)), rest = 7, speed = 2.6, sail = w.length / speed, round = (sail + rest) * 2, y = map.waterLevel;
     for (let i = 0; i < boats; i++) {
-      const when = (time + ((i * 0.25) % 1) * round + t.id * 13) % round, back = when > sail + rest, part = back ? when - sail - rest : when, still = part > sail;
+      const when = (time + (i / boats) * round + t.id * 13) % round, back = when > sail + rest, part = back ? when - sail - rest : when, still = part > sail;
       const d = still ? w.length : part * speed, along = back ? w.length - d : d;
       alongLine(w.line, along, at);
       // Boats going out keep to one side of the way, and boats coming back to the other.
       const e = Math.min(w.length, along + 3), f = Math.max(0, along - 3);
       alongLine(w.line, e, ahead); const hx = ahead.x, hz = ahead.z; alongLine(w.line, f, ahead);
-      const out = Math.atan2(hx - ahead.x, hz - ahead.z), about = still ? (part - sail) / rest : 0, turn = out + (back ? Math.PI : 0) + about * Math.PI, side = Math.cos((back ? Math.PI : 0) + about * Math.PI) * 1.6;
+      const out = Math.atan2(hx - ahead.x, hz - ahead.z), about = still ? (part - sail) / rest : 0, turn = out + (back ? Math.PI : 0) + about * Math.PI, side = Math.cos((back ? Math.PI : 0) + about * Math.PI) * lane;
       const x = at.x - Math.cos(out) * side, z = at.z + Math.sin(out) * side;
       if (sightAt(world, me, x, z) < 2) continue;
-      this.boats.add(x, y + Math.sin(time * 1.3 + i * 2) * 0.09, z, turn, 1.05, cloth, Math.sin(time * 1.1 + i) * 0.025, Math.sin(time * 0.9 + i * 3) * 0.04);
+      this.boats[t.age < 4 ? 'boat' : t.age < 6 ? 'steamer' : 'freighter'].add(x, y + Math.sin(time * 1.3 + i * 2) * 0.09, z, turn, 1.05, cloth, Math.sin(time * 1.1 + i) * 0.025, Math.sin(time * 0.9 + i * 3) * 0.04);
     }
   }
 
-  /** A plank landing with goods on it. */
-  private landing(world: World, w: Waterway): THREE.Mesh {
+  /** A plank landing with goods on it, and from the Flight Age on a row of quays with cranes. */
+  private landing(world: World, w: Waterway, age: number): THREE.Mesh {
     const k = new Kit(77), { landing: l } = w, y = world.map.waterLevel;
+    if (age > 4) {
+      // As many side by side as there is water in front of them, all with the bank at their foot.
+      const wet = (x: number, z: number): boolean => groundAt(world.map, l.x + l.dz * x + l.dx * z, l.z - l.dx * x + l.dz * z) < y - 0.5;
+      for (const [i, x] of [-9, 9, -20].entries()) {
+        let bank = -8; while (bank < 24 && !wet(x, bank)) bank += 0.5;
+        let long = 0; while (long < 20 && wet(x, bank + long + 1)) long += 1;
+        if (bank < 24 && long > 8) k.group({ x, z: bank - 1.5 }, () => quay(k, long + 1.5, age > 5, i));
+      }
+      if (!k.empty) { const mesh = new THREE.Mesh(k.geometry(), this.cloths[0]); mesh.position.set(l.x, y, l.z); mesh.rotation.y = Math.atan2(l.dx, l.dz); mesh.castShadow = mesh.receiveShadow = true; return mesh; }
+    }
     for (let i = 0; i < 17; i++) k.box(2.5 + (i % 3) * 0.12, 0.16, 0.62, S.scaffold, { y: 0.75, z: -3 + i * 0.68 });
     for (let i = 0; i < 5; i++) for (const x of [-1.2, 1.2]) k.box(0.26, 3.4, 0.26, S.wood, { x, y: -2.1, z: -2 + i * 2.4 });
     k.box(1.1, 0.8, 1, S.wood, { x: -0.5, y: 0.9, z: -1.6, ry: 0.2 }).box(0.9, 0.7, 0.9, S.scaffold, { x: 0.6, y: 0.9, z: -2.2, ry: 0.6 }).drum(0.36, 0.44, 0.8, 8, S.clay, { x: 0.7, y: 0.9, z: 0.2 }).drum(0.36, 0.44, 0.8, 8, S.clay, { x: 0.75, y: 0.9, z: 1.2 }).ball(0.5, S.sack, { x: -0.7, y: 1.2, z: 1 }, 0.8, 5);

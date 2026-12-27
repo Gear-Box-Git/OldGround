@@ -15,6 +15,8 @@ export interface Placement {
   ready: string;
   /** What to say when `body` is null. "Point at your land" when left out. */
   miss?: string;
+  /** Places that would do, shown on the land while the player looks for one. */
+  spots?: readonly Spot[];
   /** The order a click there would give, or null when the spot means nothing. */
   body(at: Spot, game: Game): CommandBody | null;
 }
@@ -35,7 +37,7 @@ export interface Game {
   /** Town being cut open, or null. */
   cutTown: number | null;
   /** The list open above the selected town's buttons. */
-  menu: 'none' | 'build' | 'muster' | 'clear' | 'landmark' | 'gifts';
+  menu: 'none' | 'build' | 'muster' | 'clear' | 'landmark' | 'old-landmarks' | 'read' | 'gifts';
   /** Set while the next click on the land places something. */
   placing: 'town' | Placement | { build: BuildingKind; townId: number } | null;
   /** The Turning being prepared: which town, and the plots chosen for burial so far. */

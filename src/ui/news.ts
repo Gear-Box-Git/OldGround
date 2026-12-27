@@ -10,8 +10,10 @@ import { DecidePanel } from './decide.ts';
 import { el, setText } from './dom.ts';
 import { keyOf } from './keys.ts';
 import { middle } from './pins.ts';
+import { LandmarkNews } from './landmarks.ts';
 import type { Game, Panel, Spot, Tell } from './panel.ts';
 import { lostGoods, seaNews } from './sea.ts';
+import { StudyNews } from './study.ts';
 
 interface Item { text: string; key: string; count: number; until: number; card: HTMLElement; words: HTMLElement; more: Tell }
 /** Seconds on screen. */
@@ -29,6 +31,8 @@ export class NewsPanel implements Panel {
   /** When stones and raids were last spoken of, so that a long siege does not fill the screen. */
   private stoned = -1e9;
   private raided = -1e9;
+  private readonly study = new StudyNews();
+  private readonly landmarks = new LandmarkNews();
 
   constructor() { this.root.append(this.decide.root); }
 
@@ -59,6 +63,8 @@ export class NewsPanel implements Panel {
     this.game = game; this.decide.update(game);
     for (const i of [...this.items]) if (i.until < now) this.drop(i);
     while (this.pings.length && now - this.pings[0].since > 6) this.pings.shift();
+    const say = (text: string, more?: Tell): void => { this.say(game, text, more); };
+    this.study.update(game, say); this.landmarks.update(game, say);
     // People stop work wherever an enemy stands close, seen or not.
     if (world.tick - this.raided >= 300) {
       const t = world.towns.find(t => t.owner === me && !t.free && t.worksites.some(s => isRaided(world, t, s))), s = t?.worksites.find(s => isRaided(world, t, s));
@@ -76,6 +82,7 @@ export class NewsPanel implements Panel {
   events(events: readonly SimEvent[], game: Game): void {
     const { world, me } = game, town = (id: number) => world.towns.find(t => t.id === id), ours = (id: number): boolean => town(id)?.owner === me;
     const name = (id: number): string => town(id)?.name ?? 'A town', at = (id: number): Spot | undefined => town(id), team = (id: number): number => world.players[id].team, bad = true;
+    this.landmarks.events(events, game, (text, more) => { this.say(game, text, more); });
     for (const e of events) switch (e.type) {
       case 'rejected': if (e.player === me) this.say(game, e.reason, { bad }); break;
       case 'turning-finished': if (ours(e.townId)) this.say(game, `${name(e.townId)} has reached the ${AGES[e.to].name}`, { at: at(e.townId) }); break;
@@ -101,7 +108,7 @@ export class NewsPanel implements Panel {
       case 'depot-built': if (e.owner === me) { const d = world.depots.find(d => d.id === e.depotId); this.say(game, 'The camp is ready. Bread for the army waits there', { at: d && { x: d.x, z: d.z } }); } break;
       case 'depot-lost': if (e.owner === me) this.say(game, 'A bread camp was burned', { bad, at: { x: e.x, z: e.z } }); break;
       case 'mustered': { const c = world.companies.find(c => c.id === e.companyId); if (c?.owner === me) this.say(game, `${unitOf(c).name} are ready at ${name(c.homeId)}`, { at: { x: c.x, z: c.z }, then: () => game.select([e.companyId]) }); break; }
-      case 'cart-lost': if (e.owner === me) { const lost = lostGoods(world, e); this.say(game, lost.one, { bad, at: { x: e.x, z: e.z } }, lost.many); } break;
+      case 'cart-lost': if (e.owner === me) { const lost = lostGoods(e.ship === true); this.say(game, lost.one, { bad, at: { x: e.x, z: e.z } }, lost.many); } break;
       case 'hungry': if (e.owner === me) { const c = world.companies.find(c => c.id === e.companyId); this.say(game, 'A company is running out of bread', { bad, at: c && { x: c.x, z: c.z }, then: () => game.select([e.companyId]) }, n => `${n} companies are running out of bread`); } break;
       case 'broke': if (e.owner === me) this.say(game, 'One of your companies broke', { bad, at: { x: e.x, z: e.z } }, n => `${n} of your companies broke`); else if (world.players[me].sight[cellOf(world.map, e.x, e.z)] === 2) this.say(game, 'An enemy company broke', { at: { x: e.x, z: e.z } }, n => `${n} enemy companies broke`); break;
       case 'road-full': this.roadFull(game, e.roadId); break;

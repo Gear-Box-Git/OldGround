@@ -7,7 +7,7 @@ import { alongLine, allied, lineLength, findCompany, findRoad, findTown, heightA
 import { dist } from '../core/dmath.ts';
 import { SEA } from '../data/sea.ts';
 import { addRoad } from '../spawn.ts';
-import { isShip, sails } from '../water.ts';
+import { afloat, isShip } from '../water.ts';
 import { hullOf, isShut, portOpen } from './sea.ts';
 import { countBuildings, giftLevel } from '../town.ts';
 import { GOODS, type Goods, type Road, type Town, type World } from '../types.ts';
@@ -112,7 +112,7 @@ export const roads: System = {
     const pace = boosts(world, 'cart-speed');
     const quick = new Set(world.towns.filter(t => t.capital && t.age >= 2).map(t => t.owner));
     for (const cart of world.carts) {
-      const way = cart.roadId === null ? undefined : findRoad(world, cart.roadId)?.way ?? 'road', bySea = way === 'sea' || (!way && (cart.cargo === 'goods' || cart.cargo === 'gift') && sails(world.map, cart.x, cart.z));
+      const bySea = afloat(world, cart), way = cart.roadId === null ? undefined : findRoad(world, cart.roadId)?.way ?? 'road';
       // Nobody sails into a port that is shut. They wait out of the way.
       const waits = bySea && isShut(findTown(world, cart.toId) ?? NOWHERE) && lineLength(cart.line) - cart.at < SEA.standOff;
       const slope = bySea ? 0 : Math.abs(heightAt(world.map, cart.x, cart.z) - heightAt(world.map, cart.x + 1, cart.z + 1));
@@ -130,7 +130,7 @@ export const roads: System = {
           for (const g of GOODS) world.players[e.owner].goods[g] += (cart.load[g] / 2) * loot;
           const road = cart.roadId === null ? undefined : findRoad(world, cart.roadId);
           if (road) road.cutUntil = world.tick + seconds(R.cutSeconds);
-          ctx.events.push({ type: 'cart-lost', cartId: cart.id, owner: cart.owner, by: e.owner, x: cart.x, z: cart.z });
+          ctx.events.push({ type: 'cart-lost', cartId: cart.id, owner: cart.owner, by: e.owner, x: cart.x, z: cart.z, ...(bySea && { ship: true }) });
           break;
         }
       }
