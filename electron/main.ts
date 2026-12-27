@@ -121,7 +121,8 @@ async function smokeTest(win: BrowserWindow, file: string, errors: string[]): Pr
   writeFileSync(file, (await win.webContents.capturePage()).toPNG());
 
   // Close the match without warning, open the window again and go on from the save.
-  const saved = Number(await run(`const s = window.oldground.session, t = s.world.tick; await s.save('hand'); return t`));
+  // The match stands still for it, or it may play on to its next save by itself before the window opens again.
+  const saved = Number(await run(`const s = window.oldground.session; s.stop(); await s.save('hand'); return s.world.tick`));
   await win.webContents.reload(); await new Promise<void>(done => win.webContents.once('did-finish-load', () => done()));
   await ready();
   const back = Number(await run(`const o = window.oldground, { saves } = await o.shelf, last = await saves.last(); if (!last) return -1; await o.resume(last); return o.session.world.tick`));
