@@ -65,8 +65,19 @@ jobs:
       - run: npm ci
       - run: node node_modules/electron/install.js
       - run: npm run build
-      - run: npm run together
-        timeout-minutes: 15
+      # Its words go to a file, because a window that stays behind would keep a pipe open, and this step with it.
+      - name: Play
+        shell: pwsh
+        run: |
+          mkdir shots -Force | Out-Null
+          $p = Start-Process node -ArgumentList "node_modules/tsx/dist/cli.mjs tools/together.ts" -PassThru -NoNewWindow -RedirectStandardOutput shots/said.txt -RedirectStandardError shots/errors.txt
+          $null = $p.Handle
+          $done = $p.WaitForExit(12 * 60000)
+          Get-Content shots/said.txt, shots/errors.txt
+          Get-Process electron -ErrorAction SilentlyContinue | Format-Table Id, StartTime, CPU, Responding
+          Get-Process electron, node -ErrorAction SilentlyContinue | Stop-Process -Force
+          if (-not $done) { Write-Error "It did not end"; exit 1 }
+          exit $p.ExitCode
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: together-pictures, path: shots/, if-no-files-found: ignore }
