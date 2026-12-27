@@ -4,9 +4,9 @@ import { cellOf, inside, moundFoot, stepsOf } from '../sim/geometry.ts';
 import { Ground, type Town, type World } from '../sim/types.ts';
 import { landAt } from './ground.ts';
 
-export interface Airstrip { x: number; z: number; /** Along the strip. */ dx: number; dz: number; /** Away from the town. */ ox: number; oz: number }
+export interface Airstrip { x: number; z: number; /** Along the strip. */ dx: number; dz: number; /** Away from the town. */ ox: number; oz: number; /** Whether there is room for sheds behind it. */ sheds: boolean }
 /** Half its length, its width, and how far the row of sheds behind it reaches out from its middle. */
-export const STRIP = { half: 27, wide: 9, deep: 24 } as const;
+export const STRIP = { half: 25, wide: 9, deep: 24 } as const;
 
 const found = new WeakMap<World, Map<number, { key: string; strip: Airstrip | null }>>();
 
@@ -32,28 +32,34 @@ export function airstrip(world: World, t: Town): Airstrip | null {
 }
 
 function search(world: World, t: Town, from: number): Airstrip | null {
-  const map = world.map, near = world.roads.filter(r => dist(r.line[0], r.line[1], t.x, t.z) < 200 || dist(r.line[r.line.length - 2], r.line[r.line.length - 1], t.x, t.z) < 200);
+  const map = world.map, foot = moundFoot(stepsOf(t)), roads = world.roads.filter(r => toLine(r.line, t.x, t.z) < foot + 90);
+  /** How much the ground under these rows rises and falls, or Infinity where something stands in the way. A few trees can be felled. */
+  const slope = (x: number, z: number, dx: number, dz: number, ox: number, oz: number, rows: readonly number[]): number => {
+    let low = Infinity, high = -Infinity, wood = 0;
+    for (const v of rows) for (let i = -5; i <= 5; i++) {
+      const px = x + dx * i * STRIP.half * 0.2 + ox * v, pz = z + dz * i * STRIP.half * 0.2 + oz * v;
+      if (!inside(map, px, pz, 8) || (map.ground[cellOf(map, px, pz)] === Ground.Forest && ++wood > rows.length * 1.5) || roads.some(r => toLine(r.line, px, pz) < 5)) return Infinity;
+      for (const o of world.towns) if (dist(o.x, o.z, px, pz) < moundFoot(stepsOf(o)) + 3 || o.worksites.some(s => dist(s.x, s.z, px, pz) < 11)) return Infinity;
+      const y = landAt(map, px, pz); low = Math.min(low, y); high = Math.max(high, y);
+    }
+    return low < map.waterLevel + 0.8 || high - low > 7 ? Infinity : high - low;
+  };
   let best: Airstrip | null = null, least = Infinity;
-  for (const out of [10, 18, 28]) {
-    for (let i = 0; i < 24; i++) {
-      const a = from + Math.ceil(i / 2) * (i % 2 ? 1 : -1) * (Math.PI / 12), ox = Math.sin(a), oz = Math.cos(a), r = moundFoot(stepsOf(t)) + out, x = t.x + ox * r, z = t.z + oz * r, dx = oz, dz = -ox;
-      let low = Infinity, high = -Infinity, good = true;
-      for (let u = -1; u <= 1.001 && good; u += 0.2) for (const v of [-5, 0, 8, 16, 24]) {
-        const px = x + dx * u * STRIP.half + ox * v, pz = z + dz * u * STRIP.half + oz * v;
-        if (!inside(map, px, pz, 8) || map.ground[cellOf(map, px, pz)] === Ground.Forest || near.some(q => toLine(q.line, px, pz) < 6) || world.towns.some(o => o.worksites.some(s => dist(s.x, s.z, px, pz) < 13) || (o !== t && dist(o.x, o.z, px, pz) < moundFoot(stepsOf(o)) + 8))) { good = false; break; }
-        const y = landAt(map, px, pz); low = Math.min(low, y); high = Math.max(high, y);
-      }
-      if (!good || low < map.waterLevel + 0.8 || high - low > 6) continue;
-      const cost = (high - low) * 2 + i * 0.35 + out * 0.1;
-      if (cost < least) { least = cost; best = { x, z, dx, dz, ox, oz }; }
+  for (const out of [10, 20, 32, 46]) {
+    for (let i = 0; i < 24; i++) for (const lean of [0, 0.5, -0.5, 1.05, -1.05, Math.PI / 2]) {
+      const a = from + Math.ceil(i / 2) * (i % 2 ? 1 : -1) * (Math.PI / 12), r = foot + out, x = t.x + Math.sin(a) * r, z = t.z + Math.cos(a) * r, ox = Math.sin(a + lean), oz = Math.cos(a + lean);
+      const rises = slope(x, z, oz, -ox, ox, oz, [-5, 0, 5, 11]);
+      const cost = rises * 1.5 + i * 0.35 + Math.abs(lean);
+      if (cost < least) { least = cost; best = { x, z, dx: oz, dz: -ox, ox, oz, sheds: false }; }
     }
     if (best) break;
   }
-  return best;
+  const b = best as Airstrip | null;
+  return b && { ...b, sheds: slope(b.x, b.z, b.dx, b.dz, b.ox, b.oz, [16, 24]) < Infinity };
 }
 
 /** Where aircraft number `i` waits: between the strip and the sheds, with its nose to the strip. */
 export const parked = (s: Airstrip, i: number): { x: number; z: number; turn: number } => {
-  const along = (i % 6 - 2.5) * 9, off = STRIP.wide / 2 + 5 + Math.floor(i / 6) * 8;
+  const along = (i % 6 - 2.5) * 8.3, off = STRIP.wide / 2 + 5 + Math.floor(i / 6) * 8;
   return { x: s.x + s.dx * along + s.ox * off, z: s.z + s.dz * along + s.oz * off, turn: Math.atan2(-s.ox, -s.oz) + 0.35 };
 };

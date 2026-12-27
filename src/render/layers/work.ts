@@ -159,7 +159,7 @@ export class WorkLayer implements Layer {
     if (t.turning) build(t.x, t.z, 9, 10, 8.4);
   }
 
-  /** The runway of each town that has an airfield, with three sheds behind it. */
+  /** The runway of each town that has an airfield, with sheds behind it where there is room. */
   private airstrips(view: View): void {
     const { world, me } = view;
     for (const t of world.towns) {
@@ -174,7 +174,7 @@ export class WorkLayer implements Layer {
       k.vary = 0;
       for (let i = 0; i < bits; i++) for (const [b0, b1] of [[-wide, 0], [0, wide]]) sheet(-half + (i / bits) * half * 2, -half + ((i + 1) / bits) * half * 2, b0, b1, 0.22, S.asphalt);
       for (let a = -half + 2.5; a < half - 3; a += 5.2) sheet(a, a + 2.8, -0.22, 0.22, 0.28, S.concrete);
-      for (const a of [-19, -6.5, 6]) k.group({ x: a, y: Math.min(y(a - 4, 16), y(a + 4, 16), y(a, 22)) - 0.1, z: 19, ry: Math.PI }, () => hangar(k, 9.5, 7));
+      if (strip.sheds) for (const a of [-18, -5.5, 7]) k.group({ x: a, y: Math.min(y(a - 4, 16), y(a + 4, 16), y(a, 22)) - 0.1, z: 19, ry: Math.PI }, () => hangar(k, 9.5, 7));
       k.drum(0.07, 0.05, 4.4, 5, S.linen, { x: 17, y: y(17, 17), z: 17 }).drum(0.42, 0.2, 1.9, 7, S.crane, { x: 17, y: y(17, 17) + 4.2, z: 17, rz: -1.5 });
       const mesh = new THREE.Mesh(k.geometry(), this.mat);
       mesh.position.set(strip.x, base, strip.z); mesh.rotation.y = Math.atan2(strip.ox, strip.oz); mesh.castShadow = mesh.receiveShadow = true;
