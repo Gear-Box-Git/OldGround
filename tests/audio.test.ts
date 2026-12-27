@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { carry, Ears, gunfire, MANNERS, PER_TICK, type Cue, type Listener } from '../src/audio/ears.ts';
+import { alike, measure } from '../src/audio/measure.ts';
+import { faults, LIMITS, pairs } from '../src/audio/check.ts';
 import { dice, Filter, loop, loudness, Tape } from '../src/audio/dsp.ts';
 import { readVolumes } from '../src/audio/settings.ts';
 import { BEDS, SHOTS, type Bed, type Shot } from '../src/audio/sounds.ts';
 import type { SimEvent, World } from '../src/sim/index.ts';
 import { cellOf } from '../src/sim/geometry.ts';
 import { UNIT_KINDS, type Company } from '../src/sim/types.ts';
+import { clocksOf } from '../src/sim/systems/victory.ts';
 import { unitOf } from '../src/sim/data/units.ts';
 import { Bench } from './helpers.ts';
 
@@ -52,6 +55,13 @@ describe('recipes', () => {
     const good = loop(2, 0.5, make, 0.1), cut = good.subarray(5000, 40000);
     expect(seam(good)).toBeLessThanOrEqual(worst(good));
     expect(seam(cut)).toBeGreaterThan(worst(good) * 2);
+  });
+  it.each(Object.keys(SHOTS) as Shot[])('%s does not clip, grate, or repeat like a machine', name => expect(faults(name, Array.from({ length: SHOTS[name].variants }, (_, i) => measure(SHOTS[name].make(i * 101 + 7).data)))).toEqual([]));
+  it('has no two signals that can be taken for each other', () => expect(pairs().filter(p => p.like > LIMITS.signals)).toEqual([]));
+  it('knows a likeness when it hears one', () => {
+    const say = (hz: number, amp = 1) => measure(new Tape(1).strike(0, [[hz, 0.8, 1]], amp).finish(amp).data);
+    expect(alike(say(440), say(440, 0.2))).toBeGreaterThan(0.99); expect(alike(say(440), say(2000))).toBeLessThan(0.5);
+    expect(measure(new Tape(1).lay(0, 1, t => Math.max(-0.5, Math.min(0.5, Math.sin(t * 900)))).data).flat).toBeGreaterThan(2);
   });
   it('makes the same sound every time', () => expect(SHOTS.clash.make(3).data).toEqual(SHOTS.clash.make(3).data));
 });
@@ -114,8 +124,41 @@ describe('ears', () => {
   it('tells everyone once when a victory clock starts', () => {
     const b = new Bench(), us = new Ears(b.world, 0), them = new Ears(b.world, 1);
     b.world.clocks = [{ how: 'conquest', team: 0, since: 1 }];
-    expect(shots(us.hear([], over(b), 1))).toEqual(['landmark']); expect(shots(them.hear([], over(b), 1))).toEqual(['storming']);
+    expect(shots(us.hear([], over(b), 1))).toEqual(['promise']); expect(shots(them.hear([], over(b), 1))).toEqual(['threat']);
     expect(us.hear([], over(b), 9)).toEqual([]);
+  });
+
+  it('counts a victory clock down once, and says when it is stopped', () => {
+    const b = new Bench(), ears = new Ears(b.world, 1), heard: Shot[] = [];
+    b.world.clocks = [{ how: 'conquest', team: 0, since: b.world.tick }];
+    const run = (seconds: number): Shot[] => { const out: Shot[] = []; for (let i = 0; i < seconds * 10 && b.world.clocks.length; i++) { b.world.tick++; out.push(...shots(ears.hear([], over(b), b.world.tick / 10))); } return out; };
+    const all = clocksOf(b.world)[0].ticksLeft / 10;
+    heard.push(...run(all - 1));
+    expect(heard).toEqual(['threat', 'hurry', 'hurry']);
+    b.world.clocks = []; expect(shots(ears.hear([], over(b), 9999))).toEqual(['clear']);
+  });
+
+  it('tells a siege from a fight in the field, on either side of the wall', () => {
+    const b = new Bench(), l = over(b), hit: SimEvent = { type: 'wall-hit', townId: b.town.id, section: 0, health: 9 }, us = new Ears(b.world, 0), them = new Ears(b.world, 1);
+    b.world.tick = 5; us.hear([hit], l, 1); them.hear([hit], l, 1);
+    expect(us.tension).toBe(3); expect(them.tension).toBe(0);
+    company(b, 1, b.town.x + 40, b.town.z, { order: { type: 'attack', targetId: b.town.id } });
+    them.hear([hit], l, 2); expect(them.tension).toBe(3);
+    b.world.tick += 200; b.world.companies = []; us.hear([], l, 30); expect(us.tension).toBe(0);
+  });
+
+  it('does not call a scuffle far away a war', () => {
+    const b = new Bench(), l = over(b), far = b.world.towns[1], ears = new Ears(b.world, 0), ours = Array.from({ length: 4 }, (_, i) => company(b, 0, far.x - 150 + i, far.z)), foe = company(b, 1, far.x - 140, far.z);
+    const fight = (n: number, at = l): number => { b.world.tick += 200; b.world.tick -= b.world.tick % 5; ears.hear(ours.slice(0, n).map((c): SimEvent => ({ type: 'clash', aId: c.id, bId: foe.id, x: c.x, z: c.z })), at, b.world.tick / 10); return ears.tension; };
+    expect(fight(1)).toBe(1); expect(fight(4)).toBe(2); expect(fight(1, { ...l, x: far.x - 150, z: far.z })).toBe(2);
+  });
+
+  it('tells both sides of a tunnel what became of it, and nobody else', () => {
+    const b = new Bench(), l = over(b), t = b.town.id, us = new Ears(b.world, 0), them = new Ears(b.world, 1), lost: SimEvent = { type: 'tunnel-lost', tunnelId: 9, owner: 1, by: 0, townId: t, spotted: true };
+    expect(shots(us.hear([lost], l, 1))).toEqual(['sealed']); expect(shots(them.hear([lost], l, 1))).toEqual(['cavein']);
+    // Miners who gave up unheard are nobody's news. That they were there must not be given away.
+    expect(us.hear([{ ...lost, spotted: false, by: null }], l, 9)).toEqual([]);
+    expect(shots(us.hear([{ type: 'cut-off', townId: t }], l, 20))).toEqual(['shut']); expect(them.hear([{ type: 'cut-off', townId: t }], l, 20)).toEqual([]);
   });
 
   it('falls quiet when the match is over', () => {

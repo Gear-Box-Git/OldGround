@@ -36,6 +36,14 @@ function scene(name: string): { match: Match; l: Listener; order?: (second: numb
     Object.assign(l, { x: cx, zoom: name === 'above' ? 430 : 130 });
     return { match, l, order: s => { if (s === 0) for (const p of [0, 1]) match.turns.submit(p, { type: 'move', companyIds: w.companies.filter(c => c.owner === p).map(c => c.id), x: cx, z: a.z, fx: p ? -side : side, fz: 0, queue: false }); } };
   }
+  // Forty companies a side of the last age, all shooting: the worst that can happen to a loudspeaker.
+  if (name === 'big') {
+    const cx = a.x + side * 75, kinds: UnitKind[] = ['spears', 'archers', 'riders', 'siege', 'archers', 'riders', 'spears', 'planes'], all: Company[] = [];
+    for (let i = 0; i < 40; i++) for (const t of [a, b]) all.push(Object.assign(add(t, kinds[i % 8], cx + (t === a ? -side : side) * (14 + (i % 4) * 9), a.z - 50 + Math.floor(i / 4) * 11), { gear: 6, state: i % 3 ? 'ready' : 'fighting' }));
+    Object.assign(l, { x: cx, zoom: 170 });
+    return { match, l, order: () => { for (const c of all) c.bread = 180; }, extra: tick => all.flatMap((c, i): SimEvent[] => (tick % 25 === (i * 7) % 25 ? [i % 3 ? { type: 'volley', companyId: c.id, targetId: all[i ^ 1].id } : { type: 'clash', aId: c.id, bId: all[i ^ 1].id, x: c.x, z: c.z }] : [])) };
+  }
+  if (name === 'siege') return { match, l, extra: tick => (tick > 60 && tick % 12 === 0 ? [{ type: 'wall-hit', townId: a.id, section: (tick / 12) % 3, health: 200 }] : []) };
   // `guns-` and an age: lines that stand and shoot at each other with everything of that age.
   if (name.startsWith('guns-')) {
     const age = Number(name.split('-')[1]) as Age, cx = a.x + side * 75, kinds: UnitKind[] = ['spears', 'archers', 'siege', 'archers', 'riders', ...(age > 4 ? ['planes' as const] : [])], all: Company[] = [];
@@ -53,10 +61,10 @@ async function music(name: string, seconds: number, rate: number) {
   const [, count, mood] = name.split('-'), ctx = new OfflineAudioContext(2, seconds * rate, rate), speaker = new Speaker(ctx), n = Number(count);
   for (const f of made ??= [...forge()]) if (f.kind === 'note') speaker.receive(f);
   speaker.band.start(new Composer(7));
-  const tick = (i: number): void => speaker.band.update({ players: Array.from({ length: 7 }, (_, k) => k < (n > 1 && i > seconds * 7 ? n - 1 : n)), mood: mood as Mood });
+  const tick = (i: number): void => speaker.band.update({ players: Array.from({ length: 7 }, (_, k) => k < (n > 1 && mood === 'peace' && i > seconds * 7 ? n - 1 : n)), mood: mood as Mood, age: n - 1 });
   for (let i = 1; i < seconds * 10; i++) void ctx.suspend(i / 10).then(() => { tick(i); void ctx.resume(); });
   tick(0);
-  return { ...measure(await ctx.startRendering()), voices: 0, heard: {} as Record<string, number> };
+  return { ...measure(await ctx.startRendering()), voices: 0, heard: {} as Record<string, number>, cost: null };
 }
 
 export async function render(name: string, seconds: number, rate: number) {
@@ -64,18 +72,21 @@ export async function render(name: string, seconds: number, rate: number) {
   const ctx = new OfflineAudioContext(2, seconds * rate, rate), speaker = new Speaker(ctx), { match, l, order, extra } = scene(name), ears = new Ears(match.world, 0);
   for (const f of made ??= [...forge()]) speaker.receive(f);
   const heard: Record<string, number> = {};
-  let voices = 0;
+  let voices = 0, thought = 0, worst = 0, ticks = 0, busy = 0;
   speaker.band.start(new Composer(7));
   const tick = (i: number): void => {
+    const start = performance.now();
     if (i % 10 === 0) order?.(i / 10);
-    const now = ctx.currentTime, cues = [...ears.hear([...(match.tick() ?? []), ...(extra?.(i) ?? [])], l, now), ...ears.chores(l, 0.1, now)];
+    const now = ctx.currentTime, events = [...(match.tick() ?? []), ...(extra?.(i) ?? [])], began = performance.now(), cues = [...ears.hear(events, l, now), ...ears.chores(l, 0.1, now)];
     for (const c of cues) heard[c.shot] = (heard[c.shot] ?? 0) + 1;
     speaker.play(cues); speaker.mix(ears.beds(l)); speaker.band.update(sceneOf(match.world, 0, ears.tension));
-    voices = Math.max(voices, speaker.busy);
+    const took = performance.now() - began; ticks++; thought += took; worst = Math.max(worst, took);
+    voices = Math.max(voices, speaker.busy); busy += performance.now() - start;
   };
   for (let i = 1; i < seconds * 10; i++) void ctx.suspend(i / 10).then(() => { tick(i); void ctx.resume(); });
   tick(0);
-  return { ...measure(await ctx.startRendering()), voices, heard };
+  const began = performance.now(), out = await ctx.startRendering(), whole = performance.now() - began;
+  return { ...measure(out), voices, heard, cost: { thinking: thought / ticks, worst, whole: (whole - busy) / seconds } };
 }
 
 export function measure(b: AudioBuffer) {

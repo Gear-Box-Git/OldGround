@@ -62,7 +62,8 @@ npm run frames     # what each part of a big battle's picture costs, after npm r
 npm run shots      # pictures of set scenes, after npm run build
 npm run together   # two desktop copies play each other, after npm run build
 npm run soak       # one long match on eight processes with bad connections
-npm run listen     # set scenes as sound files
+npm run listen     # set scenes and music as sound files
+npm run listen:check   # measure every sound
 npm run dist:win   # Windows .exe and .zip in release/
 ```
 
