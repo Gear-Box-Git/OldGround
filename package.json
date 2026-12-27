@@ -25,6 +25,8 @@
     "soak": "tsx tools/soak.ts",
     "together": "tsx tools/together.ts",
     "matches": "tsx tools/matches.ts",
+    "night": "tsx tools/night.ts",
+    "chronicle": "tsx tools/chronicle.ts",
     "maps": "tsx tools/maps.ts",
     "try": "tsx tools/try.ts",
     "below": "tsx tools/below.ts",
@@ -85,6 +87,12 @@
       "artifactName": "OldGround-${version}.exe"
     },
     "artifactName": "OldGround-${version}-windows.${ext}",
-    "compression": "normal"
+    "compression": "normal",
+    "extraFiles": [
+      {
+        "from": "dist/web/licences.txt",
+        "to": "LICENCES.txt"
+      }
+    ]
   }
 }

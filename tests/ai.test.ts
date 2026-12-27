@@ -33,19 +33,19 @@ describe('computer opponents', () => {
 
   it('carry nothing over from one thought to the next', () => {
     const match = versus(22, ['hard', 'fierce']), bots = (match as unknown as { bots: Map<number, ReturnType<typeof createBot>> }).bots;
-    let thoughts = 0;
+    let count = 0;
     // The first tick makes the bots.
     run(match, 1);
     for (const bot of bots.values()) {
-      const think = bot.think.bind(bot), level = match.world.config.players[bot.player].difficulty;
-      bot.think = (world, ctx) => {
-        const orders = think(world, ctx);
-        if (orders.length) { thoughts++; expect(createBot(bot.player, level).think(world, ctx)).toEqual(orders); }
+      const thoughts = bot.thoughts.bind(bot), level = match.world.config.players[bot.player].difficulty;
+      bot.thoughts = function* (world, ctx) {
+        const orders = yield* thoughts(world, ctx);
+        if (orders.length) { count++; expect(createBot(bot.player, level).think(world, ctx)).toEqual(orders); }
         return orders;
       };
     }
     run(match, 18);
-    expect(thoughts).toBeGreaterThan(200);
+    expect(count).toBeGreaterThan(200);
   }, 60_000);
 
   it('never repeat an order that cannot be carried out', () => {

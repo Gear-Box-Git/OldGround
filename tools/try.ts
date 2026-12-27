@@ -59,6 +59,9 @@ await page.evaluate(() => { (window as any).oldground.session.match.turns.take =
 await page.getByText('The match has stopped').waitFor();
 await page.screenshot({ path: 'shots/stopped.png' });
 check('a report was written', await page.evaluate(() => JSON.parse(localStorage.getItem('oldground.reports') ?? '[]')[0]?.includes('While: playing')));
+await page.evaluate(() => { window.open = (url => { (window as any).sent = String(url); return null; }) as typeof window.open; });
+await page.getByRole('button', { name: 'Send the report' }).click();
+check('and can be sent', (await page.evaluate(() => (window as any).sent)).includes('broken%20on%20purpose'));
 errors.length = 0;
 await page.locator('.save .choice').first().click();
 await page.getByText('Paused').waitFor();

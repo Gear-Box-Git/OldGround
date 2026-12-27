@@ -85,7 +85,7 @@ export class RivalsPanel implements Panel {
     const friends = world.players.filter(p => p.id !== me && p.team === world.players[me].team);
     if (friends.length && !this.friends.children.length) this.friends.append(el('h3', 'second', 'Your side'), ...friends.map(p => { const e = el('div', 'rival', el('b', '', p.name), el('p')); e.style.borderColor = hex(TEAMS[p.id].cloth); return e; }));
     friends.forEach((p, i) => { const home = world.towns.find(t => t.owner === p.id && t.capital); setText(this.friends.children[i + 1].lastElementChild as HTMLElement, !p.alive ? 'Out of the match' : home ? `${AGES[home.age].name}. You share gates, land, sight and bread` : 'Has lost the capital'); });
-    for (const p of world.players) if (p.id !== me && p.team !== world.players[me].team) {
+    for (const p of world.players) if (p.id !== me && p.team !== world.players[me].team && !p.role) {
       let row = this.rows.get(p.id);
       if (!row) { row = this.row(game, p); this.rows.set(p.id, row); this.list.append(row.root); }
       row.update(game, waysOf(world, p.team));

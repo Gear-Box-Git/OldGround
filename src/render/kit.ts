@@ -50,6 +50,8 @@ export class Kit {
   fine = true;
   /** How much darker walls get where they meet the ground, 0 for not at all. */
   grounded = 0;
+  /** Darkens a whole model towards its foot: from this height up to that one, and by how much at the bottom. */
+  shade: readonly [number, number, number] | null = null;
   private readonly frame = new THREE.Matrix4();
   private readonly stack: THREE.Matrix4[] = [];
   private readonly m = new THREE.Matrix4();
@@ -119,7 +121,8 @@ export class Kit {
       const pts = poly.map(p => {
         const low = this.grounded ? 1 - this.grounded * Math.max(0, 1 - Math.max(0, this.v.set(p[0], p[1], p[2]).applyMatrix4(own).y) / 1.6) : 1;
         this.v.set(p[0], p[1], p[2]).applyMatrix4(m);
-        return [this.v.x, Math.min(this.v.y, this.ceiling), this.v.z, low];
+        const dim = this.shade ? 1 - this.shade[2] * Math.min(1, Math.max(0, 1 - (this.v.y - this.shade[0]) / (this.shade[1] - this.shade[0]))) : 1;
+        return [this.v.x, Math.min(this.v.y, this.ceiling), this.v.z, low * dim];
       });
       const dirs = round?.[n].map(d => this.v.set(d[0], d[1], d[2]).transformDirection(m).toArray());
       for (let i = 1; i + 1 < pts.length; i++) {

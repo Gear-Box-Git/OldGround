@@ -30,7 +30,10 @@ export function hashWorld(world: World): number {
   return h >>> 0;
 }
 
+/** The browser's own way is many times faster, so that saving does not hold up the picture. Node has none yet. */
 function toBase64(bytes: Uint8Array): string {
+  const own = (bytes as { toBase64?(): string }).toBase64;
+  if (own) return own.call(bytes);
   let s = '';
   for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
   return btoa(s);

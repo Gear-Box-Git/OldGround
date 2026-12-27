@@ -19,7 +19,7 @@ import { banner } from '../models/figures.ts';
 import { TEAMS } from '../palette.ts';
 import { Eye, Pool } from '../pool.ts';
 import { ribbonMaterial } from '../ribbon.ts';
-import type { Layer, View } from '../view.ts';
+import { tickOf, type Layer, type View } from '../view.ts';
 
 /**
  * What we remember of each man or machine: where it is, its heading, its stride or how far its wheels have
@@ -31,6 +31,8 @@ const MAN = 7;
 /** What an aircraft is doing. It leaves along its runway and comes back along it. */
 const Stage = { Parked: 0, Leaving: 1, Flying: 2, Coming: 3, Landing: 4, Taxiing: 5 } as const;
 interface Shown {
+  /** The company itself, which the world may drop a moment before we are told. */
+  of: Company;
   x: number; z: number; fx: number; fz: number; tick: number; px: number; pz: number;
   men: Float32Array; count: number;
   /** The trucks they ride in, and whether they are aboard. */
@@ -54,6 +56,8 @@ const AT_THE_MOUTH = 6;
 const ALOFT = 22, CIRCLE = 22;
 /** Height of the tallest building in a town of each age, which aircraft fly over. */
 const HALLS = [10, 14, 15, 30, 21, 35, 45];
+/** How cloth on a pole waves. */
+const CLOTH = { flutter: 0.2 };
 /** Metal parts that never bend. Everything else has legs, wheels or a weapon that moves. */
 const STIFF: ReadonlySet<ModelName> = new Set(['carTurret', 'tankTurret', 'warboat', 'gunship', 'ironclad', 'warship', 'propeller', 'spinner', 'undercarriage', 'jet']);
 
@@ -69,8 +73,9 @@ export class ArmyLayer implements Layer {
   private readonly posed = { posed: true };
   private readonly bending = landMaterial(this.posed);
   private readonly stiff = landMaterial();
-  private readonly banners: Pool;
-  private readonly standards: Pool;
+  /** One for each trade, plain and for standing troops. */
+  private readonly banners = new Map<string, Pool>();
+  private readonly waving = landMaterial(CLOTH);
   private readonly rings: Pool;
   private readonly shown = new Map<number, Shown>();
   private fallen: Fallen[] = [];
@@ -81,14 +86,18 @@ export class ArmyLayer implements Layer {
   private far = false;
 
   constructor() {
-    const cloth = { flutter: 0.2 }, mat = landMaterial(cloth);
-    this.banners = new Pool(this.root, banner(), mat, 32, true, cloth);
-    this.standards = new Pool(this.root, banner(true), mat, 8, true, cloth);
     const ring = new THREE.RingGeometry(6.1, 6.6, 44).rotateX(-Math.PI / 2);
     ring.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(ring.attributes.position.count * 3).fill(1), 3));
     const m = ribbonMaterial(-6); m.opacity = 0.9; m.depthTest = false;
     this.rings = new Pool(this.root, ring, m, 16, false);
     this.rings.mesh.renderOrder = 4;
+  }
+
+  private banner(c: Company): Pool {
+    const standing = c.standing && !c.scouts, key = `${c.scouts ? 'scouts' : c.kind}${standing}`;
+    let p = this.banners.get(key);
+    if (!p) { this.banners.set(key, p = new Pool(this.root, banner(standing, c.scouts ? null : c.kind), this.waving, 16, true, CLOTH)); p.begin(); }
+    return p;
   }
 
   /** Models are made when the first of them comes into sight, so a match pays only for the ages it reaches. */
@@ -130,18 +139,21 @@ export class ArmyLayer implements Layer {
   update(view: View): void {
     const { world, me } = view;
     this.now = view.time; this.eye.look(view.camera); this.far = view.zoom > 230;
-    const all = [...this.pools.values(), this.banners, this.standards, this.rings];
+    const all = [...this.pools.values(), ...this.banners.values(), this.rings];
     for (const p of all) { p.begin(); p.lod(this.far); }
     const here = new Set<number>();
     for (const c of world.companies) {
       if (!canSee(world, me, c)) continue;
       here.add(c.id); this.company(view, c);
     }
-    for (const id of this.shown.keys()) if (!here.has(id)) this.shown.delete(id);
+    // Whoever fell in a tick that is not over yet stands until it is, and then its men go down.
+    const between = tickOf(view) !== world.tick, alive = between ? new Set(world.companies.map(c => c.id)) : here;
+    for (const [id, s] of this.shown) if (!here.has(id)) { if (between && !alive.has(id)) this.company(view, { ...s.of, men: s.alive }); else this.shown.delete(id); }
     this.fallen = this.fallen.filter(f => (f.age += view.dt) < LIE);
     for (const f of this.fallen) this.lie(world, f);
     for (const p of this.pools.values()) p.end();
-    this.banners.end(); this.standards.end(); this.rings.end();
+    for (const p of this.banners.values()) p.end();
+    this.rings.end();
   }
 
   /** Down in half a second, then still, then slowly into the ground. A ship leans over and goes under. */
@@ -203,8 +215,8 @@ export class ArmyLayer implements Layer {
     const look = lookOf(c), count = pieces(look, c.men), was = this.shown.get(c.id);
     // New gear makes new men of them, on the same spot.
     let s = was && was.look === look ? was : undefined;
-    if (!s) this.shown.set(c.id, s = { x: c.x, z: c.z, fx: c.fx, fz: c.fz, tick: view.world.tick, px: c.x, pz: c.z, men: empty(Math.max(count, pieces(look, c.maxMen))), count, trucks: look.ride ? empty(Math.ceil(c.maxMen / look.ride.per)) : null, look, cloth: TEAMS[c.owner].cloth, alive: c.men, shot: -99, target: -1 });
-    if (s.tick !== view.world.tick) { s.px = s.x; s.pz = s.z; s.x = c.x; s.z = c.z; s.tick = view.world.tick; }
+    if (!s) this.shown.set(c.id, s = { of: c, x: c.x, z: c.z, fx: c.fx, fz: c.fz, tick: tickOf(view), px: c.x, pz: c.z, men: empty(Math.max(count, pieces(look, c.maxMen))), count, trucks: look.ride ? empty(Math.ceil(c.maxMen / look.ride.per)) : null, look, cloth: TEAMS[c.owner].cloth, alive: c.men, shot: -99, target: -1 });
+    if (s.tick !== tickOf(view)) { s.px = s.x; s.pz = s.z; s.x = c.x; s.z = c.z; s.tick = tickOf(view); }
     // Men of a gun's crew fall beside it while the gun itself stands.
     if (look.gait === 'gun' && c.men < s.alive) for (let k = c.men; k < s.alive; k++) { const i = Math.floor(k / look.per), at = k % look.per; if (i < s.count && at < look.posts!.length && i < count && !Number.isNaN(s.men[i * MAN])) this.crewman(view, s, i, at); }
     // Men fall in the front ranks, and the last man of all runs up into the gap.
@@ -233,7 +245,9 @@ export class ArmyLayer implements Layer {
     if (c.state === 'broken' || water) return;
     // The banner goes with the front of the company. On wheels it flies from the first of them.
     const first = look.gait === 'wheels' && !Number.isNaN(s.men[0]), bx = first ? s.men[0] - Math.sin(s.men[2]) * 2.2 : x + fz * 0.7 + fx * 1.2, bz = first ? s.men[1] - Math.cos(s.men[2]) * 2.2 : z - fx * 0.7 + fz * 1.2;
-    (c.standing && !c.scouts ? this.standards : this.banners).add(bx, groundAt(map, bx, bz) + (first ? 0.9 : 0), bz, Math.PI * 0.12 + Math.sin(time * 0.9 + c.id) * 0.1, forest(view, bx, bz) ? 2.1 : first ? 1.05 : 1.3, s.cloth);
+    // From high up it grows, so that it can still be told whose it is and what they are. It leans and shakes as their nerve goes.
+    const size = (forest(view, bx, bz) ? 2.2 : first ? 1.25 : 1.55) * (1 + Math.min(1.6, Math.max(0, view.zoom - 120) / 150)), afraid = Math.max(0, 1 - c.nerve / 70);
+    this.banner(c).add(bx, groundAt(map, bx, bz) + (first ? 0.9 : 0), bz, Math.PI * 0.12 + Math.sin(time * 0.9 + c.id) * 0.1, size, s.cloth, 0, -afraid * (0.62 + Math.sin(time * 7 + c.id) * 0.1));
   }
 
   /** Men on foot and on horses. */
