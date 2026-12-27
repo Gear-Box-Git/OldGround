@@ -133,6 +133,8 @@ export type SimEvent =
   | { type: 'gift-bought'; ruinId: EntityId; by: PlayerId; cartId: EntityId }
   /** A bought gift has reached the capital and lies in this layer. */
   | { type: 'gift-landed'; townId: EntityId; layer: number; slot: number }
+  /** Trade ships will sail between two of its towns from now on. */
+  | { type: 'sea-road-opened'; roadId: EntityId; owner: PlayerId }
   /** Enemy warships have shut a port, or it is open again. */
   | { type: 'blockade'; townId: EntityId; by: PlayerId; shut: boolean }
   /** Warships have sunk a building on a raft. */
