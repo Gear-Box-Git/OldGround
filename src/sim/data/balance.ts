@@ -4,7 +4,13 @@ export const BALANCE = {
   /** Goods one worker makes in a minute, before age and building bonuses. */
   workRate: { grain: 7, timber: 7.5, clay: 7, metal: 5 },
   /** Worker places at one field, timber camp or pit. */
-  places: { grain: 7, timber: 9, clay: 10, metal: 9 },
+  places: { grain: 7, timber: 9, clay: 10, metal: 9, rare: 4 },
+  rares: {
+    /** A deposit takes its people first, once a town has this many at home. */
+    least: 12,
+    /** Everyone has one between these distances from their start: out of the capital's reach, in reach of a second town. Metres. */
+    near: [104, 142],
+  },
   /** Goods in store at which people feel half as much need for more of the same. */
   comfort: 200,
   /** An enemy company this near a worksite stops the work there. Metres. */
@@ -64,7 +70,21 @@ export const BALANCE = {
 
   turning: { seconds: 40, burials: 3 },
   gifts: { freeEaters: 20, freeEatersAgain: 15, wallMend: 3, toll: 3, /** A stranger's cart calls this often, in seconds. */ traderEvery: 20 },
-  lookout: { cost: { timber: 50 }, seconds: 15, health: 150, sight: 90, eye: 12 },
+  lookout: {
+    cost: { timber: 50 }, seconds: 15, health: 150, sight: 90, eye: 12,
+    /** How many a nation can keep for each of its towns, and how far apart they and its towns stand. Metres. */
+    perTown: 2, apart: 45,
+    /** Outside your own land a company has to stand this near, and never this near an enemy town. Metres. */
+    reach: 40, clear: 75,
+    /** Damage each enemy man beside it does in a second. */
+    burn: 0.5,
+  },
+  ruin: {
+    /** Old walls and bricks lie about, so it costs less than a new town. */
+    cost: { grain: 80, timber: 90 },
+    /** Someone of yours has to stand this near, and no rival. Metres. */
+    reach: 42,
+  },
   depot: {
     cost: { timber: 60, grain: 60 }, seconds: 20, health: 150,
     /** Grain it holds, and what it still holds when no more carts are sent for. */

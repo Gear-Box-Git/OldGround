@@ -8,7 +8,7 @@ import type { Age, BuildingKind, Clock, EntityId, Good, PlayerId, Priority, Rare
 import type { SimContext } from './systems/system.ts';
 
 export type CommandBody =
-  /** Building, calling up, lanes, roads, new towns and landmarks: started at once, or not at all. */
+  /** Building, calling up, lanes, rails, roads, new towns, settled ruins, lookouts and landmarks: started at once, or not at all. */
   | Work
   /** The same, started as soon as it can be. It costs nothing until then. With `now` it starts at once if possible, ahead of the list, and only goes on the list if not. */
   | { type: 'plan'; work: Work; now: boolean }
@@ -19,7 +19,6 @@ export type CommandBody =
   | { type: 'clear-plot'; townId: EntityId; plot: number }
   | { type: 'set-priority'; townId: EntityId; priority: Priority }
   | { type: 'turn'; townId: EntityId; bury: number[] }
-  | { type: 'settle-ruin'; fromId: EntityId; ruinId: EntityId }
   | { type: 'capture-choice'; townId: EntityId; choice: 'keep' | 'strip' | 'free' }
   /** Calls everyone behind the walls, or sends them back to work. */
   | { type: 'ring-bell'; townId: EntityId }
@@ -27,12 +26,9 @@ export type CommandBody =
   | { type: 'move-town'; townId: EntityId; x: number; z: number }
   | { type: 'repair-walls'; townId: EntityId }
   // land and roads
-  | { type: 'build-lookout'; x: number; z: number }
   | { type: 'build-depot'; x: number; z: number }
   /** Joins the docks of two towns. Goods flow to the second, which is the capital. */
   | { type: 'open-sea-road'; fromId: EntityId; toId: EntityId }
-  /** Turns a road into a railway. */
-  | { type: 'lay-rails'; roadId: EntityId }
   /** Veyle: buys a buried building out of a ruin and ships it to the capital. */
   | { type: 'buy-gift'; ruinId: EntityId; layer: number; slot: number }
   // armies
@@ -47,6 +43,10 @@ export type CommandBody =
   | { type: 'halt'; companyIds: EntityId[] }
   | { type: 'set-frontage'; companyIds: EntityId[]; frontage: number }
   | { type: 'dig'; companyIds: EntityId[]; townId: EntityId; layer: number; slot: number }
+  /** Gives companies at home the gear of their town's age, and fills their ranks from its people. */
+  | { type: 'refit'; companyIds: EntityId[] }
+  /** Heavy guns shell the mound of an enemy town, and the newest gifts in it are lost one by one. */
+  | { type: 'crack'; companyIds: EntityId[]; townId: EntityId; queue: boolean }
   | { type: 'counter-dig'; companyIds: EntityId[]; tunnelId: EntityId }
   // study
   | { type: 'study'; townId: EntityId; layer: number; slot: number }
@@ -111,7 +111,10 @@ export type SimEvent =
   | { type: 'tunnel-spotted'; tunnelId: EntityId; townId: EntityId }
   /** It was met from below, or its miners are gone. */
   | { type: 'tunnel-lost'; tunnelId: EntityId; owner: PlayerId; by: PlayerId | null; townId: EntityId }
-  | { type: 'gift-lost'; townId: EntityId; layer: number; slot: number }
+  /** Two tunnels have broken into each other, and the miners fight below. Told once for each `byId`, the counter-tunnel. */
+  | { type: 'tunnel-met'; tunnelId: EntityId; byId: EntityId; townId: EntityId }
+  /** Miners broke in, or guns cracked the mound. `by` is whose they were. */
+  | { type: 'gift-lost'; townId: EntityId; layer: number; slot: number; by: PlayerId }
   | { type: 'town-captured'; townId: EntityId; from: PlayerId; by: PlayerId }
   | { type: 'study-started'; townId: EntityId; layer: number; slot: number }
   | { type: 'study-finished'; townId: EntityId; player: PlayerId }
@@ -126,11 +129,22 @@ export type SimEvent =
   | { type: 'rare-gained'; player: PlayerId; rare: Rare }
   | { type: 'rare-lost'; player: PlayerId; rare: Rare }
   | { type: 'gift-bought'; ruinId: EntityId; by: PlayerId; cartId: EntityId }
+  /** A bought gift has reached the capital and lies in this layer. */
+  | { type: 'gift-landed'; townId: EntityId; layer: number; slot: number }
+  /** Enemy warships have shut a port, or it is open again. */
+  | { type: 'blockade'; townId: EntityId; by: PlayerId; shut: boolean }
+  /** Warships have sunk a building on a raft. */
+  | { type: 'raft-lost'; townId: EntityId; plot: number; kind: BuildingKind; by: PlayerId; x: number; z: number }
   | { type: 'town-moving'; townId: EntityId }
   | { type: 'town-settled'; townId: EntityId }
   | { type: 'bell'; townId: EntityId; ringing: boolean }
   /** A company has taken up the weapons of a later age. */
   | { type: 'refitted'; companyId: EntityId; gear: Age }
+  | { type: 'rails-laid'; roadId: EntityId }
+  /** Heavy guns have hit the mound. `share` of the damage that breaks its newest gift is done. */
+  | { type: 'mound-hit'; townId: EntityId; companyId: EntityId; share: number }
+  /** There is nothing left to pay a standing company with. It will go home before long. */
+  | { type: 'unpaid'; companyId: EntityId; owner: PlayerId }
   | { type: 'victory-clock'; how: Clock['how']; team: number; running: boolean }
   /** Signed, or over. `by` signed it last or ended it, and is null when one side is out of the match. */
   | { type: 'pact'; a: PlayerId; b: PlayerId; kind: 'trade' | 'sight' | 'ally'; made: boolean; by: PlayerId | null; early: boolean; why: Why | null }

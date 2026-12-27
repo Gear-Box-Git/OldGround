@@ -95,7 +95,7 @@ export interface Player {
   alive: boolean;
   /** The capital's store: the only goods a player can spend. */
   goods: Goods;
-  /** Rare goods this nation has now, each at most once. */
+  /** Rare goods this nation has now, each at most once, in the order of RARES. Worked out every second from who works where (systems/economy.ts). */
   rares: Rare[];
   ideas: IdeaKind[];
   /** Finished studies that wait for a choice between two ideas, the oldest first. */
@@ -113,8 +113,12 @@ export type Work =
   | { type: 'build'; townId: EntityId; plot: number; kind: BuildingKind }
   | { type: 'muster'; townId: EntityId; kind: UnitKind; standing: boolean }
   | { type: 'add-lane'; roadId: EntityId }
+  /** Turns a road into a railway. */
+  | { type: 'lay-rails'; roadId: EntityId }
   | { type: 'build-road'; fromId: EntityId; toId: EntityId }
   | { type: 'found-town'; fromId: EntityId; x: number; z: number }
+  | { type: 'settle-ruin'; fromId: EntityId; ruinId: EntityId }
+  | { type: 'build-lookout'; x: number; z: number }
   /** By the town `townId`, at a place on its land. */
   | { type: 'build-landmark'; townId: EntityId; kind: LandmarkKind; x: number; z: number };
 /** Nothing is paid until the work starts. */
@@ -197,10 +201,16 @@ export interface Town {
   ringed?: number;
   /** The ring has held: nothing gets in until it has been broken for a while. Ask isCutOff, which knows about buried wells. */
   cutOff?: boolean;
+  /** Enemy warships lie before its docks, or have just left: `by` is whose. The port is shut from BLOCKADE_TICKS on (systems/sea.ts). */
+  blockade?: { by: PlayerId; ticks: number };
   /** Scholars at work below, one entry for each buried building they read. */
   studies: Study[];
   /** The bell has rung: everyone is behind the walls and nobody works. */
   sheltering?: boolean;
+  /** Ticks since an enemy was last near while the bell rings. It stops by itself after a while. */
+  calm?: number;
+  /** Damage that guns have done to the mound above the newest unbroken gift (systems/siege.ts). It heals when they stop. */
+  crack?: number;
   /** Who held it before it was last captured. */
   was?: PlayerId;
   /** Set while the captor chooses to keep, strip or free it. */
@@ -209,7 +219,7 @@ export interface Town {
   chooseBy?: number;
 }
 
-/** An empty mound. Settling it recovers the layers. */
+/** An empty mound. Settling it recovers the layers. A layer can hold fewer than three buildings, or none. */
 export interface Ruin { id: EntityId; name: string; /** Whose town it last was, or null when nobody remembers. */ was: PlayerId | null; x: number; z: number; baseHeight: number; layers: Layer[] }
 
 export interface Lookout { id: EntityId; owner: PlayerId; x: number; z: number; progress: number; health: number }
@@ -236,6 +246,8 @@ export interface Road {
   lanes: number;
   /** 0 to 1 while a lane is being laid, else -1. A new road starts with one lane. */
   laneProgress: number;
+  /** 0 to 1 while rails are being laid on a road. Carts go on until they are done. */
+  rails?: number;
   /** Tick when each lane can take the next cart. */
   laneFreeAt: number[];
   /** Nothing leaves before this tick: the road was raided. */
@@ -278,7 +290,8 @@ export interface March {
 export type Order =
   | { type: 'hold' }
   | { type: 'move'; x: number; z: number; fx: number; fz: number; march?: March }
-  | { type: 'attack'; targetId: EntityId; march?: March }
+  /** With `mound`, guns shell the ground under a town instead of its walls. */
+  | { type: 'attack'; targetId: EntityId; march?: March; mound?: boolean }
   | { type: 'guard'; targetId: EntityId }
   | { type: 'dig'; townId: EntityId; layer: number; slot: number }
   | { type: 'counter-dig'; tunnelId: EntityId }
@@ -294,10 +307,15 @@ export interface Company {
   kind: UnitKind;
   /** The age its weapons are of. With `kind` it says what the company is: ask unitOf. */
   gear: Age;
+  /** The gear it is taking up at home. It is 'mustering' until then. */
+  refit?: Age;
   name: string;
   /** Town its people came from, and go back to. */
   homeId: EntityId;
+  /** Soldiers for good, from the Bell Age: they need no home in their town, and must be paid. */
   standing: boolean;
+  /** Ticks that a standing company has gone without pay. */
+  unpaid?: number;
   /** A handful sent to look round. They live off the land and fight only soldiers: towns, work, carts and camps are safe from them. */
   scouts?: boolean;
   men: number;
@@ -336,9 +354,10 @@ export interface Tunnel {
   mouthX: number; mouthZ: number;
   /** The buried building it is heading for. */
   layer: number; slot: number;
+  /** 0 to 1 along the way between the mouth and the room. A counter-tunnel runs along the same way from the room, so the two meet when their shares add up to 1. */
   progress: number;
   counter: boolean;
-  /** Defenders that have spotted it. */
+  /** The town has heard it, and its alarm has rung. */
   spotted: boolean;
 }
 
@@ -381,6 +400,8 @@ export interface MatchConfig {
   maxAge: Age;
   /** Everyone starts with scouts, and there are finds on the land. */
   scouts?: boolean;
+  /** Each people plays in its own way (data/peoples.ts): rafts, harbours and so on. Left out, all four play alike, as in the first match and the lessons. */
+  peoples?: boolean;
   players: { name: string; people: PeopleKind; team: number; controller: 'human' | 'computer'; difficulty: 'easy' | 'fair' | 'hard'; setup?: Setup }[];
   /** Old mounds on the map: the campaign's ruins. */
   ruins?: { name: string; x: number; z: number; layers: Layer[] }[];
