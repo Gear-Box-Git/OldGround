@@ -22,7 +22,7 @@ const WORK: readonly string[] = ['build', 'muster', 'add-lane', 'build-road', 'f
 const work: Rule = v => typeof v === 'object' && v !== null && WORK.includes((v as Work).type) && validateCommand({ ...v, player: 0 }) !== null;
 
 const FIELDS: { [T in CommandType]: Record<Exclude<keyof Extract<Command, { type: T }>, 'type' | 'player'>, Rule> } = {
-  plan: { work },
+  plan: { work, now: yes },
   unplan: { planId: id },
   'plan-first': { planId: id },
   build: { townId: id, plot: id, kind: one(...Object.keys(BUILDINGS)) },

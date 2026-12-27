@@ -61,7 +61,7 @@ function goodSite(s: Screen): Spot | null {
     // From the far side round to the near one, which the panels cover.
     const a = Math.PI + ((i % 2 ? i + 1 : -i) / 48) * Math.PI * 2, x = Math.round(t.x + Math.sin(a) * d), z = Math.round(t.z + Math.cos(a) * d);
     const work = { type: 'found-town', fromId: t.id, x, z } as const;
-    if (!s.why(work) || !s.why({ type: 'plan', work })) site.at = { x, z };
+    if (!s.why(work) || !s.why({ type: 'plan', work, now: false })) site.at = { x, z };
   }
   return site.at;
 }
@@ -96,10 +96,10 @@ const callUp = (id: string, title: string, text: string, kindFor: (w: World, me:
   first: ({ world, me }) => { const t = home(world, me), from = UNITS[kindFor(world, me)].from; return t && !has(t, from) ? `build-${from}` : null; },
   wait: ({ world, me }) => {
     const u = UNITS[kindFor(world, me)];
-    return [[hands(world, home(world, me), u.men + 4), short(world, me, u.cost)].filter(Boolean).join(', '), listed({ world, me }, w => w.type === 'muster') ? ON_LIST : ''].filter(Boolean).join('. ');
+    return [[hands(world, home(world, me), u.men + 4), short(world, me, u.cost)].filter(Boolean).join(', '), listed({ world, me }, w => w.type === 'muster' && w.kind === kindFor(world, me)) ? ON_LIST : ''].filter(Boolean).join('. ');
   },
   spot: atTown,
-  point: s => houseFirst(s, UNITS[kindFor(s.world, s.me)].men + 4) ?? (s.menu !== 'muster' ? '[data-act=muster]' : `[data-muster=${kindFor(s.world, s.me)}]`),
+  point: s => houseFirst(s, UNITS[kindFor(s.world, s.me)].men + 4) ?? (listed(s, w => w.type === 'muster' && w.kind === kindFor(s.world, s.me)) ? null : s.menu !== 'muster' ? '[data-act=muster]' : `[data-muster=${kindFor(s.world, s.me)}]`),
 });
 
 const joined = ({ world, me }: Lesson): string | null => (world.towns.filter(t => t.owner === me && !t.free).length < 2 ? 'found' : world.roads.some(r => r.owner === me) ? null : 'rejoin');
@@ -131,7 +131,7 @@ export const STEPS: readonly Step[] = [
     spot: s => { const r = s.world.roads.find(r => r.owner === s.me); if (!r) return null; return middle(r.line); } },
   { id: 'lane', first: joined, title: 'Widen the road', text: l => (l.world.roads.some(r => r.owner === l.me && roadLoad(l.world, r) >= 0.95) ? 'The road is full, so goods pile up at the far end. Add a lane.' : 'As the town grows, the road fills up and goods pile up at the far end. Select the road and add a lane before that happens.'),
     done: ({ world, me }) => world.roads.some(r => r.owner === me && (r.lanes > 1 || r.laneProgress >= 0)), wait: ({ world, me }) => { const r = world.roads.find(r => r.owner === me); return r ? [short(world, me, laneCost(r)), listed({ world, me }, w => w.type === 'add-lane') ? ON_LIST : ''].filter(Boolean).join('. ') : ''; },
-    spot: s => { const r = s.world.roads.find(r => r.owner === s.me); if (!r || s.selected.has(r.id) || s.selected.has(r.a)) return null; return middle(r.line); }, point: () => '[data-act=lane]' },
+    spot: s => { const r = s.world.roads.find(r => r.owner === s.me); if (!r || s.selected.has(r.id) || s.selected.has(r.a)) return null; return middle(r.line); }, point: s => (listed(s, w => w.type === 'add-lane') ? null : '[data-act=lane]') },
   build('barracks', 'Build a barracks', 'You need one to call up spears and archers.'),
   callUp('spears', 'Call up spears', 'Soldiers are your own farmers. A company takes 20 people from the fields, and you can send them home again at any time.', () => 'spears', ({ world, me }) => mine(world, me).length > 0),
   { id: 'march', first: soldiers, title: 'March out', text: 'Click your spears, then right-click the land beyond your border. Hold the button and drag to choose which way they face.', done: l => l.seen.abroad,
@@ -153,8 +153,8 @@ export const STEPS: readonly Step[] = [
 /** Steps that come up only when something was lost. */
 const MENDS: readonly Step[] = [
   { id: 'rejoin', title: 'Join your towns again', text: 'Your second town has no road, so none of its goods arrive. Click that town, then Build a road.', done: ({ world, me }) => world.roads.some(r => r.owner === me),
-    wait: ({ world, me }) => short(world, me, BALANCE.roads.newRoadCost),
-    spot: s => s.world.towns.find(t => t.owner === s.me && !t.capital && !t.free && !s.selected.has(t.id)) ?? null, point: () => '[data-act=build-road]' },
+    wait: l => [short(l.world, l.me, BALANCE.roads.newRoadCost), listed(l, w => w.type === 'build-road') ? ON_LIST : ''].filter(Boolean).join('. '),
+    spot: s => s.world.towns.find(t => t.owner === s.me && !t.capital && !t.free && !s.selected.has(t.id)) ?? null, point: s => (listed(s, w => w.type === 'build-road') ? null : '[data-act=build-road]') },
 ];
 /** The step to show: the next one, or an earlier one that has to be done again first. */
 export function current(l: Lesson, step: number): Step | undefined {

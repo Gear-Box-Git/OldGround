@@ -13,7 +13,7 @@ import { dist } from '../core/dmath.ts';
 import type { Handler, CommandType } from '../commands.ts';
 import { findRoad, findTown, PLOTS, TOWN_SPACING } from '../geometry.ts';
 import { AGES } from '../data/ages.ts';
-import { GOODS, type Goods, type Plan, type PlayerId, type Town, type Work, type World } from '../types.ts';
+import { GOODS, type BuildingKind, type Goods, type Plan, type PlayerId, type Town, type Work, type World } from '../types.ts';
 import { laneCost } from './roads.ts';
 import { ALL, every, lacks, newId, noGoods, type SimContext, type System } from './system.ts';
 import { owned, siteProblem } from './towns.ts';
@@ -42,6 +42,10 @@ export const plannedPlots = (world: World, town: Town): number[] => world.player
 /** The first plot that is neither built on nor spoken for, or -1. */
 export const sparePlot = (world: World, town: Town): number => { const taken = plannedPlots(world, town); return town.plots.findIndex((b, i) => !b && !taken.includes(i)); };
 
+/** The building stands, is going up or is planned. */
+const comes = (world: World, t: Town, kind: BuildingKind): boolean => t.plots.some(p => p?.kind === kind) || world.players[t.owner].plans.some(p => p.work.type === 'build' && p.work.townId === t.id && p.work.kind === kind);
+const sameRoad = (a: Work, b: Work): boolean => a.type === 'build-road' && b.type === 'build-road' && a.fromId === b.fromId && a.toId === b.toId;
+
 /** Why this can never be planned, however long the player waits, or null. Goods, people and unfinished work do not count: a plan waits for those. */
 function hopeless(world: World, w: Work, player: PlayerId, ctx: SimContext): string | null {
   const { plans } = world.players[player];
@@ -61,8 +65,7 @@ function hopeless(world: World, w: Work, player: PlayerId, ctx: SimContext): str
       const t = findTown(world, w.townId)!, u = UNITS[w.kind];
       if (w.standing) return checkNow(world, w, player, ctx) ?? 'Standing troops cannot be planned';
       if ((t.turning?.to ?? t.age) < u.age) return `Needs the ${AGES[u.age].name}`;
-      const coming = t.plots.some(p => p?.kind === u.from) || plans.some(p => p.work.type === 'build' && p.work.townId === t.id && p.work.kind === u.from);
-      return coming ? null : `Needs a ${u.from}`;
+      return comes(world, t, u.from) ? null : `Needs a ${u.from}`;
     }
     case 'add-lane': {
       const road = findRoad(world, w.roadId);
@@ -71,8 +74,7 @@ function hopeless(world: World, w: Work, player: PlayerId, ctx: SimContext): str
       return lanes >= BALANCE.roads.maxLanes ? 'This road is as wide as it can be' : null;
     }
     case 'build-road': {
-      const same = plans.filter(p => p.work.type === 'build-road' && p.work.fromId === w.fromId && p.work.toId === w.toId).length;
-      if (same && same + world.roads.filter(r => r.a === w.fromId && r.b === w.toId).length >= BALANCE.roads.maxRoutes) return 'That road is planned already';
+      if (plans.some(p => sameRoad(p.work, w))) return 'That road is planned already';
       const why = checkNow(world, w, player, ctx);
       return why === lacks(world.players[player].goods, workCost(world, w)) ? null : why;
     }
@@ -85,16 +87,25 @@ function hopeless(world: World, w: Work, player: PlayerId, ctx: SimContext): str
   }
 }
 
-/** The town or road is gone, or somebody else's now, so nothing can come of the plan. */
+/** The town or road is gone, or somebody else's now, or the road is as good as it gets, so nothing can come of the plan. */
 function lost(world: World, w: Work, player: PlayerId): boolean {
   const mine = (id: number): Town | undefined => { const t = findTown(world, id); return t && t.owner === player && !t.free ? t : undefined; };
   switch (w.type) {
     case 'build': case 'muster': return !mine(w.townId);
-    case 'add-lane': return findRoad(world, w.roadId)?.owner !== player;
-    case 'build-road': return !mine(w.fromId) || !mine(w.toId)?.capital;
+    case 'add-lane': { const road = findRoad(world, w.roadId); return road?.owner !== player || road.lanes + (road.laneProgress >= 0 ? 1 : 0) >= BALANCE.roads.maxLanes; }
+    case 'build-road': return !mine(w.fromId) || !mine(w.toId)?.capital || world.roads.filter(r => r.a === w.fromId && r.b === w.toId).length >= BALANCE.roads.maxRoutes;
     case 'found-town': return !mine(w.fromId);
   }
 }
+
+/** Waiting alone will not help: the player has to do something first, or drop it. It stays on the list and says so, but holds nothing up. */
+function stuck(world: World, ctx: SimContext, w: Work, player: PlayerId): boolean {
+  if (w.type === 'found-town') return siteProblem(world, ctx, player, w.x, w.z, OPEN) !== OPEN;
+  const t = w.type === 'build' || w.type === 'muster' ? findTown(world, w.townId) : undefined;
+  return !!t && (w.type === 'build' ? t.plots[w.plot] !== null : w.type === 'muster' && !comes(world, t, UNITS[w.kind].from));
+}
+/** Stands in for what is short, so that siteProblem stops before it looks for a way. */
+const OPEN = 'open';
 
 /**
  * Goes through a player's list from the top and says for each plan why it has to
@@ -116,6 +127,7 @@ function goThrough(world: World, ctx: SimContext, player: PlayerId, start?: (p: 
       if (why === own) why = all;
     }
     if (why === null && start) { start(plan); return { plan, why }; }
+    if (stuck(world, ctx, w, player)) return { plan, why };
     if (w.type === 'muster') calling.add(w.townId);
     for (const g of GOODS) held[g] += cost[g] ?? 0;
     return { plan, why };
@@ -130,8 +142,14 @@ export const plans: System = {
   name: 'plans',
   handlers: {
     plan: {
-      check: (world, c, ctx) => (world.players[c.player].plans.length >= MOST_PLANS ? `You can plan ${MOST_PLANS} things at most` : hopeless(world, c.work, c.player, ctx)),
-      run(world, c) { world.players[c.player].plans.push({ id: newId(world), work: { ...c.work } }); },
+      check: (world, c, ctx) => (c.now && checkNow(world, c.work, c.player, ctx) === null ? null : world.players[c.player].plans.length >= MOST_PLANS ? `You can plan ${MOST_PLANS} things at most` : hopeless(world, c.work, c.player, ctx)),
+      run(world, c, ctx) {
+        const p = world.players[c.player];
+        if (!c.now || checkNow(world, c.work, c.player, ctx) !== null) { p.plans.push({ id: newId(world), work: { ...c.work } }); return; }
+        // Or the same road would be laid once more when its turn comes.
+        p.plans = p.plans.filter(o => !sameRoad(o.work, c.work));
+        handler(c.work.type)!.run(world, { ...c.work, player: c.player }, ctx);
+      },
     },
     unplan: { check: known, run(world, c) { const p = world.players[c.player]; p.plans = p.plans.filter(x => x.id !== c.planId); } },
     'plan-first': { check: known, run(world, c) { const p = world.players[c.player], i = p.plans.findIndex(x => x.id === c.planId); p.plans.unshift(...p.plans.splice(i, 1)); } },

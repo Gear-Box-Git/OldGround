@@ -37,7 +37,9 @@ function goal(world: World, c: Company): { x: number; z: number } | null {
     return t && t.owner === c.owner ? t : nearestTown(world, c.owner, c.x, c.z) ?? null;
   }
   if (o.type === 'move') return o;
-  if (o.type === 'attack' || o.type === 'guard') return findCompany(world, o.targetId) ?? findTown(world, o.targetId) ?? world.carts.find(k => k.id === o.targetId) ?? null;
+  // A town that has come over to us since is no longer a target.
+  if (o.type === 'attack') { const t = findCompany(world, o.targetId) ?? findTown(world, o.targetId); return t && !allied(world, t.owner, c.owner) ? t : null; }
+  if (o.type === 'guard') return findCompany(world, o.targetId) ?? findTown(world, o.targetId) ?? world.carts.find(k => k.id === o.targetId) ?? null;
   return null;
 }
 

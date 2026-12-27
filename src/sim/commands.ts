@@ -8,8 +8,8 @@ import type { SimContext } from './systems/system.ts';
 export type CommandBody =
   /** Building, calling up, lanes, roads and new towns: started at once, or not at all. */
   | Work
-  /** The same, started as soon as it can be. It costs nothing until then. */
-  | { type: 'plan'; work: Work }
+  /** The same, started as soon as it can be. It costs nothing until then. With `now` it starts at once if possible, ahead of the list, and only goes on the list if not. */
+  | { type: 'plan'; work: Work; now: boolean }
   | { type: 'unplan'; planId: EntityId }
   /** Moves a plan to the top of the list. */
   | { type: 'plan-first'; planId: EntityId }

@@ -18,21 +18,20 @@ export const NOT_YET = 'Not in this version yet';
 
 /** `never` says why this work can neither start nor be planned. `wait` says what it has to wait for if it is ordered now. Both are null when it can start. */
 export function prospect(game: Game, work: Work): { never: string | null; wait: string | null } {
-  const now = game.why(work), never = now === null ? null : game.why({ type: 'plan', work });
+  const now = game.why(work), never = now === null ? null : game.why({ type: 'plan', work, now: false });
   return { never, wait: never ? null : now };
 }
 /** Starts the work now if that is possible, and plans it if not. `later` puts it at the end of the list in any case. False when it cannot be done at all. */
 export function arrange(game: Game, work: Work, later = false): boolean {
-  const now = later ? null : game.why(work), plan: CommandBody = { type: 'plan', work };
-  if (!later && now === null) { game.send(work); return true; }
-  const why = game.why(plan);
+  // The simulation decides, because by the time it hears this the goods may be spent.
+  const now = later ? null : game.why(work), plan: CommandBody = { type: 'plan', work, now: !later }, why = game.why(plan);
   if (why) { game.tell(why, { bad: true }); return false; }
   game.send(plan);
   if (now) game.tell(`Planned. ${now}`);
   return true;
 }
-/** The next free plot, leaving out those that are spoken for. Without one, any number says so. */
-export const nextPlot = (game: Game, t: Town): number => Math.max(0, sparePlot(game.world, t));
+/** Why there is no plot for another building, or null. */
+export const noPlot = (game: Game, t: Town): string | null => (sparePlot(game.world, t) >= 0 ? null : t.plots.includes(null) ? 'Every free plot has something planned on it' : 'No plot is free. Pull something down first');
 
 /** The selected town, or the capital. */
 export const shownTown = (game: Game): Town | undefined => game.world.towns.find(t => game.selected.has(t.id)) ?? game.world.towns.find(t => t.owner === game.me && t.capital);

@@ -3,12 +3,13 @@ import { AGES } from '../sim/data/ages.ts';
 import { BALANCE } from '../sim/data/balance.ts';
 import { BUILDINGS, GIFTS } from '../sim/data/buildings.ts';
 import { UNITS } from '../sim/data/units.ts';
+import { sparePlot } from '../sim/systems/plans.ts';
 import { roadCapacity, roadLoad } from '../sim/systems/roads.ts';
 import { turningNeeds } from '../sim/systems/towns.ts';
 import { giftCount, homesIn, peopleOf } from '../sim/town.ts';
 import { GIFT_KINDS, GOODS, UNIT_KINDS, type BuildingKind, type Company, type GiftKind, type Priority, type Road, type Town, type Work } from '../sim/types.ts';
 import type { CommandBody } from '../sim/index.ts';
-import { act, arrange, deed, nextPlot, NOT_YET, price, prospect, setShape, SHAPES, shapeOf } from './actions.ts';
+import { act, arrange, deed, noPlot, NOT_YET, price, prospect, setShape, SHAPES, shapeOf } from './actions.ts';
 import { secondsToChoose } from './decide.ts';
 import { capital, count, el, number, setClass, setText, tip } from './dom.ts';
 import { keyOf, keys, type Action } from './keys.ts';
@@ -101,13 +102,13 @@ export class DockPanel implements Panel {
   }
 
   /** A card for work that a store pays for. What cannot start yet can still be planned. */
-  private work(game: Game, name: string, about: string, body: () => Work, run: (later: boolean) => void, mark: [string, string]): void {
+  private work(game: Game, name: string, about: string, body: () => Work, run: (later: boolean) => void, mark: [string, string], stop: () => string | null = () => null): void {
     const small = el('span'), b = el('button', 'choice', el('b', '', name), small);
     b.dataset[mark[0]] = mark[1];
-    b.addEventListener('click', e => { const why = prospect(game, body()).never; if (why) game.tell(why, { bad: true }); else run(e.shiftKey); b.blur(); });
+    b.addEventListener('click', e => { const why = stop() ?? prospect(game, body()).never; if (why) game.tell(why, { bad: true }); else run(e.shiftKey); b.blur(); });
     tip(b, () => about);
     this.choices.append(b);
-    this.live.push(() => { const { never: no, wait } = prospect(game, body()); setClass(b, 'off', no !== null); setClass(b, 'wait', wait !== null); setText(small, no ?? (wait ? `${wait}. Click to plan it` : about)); });
+    this.live.push(() => { const full = stop(), { never: no, wait } = full ? { never: full, wait: null } : prospect(game, body()); setClass(b, 'off', no !== null); setClass(b, 'wait', wait !== null); setText(small, no ?? (wait ? `${wait}. Click to plan it` : about)); });
   }
 
   private placing(game: Game): void {
@@ -173,8 +174,8 @@ export class DockPanel implements Panel {
       // Docks and airfields arrive with ships and aircraft.
       if (kind === 'dock' || kind === 'airfield' || b.age > t.age + 1 || b.age > world.config.maxAge) continue;
       const gift = isGift(kind) ? ` Buried: ${GIFTS[kind].gives.toLowerCase()}` : '';
-      this.work(game, `${b.name}, ${price(b.cost)}`, `${b.does}.${gift}`, () => ({ type: 'build', townId: t.id, plot: nextPlot(game, t), kind }),
-        () => { game.placing = { build: kind, townId: t.id }; game.renderer.look(t.x, t.z); }, ['build', kind]);
+      this.work(game, `${b.name}, ${price(b.cost)}`, `${b.does}.${gift}`, () => ({ type: 'build', townId: t.id, plot: sparePlot(world, t), kind }),
+        () => { game.placing = { build: kind, townId: t.id }; game.renderer.look(t.x, t.z); }, ['build', kind], () => noPlot(game, t));
     }
     if (game.menu === 'build' && t.plots.some(p => p)) {
       const b = el('button', 'choice', el('b', '', 'Pull down'), 'Clears a plot for something else. You get nothing back');
