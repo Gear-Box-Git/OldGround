@@ -4,7 +4,7 @@ import { BALANCE } from '../sim/data/balance.ts';
 import { BATTLE } from '../sim/data/battle.ts';
 import { seconds } from '../sim/geometry.ts';
 import { choiceEnds } from '../sim/systems/siege.ts';
-import { clocksOf, keysOf, seatOf, viewShare } from '../sim/systems/victory.ts';
+import { clocksOf, keysOf, seatOf, viewKeeps } from '../sim/systems/victory.ts';
 import { giftCount } from '../sim/town.ts';
 import type { Clock, Offer, Town, World } from '../sim/types.ts';
 import { button, clock, count, el, setClass, setText, tip } from './dom.ts';
@@ -92,11 +92,11 @@ export class DecidePanel {
 
 /** What a countdown says: how long is left, and what keeps or stops it. */
 export function raceText(world: World, me: number, c: Clock & { ticksLeft: number }): string {
-  const ours = c.team === world.players[me].team, left = clock(c.ticksLeft), share = `${Math.round(viewShare(world) * 100)}%`, name = prizeOf(world, me, c)?.name ?? 'the capital', them = sideName(world, c.team);
+  const ours = c.team === world.players[me].team, left = clock(c.ticksLeft), share = `${Math.round(viewKeeps(world) * 100)}%`, name = prizeOf(world, me, c)?.name ?? 'the capital', them = sideName(world, c.team);
   switch (c.how) {
     case 'conquest': return ours ? `Hold ${name} for ${left} more and you win` : `${them} will win in ${left}. Take ${name} back`;
     case 'deep-roots': return ours ? `Keep all eighteen gifts under ${name} whole for ${left} more and you win` : `${them} will win in ${left}. Take ${name}, or break one gift below it`;
-    case 'long-view': return ours ? `Keep ${share} of the land for ${left} more and you win` : `${them} will win in ${left}, with ${share} of the land. Take a town or burn their lookouts`;
+    case 'long-view': return ours ? `Keep ${share} of the land for ${left} more and you win` : `${them} will win in ${left}, unless they fall below ${share} of the land. Take a town or burn their lookouts`;
   }
 }
 
