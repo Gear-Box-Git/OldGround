@@ -54,7 +54,7 @@ describe('match setup', () => {
   });
   it('still reads what 0.2 and the test versions kept', () => { expect(readChoice({ map: 'broken-ridge', rivals: 3, difficulty: 'hard', people: 'oru', length: 'whole' })).toEqual({ map: 'broken-ridge', length: 'whole', people: 'oru', team: 0, rivals: [1, 2, 3].map(team => ({ people: 'any', difficulty: 'hard', team })) }); });
   it('makes a match that runs on every map, for two to eight players', () => {
-    for (const map of OPEN_MAPS) for (const [people, length, rivals] of [['alike', 'short', 1], ['oru', 'whole', 2], ['veyle', 'short', 3], ['alike', 'whole', 5], ['veyle', 'whole', 7]] as const) {
+    for (const map of OPEN_MAPS) for (const [people, length, rivals] of [['alike', 'short', 1], ['oru', 'whole', 2], ['keth', 'short', 3], ['tamsi', 'whole', 5], ['veyle', 'whole', 7]] as const) {
       const c: Choice = { map, people, length, team: 0, rivals: Array.from({ length: rivals }, (_, i) => rival(i + 1)) }, m = new Match(configFor(c, 5));
       expect(m.world.config.maxAge).toBe(length === 'whole' ? 6 : 2);
       for (let i = 0; i < 30; i++) m.tick();
@@ -64,7 +64,7 @@ describe('match setup', () => {
   }, 60_000);
   it('gives everyone the people that were asked for, and draws the rest by lot, the same for the same land', () => {
     const c: Choice = { ...FIRST_CHOICE, people: 'oru', rivals: [rival(1, 'oru'), rival(2, 'oru'), rival(3, 'oru'), rival(4), rival(5)] }, players = configFor(c, 9).players;
-    expect(players.slice(0, 4).map(p => p.people)).toEqual(['oru', 'oru', 'oru', 'oru']); expect(players.slice(4).every(p => p.people === 'veyle')).toBe(true);
+    expect(players.slice(0, 4).map(p => p.people)).toEqual(['oru', 'oru', 'oru', 'oru']); expect(new Set(['oru', ...players.slice(4).map(p => p.people)]).size).toBe(3);
     expect(new Set(players.map(p => p.name)).size).toBe(6); expect(configFor(c, 9)).toEqual(configFor(c, 9));
   });
   it('splits into two sides, and refuses a match with nobody to beat', () => {

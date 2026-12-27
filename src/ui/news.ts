@@ -18,6 +18,7 @@ import { LandmarkNews } from './landmarks.ts';
 import type { Game, Panel, Spot, Tell } from './panel.ts';
 import { giftName } from './tunnels.ts';
 import { lostGoods, seaNews } from './sea.ts';
+import { trekNews } from './trek.ts';
 import { StudyNews } from './study.ts';
 
 interface Item { text: string; key: string; count: number; until: number; card: HTMLElement; words: HTMLElement; more: Tell }
@@ -151,7 +152,7 @@ export class NewsPanel implements Panel {
         if (e.owner === me && e.by !== null) this.say(game, `Your tunnel under ${name(e.townId)} has fallen in`, { bad, at: at(e.townId) });
         else if (ours(e.townId) && e.spotted) this.say(game, e.by === null ? `The miners under ${name(e.townId)} are gone` : `The enemy tunnel under ${name(e.townId)} has fallen in`, { at: at(e.townId) });
         break;
-      default: seaNews(this, game, e);
+      default: if (!trekNews(this, game, e)) seaNews(this, game, e);
     }
   }
 

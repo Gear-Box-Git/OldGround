@@ -80,6 +80,25 @@ const SCENES: Record<string, Scene> = {
     const line = w.carts.find((c: any) => c.roadId === null && c.owner === 0 && c.at < 60).line, x = line[line.length - 2], z = line[line.length - 1], dx = (x - t.x) / Math.hypot(x - t.x, z - t.z), dz = (z - t.z) / Math.hypot(x - t.x, z - t.z);
     for (const side of [-1, 1]) w.companies.push({ id: w.nextId++, owner: 1, kind: 'ships', gear: 1, name: 'x', homeId: foe.id, standing: false, men: 16, maxMen: 16, wound: 0, nerve: 100, bread: 200, breath: 100, rank: 0, record: { fights: 0, felled: 0, since: 0 }, timer: 0, charging: false, x: x + dx * 32 - dz * side * 8, z: z + dz * 32 + dx * side * 8, fx: -dx, fz: -dz, frontage: 2, order: { type: 'hold' }, queue: [], path: [], state: 'ready' });
     g.skip(120); g.select([]); g.renderer.jump(x, z); g.renderer.setZoom(190); },
+  // The peoples of dry land: up the mountain, and in a ring of wagons that moves and is robbed.
+  keth: g => { g.skip(50); g.renderer.setZoom(190); },
+  'keth-later': g => { g.wanted = 2; SCENES.age(g); g.renderer.setZoom(200); },
+  'keth-cut': g => { SCENES['keth-later'](g); g.cutTown = g.world.towns[0].id; g.select([g.world.towns[0].id]); },
+  tamsi: g => { g.skip(50); g.renderer.setZoom(170); },
+  'tamsi-later': g => { SCENES['keth-later'](g); g.renderer.setZoom(170); },
+  'tamsi-cut': g => { SCENES['tamsi-later'](g); g.cutTown = g.world.towns[0].id; g.select([g.world.towns[0].id]); },
+  'tamsi-road': g => { SCENES['tamsi-later'](g); const w = g.world, t = w.towns[0]; w.players[0].sight.fill(2);
+    for (let i = 0; i < 200 && !t.trek; i++) { const a = i * 0.7, r = 150 + (i % 5) * 12, body = { type: 'move-town', townId: t.id, x: Math.round(t.x + Math.sin(a) * r), z: Math.round(t.z + Math.cos(a) * r) }; if (!g.why(body)) { g.send(body); g.skip(1); } }
+    g.skip(420); g.select([t.id]); g.renderer.jump(t.x, t.z); g.renderer.setZoom(170); },
+  'tamsi-robbed': g => { SCENES['tamsi-road'](g); const w = g.world, t = w.towns[0]; w.players[1].controller = 'human';
+    for (const dx of [-9, 9]) w.companies.push({ id: w.nextId++, owner: 1, kind: 'riders', gear: 1, name: 'Raiders', homeId: w.towns[1].id, standing: false, men: 14, maxMen: 14, wound: 0, nerve: 100, bread: 170, breath: 100, x: t.x + dx, z: t.z + 11, fx: 0, fz: -1, frontage: 7, order: { type: 'hold' }, queue: [], path: [], state: 'ready', timer: 0, charging: false, rank: 0, record: { fights: 0, felled: 0, since: 0 } });
+    g.skip(130); g.renderer.jump(t.x, t.z); g.renderer.setZoom(150); },
+  // Where the wagons could go, the ring half packed, and a Keth town with every step it can have.
+  'tamsi-place': g => { SCENES['tamsi-later'](g); const t = g.world.towns[0]; g.select([t.id]); g.renderer.setZoom(330); g.draw(0); document.querySelector<HTMLElement>('[data-act=move-town]')!.click(); for (let i = 0; i < 14; i++) g.draw(0.08);
+    // Marks on the ground go when time stands still.
+    g.draw = () => {}; },
+  'tamsi-pack': g => { SCENES['tamsi-road'](g); const t = g.world.towns[0]; for (let i = 0; i < 1500 && t.trek; i++) g.skip(1); g.skip(25); g.renderer.jump(t.x, t.z); },
+  'keth-high': g => { SCENES['keth-later'](g); const t = g.world.towns[0]; for (let i = 0; i < 2; i++) { g.send({ type: 'raise-town', townId: t.id }); g.skip(30); g.draw(0.08); g.skip(120); } },
   // An old mound with a company on it, a second one settled, lookouts and every rare good beside each other.
   ruins: g => { const w = g.world, t = w.towns[0], r = [...w.ruins].sort((a: any, b: any) => Math.hypot(a.x - t.x, a.z - t.z) - Math.hypot(b.x - t.x, b.z - t.z))[g.wanted ?? 0]; w.players[1].controller = 'human'; t.people = 40; Object.assign(w.players[0].goods, { grain: 900, timber: 900, clay: 900, metal: 300 });
     ['barracks', 'house', 'house'].forEach((kind, i) => { t.plots[i] = { kind, progress: 1, health: 300 }; }); g.send({ type: 'muster', townId: t.id, kind: 'spears', standing: false }); g.skip(3); const s = w.companies[0]; Object.assign(s, { x: r.x + 4, z: r.z + 6, state: 'ready', timer: 0, path: [] }); s.order = { type: 'hold' }; g.skip(12); g.select([s.id]); g.renderer.jump(r.x, r.z); g.renderer.setZoom(150); },
@@ -113,7 +132,7 @@ const asked = process.argv.slice(2);
 const [part, parts] = asked.find(a => a.startsWith('--part='))?.slice(7).split('/').map(Number) ?? [1, 1];
 const some = asked.filter(a => !a.startsWith('--')), names = (some.length ? some : Object.keys(SCENES)).filter((_, i) => i % parts === part - 1);
 mkdirSync('shots', { recursive: true });
-const server = await preview({ preview: { port: 4179, host: '127.0.0.1' }, logLevel: 'error' });
+const server = await preview({ preview: { port: Number(process.env.PORT ?? 4179), host: '127.0.0.1' }, logLevel: 'error' });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 let bad = 0;
 const take = async (name: string): Promise<void> => {
@@ -125,12 +144,12 @@ const take = async (name: string): Promise<void> => {
   // tsx wraps named functions with this helper, which the page does not have.
   // The finest picture, whatever this machine can keep up with.
   await page.addInitScript(`globalThis.__name = f => f; localStorage.setItem('oldground.settings', '{"quality":"high"}')`);
-  await page.goto('http://127.0.0.1:4179/', { timeout: 90_000 });
+  await page.goto(`http://127.0.0.1:${process.env.PORT ?? 4179}/`, { timeout: 90_000 });
   await page.waitForFunction(() => (window as any).oldground?.session);
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate(({ code, table, title, map, seed }) => {
     const o = (window as any).oldground;
-    if (!title) { if (/^(oru|veyle)/.test(code)) o.play({ map: 'two-rivers', length: 'short', team: 0, rivals: [{ people: 'any', difficulty: 'easy', team: 1 }], people: /^oru/.test(code) ? 'oru' : 'veyle' }, 3); else o.play(seed, undefined, map); document.querySelector('.help')?.remove(); }
+    if (!title) { if (/^(oru|veyle|keth|tamsi)/.test(code)) o.play({ map: 'two-rivers', length: 'short', team: 0, rivals: [{ people: /^oru/.test(code) ? 'veyle' : 'oru', difficulty: 'easy', team: 1 }], people: /^[a-z]+/.exec(code)![0] }, 3); else o.play(seed, undefined, map); document.querySelector('.help')?.remove(); }
     const g = o.session; g.paused = true;
     const SCENES: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(table)) SCENES[k] = new Function('SCENES', `return (${v})`)(SCENES);

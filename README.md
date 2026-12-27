@@ -12,9 +12,9 @@ Windows may warn you that the publisher is unknown, because the game is not sign
 
 This is an early build from stage 2 of three. You can play a match of three ages (Reed, Bronze and Road), or one of all seven, against one to seven computer opponents, alone or in teams. Friends can play both over a network. [Test versions](https://github.com/Gear-Box-Git/OldGround/releases) hold the newest work, and 0.2.1 is the latest finished version.
 
-Working: gathering and growth, twelve building plots, burying and gifts, sight and borders, second towns, roads that fill up, companies with bread and nerve, flanking, walls and capture, the cutaway view, tunnels and counter-tunnels, scholars who learn from what you buried, a race for the landmarks, docks, trade ships, war boats and blockades, two peoples who live by the sea (Oru and Veyle), old mounds to settle, lookouts and rare goods, pacts, three ways to win, the armies, rails and aircraft of the later ages, sound, and music that gains an instrument with each age.
+Working: gathering and growth, twelve building plots, burying and gifts, sight and borders, second towns, roads that fill up, companies with bread and nerve, flanking, walls and capture, the cutaway view, tunnels and counter-tunnels, scholars who learn from what you buried, a race for the landmarks, docks, trade ships, war boats and blockades, two peoples who live by the sea (Oru and Veyle), one that builds up a mountainside (Keth), one whose town rides in wagons (Tamsi), old mounds to settle, lookouts and rare goods, pacts, three ways to win, the armies, rails and aircraft of the later ages, sound, and music that gains an instrument with each age.
 
-Not here yet: the ways of the Keth and Tamsi, and the campaign. [docs/PLAN.md](docs/PLAN.md) has the whole plan.
+Not here yet: the campaign. [docs/PLAN.md](docs/PLAN.md) has the whole plan.
 
 ## How to play
 

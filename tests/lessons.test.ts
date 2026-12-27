@@ -49,6 +49,19 @@ describe('lessons', () => {
     world.tunnels.push(tunnel); t.update(look(world), true); expect(t.now?.id).not.toBe('tunnel');
     tunnel.spotted = true; world.tick += PACE.asks; t.update(look(world), true); expect(t.now?.id).toBe('tunnel');
   });
+  it('teach the Tamsi to move to fresh grass and the Keth to cut a step, and speak of guns only where they do harm', () => {
+    const start = (people: Choice['people'], foe: Choice['rivals'][number]['people']) => { const m = new Match(configFor({ map: 'two-rivers', length: 'whole', people, team: 0, rivals: [{ people: foe, difficulty: 'easy', team: 1 }] }, 5)); m.tick(); return { world: m.world, town: m.world.towns.find(t => t.owner === 0)!, foe: m.world.towns.find(t => t.owner === 1)! }; };
+    const lesson = (id: string) => LESSONS.find(l => l.id === id)!, seen = (world: World) => ({ ...look(world), did: new Set<string>() });
+    const t = start('tamsi', 'keth'); expect(lesson('wagons').when(seen(t.world))).toBe(false);
+    t.town.camped = t.world.tick - 6000; expect(lesson('wagons').when(seen(t.world))).toBe(true);
+    // On the road there is nothing to press, and the other lessons keep quiet.
+    t.town.trek = { line: [t.town.x, t.town.z, t.town.x + 90, t.town.z], at: 5, robbed: 0, roads: [], from: { x: t.town.x, z: t.town.z, walls: [] } } as never;
+    expect(lesson('wagons').done!(seen(t.world))).toBe(true); for (const l of LESSONS) l.when(seen(t.world));
+    const k = start('keth', 'tamsi'); Object.assign(k.world.players[0].goods, { clay: 900, timber: 900 }); k.town.age = 1; expect(lesson('steps').when(seen(k.world))).toBe(true);
+    k.town.steps = 3; expect(lesson('steps').done!(seen(k.world))).toBe(true);
+    k.world.players[0].known.push(k.foe.id); k.foe.layers = [gifts('granary')]; k.world.companies.push({ ...k.world.companies[0], id: 990, owner: 0, kind: 'siege', gear: 5, scouts: undefined, state: 'ready' } as never);
+    expect(lesson('crack').when(seen(k.world))).toBe(false); k.foe.wagons = undefined; expect(lesson('crack').when(seen(k.world))).toBe(true);
+  });
   it('know scouts from soldiers for good, and a look at the rivals before the lesson from one after', () => {
     const b = new Bench(7, { maxAge: 6, scouts: true }), { world } = b, t = new Teacher(LESSONS.map(l => l.id).filter(i => i !== 'standing' && i !== 'ways'));
     b.rich(); b.build('barracks'); b.town.age = 3; world.tick = PACE.first; t.did.add('rivals');

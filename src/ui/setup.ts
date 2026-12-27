@@ -24,7 +24,7 @@ export interface Choice {
 }
 export const OPEN_MAPS: readonly MapKind[] = ['two-rivers', 'broken-ridge', 'seven-ruins'];
 /** Peoples with a way of their own that a player can choose. */
-export const OPEN_PEOPLES: readonly PeopleKind[] = ['oru', 'veyle'];
+export const OPEN_PEOPLES: readonly PeopleKind[] = ['oru', 'veyle', 'keth', 'tamsi'];
 export const MOST_RIVALS = 7;
 export const FIRST_CHOICE: Choice = { map: 'two-rivers', length: 'short', people: 'alike', team: 0, rivals: [{ people: 'any', difficulty: 'easy', team: 1 }] };
 

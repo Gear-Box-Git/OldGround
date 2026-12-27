@@ -7,7 +7,7 @@ import { StillCuller } from './cull.ts';
 import { drawnHeight, groundAt } from './ground.ts';
 import { ArmyLayer } from './layers/armies.ts';
 import { BorderLayer } from './layers/borders.ts';
-import { CUT_AHEAD, CutawayLayer } from './layers/cutaway.ts';
+import { cutAhead, CutawayLayer } from './layers/cutaway.ts';
 import { EffectLayer } from './layers/effects.ts';
 import { FindLayer } from './layers/finds.ts';
 import { LandmarkLayer } from './layers/landmarks.ts';
@@ -21,6 +21,7 @@ import { RuinLayer } from './layers/ruins.ts';
 import { ScholarLayer } from './layers/scholars.ts';
 import { TerrainLayer } from './layers/terrain.ts';
 import { TownLayer } from './layers/towns.ts';
+import { TrekLayer } from './layers/trek.ts';
 import { TunnelLayer } from './layers/tunnels.ts';
 import { WorkLayer } from './layers/work.ts';
 import { SKY } from './palette.ts';
@@ -64,7 +65,7 @@ export class Renderer {
     const nature = new NatureLayer(world);
     this.still = new StillCuller(nature.root);
     const armies = new ArmyLayer();
-    this.layers = [new TerrainLayer(world), nature, new RoadLayer(), new SeaLayer(), new WorkLayer(), new RuinLayer(), new LookoutLayer(), new RareLayer(), new FindLayer(), new TownLayer(), new LandmarkLayer(), armies, new BorderLayer(), new MarkLayer(), new EffectLayer(armies), new CutawayLayer(), new ScholarLayer(), new TunnelLayer()];
+    this.layers = [new TerrainLayer(world), nature, new RoadLayer(), new SeaLayer(), new WorkLayer(), new RuinLayer(), new LookoutLayer(), new RareLayer(), new FindLayer(), new TownLayer(), new TrekLayer(), new LandmarkLayer(), armies, new BorderLayer(), new MarkLayer(), new EffectLayer(armies), new CutawayLayer(), new ScholarLayer(), new TunnelLayer()];
     for (const l of this.layers) this.scene.add(l.root);
     const home = world.towns.find(t => t.owner === me && t.capital) ?? world.towns[0];
     this.jump(home.x, home.z);
@@ -125,8 +126,8 @@ export class Renderer {
 
     // The cut view comes down low, straight from the south, in front of the town.
     const c = this.cut, mix = (a: number, b: number): number => a + (b - a) * c;
-    const tall = town ? drawnHeight(stepsOf(town)) : 0;
-    const fx = town ? mix(this.focus.x, town.x) : this.focus.x, fz = town ? mix(this.focus.z, town.z + CUT_AHEAD - 4) : this.focus.z;
+    const tall = town ? (town.wagons ? 2 : drawnHeight(stepsOf(town))) : 0;
+    const fx = town ? mix(this.focus.x, town.x) : this.focus.x, fz = town ? mix(this.focus.z, town.z + cutAhead(town) - 4) : this.focus.z;
     const dist = town ? mix(this.zoom, 90 + tall * 1.5) : this.zoom, pitch = mix(0.8 + Math.min(0.2, this.zoom / 2200), 0.5), spin = this.spin * (1 - c);
     const fy = town ? mix(groundAt(this.world.map, fx, fz), town.baseHeight + tall * 0.62) : groundAt(this.world.map, fx, fz);
     this.camera.position.set(fx + Math.sin(spin) * Math.cos(pitch) * dist, fy + Math.sin(pitch) * dist, fz + Math.cos(spin) * Math.cos(pitch) * dist);

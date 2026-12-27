@@ -77,5 +77,7 @@ export const BATTLE = {
     choose: 20,
     /** Gifts a stripped town gives up, and what a gift is worth in each good when the capital has no layer to put it in. */
     strip: 3, giftWorth: 60,
+    /** Damage that the cart takes which brings home a gift robbed from wagons. */
+    giftCart: 60,
   },
 } as const;

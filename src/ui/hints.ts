@@ -21,7 +21,7 @@ const WHEN: Record<BuildingKind, string> = {
   market: 'Belongs in towns other than the capital, for their goods come by cart',
   well: 'Cheap. Build one in each new town, where people are few',
   shrine: 'Companies raised beside one stand longer before they break',
-  stable: 'Riders need metal. A nation whose people work wild horses needs no stable until riders become armoured cars',
+  stable: 'Riders need metal. The Tamsi need no stable until riders become armoured cars, and neither does a nation whose people work wild horses',
   workshop: 'Without siege crews a wall takes far too long. Miners are the sure answer to a tunnel, so keep one near your oldest town',
   dock: 'Needs open water near the town. A sea road needs a dock at both ends',
   factory: 'Best in the town with the most people. A second one in the same town adds nothing',

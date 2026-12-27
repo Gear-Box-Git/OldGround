@@ -203,6 +203,7 @@ export class Input {
     const p = game.placing;
     if (p && (p === 'town' || 'body' in p)) {
       const g = over ? this.ground(at) : null, body = g && this.site(at);
+      if (g && p !== 'town') p.over?.(g);
       const seen = body && isWork(body) ? prospect(game, body) : null;
       game.siteProblem = !body ? (p !== 'town' && p.none) || 'Point at your land' : seen ? seen.never : game.why(body);
       game.siteWaits = seen?.wait ?? null;

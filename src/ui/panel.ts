@@ -12,7 +12,9 @@ export interface Placement {
   /** "Choose where to pitch the camp". */
   ask: string;
   /** What to say when the spot will do. */
-  ready: string;
+  ready: string | (() => string);
+  /** Hears where the mouse is, so that `ready` can tell of the place. */
+  over?(at: Spot): void;
   /** What to say when the mouse is over nothing that would do. */
   none?: string;
   /** Places that would do, shown on the land while the player looks for one. */

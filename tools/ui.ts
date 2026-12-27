@@ -76,6 +76,11 @@ const SCENES: Record<string, Scene> = {
   lesson: g => { document.querySelector<HTMLElement>('.rivals .shut')!.click(); const w = g.world, t = w.towns[0]; rich(g); w.tick = 5000; w.config.peoples = false; t.people = 60; t.age = 1; t.layers = [{ age: 0, buried: ['granary', 'barracks', 'kiln'].map(kind => ({ kind, broken: false, studied: false })) }]; g.select([t.id]); g.renderer.jump(t.x, t.z); g.menu = 'none'; },
   'lesson-list': g => { g.menu = 'build'; },
   'lesson-pact': g => { const w = g.world; w.players.forEach((p: any) => { p.team = p.id; }); w.tick += 2000; g.lessons.teacher.close(w.tick - 1000, true); for (const id of ['study', 'landmark', 'ruin', 'rare', 'lookout', 'sea-road', 'race']) g.lessons.teacher.learned.add(id); g.menu = 'none'; g.select([]); },
+  // The two peoples whose towns do something of their own, each with its lesson and its longest line in the bar.
+  'tamsi-lesson': (_g, o) => { o.play({ map: 'two-rivers', length: 'whole', people: 'tamsi', team: 0, rivals: [{ people: 'keth', difficulty: 'easy', team: 1 }] }, 5); const g = o.session, w = g.world, t = w.towns[0]; g.paused = true; g.skip(3); rich(g); t.people = 60; w.tick += 7000; g.lessons.teacher.learned.add('landmark'); g.select([t.id]); },
+  'tamsi-place': g => { (document.querySelector('[data-act=move-town]') as HTMLElement).click(); g.siteProblem = null; g.draw(0); },
+  'tamsi-road': g => { const t = g.world.towns[0]; g.placing = null; t.trek = { line: [t.x, t.z, t.x + 120, t.z], at: 20, robbed: 3, roads: [], from: { x: t.x, z: t.z, walls: t.walls } }; g.select([t.id]); },
+  'keth-lesson': (_g, o) => { o.play({ map: 'two-rivers', length: 'whole', people: 'keth', team: 0, rivals: [{ people: 'oru', difficulty: 'easy', team: 1 }] }, 5); const g = o.session, w = g.world, t = w.towns[0]; g.paused = true; g.skip(3); rich(g); t.people = 60; t.age = 1; w.tick += 2000; for (const id of ['landmark', 'ruin', 'rare']) g.lessons.teacher.learned.add(id); g.select([t.id]); },
   'eight-end': (_g, o) => { const g = o.session, w = g.world; w.outcome = { how: 'conquest', team: 0, tick: 9000 }; g.ended([{ type: 'match-over', team: 0 }]); },
   title2: (_g, o) => { document.querySelectorAll('.full').forEach(e => e.remove()); o.title(); },
   setup: () => { [...document.querySelectorAll('button')].find(b => b.textContent === 'New match')!.click(); },

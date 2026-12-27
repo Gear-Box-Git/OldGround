@@ -1,4 +1,4 @@
-/** What the land round a start looks like for a people that needs a certain kind of place: a mountainside for Keth, a shore for Oru and Veyle. */
+/** What the land round a start looks like for a people that needs a certain kind of place: a mountainside for Keth, open grass for Tamsi, a shore for Oru and Veyle. */
 import { clamp, dcos, dist, dsin, smoothstep, TAU } from '../core/dmath.ts';
 import { noise2 } from '../core/rng.ts';
 import { CELL, cellX, cellZ, mapWidth } from '../geometry.ts';
@@ -127,8 +127,54 @@ const veyle: ShapeHome = (map, s, seed, ruins) => {
   toDryLand(map, s, 46, ruins);
 };
 
+/** Keth live on the shoulder of a mountain that rises behind them to the edge of the map. Their fields lie at its foot. */
+const SHOULDER = 5, PEAK = 34;
+const keth: ShapeHome = (map, s, seed, ruins) => {
+  const out = seaward(map, s), dry = map.waterLevel;
+  reshape(map, (x, z, h) => {
+    // Rivers keep their beds, and cut a gorge where they come through.
+    if (h < dry + 0.4) return h;
+    const dx = x - s.x, dz = z - s.z, d = dist(x, z, s.x, s.z), along = dx * out.x + dz * out.z, across = Math.abs(dx * out.z - dz * out.x), wobble = noise2(x / 23, z / 23, seed + 35), crag = noise2(x / 11, z / 11, seed + 36);
+    const bank = smoothstep(dry + 0.4, dry + 3, h), side = 1 - smoothstep(52, 96, across + wobble * 9), up = smoothstep(33, 92, along + wobble * 5) * side;
+    const shoulder = SHOULDER * (1 - smoothstep(38, 74, d));
+    return h + (Math.max(shoulder, up * (PEAK + crag * 7)) + up * (wobble * 4)) * bank;
+  });
+  // A bare mountain, so the town on it can be seen, and trees only in patches.
+  for (let c = 0; c < map.ground.length; c++) { const x = cellX(map, c), z = cellZ(map, c); if (map.ground[c] === Ground.Forest && (x - s.x) * out.x + (z - s.z) * out.z > 20 && dist(x, z, s.x, s.z) < 80) map.ground[c] = Ground.Grass; }
+  toDryLand(map, s, 46, ruins);
+  groves(map, s);
+};
+
+/** Tamsi live on the open plain: level grass on every side, with the woods at its rim. */
+const PLAIN = 92;
+const tamsi: ShapeHome = (map, s, _seed, ruins) => {
+  const dry = map.waterLevel, level = Math.max(dry + 2.5, map.height[Math.round(s.z / CELL) * (map.size + 1) + Math.round(s.x / CELL)]);
+  reshape(map, (x, z, h) => {
+    const d = dist(x, z, s.x, s.z);
+    if (d > PLAIN + 40 || h < dry + 0.4) return h;
+    return h + (level + (h - level) * 0.18 - h) * (1 - smoothstep(PLAIN - 12, PLAIN + 40, d)) * smoothstep(dry + 0.4, dry + 3, h);
+  });
+  for (let c = 0; c < map.ground.length; c++) if (dist(cellX(map, c), cellZ(map, c), s.x, s.z) < PLAIN - 10 && (map.ground[c] === Ground.Forest || map.ground[c] === Ground.Rock)) map.ground[c] = Ground.Grass;
+  toDryLand(map, s, 46, ruins);
+  groves(map, s);
+};
+
+/** Two woods in reach of the first timber camps, where the land has none left. */
+function groves(map: MapState, s: Spot): void {
+  const near = 80, far = 104, woods: Spot[] = [];
+  for (let c = 0; c < map.ground.length; c++) if (map.ground[c] === Ground.Forest) { const x = cellX(map, c), z = cellZ(map, c); if (dist(x, z, s.x, s.z) < far && woods.every(w => dist(w.x, w.z, x, z) > 40)) woods.push({ x, z }); }
+  const fits = dryLand(map, s, 60, []);
+  for (let i = 0; i < 24 && woods.length < 2; i++) {
+    const a = (i / 24) * TAU + 0.4, x = s.x + dsin(a) * (near + 6), z = s.z + dcos(a) * (near + 6);
+    if (!fits(x, z) || woods.some(w => dist(w.x, w.z, x, z) < 60)) continue;
+    for (let c = 0; c < map.ground.length; c++) if (map.ground[c] === Ground.Grass && dist(cellX(map, c), cellZ(map, c), x, z) < 13 + noise2(c, i, 5) * 3 && map.deposits.every(d => dist(d.x, d.z, cellX(map, c), cellZ(map, c)) > 11)) map.ground[c] = Ground.Forest;
+    woods.push({ x, z });
+  }
+  map.version++;
+}
+
 /** Only in matches where each people plays in its own way. */
-const HOMES: Partial<Record<PeopleKind, ShapeHome>> = { oru, veyle };
+const HOMES: Partial<Record<PeopleKind, ShapeHome>> = { oru, veyle, keth, tamsi };
 
 /** Shapes the land round every start for the people who will live there. */
 export function shapeHomes(map: MapState, peoples: readonly PeopleKind[], seed: number, ruins: readonly Spot[], takeId: () => number): void {

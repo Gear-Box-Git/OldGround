@@ -22,13 +22,13 @@ function toLine(line: readonly number[], x: number, z: number): number {
 
 export function airstrip(world: World, t: Town): Airstrip | null {
   const plot = t.plots.findIndex(p => p?.kind === 'airfield' && p.progress >= 1);
-  if (plot < 0) return null;
+  if (plot < 0 || (t.trek?.at ?? -1) >= 0) return null;
   let known = found.get(world);
   if (!known) found.set(world, known = new Map());
-  const key = `${plot}|${stepsOf(t)}|${world.map.version}|${world.roads.length}|${world.landmarks.map(l => l.id).join()}|${t.worksites.map(s => s.id).join()}`, had = known.get(t.id);
+  const here = `${plot}|${stepsOf(t)}|${t.x},${t.z}|`, key = `${here}${world.map.version}|${world.roads.length}|${world.landmarks.map(l => l.id).join()}|${t.worksites.map(s => s.id).join()}`, had = known.get(t.id);
   if (had?.key === key) return had.strip;
   // Ground that is still free stays the runway, so a new road elsewhere never moves it under the aircraft.
-  const slope = slopes(world, t), old = had?.strip, strip = old && had.key.startsWith(`${plot}|${stepsOf(t)}|`) && slope(old.x, old.z, old.dx, old.dz, old.ox, old.oz, ROWS) < Infinity ? old : search(t, slope, ((plot + 0.5) / t.plots.length) * Math.PI * 2);
+  const slope = slopes(world, t), old = had?.strip, strip = old && had.key.startsWith(here) && slope(old.x, old.z, old.dx, old.dz, old.ox, old.oz, ROWS) < Infinity ? old : search(t, slope, ((plot + 0.5) / t.plots.length) * Math.PI * 2);
   known.set(t.id, { key, strip });
   return strip;
 }
