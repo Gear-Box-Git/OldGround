@@ -10,7 +10,7 @@ import { Bench } from './helpers.ts';
 
 const over = (b: Bench, zoom = 130): Listener => ({ x: b.town.x, z: b.town.z, zoom, spin: 0, cut: false });
 function company(b: Bench, owner: number, x: number, z: number, more: Partial<Company> = {}): Company {
-  const w = b.world, c: Company = { id: w.nextId++, owner, kind: 'spears', name: 'x', homeId: w.towns[owner].id, standing: false, men: 20, maxMen: 20, wound: 0, nerve: 100, bread: 180, x, z, fx: 1, fz: 0, frontage: 7, order: { type: 'hold' }, queue: [], path: [], state: 'ready', timer: 0, charging: false, rank: 0, record: { fights: 0, felled: 0, since: 0 }, ...more };
+  const w = b.world, c: Company = { id: w.nextId++, owner, kind: 'spears', gear: 0, name: 'x', homeId: w.towns[owner].id, standing: false, men: 20, maxMen: 20, wound: 0, nerve: 100, bread: 180, x, z, fx: 1, fz: 0, frontage: 7, order: { type: 'hold' }, queue: [], path: [], state: 'ready', timer: 0, charging: false, rank: 0, record: { fights: 0, felled: 0, since: 0 }, ...more };
   w.companies.push(c);
   return c;
 }
@@ -112,7 +112,7 @@ describe('ears', () => {
 
   it('tells everyone once when a victory clock starts', () => {
     const b = new Bench(), us = new Ears(b.world, 0), them = new Ears(b.world, 1);
-    b.world.conquest = { team: 0, since: 1 };
+    b.world.clocks = [{ how: 'conquest', team: 0, since: 1 }];
     expect(shots(us.hear([], over(b), 1))).toEqual(['landmark']); expect(shots(them.hear([], over(b), 1))).toEqual(['storming']);
     expect(us.hear([], over(b), 9)).toEqual([]);
   });

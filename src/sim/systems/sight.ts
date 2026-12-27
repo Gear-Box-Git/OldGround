@@ -4,7 +4,8 @@
  * the line to it, so hills cast blind spots.
  */
 import { BALANCE } from '../data/balance.ts';
-import { CELL, heightAt, moundFoot, sharesSight, townEyeHeight } from '../geometry.ts';
+import { CELL, heightAt, moundFoot, sharesSight, stepsOf, townEyeHeight } from '../geometry.ts';
+import { boost, boosts } from '../effects.ts';
 import { Ground, type Lookout, type MapState, type Town, type World } from '../types.ts';
 import { seesTown } from '../view.ts';
 import { every, type SimContext, type System } from './system.ts';
@@ -98,7 +99,8 @@ export function viewFrom(map: MapState, ctx: SimContext, id: number, x: number, 
 
 export const townRange = (layers: number): number => S.town + layers * S.perLayer;
 
-const ofTown = (map: MapState, ctx: SimContext, t: Town): View => viewFrom(map, ctx, t.id, t.x, t.z, townEyeHeight(t), townRange(t.layers.length), moundFoot(t.layers.length) + 6);
+/** `further` is the owner's `town-sight`. */
+const ofTown = (map: MapState, ctx: SimContext, t: Town, further: number): View => viewFrom(map, ctx, t.id, t.x, t.z, townEyeHeight(t), townRange(stepsOf(t)) * further, moundFoot(stepsOf(t)) + 6);
 const ofLookout = (map: MapState, ctx: SimContext, l: Lookout): View => viewFrom(map, ctx, l.id, l.x, l.z, heightAt(map, l.x, l.z) + BALANCE.lookout.eye, BALANCE.lookout.sight);
 
 export const sight: System = {
@@ -115,9 +117,10 @@ function look(world: World, ctx: SimContext, player: number): void {
   for (let i = 0; i < seen.length; i++) if (seen[i] === 2) seen[i] = 1;
   const see = ({ cells }: View): void => { for (let i = 0; i < cells.length; i++) seen[cells[i]] = 2; };
   const ours = (owner: number): boolean => sharesSight(world, owner, player);
-  for (const t of world.towns) if (ours(t.owner)) see(ofTown(map, ctx, t));
+  const towns = boosts(world, 'town-sight'), eyes = boosts(world, 'company-sight');
+  for (const t of world.towns) if (ours(t.owner)) see(ofTown(map, ctx, t, towns[t.owner]));
   for (const l of world.lookouts) if (ours(l.owner) && l.progress >= 1) see(ofLookout(map, ctx, l));
-  for (const c of world.companies) if (ours(c.owner)) see(viewFrom(map, ctx, c.id, c.x, c.z, heightAt(map, c.x, c.z) + S.eye, S.company));
+  for (const c of world.companies) if (ours(c.owner)) see(viewFrom(map, ctx, c.id, c.x, c.z, heightAt(map, c.x, c.z) + S.eye, S.company * eyes[c.owner]));
   const known = world.players[player].known;
   for (const t of world.towns) if (!known.includes(t.id) && seesTown(world, player, t)) known.push(t.id);
 }
@@ -131,7 +134,7 @@ function drawLand(world: World, ctx: SimContext): boolean {
       if (c > claim[cell]) { claim[cell] = c; next[cell] = owner + 1; }
     }
   };
-  for (const t of world.towns) stake(t.owner, ofTown(map, ctx, t));
+  for (const t of world.towns) stake(t.owner, ofTown(map, ctx, t, boost(world, t.owner, 'town-sight')));
   for (const l of world.lookouts) if (l.progress >= 1) stake(l.owner, ofLookout(map, ctx, l));
   tidy(next, map.size);
   let changed = false;

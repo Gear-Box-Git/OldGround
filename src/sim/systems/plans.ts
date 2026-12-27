@@ -9,14 +9,16 @@
 import { BALANCE } from '../data/balance.ts';
 import { BUILDINGS } from '../data/buildings.ts';
 import { UNITS } from '../data/units.ts';
+import { WAYS } from '../data/ways.ts';
 import { dist } from '../core/dmath.ts';
 import type { Handler, CommandType } from '../commands.ts';
-import { findRoad, findTown, PLOTS, TOWN_SPACING } from '../geometry.ts';
+import { findRoad, findTown, TOWN_SPACING } from '../geometry.ts';
 import { AGES } from '../data/ages.ts';
 import { GOODS, type BuildingKind, type Goods, type Plan, type PlayerId, type Town, type Work, type World } from '../types.ts';
 import { laneCost } from './roads.ts';
-import { ALL, every, lacks, newId, noGoods, type SimContext, type System } from './system.ts';
-import { owned, siteProblem } from './towns.ts';
+import { ALL, every, lacks, newId, noGoods, NOT_YET, type SimContext, type System } from './system.ts';
+import { musterCost } from './combat.ts';
+import { buildCost, foundCost, owned, siteProblem } from './towns.ts';
 
 /** More than this is no longer a plan that anyone can read. */
 export const MOST_PLANS = 20;
@@ -24,13 +26,13 @@ export const MOST_PLANS = 20;
 const EVERY = 5;
 
 /** What a piece of work costs when it starts. */
-export function workCost(world: World, w: Work): Partial<Goods> {
+export function workCost(world: World, w: Work, player: PlayerId): Partial<Goods> {
   switch (w.type) {
-    case 'build': return BUILDINGS[w.kind].cost;
-    case 'muster': return UNITS[w.kind].cost;
-    case 'add-lane': { const road = findRoad(world, w.roadId); return road ? laneCost(road) : {}; }
+    case 'build': return buildCost(world, player, w.kind);
+    case 'muster': return musterCost(world, player, w.kind, findTown(world, w.townId)?.age ?? 0);
+    case 'add-lane': { const road = findRoad(world, w.roadId); return road ? laneCost(world, road) : {}; }
     case 'build-road': return BALANCE.roads.newRoadCost;
-    case 'found-town': return BALANCE.town.found;
+    case 'found-town': return foundCost(world, player);
   }
 }
 
@@ -54,7 +56,8 @@ function hopeless(world: World, w: Work, player: PlayerId, ctx: SimContext): str
       const bad = owned(world, w.townId, player);
       if (bad) return bad;
       const t = findTown(world, w.townId)!, b = BUILDINGS[w.kind];
-      if (w.plot >= PLOTS) return 'There is no such plot';
+      if (b.soon) return NOT_YET;
+      if (w.plot >= t.plots.length) return 'There is no such plot';
       if (t.plots[w.plot]) return 'That plot is taken';
       if (plannedPlots(world, t).includes(w.plot)) return 'Something is planned there already';
       return (t.turning?.to ?? t.age) < b.age ? `Needs the ${AGES[b.age].name}` : null;
@@ -63,6 +66,7 @@ function hopeless(world: World, w: Work, player: PlayerId, ctx: SimContext): str
       const bad = owned(world, w.townId, player);
       if (bad) return bad;
       const t = findTown(world, w.townId)!, u = UNITS[w.kind];
+      if (u.soon) return NOT_YET;
       if (w.standing) return checkNow(world, w, player, ctx) ?? 'Standing troops cannot be planned';
       if ((t.turning?.to ?? t.age) < u.age) return `Needs the ${AGES[u.age].name}`;
       return comes(world, t, u.from) ? null : `Needs a ${u.from}`;
@@ -71,12 +75,12 @@ function hopeless(world: World, w: Work, player: PlayerId, ctx: SimContext): str
       const road = findRoad(world, w.roadId);
       if (!road || road.owner !== player) return 'That is not your road';
       const lanes = road.lanes + (road.laneProgress >= 0 ? 1 : 0) + plans.filter(p => p.work.type === 'add-lane' && p.work.roadId === road.id).length;
-      return lanes >= BALANCE.roads.maxLanes ? 'This road is as wide as it can be' : null;
+      return lanes >= WAYS[road.way].maxLanes ? 'This road is as wide as it can be' : null;
     }
     case 'build-road': {
       if (plans.some(p => sameRoad(p.work, w))) return 'That road is planned already';
       const why = checkNow(world, w, player, ctx);
-      return why === lacks(world.players[player].goods, workCost(world, w)) ? null : why;
+      return why === lacks(world.players[player].goods, workCost(world, w, player)) ? null : why;
     }
     case 'found-town': {
       const sites = plans.flatMap(p => (p.work.type === 'found-town' ? [p.work] : []));
@@ -92,7 +96,7 @@ function lost(world: World, w: Work, player: PlayerId): boolean {
   const mine = (id: number): Town | undefined => { const t = findTown(world, id); return t && t.owner === player && !t.free ? t : undefined; };
   switch (w.type) {
     case 'build': case 'muster': return !mine(w.townId);
-    case 'add-lane': { const road = findRoad(world, w.roadId); return road?.owner !== player || road.lanes + (road.laneProgress >= 0 ? 1 : 0) >= BALANCE.roads.maxLanes; }
+    case 'add-lane': { const road = findRoad(world, w.roadId); return road?.owner !== player || road.lanes + (road.laneProgress >= 0 ? 1 : 0) >= WAYS[road.way].maxLanes; }
     case 'build-road': return !mine(w.fromId) || !mine(w.toId)?.capital || world.roads.filter(r => r.a === w.fromId && r.b === w.toId).length >= BALANCE.roads.maxRoutes;
     case 'found-town': return !mine(w.fromId);
   }
@@ -114,7 +118,7 @@ const OPEN = 'open';
 function goThrough(world: World, ctx: SimContext, player: PlayerId, start?: (p: Plan) => void): { plan: Plan; why: string | null }[] {
   const { goods, plans } = world.players[player], held = noGoods(), calling = new Set<number>(), total = noGoods();
   return [...plans].map(plan => {
-    const w = plan.work, cost = workCost(world, w);
+    const w = plan.work, cost = workCost(world, w, player);
     let why: string | null;
     // Companies are called up in turn, or a small one would forever take the people a big one waits for.
     if (w.type === 'muster' && calling.has(w.townId)) why = 'Waits for the company before it';

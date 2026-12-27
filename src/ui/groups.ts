@@ -1,5 +1,5 @@
 /** Named groups of companies: a chip for each, so an army of forty stays easy to reach. */
-import { UNITS } from '../sim/data/units.ts';
+import { unitOf } from '../sim/data/units.ts';
 import { UNIT_KINDS } from '../sim/types.ts';
 import { el, listed, setClass, setText, tip } from './dom.ts';
 import type { Game, Panel } from './panel.ts';
@@ -27,7 +27,7 @@ export class GroupPanel implements Panel {
       if (!had) {
         const text = el('span'), chip = el('button', 'chip', el('kbd', '', String(d)), text);
         chip.dataset.group = String(d); chip.addEventListener('click', () => { pickGroup(game, d); chip.blur(); });
-        tip(chip, () => { const now = world.companies.filter(c => groups.get(d)?.includes(c.id)); return `Group ${d}: ${listed(UNIT_KINDS.flatMap(k => { const n = now.filter(c => c.kind === k).length; return n ? [`${n} ${UNITS[k].name.toLowerCase()}`] : []; }))}. Click again to go there`; });
+        tip(chip, () => { const now = world.companies.filter(c => groups.get(d)?.includes(c.id)); return `Group ${d}: ${listed([...new Set([...now].sort((a, b) => UNIT_KINDS.indexOf(a.kind) - UNIT_KINDS.indexOf(b.kind)).map(c => unitOf(c).name))].map(name => `${now.filter(c => unitOf(c).name === name).length} ${name.toLowerCase()}`))}. Click again to go there`; });
         had = { chip, text }; this.chips.set(d, had);
         this.root.append(chip); [...this.root.children].sort((a, b) => Number((a as HTMLElement).dataset.group) - Number((b as HTMLElement).dataset.group)).forEach(e => this.root.append(e));
       }

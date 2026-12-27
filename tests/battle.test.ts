@@ -189,7 +189,7 @@ test('attackers go round to the breach and storm the town through it', () => {
 test('a town behind sound walls laughs at an army, and the same town in a Turning falls', () => {
   const run = (turning: boolean): number => {
     const { f, t } = siege(40), dx = t.x > 256 ? -48 : 48;
-    if (turning) t.turning = { to: 2, bury: [], ticksLeft: 400 };
+    if (turning) t.turning = { to: 2, bury: [], ticks: 400, ticksLeft: 400 };
     f.put(1, 'spears', 0, 0); Object.assign(f.world.companies[0], { x: t.x, z: t.z });
     camp(f, t, 'spears', 4, dx);
     return until(f, () => t.owner === 0, 40);

@@ -2,6 +2,7 @@
 import { AGES } from '../data/ages.ts';
 import { BALANCE } from '../data/balance.ts';
 import { dist } from '../core/dmath.ts';
+import { boost, boosts } from '../effects.ts';
 import { allied, seconds, TICKS_PER_SECOND } from '../geometry.ts';
 import { countBuildings, freeEaters, giftLevel } from '../town.ts';
 import { GOODS, type Good, type Goods, type Priority, type Town, type World, type Worksite } from '../types.ts';
@@ -88,7 +89,8 @@ export const economy: System = {
   name: 'economy',
   onCapture(_world, _ctx, town) { relieve(town); },
   run(world, ctx) {
-    const perTick = 1 / (60 * TICKS_PER_SECOND);
+    const perTick = 1 / (60 * TICKS_PER_SECOND), eats = boosts(world, 'eats');
+    const work: Record<Good, number[]> = { grain: boosts(world, 'work-grain'), timber: boosts(world, 'work-timber'), clay: boosts(world, 'work-clay'), metal: boosts(world, 'work-metal') };
     for (const t of world.towns) {
       const store = world.players[t.owner].goods;
       if (t.free) { t.hungry = false; relieve(t); continue; }
@@ -97,8 +99,8 @@ export const economy: System = {
       if (every(world, TICKS_PER_SECOND, t.id)) ring(world, t);
       const cut = isCutOff(t);
       if (cut && !before) ctx.events.push({ type: 'cut-off', townId: t.id });
-      if (cut && every(world, seconds(BALANCE.siege.leaves), t.id) && t.people > BALANCE.siege.least) t.people--;
-      const meal = Math.max(0, t.people - freeEaters(t)) * BALANCE.eats * perTick;
+      if (cut && every(world, seconds(BALANCE.siege.leaves * boost(world, t.owner, 'starve-time')), t.id) && t.people > BALANCE.siege.least) t.people--;
+      const meal = Math.max(0, t.people - freeEaters(t)) * BALANCE.eats * eats[t.owner] * perTick;
       // A buried well keeps a town going when the store is empty.
       t.hungry = cut || (store.grain < meal && giftLevel(t, 'well') === 0);
       store.grain = Math.max(0, store.grain - meal);
@@ -108,7 +110,7 @@ export const economy: System = {
         if (!(s.good in BALANCE.workRate)) continue; // rare goods arrive in stage 2
         const good = s.good as Good;
         const bonus = (good === 'grain' && countBuildings(t, 'granary') > 0) || (good === 'clay' && countBuildings(t, 'kiln') > 0) ? 1.2 : 1;
-        into[good] += s.workers * BALANCE.workRate[good] * AGES[t.age].work * bonus * perTick;
+        into[good] += s.workers * BALANCE.workRate[good] * work[good][t.owner] * AGES[t.age].work * bonus * perTick;
       }
     }
   },

@@ -1,8 +1,9 @@
 /**
  * Plays many computer matches at once and says how the game is balanced.
- * npm run balance -- [matches] [minutes] [--from seed] [--map two-rivers] [--levels hard,fair] [--gifts] [--json file]
+ * npm run balance -- [matches] [minutes] [--from seed] [--map two-rivers] [--levels hard,fair] [--ages 2] [--gifts] [--json file]
  *
  * --levels sets how good each seat is. The seats swap every other match, and the report says how often the first level wins.
+ * --ages is the last age of the match: 2 for the short one, 6 for all seven.
  * --gifts puts three gifts drawn by lot into each side's first Turning, whatever the computer buried. That measures what the
  * gifts are worth, not which ones the computer likes.
  */
@@ -13,7 +14,7 @@ import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Match, quickMatch } from '../src/app/match.ts';
 import { hash2 } from '../src/sim/core/rng.ts';
-import { GIFT_KINDS, GOODS, type GiftKind, type Goods, type MapKind } from '../src/sim/types.ts';
+import { GIFT_KINDS, GOODS, type Age, type GiftKind, type Goods, type MapKind } from '../src/sim/types.ts';
 import { peopleOf } from '../src/sim/town.ts';
 import { roadLoad } from '../src/sim/systems/roads.ts';
 
@@ -34,10 +35,10 @@ interface Report {
   full: number;
 }
 type Level = 'easy' | 'fair' | 'hard';
-interface Job { seed: number; minutes: number; map: MapKind; levels: Level[]; lots: boolean }
+interface Job { seed: number; minutes: number; map: MapKind; levels: Level[]; lots: boolean; ages: Age }
 
-function play({ seed, minutes, map, levels, lots }: Job): Report {
-  const config = quickMatch(seed, { map });
+function play({ seed, minutes, map, levels, lots, ages }: Job): Report {
+  const config = quickMatch(seed, { map, maxAge: ages });
   config.players.forEach((p, i) => { p.controller = 'computer'; p.difficulty = levels[i]; });
   const match = new Match(config), w = match.world, now = (): number => w.tick / 600;
   const r: Report = { seed, length: minutes, winner: -1, how: 'no winner', bronze: [-1, -1], road: [-1, -1], second: [-1, -1], blood: -1, capitalFell: -1, comeback: null, gifts: [[], []], marks: [], cartsSent: 0, cartsLost: 0, lanes: 0, hungry: 0, full: 0 };
@@ -109,9 +110,9 @@ function summary(all: Report[]): string {
 
 if (process.send) process.on('message', (job: Job) => process.send!(play(job)));
 else {
-  const { values: o, positionals } = parseArgs({ allowPositionals: true, options: { from: { type: 'string', default: '1' }, map: { type: 'string', default: 'two-rivers' }, levels: { type: 'string', default: 'fair,fair' }, gifts: { type: 'boolean', default: false }, json: { type: 'string' } } });
+  const { values: o, positionals } = parseArgs({ allowPositionals: true, options: { from: { type: 'string', default: '1' }, map: { type: 'string', default: 'two-rivers' }, levels: { type: 'string', default: 'fair,fair' }, ages: { type: 'string', default: '2' }, gifts: { type: 'boolean', default: false }, json: { type: 'string' } } });
   const count = Number(positionals[0] ?? 200), minutes = Number(positionals[1] ?? 40), pair = o.levels.split(',') as Level[];
-  const jobs: Job[] = Array.from({ length: count }, (_, i) => ({ seed: Number(o.from) + i, minutes, map: o.map as MapKind, levels: i % 2 ? [pair[1], pair[0]] : pair, lots: o.gifts }));
+  const jobs: Job[] = Array.from({ length: count }, (_, i) => ({ seed: Number(o.from) + i, minutes, map: o.map as MapKind, levels: i % 2 ? [pair[1], pair[0]] : pair, lots: o.gifts, ages: Number(o.ages) as Age }));
   const done: Report[] = [], began = performance.now();
   await Promise.all(Array.from({ length: Math.min(count, availableParallelism()) }, () => new Promise<void>((resolve, reject) => {
     const child = fork(fileURLToPath(import.meta.url)), next = (): void => { const job = jobs.shift(); if (job) child.send(job); else { child.disconnect(); resolve(); } };

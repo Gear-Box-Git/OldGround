@@ -18,7 +18,7 @@ function scene(name: string): { match: Match; l: Listener; order?: (second: numb
   a.people = 45;
   (['kiln', 'granary', 'barracks'] as const).forEach((kind, plot) => { a.plots[plot] = { kind, progress: 1, health: 300 }; });
   const add = (t: Town, kind: UnitKind, x: number, z: number): Company => {
-    const n = kind === 'riders' ? 12 : 20, c: Company = { id: w.nextId++, owner: t.owner, kind, name: 'x', homeId: t.id, standing: false, men: n, maxMen: n, wound: 0, nerve: 100, bread: 180, x, z, fx: 1, fz: 0, frontage: 7, order: { type: 'hold' }, queue: [], path: [], state: 'ready', timer: 0, charging: false, rank: 0, record: { fights: 0, felled: 0, since: 0 } };
+    const n = kind === 'riders' ? 12 : 20, c: Company = { id: w.nextId++, owner: t.owner, kind, gear: t.age, name: 'x', homeId: t.id, standing: false, men: n, maxMen: n, wound: 0, nerve: 100, bread: 180, x, z, fx: 1, fz: 0, frontage: 7, order: { type: 'hold' }, queue: [], path: [], state: 'ready', timer: 0, charging: false, rank: 0, record: { fights: 0, felled: 0, since: 0 } };
     w.companies.push(c); return c;
   };
   const side = w.map.size * 2 > a.x ? 1 : -1;

@@ -42,6 +42,9 @@ export function heightAt(map: MapState, x: number, z: number): number {
 
 export const isWater = (map: MapState, x: number, z: number): boolean => map.ground[cellOf(map, x, z)] === Ground.Water;
 
+/** Buried layers that raise the ground under a town. A town of wagons carries its layers, so it stands on level ground. */
+export const stepsOf = (town: Pick<Town, 'layers' | 'wagons'>): number => (town.wagons ? 0 : town.layers.length);
+
 export const moundHeight = (layers: number): number => layers * LAYER_HEIGHT;
 export const moundFoot = (layers: number): number => TOWN_RADIUS + 4 + layers * LAYER_SLOPE;
 
@@ -66,14 +69,16 @@ export function shapeMound(map: MapState, x: number, z: number, baseHeight: numb
   map.version++;
 }
 
-/** Centre of a building plot, on a ring around the hall. Plot 0 is due south, by the main gate. */
-export function plotPosition(town: { x: number; z: number }, plot: number): { x: number; z: number } {
+/** Centre of a building plot, on a ring around the hall. Plot 0 is due south, by the main gate. Plots past the twelfth float beside the town. */
+export function plotPosition(town: Pick<Town, 'x' | 'z' | 'rafts'>, plot: number): { x: number; z: number } {
+  const raft = town.rafts?.[plot - PLOTS];
+  if (raft) return { x: raft.x, z: raft.z };
   const a = ((plot + 0.5) / PLOTS) * TAU;
   return { x: town.x + dsin(a) * PLOT_RADIUS, z: town.z + dcos(a) * PLOT_RADIUS };
 }
 
 /** Eyes on the hall roof: what a town can see from. */
-export const townEyeHeight = (town: Town): number => town.baseHeight + moundHeight(town.layers.length) + 7;
+export const townEyeHeight = (town: Town): number => town.baseHeight + moundHeight(stepsOf(town)) + 7;
 
 // ---------------------------------------------------------------- lookups
 

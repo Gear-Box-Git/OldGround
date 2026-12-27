@@ -1,6 +1,6 @@
 /** Signs on the ground: where an order leads, which way it faces, where a town would stand, which town is picked. */
 import * as THREE from 'three';
-import { moundFoot } from '../../sim/geometry.ts';
+import { moundFoot, stepsOf } from '../../sim/geometry.ts';
 import { groundAt } from '../ground.ts';
 import { ribbon, ribbonMaterial } from '../ribbon.ts';
 import { merge } from './roads.ts';
@@ -48,7 +48,7 @@ export class MarkLayer implements Layer {
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6]);
       parts.push(g);
     }
-    if (view.cutTown === null) for (const t of view.world.towns) if (view.selected.has(t.id)) ring(t.x, t.z, moundFoot(t.layers.length) + 1.5, 0.35, 0xc9fff8, 0.9);
+    if (view.cutTown === null) for (const t of view.world.towns) if (view.selected.has(t.id)) ring(t.x, t.z, moundFoot(stepsOf(t)) + 1.5, 0.35, 0xc9fff8, 0.9);
     this.mesh.visible = parts.length > 0;
     if (parts.length) { this.mesh.geometry.dispose(); this.mesh.geometry = merge(parts); }
   }

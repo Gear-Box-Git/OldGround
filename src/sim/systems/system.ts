@@ -40,6 +40,15 @@ export const addGoods = (to: Goods, g: Partial<Goods>): void => {
 export const pay = (from: Goods, g: Partial<Goods>): void => {
   from.grain -= g.grain ?? 0; from.timber -= g.timber ?? 0; from.clay -= g.clay ?? 0; from.metal -= g.metal ?? 0;
 };
+/** A price after a discount, in whole goods. */
+export function priced(cost: Partial<Goods>, times: number): Partial<Goods> {
+  if (times === 1) return cost;
+  const out: Partial<Goods> = {};
+  for (const k of ['grain', 'timber', 'clay', 'metal'] as const) if (cost[k]) out[k] = Math.ceil(cost[k] * times - 1e-9);
+  return out;
+}
+/** What every command answers that has no rules yet. The interface hides what answers this. */
+export const NOT_YET = 'Not in this version yet';
 /** Null when affordable, else "Needs 40 more timber". */
 export function lacks(have: Goods, cost: Partial<Goods>): string | null {
   for (const k of ['grain', 'timber', 'clay', 'metal'] as const) {

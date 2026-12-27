@@ -1,7 +1,7 @@
 /** The front of the land sliced away: soil bands, buried ages, the rooms in them, and the places waiting for the next three. */
 import * as THREE from 'three';
 import { smoothstep } from '../../sim/core/dmath.ts';
-import { mapWidth, moundFoot } from '../../sim/geometry.ts';
+import { mapWidth, moundFoot, stepsOf } from '../../sim/geometry.ts';
 import type { Town, World } from '../../sim/index.ts';
 import type { BuriedBuilding } from '../../sim/types.ts';
 import { DRAWN_LAYER, drawnVersion, groundAt, risen, rising } from '../ground.ts';
@@ -130,7 +130,7 @@ export class CutawayLayer implements Layer {
 
   /** The face of the cut, from the grass down to the bottom of the model. */
   private cut(world: World, t: Town, z: number, holes: boolean): THREE.BufferGeometry {
-    const map = world.map, width = mapWidth(map), f = new Face(z), foot = moundFoot(t.layers.length), n = t.layers.length, base = t.baseHeight;
+    const map = world.map, width = mapWidth(map), f = new Face(z), foot = moundFoot(stepsOf(t)), n = t.layers.length, base = t.baseHeight;
     const rooms = holes ? t.layers.flatMap((l, i) => l.buried.map((_, s) => { const p = roomPosition(t, i, s), w = ROOM.wide / 2 * roomScale(t, i); return { layer: i, x0: p.x - w, x1: p.x + w, y0: p.y, y1: p.y + roomHeight(t, i) }; })) : [];
     const xs = new Set<number>([0, width]);
     for (let x = 2; x < width; x += 2) xs.add(x);

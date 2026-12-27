@@ -2,7 +2,9 @@
  * Everything a player can do. People, computer opponents, replays and the
  * network all go through these commands, and nothing else changes the world.
  */
-import type { Age, BuildingKind, EntityId, PlayerId, Priority, Work, World } from './types.ts';
+import type { IdeaKind } from './data/ideas.ts';
+import type { LandmarkKind } from './data/landmarks.ts';
+import type { Age, BuildingKind, Clock, EntityId, PlayerId, Priority, Rare, Work, World } from './types.ts';
 import type { SimContext } from './systems/system.ts';
 
 export type CommandBody =
@@ -19,12 +21,21 @@ export type CommandBody =
   | { type: 'turn'; townId: EntityId; bury: number[] }
   | { type: 'settle-ruin'; fromId: EntityId; ruinId: EntityId }
   | { type: 'capture-choice'; townId: EntityId; choice: 'keep' | 'strip' | 'free' }
+  /** Calls everyone behind the walls, or sends them back to work. */
   | { type: 'ring-bell'; townId: EntityId }
+  /** Tamsi: the whole town packs up and moves. */
+  | { type: 'move-town'; townId: EntityId; x: number; z: number }
   | { type: 'repair-walls'; townId: EntityId }
   // land and roads
   | { type: 'build-lookout'; x: number; z: number }
   | { type: 'build-depot'; x: number; z: number }
-  | { type: 'build-landmark'; townId: EntityId; kind: string; x: number; z: number }
+  | { type: 'build-landmark'; townId: EntityId; kind: LandmarkKind; x: number; z: number }
+  /** Joins the docks of two towns. Goods flow to the second, which is the capital. */
+  | { type: 'open-sea-road'; fromId: EntityId; toId: EntityId }
+  /** Turns a road into a railway. */
+  | { type: 'lay-rails'; roadId: EntityId }
+  /** Veyle: buys a buried building out of a ruin and ships it to the capital. */
+  | { type: 'buy-gift'; ruinId: EntityId; layer: number; slot: number }
   // armies
   /** `queue` puts an order behind the ones they have. */
   | { type: 'send-home'; companyIds: EntityId[]; queue: boolean }
@@ -40,7 +51,7 @@ export type CommandBody =
   | { type: 'counter-dig'; companyIds: EntityId[]; tunnelId: EntityId }
   // study
   | { type: 'study'; townId: EntityId; layer: number; slot: number }
-  | { type: 'choose-idea'; townId: EntityId; idea: string }
+  | { type: 'choose-idea'; townId: EntityId; idea: IdeaKind }
   // rivals
   | { type: 'offer-pact'; to: PlayerId; kind: 'trade' | 'sight' | 'ally' }
   | { type: 'answer-pact'; from: PlayerId; kind: 'trade' | 'sight' | 'ally'; accept: boolean }
@@ -94,11 +105,32 @@ export type SimEvent =
   | { type: 'ranked'; companyId: EntityId; rank: number }
   /** What the captor decided. After 'strip' the town is gone and `ruinId` is the mound it left. */
   | { type: 'capture-decided'; townId: EntityId; by: PlayerId; choice: 'keep' | 'strip' | 'free'; ruinId: EntityId | null }
+  | { type: 'tunnel-started'; tunnelId: EntityId; townId: EntityId }
+  /** The one alarm for a tunnel. It leads to the cutaway. */
   | { type: 'tunnel-spotted'; tunnelId: EntityId; townId: EntityId }
+  /** It was met from below, or its miners are gone. */
+  | { type: 'tunnel-lost'; tunnelId: EntityId; owner: PlayerId; by: PlayerId | null; townId: EntityId }
   | { type: 'gift-lost'; townId: EntityId; layer: number; slot: number }
   | { type: 'town-captured'; townId: EntityId; from: PlayerId; by: PlayerId }
+  | { type: 'study-started'; townId: EntityId; layer: number; slot: number }
   | { type: 'study-finished'; townId: EntityId; player: PlayerId }
+  | { type: 'idea-chosen'; player: PlayerId; idea: IdeaKind }
+  | { type: 'landmark-started'; landmarkId: EntityId; owner: PlayerId; kind: LandmarkKind; x: number; z: number }
   | { type: 'landmark-finished'; landmarkId: EntityId }
+  /** Burnt, or given up because someone else finished theirs first (`by` is that player). */
+  | { type: 'landmark-lost'; landmarkId: EntityId; owner: PlayerId; by: PlayerId | null; kind: LandmarkKind; x: number; z: number }
+  | { type: 'lookout-built'; lookoutId: EntityId; owner: PlayerId }
+  | { type: 'lookout-lost'; lookoutId: EntityId; owner: PlayerId; by: PlayerId; x: number; z: number }
+  | { type: 'ruin-settled'; ruinId: EntityId; townId: EntityId }
+  | { type: 'rare-gained'; player: PlayerId; rare: Rare }
+  | { type: 'rare-lost'; player: PlayerId; rare: Rare }
+  | { type: 'gift-bought'; ruinId: EntityId; by: PlayerId; cartId: EntityId }
+  | { type: 'town-moving'; townId: EntityId }
+  | { type: 'town-settled'; townId: EntityId }
+  | { type: 'bell'; townId: EntityId; ringing: boolean }
+  /** A company has taken up the weapons of a later age. */
+  | { type: 'refitted'; companyId: EntityId; gear: Age }
+  | { type: 'victory-clock'; how: Clock['how']; team: number; running: boolean }
   | { type: 'pact'; a: PlayerId; b: PlayerId; kind: 'trade' | 'sight' | 'ally'; made: boolean }
   | { type: 'player-out'; player: PlayerId }
   | { type: 'pact-offered'; from: PlayerId; to: PlayerId; kind: 'trade' | 'sight' | 'ally' }

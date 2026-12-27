@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { fbm, hash2 } from '../../sim/core/rng.ts';
 import { smoothstep } from '../../sim/core/dmath.ts';
-import { CELL, mapWidth, moundFoot, TOWN_RADIUS } from '../../sim/geometry.ts';
+import { CELL, mapWidth, moundFoot, TOWN_RADIUS, stepsOf } from '../../sim/geometry.ts';
 import type { Ruin, SimEvent, Town, World } from '../../sim/index.ts';
 import { Ground } from '../../sim/types.ts';
 import { sightAt } from '../../sim/view.ts';
@@ -70,8 +70,8 @@ export class TerrainLayer implements Layer {
   }
 
   /** Takes note of a mound as it is now, and draws it. `rising` starts the ground moving from how it was. */
-  private learn(t: Pick<Town, 'id' | 'x' | 'z' | 'baseHeight' | 'layers'>, rising: boolean): void {
-    const { map, tick } = this.world, layers = t.layers.length, had = moundsOf(map).find(m => m.id === t.id);
+  private learn(t: Pick<Town, 'id' | 'x' | 'z' | 'baseHeight' | 'layers' | 'wagons'>, rising: boolean): void {
+    const { map, tick } = this.world, layers = stepsOf(t), had = moundsOf(map).find(m => m.id === t.id);
     const move = rising && had !== undefined && had.layers < layers;
     const m: Mound = { id: t.id, x: t.x, z: t.z, base: t.baseHeight, layers, from: move ? had.layers : layers, since: tick, risen: move ? 0 : 1 };
     // People who settle on a ruin level it: from then on it lies as low as the rules say.

@@ -3,8 +3,9 @@ import { TAU, dist } from '../core/dmath.ts';
 import { BATTLE } from '../data/battle.ts';
 import { AGES } from '../data/ages.ts';
 import { BALANCE } from '../data/balance.ts';
-import { UNITS } from '../data/units.ts';
-import { allied, capitalOf, findCompany, findTown, moundFoot, seconds, TICKS_PER_SECOND, TOWN_RADIUS, WALL_SECTIONS } from '../geometry.ts';
+import { unitOf } from '../data/units.ts';
+import { boost } from '../effects.ts';
+import { allied, capitalOf, findCompany, findTown, moundFoot, seconds, stepsOf, TICKS_PER_SECOND, TOWN_RADIUS, WALL_SECTIONS } from '../geometry.ts';
 import { gatesOpen, nearestTown } from '../town.ts';
 import type { Company, Goods, Town, World } from '../types.ts';
 import { wound } from './combat.ts';
@@ -67,7 +68,7 @@ export const siege: System = {
 
   run(world, ctx) {
     for (const t of [...world.towns]) {
-      if (t.captor !== null && world.tick >= t.resistsUntil - seconds(BALANCE.town.resists - C.choose)) decide(world, ctx, t, 'keep');
+      if (t.captor !== null && world.tick >= choiceEnds(world, t)) decide(world, ctx, t, 'keep');
       const shut = !gatesOpen(t), below: Company[] = [];
       const inside: Company[] = [];
       let defenders = Math.floor(t.people / S.townsfolk), throwers = Math.min(S.throwers, Math.floor(t.people));
@@ -75,18 +76,18 @@ export const siege: System = {
         if (c.state === 'mustering' || c.state === 'broken' || c.men <= 0) continue;
         const d = dist(c.x, c.z, t.x, t.z);
         if (d > TOWN_RADIUS + 14) continue;
-        if (allied(world, c.owner, t.owner)) { defenders += c.men; if (shut && d < TOWN_RADIUS && UNITS[c.kind].reach === 0) throwers += c.men; continue; }
+        if (allied(world, c.owner, t.owner)) { defenders += c.men; if (shut && d < TOWN_RADIUS && unitOf(c).reach === 0) throwers += c.men; continue; }
         if (shut && d < TOWN_RADIUS + 10) below.push(c);
         if (!besieges(world, c, t)) continue;
         if (shut) { if (d < TOWN_RADIUS + 10 && c.state !== 'fighting') batter(world, ctx, t, c); }
         else if (d < TOWN_RADIUS - 6) inside.push(c);
       }
       for (const c of below) {
-        const damage = (throwers * S.stones * (c.kind === 'siege' ? S.roof : 1)) / below.length / TICKS_PER_SECOND;
+        const damage = (throwers * S.stones * boost(world, t.owner, 'stones') * (c.kind === 'siege' ? S.roof : 1)) / below.length / TICKS_PER_SECOND;
         wound(c, damage);
         // Nobody rests under a rain of stones, so what combat gave back this tick goes too.
         if (throwers > 0 && c.state !== 'fighting') c.nerve -= BATTLE.nerve.rest / TICKS_PER_SECOND;
-        c.nerve -= (damage / UNITS[c.kind].health / c.maxMen) * BATTLE.nerve.casualties * (1 - c.rank * BATTLE.nerve.rank);
+        c.nerve -= (damage / unitOf(c).health / c.maxMen) * BATTLE.nerve.casualties * (1 - c.rank * BATTLE.nerve.rank) * boost(world, c.owner, 'nerve-loss');
         if (throwers > 0 && every(world, 20, c.id)) ctx.events.push({ type: 'stones', townId: t.id, targetId: c.id });
       }
       // A town falls when an enemy has held its square for a while and nobody is left to stop them.
@@ -96,12 +97,18 @@ export const siege: System = {
         if (++t.storm.ticks >= STORM_TICKS) capture(world, ctx, t, by);
       } else if (t.storm && --t.storm.ticks <= 0) t.storm = null;
 
-      if (t.repairs > 0 && !t.turning && !enemyNear(world, t)) mend(t);
+      if (t.repairs > 0 && !t.turning && !enemyNear(world, t)) mend(t, boost(world, t.owner, 'mend'));
     }
     for (const c of world.companies) if (c.state !== 'broken' && c.state !== 'mustering') stopAtWalls(world, c);
   },
   onTurned(_world, _ctx, t) { t.repairs = 0; },
 };
+
+/** Ticks that a town resists its new owner. Never less than the time to choose what becomes of it. */
+export const resists = (world: World, by: number): number => seconds(Math.max(C.choose + 1, BALANCE.town.resists * boost(world, by, 'resist')));
+
+/** When a captured town is kept because nobody chose. */
+export const choiceEnds = (world: World, t: Town): number => t.resistsUntil - resists(world, t.owner) + seconds(C.choose);
 
 /** Sent against a town, or against a company that hides behind its walls. */
 function besieges(world: World, c: Company, t: Town): boolean {
@@ -132,17 +139,17 @@ function batter(world: World, ctx: SimContext, t: Town, c: Company): void {
   let s = at;
   for (const side of [(at + 1) % WALL_SECTIONS, (at + WALL_SECTIONS - 1) % WALL_SECTIONS]) if (t.walls[side] < t.walls[s]) s = side;
   if (t.walls[s] <= 0) return;
-  t.walls[s] = Math.max(0, t.walls[s] - (c.men * UNITS[c.kind].siege) / TICKS_PER_SECOND);
+  t.walls[s] = Math.max(0, t.walls[s] - (c.men * unitOf(c).siege * boost(world, c.owner, 'siege') * boost(world, t.owner, 'wall-damage')) / TICKS_PER_SECOND);
   if (every(world, 10, c.id)) ctx.events.push({ type: 'wall-hit', townId: t.id, section: s, health: t.walls[s] });
   if (t.walls[s] <= 0) { t.repairs = 0; ctx.events.push({ type: 'breach', townId: t.id, section: s }); }
 }
 
 /** Lays paid-for wall, the weakest section first. */
-function mend(t: Town): void {
+function mend(t: Town, faster: number): void {
   const full = AGES[t.age].wall;
   let s = 0;
   for (let i = 1; i < t.walls.length; i++) if (t.walls[i] < t.walls[s]) s = i;
-  const laid = Math.min(t.repairs, full - t.walls[s], S.laid / TICKS_PER_SECOND);
+  const laid = Math.min(t.repairs, full - t.walls[s], (S.laid * faster) / TICKS_PER_SECOND);
   t.walls[s] += laid;
   t.repairs = missing(t) < 0.01 ? 0 : t.repairs - laid;
 }
@@ -155,9 +162,9 @@ function stopAtWalls(world: World, c: Company): void {
     const d = Math.sqrt(dx * dx + dz * dz);
     if (d >= WAIT || d < 0.01 || allied(world, c.owner, t.owner)) continue;
     const open = gatesOpen(t);
-    if (!open && UNITS[c.kind].reach > 0 && besieges(world, c, t)) {
+    if (!open && unitOf(c).reach > 0 && besieges(world, c, t)) {
       // Twice the step they took forwards, so they walk back rather than jump.
-      const back = Math.min(WAIT - d, (UNITS[c.kind].speed * 2) / TICKS_PER_SECOND);
+      const back = Math.min(WAIT - d, (unitOf(c).speed * 2) / TICKS_PER_SECOND);
       c.x += (dx / d) * back; c.z += (dz / d) * back;
       if (d + back >= FOOT) continue;
     }
@@ -173,7 +180,7 @@ function stopAtWalls(world: World, c: Company): void {
         else if (t.walls[(at + WALL_SECTIONS - k) % WALL_SECTIONS] <= 0) way = -1;
       }
       // Sections count from south towards east: at the south, the next one lies towards +x.
-      const step = (UNITS[c.kind].speed * way) / TICKS_PER_SECOND / FOOT, nx = x + z * step, nz = z - x * step, l = Math.sqrt(nx * nx + nz * nz);
+      const step = (unitOf(c).speed * way) / TICKS_PER_SECOND / FOOT, nx = x + z * step, nz = z - x * step, l = Math.sqrt(nx * nx + nz * nz);
       x = nx / l; z = nz / l;
       // The old way led to the spot where it met the wall.
       c.path = [t.x, t.z];
@@ -186,8 +193,8 @@ function capture(world: World, ctx: SimContext, t: Town, by: number): void {
   const from = t.owner;
   ctx.events.push({ type: 'town-captured', townId: t.id, from, by });
   world.roads = world.roads.filter(r => r.a !== t.id && r.b !== t.id);
-  t.owner = by; t.turning = null; t.waiting = noGoods(); t.storm = null; t.study = null; t.repairs = 0; t.free = false;
-  t.resistsUntil = world.tick + seconds(BALANCE.town.resists);
+  t.owner = by; t.was = from; t.turning = null; t.waiting = noGoods(); t.storm = null; t.studies = []; t.repairs = 0; t.free = false; t.sheltering = false; t.trek = undefined;
+  t.resistsUntil = world.tick + resists(world, by);
   for (const c of world.companies) if (c.order.type === 'attack' && c.order.targetId === t.id) { c.order = { type: 'hold' }; c.path = []; }
   if (t.capital) {
     t.capital = false;
@@ -233,12 +240,12 @@ function decide(world: World, ctx: SimContext, t: Town, choice: 'keep' | 'strip'
       else for (const g of ['grain', 'timber', 'clay', 'metal'] as const) world.players[by].goods[g] += C.giftWorth;
     }
     ruinId = newId(world);
-    world.ruins.push({ id: ruinId, name: t.name, x: t.x, z: t.z, baseHeight: t.baseHeight, layers: t.layers });
+    world.ruins.push({ id: ruinId, name: t.name, was: t.was ?? null, x: t.x, z: t.z, baseHeight: t.baseHeight, layers: t.layers });
     world.towns = world.towns.filter(o => o !== t);
     // Half its people come along. The rest are gone.
     const refuge = nearestTown(world, by, t.x, t.z);
     if (refuge) refuge.people += Math.floor(t.people / 2);
-    ctx.events.push({ type: 'terrain-changed', x: t.x, z: t.z, radius: moundFoot(t.layers.length) + 12 });
+    ctx.events.push({ type: 'terrain-changed', x: t.x, z: t.z, radius: moundFoot(stepsOf(t)) + 12 });
   }
   ctx.events.push({ type: 'capture-decided', townId: t.id, by, choice, ruinId });
 }

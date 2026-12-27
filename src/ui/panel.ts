@@ -3,6 +3,19 @@ import type { BuildingKind, CommandBody, SimContext, SimEvent, World } from '../
 import type { Renderer } from '../render/index.ts';
 
 export interface Spot { x: number; z: number }
+/** Something the next click on the land will place. */
+export interface Placement {
+  /** Tells one placement from another. */
+  name: string;
+  /** How wide a ring to draw on the ground, in metres. */
+  size: number;
+  /** "Choose where to pitch the camp". */
+  ask: string;
+  /** What to say when the spot will do. */
+  ready: string;
+  /** The order a click there would give, or null when the spot means nothing. */
+  body(at: Spot, game: Game): CommandBody | null;
+}
 /** Something the player should hear about. With `at`, a click or the alarm key goes there. */
 export interface Tell { bad?: boolean; at?: Spot; /** Runs after the view has gone there. */ then?: () => void }
 
@@ -22,12 +35,12 @@ export interface Game {
   /** The list open above the selected town's buttons. */
   menu: 'none' | 'build' | 'muster' | 'clear';
   /** Set while the next click on the land places something. */
-  placing: 'town' | 'depot' | { build: BuildingKind; townId: number } | null;
+  placing: 'town' | Placement | { build: BuildingKind; townId: number } | null;
   /** The Turning being prepared: which town, and the plots chosen for burial so far. */
   burying: { townId: number; plots: readonly number[] } | null;
-  /** Why the spot under the mouse will not do for a town, or null. */
+  /** Why the spot under the mouse will not do, or null. */
   siteProblem: string | null;
-  /** What a town there would have to wait for, or null when it can be founded at once. */
+  /** What it would have to wait for there, or null when it can start at once. */
   siteWaits: string | null;
   /** Gives an order for the local player. */
   send(body: CommandBody): void;

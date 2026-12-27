@@ -6,7 +6,7 @@ import { canSee, knowsTown } from '../sim/view.ts';
 import { groundAt } from '../render/ground.ts';
 import type { Mark } from '../render/view.ts';
 import type { CommandBody, Company, Town } from '../sim/index.ts';
-import { act, arrange, myCapital, picked, prospect, shownTown, stopTurning } from '../ui/actions.ts';
+import { act, arrange, isWork, myCapital, picked, prospect, shownTown, stopTurning } from '../ui/actions.ts';
 import { boxOpen, el } from '../ui/dom.ts';
 import { stops } from '../ui/orders.ts';
 import { pickGroup } from '../ui/groups.ts';
@@ -103,7 +103,7 @@ export class Input {
     const { game } = this, p = game.placing, g = this.ground(e);
     if (!p || !g) return null;
     if (p === 'town') { const from = myCapital(game); return from ? { type: 'found-town', fromId: from.id, x: Math.round(g.x), z: Math.round(g.z) } : null; }
-    if (p === 'depot') return { type: 'build-depot', x: Math.round(g.x), z: Math.round(g.z) };
+    if ('body' in p) return p.body(g, game);
     const town = game.world.towns.find(t => t.id === p.townId), plot = town ? this.plotAt(town, g, 9) : null;
     return plot === null ? null : { type: 'build', townId: p.townId, plot, kind: p.build };
   }
@@ -111,7 +111,7 @@ export class Input {
   private place(body: CommandBody | null, more: boolean): void {
     const { game } = this;
     if (!body) return;
-    if (body.type === 'build' || body.type === 'found-town') { if (!arrange(game, body, more)) return; }
+    if (isWork(body)) { if (!arrange(game, body, more)) return; }
     else { const why = game.why(body); if (why) { game.tell(why, { bad: true }); return; } game.send(body); }
     if (!more || body.type !== 'build') { game.placing = null; if (body.type === 'build') game.menu = 'none'; }
   }
@@ -169,12 +169,12 @@ export class Input {
     const { game } = this, out = [...this.orders], at = { clientX: this.mouse.x, clientY: this.mouse.y }, over = this.mouse.x >= 0;
     if (this.aim && picked(game).length) { const g = this.ground(at), d = g ? dist(this.aim.x, this.aim.z, g.x, g.z) : 0; if (g && d > 6) out.push({ kind: 'go', x: this.aim.x, z: this.aim.z, fx: (g.x - this.aim.x) / d, fz: (g.z - this.aim.z) / d, age: 0, size: 5 }); }
     const p = game.placing;
-    if (p === 'town' || p === 'depot') {
+    if (p && (p === 'town' || 'body' in p)) {
       const g = over ? this.ground(at) : null, body = g && this.site(at);
-      const seen = body?.type === 'found-town' ? prospect(game, body) : null;
+      const seen = body && isWork(body) ? prospect(game, body) : null;
       game.siteProblem = !body ? 'Point at your land' : seen ? seen.never : game.why(body);
       game.siteWaits = seen?.wait ?? null;
-      if (g) out.push({ kind: game.siteProblem ? 'bad' : 'good', x: g.x, z: g.z, fx: 0, fz: 0, age: 0, size: p === 'town' ? TOWN_RADIUS + 4 : 8 });
+      if (g) out.push({ kind: game.siteProblem ? 'bad' : 'good', x: g.x, z: g.z, fx: 0, fz: 0, age: 0, size: p === 'town' ? TOWN_RADIUS + 4 : p.size });
     } else if (p) {
       const town = game.world.towns.find(t => t.id === p.townId), near = town && over ? this.plotAt(town, this.ground(at), 9) : null;
       const planned = town ? plannedPlots(game.world, town) : [];
@@ -204,7 +204,7 @@ export class Input {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     this.held.add(e.code);
     const p = game.placing;
-    if (e.code === 'Enter' && p && typeof p === 'object') {
+    if (e.code === 'Enter' && p && typeof p === 'object' && 'build' in p) {
       const town = world.towns.find(t => t.id === p.townId), plot = town ? this.plotAt(town, this.mouse.x >= 0 ? this.ground({ clientX: this.mouse.x, clientY: this.mouse.y }) : { x: town.x, z: town.z + 20 }, Infinity) : null;
       if (plot !== null) this.place({ type: 'build', townId: p.townId, plot, kind: p.build }, e.shiftKey);
       return;

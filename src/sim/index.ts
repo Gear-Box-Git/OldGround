@@ -6,12 +6,12 @@ import { generateMap } from './mapgen/index.ts';
 import { addCompany, addTown, fullWalls } from './spawn.ts';
 import { assignWorkers } from './systems/economy.ts';
 import { handlerFor, SYSTEMS } from './systems/index.ts';
-import { makeContext, type SimContext } from './systems/system.ts';
-import { shapeMound } from './geometry.ts';
+import { makeContext, NOT_YET, type SimContext } from './systems/system.ts';
+import { shapeMound, stepsOf } from './geometry.ts';
 import { validateCommand } from './validate.ts';
 import type { MatchConfig, World } from './types.ts';
 
-export const WORLD_VERSION = 3;
+export const WORLD_VERSION = 4;
 
 export function createWorld(config: MatchConfig): World {
   const n = config.players.length;
@@ -19,29 +19,29 @@ export function createWorld(config: MatchConfig): World {
   const world: World = {
     version: WORLD_VERSION, config: structuredClone(config), tick: 0, nextId: 1, rng: makeRng(config.seed),
     map: undefined as never, land: new Uint8Array(0), players: [], towns: [], ruins: [], lookouts: [], depots: [],
-    landmarks: [], roads: [], carts: [], companies: [], tunnels: [], pathQueue: [], pacts: [], offers: [], outcome: null,
+    landmarks: [], roads: [], carts: [], companies: [], tunnels: [], pathQueue: [], pacts: [], offers: [], clocks: [], outcome: null,
   };
   world.map = generateMap(config.map, n, config.seed, () => world.nextId++);
   const cells = world.map.size * world.map.size;
   world.land = new Uint8Array(cells);
   world.players = config.players.map(({ setup, ...p }, id) => ({
     ...p, id, alive: true, goods: { ...BALANCE.start.goods, ...setup?.goods }, rares: [...setup?.rares ?? []], ideas: [...setup?.ideas ?? []], pendingIdeas: [], plans: [],
-    sight: new Uint8Array(cells), known: [], deepRootsSince: -1,
+    sight: new Uint8Array(cells), known: [],
   }));
   for (const r of config.ruins ?? []) {
     const baseHeight = 9;
     shapeMound(world.map, r.x, r.z, baseHeight, r.layers.length);
-    world.ruins.push({ id: world.nextId++, name: r.name, x: r.x, z: r.z, baseHeight, layers: structuredClone(r.layers) });
+    world.ruins.push({ id: world.nextId++, name: r.name, was: null, x: r.x, z: r.z, baseHeight, layers: structuredClone(r.layers) });
   }
   const ctx = makeContext();
   world.players.forEach((p, i) => {
     const s = world.map.starts[i], setup = config.players[i].setup, c = setup?.capital;
     const town = addTown(world, p.id, s.x, s.z, true, c?.people ?? BALANCE.start.people);
     if (c?.name) town.name = c.name;
-    if (c?.layers) { town.layers = structuredClone(c.layers); shapeMound(world.map, town.x, town.z, town.baseHeight, town.layers.length); }
+    if (c?.layers) { town.layers = structuredClone(c.layers); shapeMound(world.map, town.x, town.z, town.baseHeight, stepsOf(town)); }
     if (c?.age) { town.age = c.age; town.walls = fullWalls(c.age); }
     assignWorkers(town);
-    for (const v of setup?.companies ?? []) Object.assign(addCompany(world, ctx, town, v.kind, false, v.rank), { name: v.name, record: { ...v.record } });
+    for (const v of setup?.companies ?? []) Object.assign(addCompany(world, ctx, town, v.kind, v.standing ?? false, v.rank), { name: v.name, record: { ...v.record } });
   });
   return world;
 }
@@ -54,7 +54,7 @@ export function checkCommand(world: World, raw: Command, ctx: SimContext): strin
   const player = world.players[cmd.player];
   if (!player || !player.alive) return 'You are out of this match';
   const h = handlerFor(cmd.type);
-  return h ? h.check(world, cmd as never, ctx) : 'Not in this version yet';
+  return h ? h.check(world, cmd as never, ctx) : NOT_YET;
 }
 
 /** Moves the world on by one tick. Returns what happened, for the screen and the speakers. */
@@ -72,7 +72,7 @@ export function step(world: World, commands: readonly Command[], ctx: SimContext
   return ctx.events;
 }
 
-export { makeContext, type SimContext };
+export { makeContext, NOT_YET, type SimContext };
 export { validateCommand } from './validate.ts';
 export { hashWorld, loadWorld, saveWorld } from './core/state.ts';
 export type { Command, CommandBody, CommandType, SimEvent } from './commands.ts';

@@ -8,6 +8,8 @@ export interface BuildingData {
   time: number;
   age: Age;
   health: number;
+  /** No rules yet: nobody can build it. The area that gives it some takes this away. */
+  soon?: boolean;
 }
 
 export const BUILDINGS: Record<BuildingKind, BuildingData> = {
@@ -20,8 +22,9 @@ export const BUILDINGS: Record<BuildingKind, BuildingData> = {
   shrine: { name: 'Shrine', does: 'Companies raised here start with more nerve', cost: { timber: 30, clay: 30 }, time: 20, age: 0, health: 250 },
   stable: { name: 'Stable', does: 'Calls up riders', cost: { timber: 80, grain: 40 }, time: 25, age: 1, health: 350 },
   workshop: { name: 'Workshop', does: 'Calls up siege crews and miners', cost: { timber: 100, clay: 40 }, time: 30, age: 1, health: 350 },
-  dock: { name: 'Dock', does: 'Opens a sea road for trade ships', cost: { timber: 120 }, time: 30, age: 1, health: 350 },
-  airfield: { name: 'Airfield', does: 'Launches aircraft', cost: { clay: 200, metal: 300 }, time: 40, age: 5, health: 500 },
+  dock: { soon: true, name: 'Dock', does: 'Opens a sea road for trade ships', cost: { timber: 120 }, time: 30, age: 1, health: 350 },
+  factory: { soon: true, name: 'Factory', does: 'Everyone at work in this town makes a quarter more', cost: { clay: 150, metal: 150 }, time: 40, age: 4, health: 500 },
+  airfield: { soon: true, name: 'Airfield', does: 'Launches aircraft', cost: { clay: 200, metal: 300 }, time: 40, age: 5, health: 500 },
 };
 
 export interface GiftData { name: string; gives: string; again: string }

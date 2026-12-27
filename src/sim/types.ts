@@ -7,6 +7,8 @@
  * Units: metres, seconds, people. +x is east, +z is south, y is up.
  */
 import type { RngState } from './core/rng.ts';
+import type { IdeaKind } from './data/ideas.ts';
+import type { LandmarkKind } from './data/landmarks.ts';
 
 export type PlayerId = number;
 export type EntityId = number;
@@ -26,9 +28,10 @@ export type Age = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 export const GIFT_KINDS = ['granary', 'barracks', 'kiln', 'market', 'well', 'shrine'] as const;
 /** Buildings that leave a gift when buried. */
 export type GiftKind = (typeof GIFT_KINDS)[number];
-export type BuildingKind = GiftKind | 'house' | 'stable' | 'workshop' | 'dock' | 'airfield';
+export type BuildingKind = GiftKind | 'house' | 'stable' | 'workshop' | 'dock' | 'factory' | 'airfield';
 
-export const UNIT_KINDS = ['spears', 'archers', 'riders', 'siege', 'miners'] as const;
+/** The trade a company keeps for the whole match. What it carries depends on its gear (data/units.ts). */
+export const UNIT_KINDS = ['spears', 'archers', 'riders', 'siege', 'miners', 'ships', 'planes'] as const;
 export type UnitKind = (typeof UNIT_KINDS)[number];
 
 export type PeopleKind = 'oru' | 'keth' | 'tamsi' | 'veyle';
@@ -74,18 +77,17 @@ export interface Player {
   alive: boolean;
   /** The capital's store: the only goods a player can spend. */
   goods: Goods;
+  /** Rare goods this nation has now, each at most once. */
   rares: Rare[];
-  ideas: string[];
-  /** A finished study waiting for a choice between two ideas. */
-  pendingIdeas: { townId: EntityId; options: [string, string] }[];
+  ideas: IdeaKind[];
+  /** Finished studies that wait for a choice between two ideas, the oldest first. */
+  pendingIdeas: { townId: EntityId; options: [IdeaKind, IdeaKind] }[];
   /** Work to start as soon as it can be, the most urgent first (systems/plans.ts). */
   plans: Plan[];
   /** One value per cell: 0 never seen, 1 seen before, 2 in sight now. */
   sight: Uint8Array;
-  /** Towns this player has seen. Towns do not move, so one seen stays known. */
+  /** Towns this player has seen. One seen stays known, even a Tamsi town that has moved on since. */
   known: EntityId[];
-  /** Tick when the Deep roots clock started, or -1. */
-  deepRootsSince: number;
 }
 
 /** Work that a store pays for. Each of these is a command, and can also be planned. */
@@ -120,16 +122,23 @@ export interface Worksite {
   maxWorkers: number;
 }
 
+/** Scholars at work in one buried building. */
+export interface Study { layer: number; slot: number; ticksLeft: number }
+
 export interface Turning {
   to: Age;
   /** Plot numbers chosen for burial. */
   bury: number[];
+  /** How long it takes in all. */
+  ticks: number;
   ticksLeft: number;
 }
 
 export interface Town {
   id: EntityId;
   owner: PlayerId;
+  /** The people who built it. It decides how the town looks and stands, whoever holds it now. */
+  folk: PeopleKind;
   name: string;
   x: number; z: number;
   /** Height of the original ground under the mound. */
@@ -137,8 +146,14 @@ export interface Town {
   capital: boolean;
   age: Age;
   layers: Layer[];
-  /** Always PLOTS long. */
+  /** PLOTS on the mound, then one for each of `rafts`. Ask plotPosition where each one is. */
   plots: (Building | null)[];
+  /** Oru: where their plots out on the water float. */
+  rafts?: { x: number; z: number }[];
+  /** Tamsi: no mound. Its layers travel in wagons, so they raise nothing and nobody can dig for them. */
+  wagons?: boolean;
+  /** A town of wagons on the move: the way it takes, and how far along it is. No work, building or calling up until it has arrived. */
+  trek?: { line: number[]; at: number };
   worksites: Worksite[];
   /** Farmers and workers at home. People called up are counted in Company.men. */
   people: number;
@@ -162,28 +177,35 @@ export interface Town {
   ringed?: number;
   /** The ring has held: nothing gets in until it has been broken for a while. Ask isCutOff, which knows about buried wells. */
   cutOff?: boolean;
-  /** Scholars at work below. */
-  study: { layer: number; slot: number; ticksLeft: number } | null;
+  /** Scholars at work below, one entry for each buried building they read. */
+  studies: Study[];
+  /** The bell has rung: everyone is behind the walls and nobody works. */
+  sheltering?: boolean;
+  /** Who held it before it was last captured. */
+  was?: PlayerId;
   /** Set while the captor chooses to keep, strip or free it. */
   captor: PlayerId | null;
 }
 
 /** An empty mound. Settling it recovers the layers. */
-export interface Ruin { id: EntityId; name: string; x: number; z: number; baseHeight: number; layers: Layer[] }
+export interface Ruin { id: EntityId; name: string; /** Whose town it last was, or null when nobody remembers. */ was: PlayerId | null; x: number; z: number; baseHeight: number; layers: Layer[] }
 
 export interface Lookout { id: EntityId; owner: PlayerId; x: number; z: number; progress: number; health: number }
 export interface Depot { id: EntityId; owner: PlayerId; x: number; z: number; progress: number; health: number; grain: number }
 
 export interface Landmark {
-  id: EntityId; owner: PlayerId; kind: string; townId: EntityId;
+  id: EntityId; owner: PlayerId; kind: LandmarkKind; townId: EntityId;
   x: number; z: number; progress: number; health: number;
 }
 
 // ---------------------------------------------------------------- roads and carts
 
+export type RoadWay = 'road' | 'sea' | 'rail';
 export interface Road {
   id: EntityId;
   owner: PlayerId;
+  /** What travels on it (data/ways.ts). */
+  way: RoadWay;
   /** Town ids. Goods flow from `a` to `b`, and `b` is the capital. */
   a: EntityId; b: EntityId;
   /** x0, z0, x1, z1, ... from a to b. */
@@ -205,6 +227,8 @@ export interface Cart {
   owner: PlayerId;
   cargo: 'goods' | 'bread' | 'gift' | 'home';
   load: Goods;
+  /** The buried building in a 'gift' cart. */
+  gift?: BuriedBuilding;
   /** Road travelled, or null for a bread cart on open ground. */
   roadId: EntityId | null;
   /** Town, depot or company it is heading for. */
@@ -245,6 +269,8 @@ export interface Company {
   id: EntityId;
   owner: PlayerId;
   kind: UnitKind;
+  /** The age its weapons are of. With `kind` it says what the company is: ask unitOf. */
+  gear: Age;
   name: string;
   /** Town its people came from, and go back to. */
   homeId: EntityId;
@@ -297,16 +323,18 @@ export interface Pact { a: PlayerId; b: PlayerId; kind: 'trade' | 'sight' | 'all
 /** Waiting for an answer until the tick `until`. */
 export interface Offer { from: PlayerId; to: PlayerId; kind: Pact['kind']; until: number }
 export type Victory = 'conquest' | 'deep-roots' | 'long-view' | 'last-standing';
+/** A team is about to win this way, and has been since this tick. Everyone is told. */
+export interface Clock { how: Exclude<Victory, 'last-standing'>; team: number; since: number }
 /** `team` is null when nobody is left standing. */
 export interface Outcome { how: Victory; team: number | null; tick: number }
 
 /** What a player brings into a match, for the campaign. Everything left out starts as usual. */
 export interface Setup {
   goods?: Partial<Goods>;
-  ideas?: string[];
+  ideas?: IdeaKind[];
   rares?: Rare[];
   capital?: { name?: string; age?: Age; layers?: Layer[]; people?: number };
-  companies?: Pick<Company, 'kind' | 'name' | 'rank' | 'record'>[];
+  companies?: (Pick<Company, 'kind' | 'name' | 'rank' | 'record'> & { standing?: boolean })[];
 }
 
 export interface MatchConfig {
@@ -343,7 +371,7 @@ export interface World {
   pathQueue: EntityId[];
   pacts: Pact[];
   offers: Offer[];
-  /** The team that holds every living rival's first capital, and since when. It wins when the clock runs out (systems/victory.ts). */
-  conquest?: { team: number; since: number } | null;
+  /** Every victory that is close, at most one for each way and team. Ask clocksOf how long is left (systems/victory.ts). */
+  clocks: Clock[];
   outcome: Outcome | null;
 }
