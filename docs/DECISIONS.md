@@ -171,6 +171,14 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **V2. Walls get lower from the Flight Age.** The pictures of the last two ages show none, but the rules keep walls to the end. They are drawn as a low bulwark, then as a barrier with a fence, so that breaches can still be read and the city shows over them.
 - **V3. Halls are drawn far taller than they count,** up to 48 metres for the Broadcast Tower. What a town sees still comes from the rules. The name of a town hangs higher to keep the hall in view.
 - **V4. Rows of windows and floors of glass are drawn by the shader or as single sheets,** so a city of towers costs no more triangles than a Road Age town.
+- **V5. A company is drawn by the gear it carries, never by the age of its capital.** One table (`render/looks.ts`) says which model, how many men to each, how they stand and what they fire. The same rule picks its sound in `audio/ears.ts`. An old company in a new age therefore looks and sounds its own age until it is refitted.
+- **V6. One machine stands for three or four men, a ship for eight.** Twelve tank men are four tanks, twelve gunners are three cannons with their crews. At one tank a man a company would be wider than a town. When the last man of a machine falls, that machine burns.
+- **V7. The coats stay in the owner's colour and the helmets stay gold in every age.** The concept pictures do this, and it is what lets a player tell friend from foe at a glance when everything else has changed.
+- **V8. Riflemen of the Signal Age ride only on the march.** They climb down to stand and fight, with the trucks parked behind them. It is a picture only: the simulation knows one company with one speed.
+- **V9. White smoke belongs to black powder.** Handguns and cannons make round clouds as in the battle picture, rifles make wisps, and from the Flight Age on tracers and rockets show who shoots at whom.
+- **V10. Aircraft keep a runway outside the town.** Six aircraft do not fit on a building plot. The runway is laid on the best ground near the airfield (`render/airstrip.ts`). It is scenery: nothing in the simulation stands on it or is stopped by it.
+- **V11. Rails, paved roads, quays and trade boats follow the age of the town,** and a town with a real dock loses its scenery boats, so nobody takes a picture for a ship.
+- **V12. What the review of the later ages changed.** Guns fire at a wall only from within range, once a second for each company, for before that every gun sent to a town fired from wherever it was. Aircraft roll out along the runway, land on it and taxi to their place: six on each side, and more than twelve wait in the sheds, unseen. A rival's road keeps the look it had when you last saw it, so asphalt or new rails do not betray their age.
 
 ## Below ground
 

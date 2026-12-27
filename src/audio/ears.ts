@@ -9,8 +9,9 @@
 import { clamp, dist } from '../sim/core/dmath.ts';
 import { allied, capitalOf, CELL, cellOf, findCompany, findRoad, findTown, mapWidth, TICKS_PER_SECOND, TOWN_RADIUS } from '../sim/geometry.ts';
 import type { CommandBody, SimEvent, World } from '../sim/index.ts';
-import { Ground, type Town } from '../sim/types.ts';
+import { Ground, type Company, type Town } from '../sim/types.ts';
 import { canSee, sightAt } from '../sim/view.ts';
+import { gunsAt } from '../render/guns.ts';
 import type { Bed, Shot } from './sounds.ts';
 
 /** Where the player is looking from. */
@@ -30,14 +31,14 @@ const hand = (db: number, gap = 0.05): Manner => ({ db, size: 'hand', room: 1, g
 
 export const MANNERS: Record<Shot, Manner> = {
   chop: small(-20, 2, 0.3), pick: small(-23, 2, 0.3), reap: small(-25, 1, 0.4), hammer: small(-19, 2, 0.25), goods: small(-24, 1, 1.2), bird: small(-26, 1, 0.8),
-  clash: big(-18, 3, 0.3), arrows: big(-17, 2, 0.4), sling: big(-14), muskets: big(-12, 2, 0.35), cannon: big(-8, 2, 0.4), stones: big(-18), wall: big(-12, 2, 0.35), breach: big(-6, 1, 0.8),
+  clash: big(-18, 3, 0.3), arrows: big(-17, 2, 0.4), sling: big(-14), muskets: big(-12, 2, 0.35), rifles: big(-13, 2, 0.35), machine: big(-14, 2, 0.4), tankgun: big(-10, 2, 0.4), rocket: big(-12, 2, 0.45), cannon: big(-8, 2, 0.4), blast: big(-11, 2, 0.5), bomb: big(-10, 2, 0.7), whistle: small(-19, 1, 6), stones: big(-18), wall: big(-12, 2, 0.35), breach: big(-6, 1, 0.8),
   rout: big(-14, 1, 0.9), cheer: big(-17, 1, 2), crash: big(-13, 1, 0.5),
-  alarm: news(-8, 6), storming: news(-7, 6), raid: news(-11, 6), hungry: news(-14, 8), routed: news(-12, 7), ready: news(-15), built: news(-17), founded: news(-14), lane: news(-18), full: news(-17, 10),
+  alarm: news(-8, 6), storming: news(-7, 6), raid: news(-11, 6), toll: news(-8, 4), clear: news(-12, 4), refit: news(-15), unpaid: news(-14, 12), hungry: news(-14, 8), routed: news(-12, 7), ready: news(-15), built: news(-17), founded: news(-14), lane: news(-18), full: news(-17, 10),
   turning: news(-9), turned: news(-8), taken: news(-9), lost: news(-8), victory: news(-7), defeat: news(-7), dig: news(-8, 6), crack: news(-9), idea: news(-14), pact: news(-15), broken: news(-13), landmark: news(-11), honour: news(-19, 3),
   click: hand(-25), march: hand(-20, 0.12), charge: hand(-16, 0.3), refuse: hand(-18, 0.25),
 };
 /** When two pieces of news arrive together, the first of these wins the ear. */
-const URGENT: readonly Shot[] = ['victory', 'defeat', 'lost', 'storming', 'alarm', 'dig', 'crack', 'taken', 'turned', 'turning', 'raid', 'routed', 'hungry', 'broken'];
+const URGENT: readonly Shot[] = ['victory', 'defeat', 'lost', 'storming', 'alarm', 'toll', 'dig', 'crack', 'taken', 'turned', 'turning', 'raid', 'routed', 'hungry', 'unpaid', 'broken'];
 /** News still worth telling to someone who was in another window when it happened. */
 export const KEPT: readonly Shot[] = ['victory', 'defeat', 'lost', 'taken', 'crack', 'turned'];
 /** At most this many single sounds start in one tick, news aside. */
@@ -61,6 +62,19 @@ class Blend {
   /** Twice as many people are louder, but never twice as loud, and there is a ceiling. */
   get place(): Place { return this.weight === 0 ? NOTHING : { level: Math.tanh(Math.sqrt(this.power)), pan: this.pan / this.weight, far: this.far / this.weight }; }
 }
+
+/** What a company sounds like when it shoots, by the weapons it carries, and what its shots do where they land. */
+export function gunfire(c: Pick<Company, 'kind' | 'gear'>): { shot: Shot; lands?: Shot } {
+  const { kind, gear } = c;
+  if (kind === 'siege') return gear < 3 ? { shot: 'sling' } : gear < 6 ? { shot: 'cannon', lands: 'blast' } : { shot: 'rocket', lands: 'blast' };
+  if (kind === 'ships') return gear < 3 ? { shot: 'arrows' } : gear < 6 ? { shot: 'cannon', lands: 'blast' } : { shot: 'tankgun', lands: 'blast' };
+  if (kind === 'planes') return gear < 6 ? { shot: 'machine', lands: 'bomb' } : { shot: 'rocket' };
+  if (kind === 'riders') return gear < 6 ? { shot: 'machine' } : { shot: 'tankgun', lands: 'blast' };
+  if (kind === 'archers') return { shot: gear < 3 ? 'arrows' : gear < 5 ? 'muskets' : gear < 6 ? 'machine' : 'rocket' };
+  return { shot: gear < 6 ? 'rifles' : 'machine' };
+}
+/** Goes on wheels with a motor, or on tracks. */
+const motored = (c: Pick<Company, 'kind' | 'gear'>): boolean => (c.kind === 'riders' && c.gear > 4) || ((c.kind === 'siege' || c.kind === 'spears') && c.gear > 5) || (c.kind === 'ships' && c.gear > 3);
 
 /** 0 peace, 1 an enemy is near, 2 fighting. */
 export type Tension = 0 | 1 | 2;
@@ -126,8 +140,9 @@ export class Ears {
         if (foe && this.mine(foe.owner) || c && this.mine(c.owner)) this.blows = this.clock;
         this.fire.set(e.companyId, this.clock); this.fire.set(e.targetId, this.clock);
         if (!c || !canSee(world, me, c)) break;
-        const age = capitalOf(world, c.owner)?.age ?? 0;
-        at(c.kind === 'siege' ? (age < 3 ? 'sling' : 'cannon') : age < 4 ? 'arrows' : 'muskets', c.x, c.z, 0.6 + Math.min(0.4, c.men / 50));
+        const { shot, lands } = gunfire(c), many = 0.6 + Math.min(0.4, c.men / 50);
+        at(shot, c.x, c.z, many);
+        if (lands && foe && seen(foe.x, foe.z)) at(lands, foe.x, foe.z, many);
         break;
       }
       case 'clash': { if (this.mine(findCompany(world, e.aId)?.owner ?? -1) || this.mine(findCompany(world, e.bId)?.owner ?? -1)) this.blows = this.clock; if (seen(e.x, e.z)) at('clash', e.x, e.z); break; }
@@ -137,8 +152,25 @@ export class Ears {
       case 'wall-hit': case 'breach': town(e.townId, t => {
         const w = wallPoint(t, e.section);
         if (this.mine(t.owner)) { this.blows = this.clock; this.enemy(t.id, w.x, w.z, true); }
-        if (seen(t.x, t.z)) at(e.type === 'breach' ? 'breach' : 'wall', w.x, w.z);
+        if (!seen(t.x, t.z)) return;
+        at(e.type === 'breach' ? 'breach' : 'wall', w.x, w.z);
+        // Guns are heard where they stand. A ram is only heard at the wall.
+        if (e.type === 'wall-hit') { const gun = gunsAt(world, t.id).find(c => canSee(world, me, c)); if (gun) at(gunfire(gun).shot, gun.x, gun.z); }
       }); break;
+      case 'mound-hit': town(e.townId, t => {
+        const c = findCompany(world, e.companyId);
+        if (this.mine(t.owner)) { this.blows = this.clock; this.enemy(t.id, c?.x ?? t.x, c?.z ?? t.z, true); }
+        if (c && canSee(world, me, c)) at(gunfire(c).shot, c.x, c.z);
+        if (seen(t.x, t.z)) at('blast', t.x, t.z);
+      }); break;
+      case 'bell': town(e.townId, t => { const shot = e.ringing ? 'toll' : 'clear'; if (this.mine(t.owner)) tell(shot, t.x, t.z); else if (seen(t.x, t.z)) at(shot, t.x, t.z, 0.5); }); break;
+      case 'refitted': { const c = findCompany(world, e.companyId); if (c && this.mine(c.owner)) tell('refit', c.x, c.z); break; }
+      case 'unpaid': if (this.mine(e.owner)) { const c = findCompany(world, e.companyId); tell('unpaid', c?.x, c?.z); } break;
+      case 'rails-laid': { const r = findRoad(world, e.roadId); if (r?.owner === me) { tell('lane'); at('whistle', r.line[0], r.line[1]); } break; }
+      case 'lookout-built': if (this.mine(e.owner)) tell('built'); break;
+      case 'lookout-lost': if (seen(e.x, e.z) || this.mine(e.owner)) at('crash', e.x, e.z); if (this.mine(e.owner)) tell('raid', e.x, e.z); break;
+      case 'raft-lost': if (seen(e.x, e.z)) at('crash', e.x, e.z); town(e.townId, t => { if (this.mine(t.owner)) tell('raid', e.x, e.z); }); break;
+      case 'blockade': town(e.townId, t => { if (this.mine(t.owner) && e.shut) tell('raid', t.x, t.z); }); break;
       case 'stones': town(e.townId, t => { if (seen(t.x, t.z)) { const c = findCompany(world, e.targetId); at('stones', c?.x ?? t.x, c?.z ?? t.z); } }); break;
       case 'storming': town(e.townId, t => { if (this.mine(t.owner)) { this.blows = this.clock; tell('storming', t.x, t.z, t.id); } }); break;
       case 'town-captured': town(e.townId, t => { if (this.mine(e.from)) tell('lost', t.x, t.z); else if (this.mine(e.by)) tell('taken', t.x, t.z); }); break;
@@ -223,6 +255,7 @@ export class Ears {
       for (const s of t.worksites) if (s.workers > 0 && canSee(world, me, { owner: t.owner, x: s.x, z: s.z })) maybe(s.good === 'timber' ? 'chop' : s.good === 'grain' ? 'reap' : 'pick', s.x, s.z, Math.min(1.6, 0.25 + s.workers * 0.12));
       if (t.turning || t.plots.some(b => b && b.progress < 1)) maybe('hammer', t.x, t.z + 12, 2.4);
     }
+    for (const c of world.carts) if (findRoad(world, c.roadId ?? -1)?.way === 'rail' && canSee(world, me, c)) maybe('whistle', c.x, c.z, 0.05);
     if (this.tension < 2 && this.wild(l).trees > 0) maybe('bird', l.x + (this.roll() - 0.5) * l.zoom, l.z + (this.roll() - 0.5) * l.zoom, 0.12 + this.wild(l).trees * 0.4);
     return out;
   }
@@ -243,28 +276,29 @@ export class Ears {
   /** How loud each loop should be now. */
   beds(l: Listener): Beds {
     const { world, me } = this, wild = this.wild(l), high = clamp((l.zoom - 60) / 400, 0, 1), low = clamp((290 - l.zoom) / 200, 0, 1);
-    const b = { town: new Blend(), fire: new Blend(), march: new Blend(), hooves: new Blend(), wheels: new Blend(), battle: new Blend(), rumble: new Blend() };
+    const b = { town: new Blend(), fire: new Blend(), march: new Blend(), hooves: new Blend(), wheels: new Blend(), engines: new Blend(), planes: new Blend(), works: new Blend(), battle: new Blend(), rumble: new Blend() };
     for (const t of world.towns) {
       if (!canSee(world, me, t)) continue;
       const near = carry(l, t.x, t.z, 'small');
       // People keep indoors while there is fighting in the streets.
       b.town.add(near, Math.min(1, t.people / 55) * (t.storm ? 0.2 : 1) * 0.9);
-      for (const p of t.plots) if (p && p.progress >= 1 && (p.kind === 'kiln' || p.kind === 'workshop')) b.fire.add(near, 0.35);
+      for (const p of t.plots) if (p && p.progress >= 1 && (p.kind === 'kiln' || p.kind === 'workshop' || p.kind === 'factory')) (t.age < 4 ? b.fire : b.works).add(near, p.kind === 'factory' ? 0.6 : 0.35);
       if (t.turning) b.rumble.add(carry(l, t.x, t.z, 'big'), 1.2);
       if (t.storm) b.battle.add(carry(l, t.x, t.z, 'big'), 0.8);
     }
     for (const c of world.companies) {
       if (c.state === 'mustering' || !canSee(world, me, c)) continue;
       const crowd = Math.sqrt(c.men / 20);
+      if (c.kind === 'planes') { if (c.state === 'marching' || c.state === 'fighting') b.planes.add(carry(l, c.x, c.z, 'big'), 0.75 * crowd + 0.25); continue; }
       if (c.state !== 'fighting' && this.clock - (this.fire.get(c.id) ?? -99) < 3) b.battle.add(carry(l, c.x, c.z, 'big'), 0.2 * crowd);
       if (c.state === 'fighting') b.battle.add(carry(l, c.x, c.z, 'big'), 0.42 * crowd);
-      else if (c.state === 'marching' || c.state === 'broken') (c.kind === 'riders' ? b.hooves : c.kind === 'siege' ? b.wheels : b.march).add(carry(l, c.x, c.z, 'small'), 0.5 * crowd);
+      else if (c.state === 'marching' || c.state === 'broken') (motored(c) ? b.engines : c.kind === 'riders' ? b.hooves : c.kind === 'ships' ? b.wheels : c.kind === 'siege' ? b.wheels : b.march).add(carry(l, c.x, c.z, 'small'), 0.5 * crowd);
     }
-    for (const c of world.carts) if (canSee(world, me, c)) b.wheels.add(carry(l, c.x, c.z, 'small'), 0.4);
+    for (const c of world.carts) if (canSee(world, me, c)) (c.roadId !== null && (capitalOf(world, c.owner)?.age ?? 0) > 3 ? b.engines : b.wheels).add(carry(l, c.x, c.z, 'small'), 0.4);
     const calm = 1 - Math.min(0.85, b.battle.place.level), flat = (level: number): Place => ({ level, pan: 0, far: 0 });
     const out: Beds = {
       wind: flat(0.16 + high * 0.5), meadow: flat((wild.open * 0.6 + wild.trees * 0.8) * low * calm), water: wild.bank.place,
-      town: scale(b.town.place, calm), fire: scale(b.fire.place, calm), march: b.march.place, hooves: b.hooves.place, wheels: b.wheels.place, battle: b.battle.place, rumble: b.rumble.place, under: NOTHING,
+      town: scale(b.town.place, calm), fire: scale(b.fire.place, calm), march: b.march.place, hooves: b.hooves.place, wheels: b.wheels.place, engines: b.engines.place, planes: b.planes.place, works: scale(b.works.place, calm), battle: b.battle.place, rumble: b.rumble.place, under: NOTHING,
     };
     // The world stops when the match ends, and a fight must not go on for ever behind the result.
     if (world.outcome) for (const k of Object.keys(out) as Bed[]) if (!['wind', 'meadow', 'water'].includes(k)) out[k] = NOTHING;

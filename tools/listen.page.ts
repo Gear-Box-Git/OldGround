@@ -4,11 +4,13 @@ import { Ears, type Listener } from '../src/audio/ears.ts';
 import { forge, type Forged } from '../src/audio/forge.ts';
 import { Speaker } from '../src/audio/speaker.ts';
 import { Composer, sceneOf, type Mood } from '../src/audio/score.ts';
-import type { Company, Town, UnitKind } from '../src/sim/types.ts';
+import { unitOf } from '../src/sim/data/units.ts';
+import type { SimEvent } from '../src/sim/index.ts';
+import type { Age, Company, Town, UnitKind } from '../src/sim/types.ts';
 
 let made: Forged[] | null = null;
 
-function scene(name: string): { match: Match; l: Listener; order?: (second: number) => void } {
+function scene(name: string): { match: Match; l: Listener; order?: (second: number) => void; extra?: (tick: number) => SimEvent[] } {
   const config = quickMatch(7);
   config.players[1].controller = 'human';
   const match = new Match(config), w = match.world, [a, b] = w.towns;
@@ -34,6 +36,14 @@ function scene(name: string): { match: Match; l: Listener; order?: (second: numb
     Object.assign(l, { x: cx, zoom: name === 'above' ? 430 : 130 });
     return { match, l, order: s => { if (s === 0) for (const p of [0, 1]) match.turns.submit(p, { type: 'move', companyIds: w.companies.filter(c => c.owner === p).map(c => c.id), x: cx, z: a.z, fx: p ? -side : side, fz: 0, queue: false }); } };
   }
+  // `guns-` and an age: lines that stand and shoot at each other with everything of that age.
+  if (name.startsWith('guns-')) {
+    const age = Number(name.split('-')[1]) as Age, cx = a.x + side * 75, kinds: UnitKind[] = ['spears', 'archers', 'siege', 'archers', 'riders', ...(age > 4 ? ['planes' as const] : [])], all: Company[] = [];
+    kinds.forEach((k, i) => { for (const t of [a, b]) all.push(Object.assign(add(t, k, cx + (t === a ? -side : side) * (i === 2 ? 34 : 18), a.z - 36 + i * 15), { gear: age, state: k === 'planes' ? 'marching' : 'ready' })); });
+    Object.assign(l, { x: cx });
+    return { match, l, order: () => { for (const c of all) c.bread = 180; }, extra: tick => all.flatMap((c, i): SimEvent[] => (tick > 60 && tick % 25 === (i * 7) % 25 && unitOf(c).reach > 0 ? [{ type: 'volley', companyId: c.id, targetId: all[i ^ 1].id }] : [])) };
+  }
+  if (name === 'bell') return { match, l, extra: tick => (tick === 20 || tick === 150 ? [{ type: 'bell', townId: a.id, ringing: tick === 20 }] : []) };
   if (name === 'turning') return { match, l, order: s => { if (s === 2) { a.people = 60; match.turns.submit(0, { type: 'turn', townId: a.id, bury: [0, 1, 2] }); } if (s === 5) a.turning!.ticksLeft = 150; } };
   return { match, l };
 }
@@ -51,14 +61,14 @@ async function music(name: string, seconds: number, rate: number) {
 
 export async function render(name: string, seconds: number, rate: number) {
   if (name.startsWith('music-')) return music(name, seconds, rate);
-  const ctx = new OfflineAudioContext(2, seconds * rate, rate), speaker = new Speaker(ctx), { match, l, order } = scene(name), ears = new Ears(match.world, 0);
+  const ctx = new OfflineAudioContext(2, seconds * rate, rate), speaker = new Speaker(ctx), { match, l, order, extra } = scene(name), ears = new Ears(match.world, 0);
   for (const f of made ??= [...forge()]) speaker.receive(f);
   const heard: Record<string, number> = {};
   let voices = 0;
   speaker.band.start(new Composer(7));
   const tick = (i: number): void => {
     if (i % 10 === 0) order?.(i / 10);
-    const now = ctx.currentTime, cues = [...ears.hear(match.tick() ?? [], l, now), ...ears.chores(l, 0.1, now)];
+    const now = ctx.currentTime, cues = [...ears.hear([...(match.tick() ?? []), ...(extra?.(i) ?? [])], l, now), ...ears.chores(l, 0.1, now)];
     for (const c of cues) heard[c.shot] = (heard[c.shot] ?? 0) + 1;
     speaker.play(cues); speaker.mix(ears.beds(l)); speaker.band.update(sceneOf(match.world, 0, ears.tension));
     voices = Math.max(voices, speaker.busy);

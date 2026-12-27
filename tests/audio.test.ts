@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { carry, Ears, MANNERS, PER_TICK, type Cue, type Listener } from '../src/audio/ears.ts';
+import { carry, Ears, gunfire, MANNERS, PER_TICK, type Cue, type Listener } from '../src/audio/ears.ts';
 import { dice, Filter, loop, loudness, Tape } from '../src/audio/dsp.ts';
 import { readVolumes } from '../src/audio/settings.ts';
 import { BEDS, SHOTS, type Bed, type Shot } from '../src/audio/sounds.ts';
 import type { SimEvent, World } from '../src/sim/index.ts';
 import { cellOf } from '../src/sim/geometry.ts';
-import type { Company } from '../src/sim/types.ts';
+import { UNIT_KINDS, type Company } from '../src/sim/types.ts';
+import { unitOf } from '../src/sim/data/units.ts';
 import { Bench } from './helpers.ts';
 
 const over = (b: Bench, zoom = 130): Listener => ({ x: b.town.x, z: b.town.z, zoom, spin: 0, cut: false });
@@ -168,6 +169,25 @@ describe('ears', () => {
     expect(more).toBeLessThan(20);
     for (let i = 0; i < 300; i++) company(b, i % 2, x + (i % 20) * 4, z + (i / 20) * 4, { state: 'fighting' });
     for (const p of Object.values(ears.beds(l))) { expect(p.level).toBeLessThanOrEqual(1); expect(Math.abs(p.pan)).toBeLessThanOrEqual(1); }
+  });
+
+  it('gives every weapon its own voice, by what a company carries and not by the age of its capital', () => {
+    const b = new Bench(), l = over(b), { x, z } = b.town, heard = (more: Partial<Company>): Shot[] => { const c = company(b, 0, x, z, more), foe = company(b, 1, x + 30, z); return shots(new Ears(b.world, 0).hear([{ type: 'volley', companyId: c.id, targetId: foe.id }], l, 1)).filter(s => s !== 'alarm'); };
+    expect(heard({ kind: 'archers', gear: 1 })).toEqual(['arrows']);
+    expect(heard({ kind: 'archers', gear: 3 })).toEqual(['muskets']);
+    expect(heard({ kind: 'spears', gear: 4 })).toEqual(['rifles']);
+    expect(heard({ kind: 'siege', gear: 4 }).sort()).toEqual(['blast', 'cannon']);
+    expect(heard({ kind: 'riders', gear: 6 }).sort()).toEqual(['blast', 'tankgun']);
+    for (const kind of UNIT_KINDS) for (const gear of [0, 1, 2, 3, 4, 5, 6] as const) if (unitOf({ kind, gear }).reach > 0) expect(SHOTS).toHaveProperty(gunfire({ kind, gear }).shot);
+  });
+
+  it('tolls for its own town and keeps the bells of unseen towns to itself', () => {
+    const b = new Bench(), far = b.world.towns[1], ears = new Ears(b.world, 0);
+    expect(shots(ears.hear([{ type: 'bell', townId: b.town.id, ringing: true }], over(b), 1))).toEqual(['toll']);
+    expect(shots(ears.hear([{ type: 'bell', townId: b.town.id, ringing: false }], over(b), 9))).toEqual(['clear']);
+    const c = company(b, 1, far.x + 10, far.z, { kind: 'planes', gear: 5, state: 'fighting' });
+    expect(ears.hear([{ type: 'bell', townId: far.id, ringing: true }, { type: 'mound-hit', townId: far.id, companyId: c.id, share: 0.1 }], { ...over(b), x: far.x, z: far.z }, 20)).toEqual([]);
+    expect(ears.beds({ ...over(b), x: far.x, z: far.z }).planes.level).toBe(0);
   });
 
   it('puts the worst news first', () => {

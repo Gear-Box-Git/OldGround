@@ -8,7 +8,7 @@ import { chromium } from 'playwright';
 import { createServer } from 'vite';
 
 const SECONDS = 30, HEAR = 48000;
-const names = process.argv.slice(2).length ? process.argv.slice(2) : ['peace', 'attack', 'war', 'above', 'turning', 'cut', 'music-1-peace', 'music-3-peace', 'music-7-peace', 'music-7-war'];
+const names = process.argv.slice(2).length ? process.argv.slice(2) : ['peace', 'attack', 'war', 'above', 'turning', 'cut', 'guns-3', 'guns-4', 'guns-5', 'guns-6', 'bell', 'music-1-peace', 'music-3-peace', 'music-7-peace', 'music-7-war'];
 mkdirSync('shots/sound', { recursive: true });
 const server = await createServer({ server: { port: 4180, host: '127.0.0.1' }, logLevel: 'error' });
 await server.listen();
