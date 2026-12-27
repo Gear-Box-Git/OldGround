@@ -9,12 +9,16 @@ import { _electron, type ElectronApplication, type Page } from 'playwright';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 mkdirSync('shots', { recursive: true });
+/** `npm run together -- --small`: for machines without a graphics card. */
+const SMALL = process.argv.includes('--small'), patience = SMALL ? 150_000 : 60_000;
 const errors: string[] = [], began = Date.now(), pages: Page[] = [];
 /** A test that hangs has to say where, before whoever runs it gives up. */
 setTimeout(() => {
   console.error(`Still not done after ${since()}. The last thing that went well is above.`, errors);
   void Promise.race([Promise.allSettled(pages.map((p, i) => shot(p, `stuck-${i}`))), new Promise(r => setTimeout(r, 20_000))]).then(() => process.exit(1));
 }, 10 * 60_000).unref();
+// Said at once: on Windows the way out, where the programs are ended, can take for ever.
+process.on('uncaughtExceptionMonitor', e => console.error(`Failed after ${since()}:`, e));
 const since = (): string => `${Math.round((Date.now() - began) / 1000)} s`;
 async function copy(): Promise<{ app: ElectronApplication; page: Page }> {
   // Each copy keeps its own settings, as on its own machine.
@@ -23,7 +27,14 @@ async function copy(): Promise<{ app: ElectronApplication; page: Page }> {
   const page = await app.firstWindow(); pages.push(page);
   console.log('     a window is open', since());
   page.on('pageerror', e => errors.push(e.message));
-  page.setDefaultTimeout(60_000);
+  page.setDefaultTimeout(patience);
+  if (SMALL) {
+    // The picture must not take the whole machine from the match.
+    await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.unmaximize(); w.setContentSize(1024, 640); });
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('button', { name: /^Fast/ }).click();
+    await page.getByRole('button', { name: 'Close' }).click();
+  }
   await page.getByRole('button', { name: 'Play together' }).click();
   return { app, page };
 }
@@ -57,13 +68,13 @@ await ada.waitForFunction(() => innerHeight <= 640);
 await shot(ada, 'lobby-small');
 const start = await ada.getByRole('button', { name: 'Start', exact: true }).boundingBox();
 check(!!start && start.y + start.height <= 640, 'Start is in sight in the smallest window');
-await one.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1600, 900));
+if (!SMALL) await one.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1600, 900));
 await ada.getByRole('button', { name: 'Friends over the internet' }).click();
 await ada.getByRole('button', { name: /^(Try|Check) again$/ }).waitFor(); await shot(ada, 'internet');
 await one.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1024, 640)); await ada.waitForFunction(() => innerHeight <= 640); await shot(ada, 'internet-small');
 const low = await ada.getByRole('button', { name: 'Start', exact: true }).boundingBox();
 check(!!low && low.y + low.height <= 640, 'Start is in sight with the advice open, in the smallest window');
-await one.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1600, 900)); await ada.waitForFunction(() => innerHeight >= 880);
+if (!SMALL) { await one.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1600, 900)); await ada.waitForFunction(() => innerHeight >= 880); }
 await shot(ada, 'lobby-host'); await shot(bo, 'lobby-guest');
 await ada.getByRole('button', { name: 'Start', exact: true }).click();
 for (const p of [ada, bo]) await p.waitForFunction(() => !document.querySelector('.menu') && (window as any).oldground.session.world.tick > 40);
