@@ -11,7 +11,7 @@ import { clamp, dist, len } from '../core/dmath.ts';
 import { LATER } from '../data/later.ts';
 import { flies, unitOf } from '../data/units.ts';
 import { boost, boosts } from '../effects.ts';
-import { allied, findCart, findCompany, findTown, mapWidth, plotPosition, TICKS_PER_SECOND } from '../geometry.ts';
+import { atPeace, findCart, findCompany, findTown, mapWidth, plotPosition, TICKS_PER_SECOND } from '../geometry.ts';
 import { countBuildings } from '../town.ts';
 import type { Company, EntityId, PlayerId, Town, World } from '../types.ts';
 import type { System } from './system.ts';
@@ -54,7 +54,7 @@ function goal(world: World, c: Company, base: Town, range: number): { x: number;
     const o = c.order;
     let at: { x: number; z: number } | undefined;
     if (o.type === 'move') at = o;
-    else if (o.type === 'attack') { const e = findCompany(world, o.targetId) ?? findTown(world, o.targetId); if (e && !allied(world, e.owner, c.owner)) at = e; }
+    else if (o.type === 'attack') { const e = findCompany(world, o.targetId) ?? findTown(world, o.targetId); if (e && !atPeace(world, e.owner, c.owner)) at = e; }
     else if (o.type === 'guard') at = findCompany(world, o.targetId) ?? findTown(world, o.targetId) ?? findCart(world, o.targetId);
     if (at && dist(at.x, at.z, base.x, base.z) <= range) return at;
     // They wait for a friend to come back into reach, unless something else is to be done. Anything else is over.

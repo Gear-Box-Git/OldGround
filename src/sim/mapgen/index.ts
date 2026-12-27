@@ -192,7 +192,7 @@ export function generateLand(kind: MapKind, players: number, seed: number, takeI
   }
 
   // Each start gets fair clay and metal nearby; more lies further out.
-  const place = (good: Good | Rare, o: Spot, near: number, far: number, home: boolean, from = rng, clear = 46, edge = 24, most = far + 18): void => {
+  const place = (good: Good | Rare, o: Spot, near: number, far: number, home: boolean, from = rng, clear = 46, edge = 24, most = far + 18): boolean => {
     for (let t = 0; t < 90; t++) {
       const a = rand(from) * TAU, d = Math.min(most, randRange(from, near, far) + t * 0.2);
       const at = (n: number): number => Math.round(clamp(n, edge, width - edge)), x = at(o.x + dsin(a) * d), z = at(o.z + dcos(a) * d), far2 = turned({ x, z });
@@ -202,8 +202,9 @@ export function generateLand(kind: MapKind, players: number, seed: number, takeI
       // The first pits lie on the town's own bank.
       if (home && spec.river && wet(map, o, { x, z })) continue;
       map.deposits.push({ id: takeId(), good, x, z }, { id: takeId(), good, ...far2 });
-      return;
+      return true;
     }
+    return false;
   };
   for (const s of plan.map(lay)) { place('clay', s, 50, 66, true); place('metal', s, 56, 76, true); }
   for (let i = 0; i < half * 5; i++) place(i % 2 ? 'metal' : 'clay', { x: mid, z: mid }, 0, width * 0.47, false);
@@ -217,7 +218,8 @@ export function generateLand(kind: MapKind, players: number, seed: number, takeI
   useful.filter(r => r !== first).forEach((r, i) => {
     for (let k = 0; k < Math.ceil(half / 2); k++) {
       const by = wanted.length ? wanted[(i + k) % wanted.length] : null;
-      if (by) place(r, by, 60, 76, false, lots, 98, 44); else place(r, { x: mid, z: mid }, 24, width * (half > 1 ? 0.34 : 0.26), false, lots, 98, 44);
+      // Where the ground beside a mound is taken, the open middle has room.
+      if (!by || !place(r, by, 60, 76, false, lots, 98, 44)) place(r, { x: mid, z: mid }, 24, width * (half > 1 ? 0.34 : 0.26), false, lots, 98, 44);
     }
   });
 

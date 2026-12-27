@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { createBot } from '../src/ai/index.ts';
+import { Match } from '../src/app/match.ts';
 import { BALANCE } from '../src/sim/data/balance.ts';
 import { dist } from '../src/sim/core/dmath.ts';
 import { cellOf, heightAt, isWater, mapWidth, moundHeight, TOWN_SPACING } from '../src/sim/geometry.ts';
@@ -7,6 +9,7 @@ import { generateLand } from '../src/sim/mapgen/index.ts';
 import { findPath } from '../src/sim/path.ts';
 import { addCompany } from '../src/sim/spawn.ts';
 import type { MapKind, Ruin } from '../src/sim/types.ts';
+import { readsRuin, sightAt } from '../src/sim/view.ts';
 import { seats } from '../tools/maps.ts';
 import { Bench } from './helpers.ts';
 
@@ -70,6 +73,33 @@ describe('rare goods', () => {
   }, 60_000);
 });
 
+describe('working a rare good', () => {
+  const at = (rare: string, people = 30) => { const b = new Bench(4).rich(), t = b.town; t.people = people; t.worksites.push({ id: 9001, good: rare as 'salt', x: t.x + 60, z: t.z, workers: 0, maxWorkers: 4 }); return { b, t, p: b.world.players[0] }; };
+  it('takes a few hands, gives it to the nation, and stops when nobody dares to go there', () => {
+    const { b, t, p } = at('salt'), site = t.worksites.at(-1)!;
+    expect(b.run(25)).toContainEqual({ type: 'rare-gained', player: 0, rare: 'salt' });
+    expect(p.rares).toEqual(['salt']); expect(site.workers).toBe(4);
+    expect(t.worksites.reduce((n, s) => n + s.workers, 0)).toBeLessThanOrEqual(Math.floor(t.people));
+    const foe = send(b, 1, site);
+    b.run(BALANCE.rares.lasts * 5); expect(p.rares).toEqual(['salt']);
+    expect(b.run(BALANCE.rares.lasts * 5 + 25)).toContainEqual({ type: 'rare-lost', player: 0, rare: 'salt' });
+    b.world.companies = b.world.companies.filter(c => c !== foe); b.run(25);
+    expect(p.rares).toEqual(['salt']);
+  });
+  it('waits until a town has people to spare, and until a road leads home', () => {
+    const small = at('dye', BALANCE.rares.least - 3); small.b.run(25); expect(small.p.rares).toEqual([]);
+    const { b, t, p } = at('dye'); b.run(25); expect(p.rares).toEqual(['dye']);
+    t.capital = false; b.run(25); expect(p.rares).toEqual([]);
+  });
+  it('opens riders without a stable, until riders run on engines', () => {
+    const { b, t } = at('horses'), call: Command = { type: 'muster', player: 0, townId: t.id, kind: 'riders', standing: false };
+    t.people = 60; ['house', 'house', 'house'].forEach((kind, i) => { t.plots[i] = { kind: kind as 'house', progress: 1, health: 300 }; }); t.age = 1;
+    expect(checkCommand(b.world, call, b.ctx)).toBe('Needs a stable');
+    b.run(25); expect(checkCommand(b.world, call, b.ctx)).toBeNull();
+    t.age = 5; expect(checkCommand(b.world, call, b.ctx)).toBe('Needs a stable');
+  });
+});
+
 describe('settling an old mound', () => {
   it('gives the new town its height and its whole gifts, and joins it to the capital', () => {
     const { b, r } = ruined(), layers = structuredClone(r.layers), people = b.town.people;
@@ -83,7 +113,7 @@ describe('settling an old mound', () => {
   });
   it('needs someone there, and no rival', () => {
     const { b, r } = ruined();
-    expect(checkCommand(b.world, settle(b, r), b.ctx)).toBe('Send scouts or a company there first');
+    expect(checkCommand(b.world, settle(b, r), b.ctx)).toBe('Send a company there first');
     send(b, 0, r); expect(checkCommand(b.world, settle(b, r), b.ctx)).toBeNull();
     const foe = send(b, 1, { x: r.x + 20, z: r.z });
     expect(checkCommand(b.world, settle(b, r), b.ctx)).toBe('Rivals stand on the old mound. Drive them off first');
@@ -134,6 +164,12 @@ describe('lookouts', () => {
     b.run(25);
     expect(b.world.lookouts).toHaveLength(0); expect(own()).toBe(before);
   });
+  it('stay out of the way of fields, pits and old mounds', () => {
+    const b = new Bench(3, { map: 'seven-ruins' }).rich(), r = b.world.ruins[0]; b.run(25);
+    const why = (x: number, z: number): string | null => checkCommand(b.world, { type: 'build-lookout', player: 0, x: Math.round(x), z: Math.round(z) }, b.ctx), s = b.town.worksites.find(s => s.good === 'grain')!;
+    expect(why(s.x, s.z)).toContain('a place for people to work');
+    send(b, 0, r); b.run(10); expect(why(r.x + 20, r.z)).toContain('for settling');
+  });
   it('keep their distance, and are two for each town', () => {
     const b = new Bench(4).rich(); b.run(25);
     const at = spot(b), no = (x: number, z: number): string | null => checkCommand(b.world, { type: 'build-lookout', player: 0, x, z }, b.ctx);
@@ -143,5 +179,57 @@ describe('lookouts', () => {
     b.run(1, { type: 'build-lookout', player: 0, ...spot(b) });
     expect(() => spot(b)).toThrow();
     expect(no(256, 256)).toBe('Outside your land a company must be there to build it');
+  });
+});
+
+describe('computer opponents on the land', () => {
+  it('race for the old mounds, and build lookouts', () => {
+    const config = seats('seven-ruins', 2, 1), match = new Match(config), w = match.world, all = w.ruins.length, seen: string[] = [];
+    while (w.tick < 9000 && !w.outcome) for (const e of match.tick()!) seen.push(e.type === 'ruin-settled' ? `settled by ${w.towns.find(t => t.id === e.townId)!.owner}` : e.type);
+    expect(seen).toContain('settled by 0'); expect(seen).toContain('settled by 1'); expect(seen).toContain('lookout-built');
+    expect(w.ruins.length).toBeLessThan(all - 1);
+  }, 60_000);
+  it('put out an enemy lookout close to home', () => {
+    const b = new Bench(4), w = b.world, bot = createBot(0, 'hard'); b.run(25);
+    const c = send(b, 0, { x: b.town.x + 50, z: b.town.z }); c.order = { type: 'hold' };
+    w.lookouts.push({ id: 9100, owner: 1, x: b.town.x + 95, z: b.town.z + 10, progress: 1, health: BALANCE.lookout.health }); b.run(5);
+    const orders = Array.from({ length: 40 }, () => { b.run(1); return bot.think(w, b.ctx); }).flat();
+    expect(orders).toContainEqual(expect.objectContaining({ type: 'move', companyIds: [c.id], x: Math.round(b.town.x + 95), z: Math.round(b.town.z + 10) }));
+  });
+});
+
+describe('what refusals give away', () => {
+  it('nothing about land that nobody has seen', () => {
+    const b = new Bench(3, { map: 'seven-ruins' }).rich(), w = b.world; b.run(25); b.town.people = 40;
+    const dark = w.map.deposits.filter(d => sightAt(w, 0, d.x, d.z) === 0), far = w.ruins.filter(r => sightAt(w, 0, r.x, r.z) === 0);
+    expect(dark.length).toBeGreaterThan(3); expect(far.length).toBeGreaterThan(1);
+    for (const d of dark) expect(checkCommand(w, { type: 'build-lookout', player: 0, x: d.x, z: d.z }, b.ctx)).toBe('Outside your land a company must be there to build it');
+    for (const r of far) { send(b, 1, r); expect(checkCommand(w, settle(b, r), b.ctx)).toBe('Send a company there first'); }
+  });
+  it('but a town is kept off a rare good that they know of', () => {
+    const b = new Bench(4).rich(), w = b.world; b.run(25); b.town.people = 40;
+    let at = { x: 0, z: 0 };
+    for (let a = 0; a < 60 && !at.x; a++) { const p = { x: Math.round(b.town.x + Math.sin(a) * 125), z: Math.round(b.town.z + Math.cos(a) * 125) }; if (!checkCommand(w, { type: 'found-town', player: 0, fromId: b.town.id, ...p }, b.ctx)) at = p; }
+    w.map.deposits.push({ id: 9200, good: 'horses', x: at.x + 2, z: at.z });
+    expect(checkCommand(w, { type: 'found-town', player: 0, fromId: b.town.id, ...at }, b.ctx)).toContain('would cover the horses');
+  });
+});
+
+describe('after a war', () => {
+  it('a ruin waits as long as its people would have resisted', () => {
+    const { b, r } = ruined(); send(b, 0, r); r.until = b.world.tick + 100;
+    expect(checkCommand(b.world, settle(b, r), b.ctx)).toContain('still hide in the walls');
+    b.run(105); expect(checkCommand(b.world, settle(b, r), b.ctx)).toBeNull();
+  });
+  it('whoever has seen what a ruin holds remembers it', () => {
+    const { b, r } = ruined(), far = b.world.ruins.find(o => sightAt(b.world, 0, o.x, o.z) < 2)!; b.run(25);
+    expect(readsRuin(b.world, 0, far)).toBe(false);
+    const c = send(b, 0, far); b.run(25); expect(readsRuin(b.world, 0, far)).toBe(true);
+    b.world.companies = b.world.companies.filter(o => o !== c); b.run(25);
+    expect(sightAt(b.world, 0, far.x, far.z)).toBeLessThan(2); expect(readsRuin(b.world, 0, far)).toBe(true); expect(r).toBeDefined();
+  });
+  it('a lookout is mended once it is left alone', () => {
+    const b = new Bench(4); b.world.lookouts.push({ id: 9100, owner: 0, x: b.town.x + 70, z: b.town.z, progress: 1, health: 60 });
+    b.run((BALANCE.lookout.health / BALANCE.lookout.mend) * 10); expect(b.world.lookouts[0].health).toBe(BALANCE.lookout.health);
   });
 });

@@ -1,6 +1,6 @@
 /** What one player is allowed to know. The screen and computer opponents both look through here. */
 import { cellOf, inside, moundFoot, sharesSight, stepsOf } from './geometry.ts';
-import type { Cart, Company, Deposit, Find, PlayerId, Ruin, Town, World } from './types.ts';
+import type { Cart, Company, Deposit, Find, Lookout, PlayerId, Ruin, Town, World } from './types.ts';
 
 /** 0 never seen, 1 seen before, 2 in sight now. */
 export const sightAt = (world: World, player: PlayerId, x: number, z: number): number => world.players[player].sight[cellOf(world.map, x, z)];
@@ -20,9 +20,11 @@ export const visibleCarts = (world: World, player: PlayerId): Cart[] => world.ca
 export const knownTowns = (world: World, player: PlayerId): Town[] => world.towns.filter(t => knowsTown(world, player, t));
 /** Everyone knows of the mounds that nobody remembers building. One that a war has left is known once its place has been seen. */
 export const knowsRuin = (world: World, player: PlayerId, r: Ruin): boolean => r.was === null || r.was === player || sightAt(world, player, r.x, r.z) > 0;
-/** What is buried in it shows only to whoever has the place in sight now. Until then, settling is a guess. */
-export const readsRuin = (world: World, player: PlayerId, r: Ruin): boolean => sightAt(world, player, r.x, r.z) === 2;
+/** What is buried in it is known to whoever has had the place in sight. Until then, settling is a guess. */
+export const readsRuin = (world: World, player: PlayerId, r: Ruin): boolean => sightAt(world, player, r.x, r.z) === 2 || r.read?.includes(player) === true;
 /** A clay pit, a seam or a rare good is known once somebody has been in sight of it. */
 export const knowsDeposit = (world: World, player: PlayerId, d: Deposit): boolean => sightAt(world, player, d.x, d.z) > 0;
 /** Everyone sees the smoke of a find. What it is, only those who have had it in sight. */
 export const knowsFind = (world: World, player: PlayerId, f: Find): boolean => sightAt(world, player, f.x, f.z) > 0;
+/** Somebody who is winning by the Long view shows everyone the towers they hold the land with, or nobody could take it back. */
+export const knownLookouts = (world: World, player: PlayerId): Lookout[] => world.lookouts.filter(l => canSee(world, player, l) || world.clocks.some(c => c.how === 'long-view' && c.team === world.players[l.owner].team));

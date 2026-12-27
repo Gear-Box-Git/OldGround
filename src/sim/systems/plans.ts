@@ -6,6 +6,7 @@
  * top. What a plan still needs is set aside, so work further down starts only
  * with what is left over, and never eats what an earlier plan is saving for.
  */
+import { hasMounts } from '../town.ts';
 import { BALANCE } from '../data/balance.ts';
 import { BUILDINGS } from '../data/buildings.ts';
 import { LANDMARKS } from '../data/landmarks.ts';
@@ -76,7 +77,7 @@ function hopeless(world: World, w: Work, player: PlayerId, ctx: SimContext): str
       if (u.soon) return NOT_YET;
       if (w.standing && (t.turning?.to ?? t.age) < 3) return `Standing troops need the ${AGES[3].name}`;
       if ((t.turning?.to ?? t.age) < u.age) return `Needs the ${AGES[u.age].name}`;
-      return comes(world, t, u.from) ? null : `Needs a ${u.from}`;
+      return comes(world, t, u.from) || hasMounts(world, player, w.kind, t.turning?.to ?? t.age) ? null : `Needs a ${u.from}`;
     }
     case 'add-lane': {
       const road = findRoad(world, w.roadId);
@@ -144,7 +145,7 @@ function stuck(world: World, ctx: SimContext, w: Work, player: PlayerId): boolea
   if (w.type === 'build-lookout') return lookoutProblem(world, ctx, player, w.x, w.z) !== null;
   if (w.type === 'build-landmark') { const why = checkNow(world, w, player, ctx); return why !== null && why !== lacks(world.players[player].goods, workCost(world, w, player)); }
   const t = w.type === 'build' || w.type === 'muster' ? findTown(world, w.townId) : undefined;
-  return !!t && (w.type === 'build' ? t.plots[w.plot] !== null : w.type === 'muster' && (fullStrength(world, player) || !comes(world, t, UNITS[w.kind].from)));
+  return !!t && (w.type === 'build' ? t.plots[w.plot] !== null : w.type === 'muster' && (fullStrength(world, player) || !(comes(world, t, UNITS[w.kind].from) || hasMounts(world, player, w.kind, t.age))));
 }
 /** Stands in for what is short, so that siteProblem stops before it looks for a way. */
 const OPEN = 'open';

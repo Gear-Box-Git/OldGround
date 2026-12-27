@@ -6,7 +6,7 @@ import { BALANCE } from '../data/balance.ts';
 import { LATER } from '../data/later.ts';
 import { flies, unitOf, walks } from '../data/units.ts';
 import { boost } from '../effects.ts';
-import { allied, capitalOf, findCompany, findTown, moundFoot, seconds, stepsOf, TICKS_PER_SECOND, TOWN_RADIUS, WALL_RADIUS, WALL_SECTIONS } from '../geometry.ts';
+import { allied, atPeace, capitalOf, findCompany, findTown, moundFoot, seconds, stepsOf, TICKS_PER_SECOND, TOWN_RADIUS, WALL_RADIUS, WALL_SECTIONS } from '../geometry.ts';
 import { gatesOpen, nearestTown } from '../town.ts';
 import { canSee } from '../view.ts';
 import type { Company, Goods, Town, World } from '../types.ts';
@@ -53,7 +53,7 @@ const enemyNear = (world: World, t: Town): boolean =>
   enemyWithin(world, t, S.enemyNear);
 /** With `seen`, only those that the town's owner can see, so that nobody learns from it what the fog hides. */
 const enemyWithin = (world: World, t: Town, metres: number, seen = false): boolean =>
-  world.companies.some(c => walks(c) && !c.scouts && c.state !== 'broken' && c.state !== 'mustering' && dist(c.x, c.z, t.x, t.z) < metres && !allied(world, c.owner, t.owner) && (!seen || canSee(world, t.owner, c)));
+  world.companies.some(c => walks(c) && !c.scouts && c.state !== 'broken' && c.state !== 'mustering' && dist(c.x, c.z, t.x, t.z) < metres && !atPeace(world, c.owner, t.owner) && (!seen || canSee(world, t.owner, c)));
 
 export const siege: System = {
   name: 'siege',
@@ -81,7 +81,7 @@ export const siege: System = {
         if (!guns.length) return 'No company can take that order';
         if (!guns.some(canCrack)) return 'Only heavy guns can crack a mound';
         if (!t) return 'The target is gone';
-        return allied(world, t.owner, c.player) ? 'That is a friend' : nothingToDig(t);
+        return allied(world, t.owner, c.player) ? 'That is a friend' : atPeace(world, t.owner, c.player) ? 'You have a pact with them. End it first' : nothingToDig(t);
       },
       run(world, c) { for (const g of world.companies) if (g.owner === c.player && c.companyIds.includes(g.id) && g.state !== 'broken' && canCrack(g)) give(world, g, { type: 'attack', targetId: c.townId, mound: true }, c.queue); },
     },
@@ -107,6 +107,8 @@ export const siege: System = {
         const strikes = Math.max(STRIKES, gunReach(c));
         if (d > strikes + 4 || (flies(c) && !aloft(c))) continue;
         if (allied(world, c.owner, t.owner)) { if (d > TOWN_RADIUS + 14 || !walks(c)) continue; defenders += c.men; if (shut && d < TOWN_RADIUS && !unitOf(c).shy) throwers += c.men; continue; }
+        // Someone we have a pact with stands by and does nothing, for us or against us.
+        if (atPeace(world, c.owner, t.owner)) continue;
         if (shut && d < TOWN_RADIUS + 10 && walks(c)) below.push(c);
         if (!besieges(world, c, t)) continue;
         if (c.order.type === 'attack' && c.order.mound) { if (d < strikes && c.state !== 'fighting' && canCrack(c)) { shelled = true; shell(world, ctx, t, c); } continue; }
@@ -297,7 +299,7 @@ function decide(world: World, ctx: SimContext, t: Town, choice: 'keep' | 'strip'
       else for (const g of ['grain', 'timber', 'clay', 'metal'] as const) world.players[by].goods[g] += C.giftWorth;
     }
     ruinId = newId(world);
-    world.ruins.push({ id: ruinId, name: t.name, was: t.was ?? null, x: t.x, z: t.z, baseHeight: t.baseHeight, layers: t.layers });
+    world.ruins.push({ id: ruinId, name: t.name, was: t.was ?? null, x: t.x, z: t.z, baseHeight: t.baseHeight, layers: t.layers, until: world.tick + resists(world, by) });
     world.towns = world.towns.filter(o => o !== t);
     // Half its people come along. The rest are gone.
     const refuge = nearestTown(world, by, t.x, t.z);

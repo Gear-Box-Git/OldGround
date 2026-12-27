@@ -8,6 +8,7 @@ import { LAYER_COLOURS } from '../render/palette.ts';
 import { myCapital, shownTown } from './actions.ts';
 import { capital, clock, count, el, listed, number, setClass, setText, tip } from './dom.ts';
 import { keyOf } from './keys.ts';
+import { toggleRivals } from './pacts.ts';
 import type { Game, Panel } from './panel.ts';
 
 const FOR: Record<Good, string> = { grain: 'Everyone eats it, and bread carts carry it to the army', timber: 'For buildings, roads and soldiers', clay: 'For buildings, lanes and every new age', metal: 'For riders, siege crews and the later ages' };
@@ -44,7 +45,10 @@ export class TopPanel implements Panel {
     this.soil.addEventListener('click', () => { if (!game.burying) game.cutTown = game.cutTown === null ? shownTown(game)?.id ?? null : null; this.soil.blur(); });
     this.clock.addEventListener('click', () => { pace.next(); this.clock.blur(); });
     tip(this.clock, () => pace.stopped() ?? `How long the match has run. Click to change its speed, or press ${keyOf('slower')} and ${keyOf('faster')}. ${keyOf('pause')} stops it`);
-    this.root.append(this.soil, bar, this.age, this.clock);
+    const rivals = tip(el('button', 'card', 'Rivals'), () => 'Who you are up against, what you can agree on with them, and how near anyone is to winning');
+    rivals.dataset.act = 'rivals';
+    rivals.addEventListener('click', () => { toggleRivals(); rivals.blur(); });
+    this.root.append(this.soil, bar, this.age, el('div', 'corner', rivals, this.clock));
   }
 
   private trend(g: Good): number | null { const a = this.past[0], b = this.past.at(-1); return a && b && b.tick - a.tick >= 200 ? ((b.goods[g] - a.goods[g]) / (b.tick - a.tick)) * 600 : null; }

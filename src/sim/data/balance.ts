@@ -8,6 +8,12 @@ export const BALANCE = {
   rares: {
     /** A deposit takes its people first, once a town has this many at home. */
     least: 12,
+    /** They stay at work until fewer than this are left. */
+    keeps: 6,
+    /** Seconds that a nation still has it after the work has stopped. */
+    lasts: 20,
+    /** A town this near would cover it. Metres. */
+    clear: 43,
     /** Everyone has one between these distances from their start: out of the capital's reach, in reach of a second town. Metres. */
     near: [104, 142],
   },
@@ -74,10 +80,14 @@ export const BALANCE = {
     cost: { timber: 50 }, seconds: 15, health: 150, sight: 90, eye: 12,
     /** How many a nation can keep for each of its towns, and how far apart they and its towns stand. Metres. */
     perTown: 2, apart: 45,
+    /** Metres kept clear round fields and pits. */
+    work: 13,
     /** Outside your own land a company has to stand this near, and never this near an enemy town. Metres. */
     reach: 40, clear: 75,
     /** Damage each enemy man beside it does in a second. */
     burn: 0.5,
+    /** What its own people put right in a second once they are left alone. */
+    mend: 5,
   },
   ruin: {
     /** Old walls and bricks lie about, so it costs less than a new town. */
@@ -96,5 +106,5 @@ export const BALANCE = {
   },
   sight: { town: 130, perLayer: 22, company: 60, eye: 2 },
   muster: { seconds: 12, /** Companies one nation can keep. */ most: 40 },
-  victory: { deepRootsSeconds: 480, longViewShare: 0.6, longViewSeconds: 120, conquestSeconds: 120 },
+  victory: { deepRootsSeconds: 480, longViewShare: 0.6, longViewSeconds: 240, conquestSeconds: 120 },
 } as const;

@@ -3,7 +3,7 @@ import { dist } from '../core/dmath.ts';
 import { AGES } from '../data/ages.ts';
 import { LATER } from '../data/later.ts';
 import { unitAt, unitOf, walks } from '../data/units.ts';
-import { allied, seconds, TICKS_PER_SECOND } from '../geometry.ts';
+import { atPeace, seconds, TICKS_PER_SECOND } from '../geometry.ts';
 import { GOODS, type Company, type EntityId, type Goods, type PlayerId, type Town, type World } from '../types.ts';
 import { canSee } from '../view.ts';
 import { aloft } from './air.ts';
@@ -21,7 +21,7 @@ function townFor(world: World, c: Company): Town | undefined {
   for (const t of world.towns) if (owned(world, t.id, c.owner) === null && !t.turning && dist(t.x, t.z, c.x, c.z) < R.near && (!best || t.age > best.age)) best = t;
   return best;
 }
-const enemyNear = (world: World, t: Town): boolean => world.companies.some(e => !e.scouts && walks(e) && e.state !== 'broken' && e.state !== 'mustering' && !allied(world, e.owner, t.owner) && dist(e.x, e.z, t.x, t.z) < R.clear && canSee(world, t.owner, e));
+const enemyNear = (world: World, t: Town): boolean => world.companies.some(e => !e.scouts && walks(e) && e.state !== 'broken' && e.state !== 'mustering' && !atPeace(world, e.owner, t.owner) && dist(e.x, e.z, t.x, t.z) < R.clear && canSee(world, t.owner, e));
 
 /** Whether a town of this age has something better for a company than what it carries. */
 export const outdated = (c: Company, age: number): boolean => !c.scouts && age > c.gear && unitAt(c.kind, age as Town['age']) !== unitOf(c);

@@ -94,7 +94,7 @@ export class Ears {
   /** Seconds of the match, which stand still in a pause. What is new goes by this; what overlaps goes by real time. */
   private get clock(): number { return this.world.tick / TICKS_PER_SECOND; }
   /** The team whose victory clock is running. */
-  private holder: number | null = null;
+  private races = '';
   private ended = false;
   private roll: () => number;
 
@@ -132,6 +132,11 @@ export class Ears {
       case 'road-full': if (findRoad(world, e.roadId)?.owner === me) tell('full'); break;
       case 'lane-finished': if (findRoad(world, e.roadId)?.owner === me) tell('lane'); break;
       case 'cart-lost': if (seen(e.x, e.z) || this.mine(e.owner)) at('crash', e.x, e.z); if (this.mine(e.owner)) tell('raid', e.x, e.z); break;
+      case 'ruin-settled': town(e.townId, t => { if (this.mine(t.owner)) tell('founded', t.x, t.z); }); break;
+      case 'lookout-built': if (this.mine(e.owner)) { const l = world.lookouts.find(l => l.id === e.lookoutId); tell('built', l?.x, l?.z); } break;
+      case 'lookout-lost': if (seen(e.x, e.z) || this.mine(e.owner)) at('crash', e.x, e.z); if (this.mine(e.owner)) tell('raid', e.x, e.z); break;
+      case 'rare-gained': if (e.player === me) tell('idea'); break;
+      case 'rare-lost': break;
       case 'depot-built': if (this.mine(e.owner)) { const d = world.depots.find(d => d.id === e.depotId); tell('built', d?.x, d?.z); } break;
       case 'depot-lost': if (seen(e.x, e.z) || this.mine(e.owner)) at('crash', e.x, e.z); if (this.mine(e.owner)) tell('raid', e.x, e.z); break;
       case 'mustered': { const c = findCompany(world, e.companyId); if (c && this.mine(c.owner)) tell('ready', c.x, c.z); break; }
@@ -189,8 +194,8 @@ export class Ears {
       case 'terrain-changed': case 'land-changed': case 'capture-decided': break;
     }
     // A victory clock has started: a bell when it runs against you.
-    const holder = world.clocks.find(c => c.how === 'conquest')?.team ?? null;
-    if (holder !== this.holder) { this.holder = holder; if (holder !== null) tell(holder === world.players[me].team ? 'landmark' : 'storming'); }
+    const of = (c: World['clocks'][number]): string => `${c.how} ${c.team} ${c.since}`, races = world.clocks.map(of).join();
+    if (races !== this.races) { const fresh = world.clocks.find(c => !this.races.split(',').includes(of(c))); this.races = races; if (fresh) tell(fresh.team === world.players[me].team ? 'landmark' : 'storming'); }
     if (world.tick % 5 === 0) this.watch(tell);
     const chosen = this.choose(found, now);
     // Only an alarm that is really heard counts. One that found no room is still owed.

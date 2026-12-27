@@ -41,7 +41,7 @@ Paths are under `src` unless they start with `tools`, `tests`, `electron` or `.g
 K, L and M of the first plan are now the ten areas below. The [foundations](ARCHITECTURE.md#how-stage-2-plugs-in) are on `main`: the types, commands, events and data that they share. What each still has to fill in:
 
 - **Below ground:** no tunnels. Gifts work and can be read, but nobody can steal them.
-- **On the land:** no lookouts, rare goods or settled ruins. Seven Ruins is not offered.
+- **On the land:** amber is on the map, but there are no pacts to buy with it yet.
 - **Peoples:** four names with one way to play.
 - **Ages:** done. Four to seven have their own units, buildings, rules and looks.
 - **Water:** no docks, ships or sea roads.

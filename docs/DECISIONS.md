@@ -162,7 +162,7 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **S6. Forty companies at most for each nation,** scouts not counted, because the design asks for up to forty and the picture is measured with forty.
 - **S7. A town belongs to the people who built it, whoever holds it.** A captured Tamsi town still rides in wagons and a captured Oru town still has its rafts. That makes each people's towns a different prize.
 - **S8. Pacts stay between two players, teams are fixed for the match.** A victory is a team's.
-- **S9. The Long view must be held for two minutes** once 60% of the map is in sight, because the design announces every ending and gives rivals time to act. That is as long as conquest. Deep roots keeps its eight minutes.
+- **S9. (Now four minutes, over land you own: see W3 and W4.) The Long view must be held for two minutes** once 60% of the map is in sight, because the design announces every ending and gives rivals time to act. That is as long as conquest. Deep roots keeps its eight minutes.
 - **S10. The three-age match stays as it is.** The foundations were checked to play four whole matches between computers bit for bit as before. It remains the quick match when all seven ages are in.
 
 ## The later ages, as drawn
@@ -191,10 +191,37 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **L2. Someone has to be there to settle a mound:** scouts, a company, or your own land over it, and no rival beside it. So a match on Seven Ruins is a race on foot, and scouts matter past the first minutes. Settling can be planned before anyone arrives, and it costs less than founding a town.
 - **L3. The new town starts in the first age on a tall mound.** It has the height, the layers and the gifts at once, but not the later age. A ruin somebody studied before can be studied again by a new owner.
 - **L4. Two buryings of one age share a layer.** A ruin can hold an age that its new town has yet to pass, and two layers with one name could not be read.
-- **L5. What a ruin holds shows only while you see it.** That it is there stays known.
+- **L5. What a ruin holds is known to whoever has seen it once,** and stays known. Before that, its tag says only how deep it is. At first it showed only while somebody stood there, and players in the playtest had to write it down.
 - **L6. Two lookouts for each town,** 45 metres apart. With more, the cheapest way to own the map would be to fill it with towers. Scouts cannot burn one, or the first scouts would end them all.
 - **L7. Everyone has the same first rare good, out of reach of the capital but in reach of a second town.** The others lie further in. Oil is left out where a match ends before the Engine Age, and amber where there are no pacts to buy.
 - **L8. In a match of two, the middle mound lies between two rivers** and has room for only two fields. It has the most gifts and the least bread.
+- **L9. A crew of four works a rare good, and more would add nothing.** They are taken first once a town has twelve people. The nation has the good while they work it and a road leads home, and for twenty seconds after, so a rider who gallops past takes nothing. A raid has to stay.
+- **L10. Everyone hears who settled a ruin,** as they do of a smoke. The others have to know that they must look elsewhere.
+- **L11. Lookouts keep clear of fields, pits and old mounds,** so a tower never stands in the way of what a town could work.
+- **L12. A refusal says nothing about what you have not seen.** To settle a mound or to build beyond your border, you need people there, and that answer comes before every other. Otherwise the button would work as a radar for hidden goods, towns and borders.
+- **L13. A stripped town cannot be settled again at once.** Its people hide in the walls for as long as they would have resisted a captor. Without this, stripping a town and settling its ruin gave more than capturing it, and sooner.
+- **L14. A town is not founded on top of a rare good that its owner knows of,** because nobody could work it then.
+- **L15. A lookout left alone mends itself,** 5 points a second, so that a raid has to be finished to count.
+- **L16. Computers leave a contested mound for another,** unless they have soldiers to win it with. Two sets of scouts used to stare at each other on the middle mound for minutes.
+- **L17. Measured over 40 matches between fair computers on each map:** the first seat wins 53% on Two Rivers, 53% on the Broken Ridge and 46% on Seven Ruins. The middle match takes 20 to 21 minutes. On Seven Ruins 3 of 40 are still open after 40 minutes. The first mound there is settled after two to five minutes.
+
+## Pacts
+
+- **P1. One pact at a time between two players, on a ladder:** trade, then shared sight, then alliance, each with everything before it. Three separate pacts between the same two could end at three different times, and nobody would know where they stand. The next step replaces the one before and renews the promise.
+- **P2. Any pact is peace.** Two who trade and kill each other at the same time make no sense to watch. Whoever wants to attack has to end the pact first. Only an alliance also opens gates, shares land and shares bread.
+- **P3. A pact is promised for five minutes and always ends with 30 seconds of notice.** So nobody is stabbed in the same second. Ending it before the five minutes are up is breaking it early, and costs all trade with that player for the rest of the match. Later it costs nothing. They can still share sight or ally, without carts, so a war against a leader stays possible.
+- **P4. An offer stands for a minute, and silence is a no.** After a no, the same step or a bigger one cannot be asked for three minutes. That keeps computers and people from pestering each other. Two who offer the same thing have agreed. You have to have found a town of theirs first.
+- **P5. Trade is a real cart** from capital to capital every half minute, with 15 of what the other has least of. It can be robbed by a third player and pays toll to a buried market on its way. Where no road on land leads there, the goods arrive by boats nobody sees, because a map must not take trade away.
+- **P6. Pact friends do not win together.** A victory is a team's (S8). So every pact has an end in sight, and that is what makes it interesting.
+- **P7. Computers give a reason for every yes, no and end,** from a list of sentences (`data/pacts.ts`), and decide only by what every player can see. They refuse when only two sides are left, when you broke your word to them, when you are too strong or when they have peace with half of the others already (with more, a match of four stood still for an hour). They keep their word for the five minutes, except against somebody who is about to win. Hammer trades only when it is afraid, and Wolf turns on a weaker neighbour once it may.
+
+## The ways to win
+
+- **W1. Every countdown is told to everyone, with where it stands and what would stop it.** The towns it depends on become known to all, and for the Long view the lookouts too. With one side left there is no countdown.
+- **W2. Deep roots has one clock for each capital** and starts again from nothing after one broken gift. Only the capital counts, so an army knows where to go. It is not offered in the three-age match.
+- **W3. The Long view counts land you own,** not everything in sight. The design says "in sight of your towns". But tall towns see over each other's land, so two equal nations could both reach 60%, and a match that began with old towns was over in six minutes. Owned land is what a town or lookout sees better than any rival, it can only belong to one, and it is the coloured border on the screen.
+- **W4. It is held for four minutes** instead of two. In two minutes an army cannot cross the map and break a wall, so nobody could have stopped it.
+- **W5. Computers go for the Long view too.** From half the land on, a computer that leads puts up lookouts at its border. Its rivals burn them, march on its towns and ally. Before, matches between computers were won by conquest only, and one-sided ones dragged on. Over 60 matches of three ages, 85% now end within 15 to 25 minutes (65% before), 21 minutes in the middle, and none is still open after 40. In several a burnt lookout stopped the countdown, once with 76 seconds to go. Open: with three or four rivals many still are after 50.
 
 ## Study and landmarks
 
