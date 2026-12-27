@@ -8,7 +8,7 @@ import type { Age, BuildingKind, Clock, EntityId, Good, PlayerId, Priority, Rare
 import type { SimContext } from './systems/system.ts';
 
 export type CommandBody =
-  /** Building, calling up, lanes, roads and new towns: started at once, or not at all. */
+  /** Building, calling up, lanes, roads, new towns and landmarks: started at once, or not at all. */
   | Work
   /** The same, started as soon as it can be. It costs nothing until then. With `now` it starts at once if possible, ahead of the list, and only goes on the list if not. */
   | { type: 'plan'; work: Work; now: boolean }
@@ -29,7 +29,6 @@ export type CommandBody =
   // land and roads
   | { type: 'build-lookout'; x: number; z: number }
   | { type: 'build-depot'; x: number; z: number }
-  | { type: 'build-landmark'; townId: EntityId; kind: LandmarkKind; x: number; z: number }
   /** Joins the docks of two towns. Goods flow to the second, which is the capital. */
   | { type: 'open-sea-road'; fromId: EntityId; toId: EntityId }
   /** Turns a road into a railway. */

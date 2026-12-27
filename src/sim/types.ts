@@ -113,7 +113,9 @@ export type Work =
   | { type: 'muster'; townId: EntityId; kind: UnitKind; standing: boolean }
   | { type: 'add-lane'; roadId: EntityId }
   | { type: 'build-road'; fromId: EntityId; toId: EntityId }
-  | { type: 'found-town'; fromId: EntityId; x: number; z: number };
+  | { type: 'found-town'; fromId: EntityId; x: number; z: number }
+  /** By the town `townId`, at a place on its land. */
+  | { type: 'build-landmark'; townId: EntityId; kind: LandmarkKind; x: number; z: number };
 /** Nothing is paid until the work starts. */
 export interface Plan { id: EntityId; work: Work }
 
