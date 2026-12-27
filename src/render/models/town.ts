@@ -71,7 +71,7 @@ function packed(world: World, t: Town): number {
 }
 /** Changes when, and only when, the town must be drawn again. */
 export function townKey(world: World, t: Town, people = t.people): string {
-  return [t.owner, t.wagons ? `${t.x} ${t.z} ${packed(world, t)}` : '', t.age, t.folk, t.layers.length, t.plots.map(p => (p ? p.kind + Math.floor(Math.min(1, p.progress) * STAGES) : '-')).join(''), people, t.walls.map((_, i) => wallState(t, i)).join(''),
+  return [t.owner, t.wagons ? `${t.x} ${t.z} ${packed(world, t)}` : t.steps ?? '', t.age, t.folk, t.layers.length, t.plots.map(p => (p ? p.kind + Math.floor(Math.min(1, p.progress) * STAGES) : '-')).join(''), people, t.walls.map((_, i) => wallState(t, i)).join(''),
     t.turning ? `${t.turning.to}:${Math.floor(turned(t) * 6)}` : '', gates(world, t).join('.'), t.worksites.length].join('|');
 }
 

@@ -70,11 +70,11 @@ export class TerrainLayer implements Layer {
   }
 
   /** Takes note of a mound as it is now, and draws it. `rising` starts the ground moving from how it was. */
-  private learn(t: Pick<Town, 'id' | 'x' | 'z' | 'baseHeight' | 'layers' | 'wagons' | 'steps'>, rising: boolean): void {
+  private learn(t: Pick<Town, 'id' | 'x' | 'z' | 'baseHeight' | 'layers' | 'wagons' | 'steps'>, rising: boolean, lifts = false): void {
     const { map, tick } = this.world, layers = stepsOf(t), had = moundsOf(map).find(m => m.id === t.id);
     if (had && (had.x !== t.x || had.z !== t.z)) this.forget(had);
     const move = rising && had !== undefined && had.layers < layers;
-    const m: Mound = { id: t.id, x: t.x, z: t.z, base: t.baseHeight, layers, from: move ? had.layers : layers, since: tick, risen: move ? 0 : 1, ...(t.wagons && { flat: true }), ...(t.steps && { rocky: true }) };
+    const m: Mound = { id: t.id, x: t.x, z: t.z, base: t.baseHeight, layers, from: move ? had.layers : layers, since: tick, risen: move ? 0 : 1, ...(t.wagons && { flat: true }), ...(t.steps && { rocky: true }), ...(move && lifts && { lifts }) };
     // People who settle on a ruin level it: from then on it lies as low as the rules say.
     if (this.world.towns.some(o => o.id === t.id)) for (const o of [...moundsOf(map)]) if (upon(m, o, o.layers) && !this.world.towns.some(l => l.id === o.id)) this.forget(o);
     setMound(map, m);
@@ -224,7 +224,7 @@ export class TerrainLayer implements Layer {
     let edge = false;
     for (const e of events) if (e.type === 'terrain-changed') {
       const here = (t: { x: number; z: number }): boolean => Math.hypot(t.x - e.x, t.z - e.z) < 1;
-      for (const t of this.world.towns) if (here(t)) this.learn(t, events.some(o => (o.type === 'turning-finished' || o.type === 'town-raised') && o.townId === t.id));
+      for (const t of this.world.towns) if (here(t)) this.learn(t, events.some(o => (o.type === 'turning-finished' || o.type === 'town-raised') && o.townId === t.id), events.some(o => o.type === 'town-raised' && o.townId === t.id));
       // After the towns, because a town may have just been founded on it.
       for (const r of this.world.ruins) if (here(r) && !this.settled(r)) this.learn(r, false);
       const c = (v: number): number => Math.min(this.n, Math.max(0, v));

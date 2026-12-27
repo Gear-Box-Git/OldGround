@@ -93,6 +93,12 @@ const SCENES: Record<string, Scene> = {
   'tamsi-robbed': g => { SCENES['tamsi-road'](g); const w = g.world, t = w.towns[0]; w.players[1].controller = 'human';
     for (const dx of [-9, 9]) w.companies.push({ id: w.nextId++, owner: 1, kind: 'riders', gear: 1, name: 'Raiders', homeId: w.towns[1].id, standing: false, men: 14, maxMen: 14, wound: 0, nerve: 100, bread: 170, breath: 100, x: t.x + dx, z: t.z + 11, fx: 0, fz: -1, frontage: 7, order: { type: 'hold' }, queue: [], path: [], state: 'ready', timer: 0, charging: false, rank: 0, record: { fights: 0, felled: 0, since: 0 } });
     g.skip(130); g.renderer.jump(t.x, t.z); g.renderer.setZoom(150); },
+  // Where the wagons could go, the ring half packed, and a Keth town with every step it can have.
+  'tamsi-place': g => { SCENES['tamsi-later'](g); const t = g.world.towns[0]; g.select([t.id]); g.renderer.setZoom(330); g.draw(0); document.querySelector<HTMLElement>('[data-act=move-town]')!.click(); for (let i = 0; i < 14; i++) g.draw(0.08);
+    // Marks on the ground go when time stands still.
+    g.draw = () => {}; },
+  'tamsi-pack': g => { SCENES['tamsi-road'](g); const t = g.world.towns[0]; for (let i = 0; i < 1500 && t.trek; i++) g.skip(1); g.skip(25); g.renderer.jump(t.x, t.z); },
+  'keth-high': g => { SCENES['keth-later'](g); const t = g.world.towns[0]; for (let i = 0; i < 2; i++) { g.send({ type: 'raise-town', townId: t.id }); g.skip(30); g.draw(0.08); g.skip(120); } },
   // An old mound with a company on it, a second one settled, lookouts and every rare good beside each other.
   ruins: g => { const w = g.world, t = w.towns[0], r = [...w.ruins].sort((a: any, b: any) => Math.hypot(a.x - t.x, a.z - t.z) - Math.hypot(b.x - t.x, b.z - t.z))[g.wanted ?? 0]; w.players[1].controller = 'human'; t.people = 40; Object.assign(w.players[0].goods, { grain: 900, timber: 900, clay: 900, metal: 300 });
     ['barracks', 'house', 'house'].forEach((kind, i) => { t.plots[i] = { kind, progress: 1, health: 300 }; }); g.send({ type: 'muster', townId: t.id, kind: 'spears', standing: false }); g.skip(3); const s = w.companies[0]; Object.assign(s, { x: r.x + 4, z: r.z + 6, state: 'ready', timer: 0, path: [] }); s.order = { type: 'hold' }; g.skip(12); g.select([s.id]); g.renderer.jump(r.x, r.z); g.renderer.setZoom(150); },
