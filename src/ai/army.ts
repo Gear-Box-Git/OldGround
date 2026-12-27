@@ -67,8 +67,26 @@ function guard(m: Mind, list: readonly Company[], t: Town): void {
   const group = list.filter(c => !(c.order.type === 'guard' && c.order.targetId === t.id) && canGo(m, c, t, list.length));
   if (group.length) m.say({ type: 'guard', companyIds: ids(group), targetId: t.id, queue: false });
 }
+/** Metres round a town of one's own within which an enemy army makes it no place to gather. */
+const BESET = 110;
+/** Whether whoever is at a town can stand up to the enemies about it. */
+const isSafe = (m: Mind, t: Town): boolean => { const danger = powerOf(near(m.foes, t, BESET)); return danger < 0.3 || danger < powerOf(near(m.army, t, BESET)) * 0.9; };
+/** Towns to gather at. Where nobody has thought about it, or nowhere is safe, any will do. */
+const havens = (m: Mind): Town[] => { const safe = m.level.tidy ? m.mine.filter(t => isSafe(m, t)) : []; return safe.length ? safe : m.mine; };
+/** Where people of a town in danger wait for each other, or undefined when they have to stand where they are. The seat is held whatever happens. */
+const refuge = (m: Mind, t: Town): Town | undefined => (!m.level.tidy ? undefined : !gatesOpen(t) ? t : t.capital ? undefined : nearest(m.mine.filter(o => !gatesOpen(o)), t));
+/**
+ * The weaker side waits behind its walls until enough have come together. One company after another
+ * walking up to an army only feeds it. A town without a whole wall is no shelter, so they gather in the nearest that has one.
+ */
+function shelter(m: Mind, list: readonly Company[], at: Town): void {
+  const free = list.filter(c => c.state !== 'fighting' || c.nerve < 50), t = refuge(m, at);
+  if (!t) { guard(m, free, at); return; }
+  const out = free.filter(c => dist(c.x, c.z, t.x, t.z) > 16 && !goingTo(c, t, 6)), face = nearest(m.foes, t) ?? t;
+  if (out.length) move(m, out, { x: t.x, z: t.z }, { x: face.x, z: face.z + 0.01 });
+}
 function goHome(m: Mind, list: readonly Company[]): void {
-  const from = middleOf(list), town = nearest(m.mine, from)!;
+  const from = middleOf(list), town = nearest(havens(m), from)!;
   move(m, list, standBy(m, town, m.capital === town ? middleOf(m.marks.length ? m.marks : [from]) : m.capital ?? from, 45, false), from);
 }
 
@@ -139,11 +157,15 @@ function defend(m: Mind, main: Company[]): Set<number> {
     for (const c of free) { if (strength > danger * 1.6 + 0.3) break; if (c.kind === 'siege' && free.length > 1) continue; help.push(c); strength += power(c); }
     if (!help.length) continue;
     for (const c of help) busy.add(c.id);
-    const begun = powerOf(help.filter(c => hunting(m, c) || c.state === 'fighting')) > strength * 0.4;
+    // Only those who are there can strike together. The others come in first.
+    const hall = refuge(m, t) ?? t, ready = m.level.tidy && !t.storm ? help.filter(c => dist(c.x, c.z, t.x, t.z) < BESET || dist(c.x, c.z, hall.x, hall.z) < 40 || hunting(m, c) || c.state === 'fighting') : help;
+    strength = powerOf(ready);
+    const begun = powerOf(ready.filter(c => hunting(m, c) || c.state === 'fighting')) > strength * 0.4;
     if (t.storm || strength >= danger * m.level.odds * (begun ? 0.6 : 1.1)) {
       const prey = enemies.find(c => c.kind === 'siege') ?? nearest(enemies, t)!;
-      strike(m, help.filter(c => c.state !== 'fighting' && !hunting(m, c) && !(c.order.type === 'move' && c.queue.length)), prey, enemies);
-    } else if (!world.towns.some(o => attacks(help[0], o.id) && allied(world, o.owner, m.player))) guard(m, help.filter(c => c.state !== 'fighting' || c.nerve < 50), t);
+      strike(m, ready.filter(c => c.state !== 'fighting' && !hunting(m, c) && !(c.order.type === 'move' && c.queue.length)), prey, enemies);
+      if (ready.length < help.length) shelter(m, help.filter(c => !ready.includes(c)), t);
+    } else if (!world.towns.some(o => attacks(help[0], o.id) && allied(world, o.owner, m.player))) shelter(m, help, t);
   }
   return busy;
 }
@@ -273,8 +295,12 @@ function advance(m: Mind, main: Company[], target: Town, race: Race | null): voi
   // Too few are left out there, and nobody is coming to help.
   if (front.length && !storming.length && !coming.length && powerOf(front) < need * 0.8) goHome(m, front);
   // Otherwise stand between home and the enemy.
-  const town = nearest(m.mine, target)!, rally = standBy(m, town, target, moundFoot(stepsOf(town)) + 14, false);
-  move(m, main.filter(c => resting(c) && fresh(c) && !front.includes(c) && dist(c.x, c.z, rally.x, rally.z) > 50), rally, target);
+  const town = nearest(havens(m), target)!;
+  if (m.level.tidy && !isSafe(m, town) && m.capital) { shelter(m, main.filter(c => resting(c) && !front.includes(c)), m.capital); return; }
+  const rally = standBy(m, town, target, moundFoot(stepsOf(town)) + 14, false);
+  const back = main.filter(c => resting(c) && fresh(c) && !front.includes(c)), threat = m.level.tidy ? powerOf(near(m.foes, rally, 80)) : 0;
+  if (threat > 0.3 && threat > powerOf(near(m.army, rally, 80)) * 0.9) shelter(m, back, town);
+  else move(m, back.filter(c => dist(c.x, c.z, rally.x, rally.z) > 50), rally, target);
   const lost = main.filter(c => resting(c) && !fresh(c) && !isHome(m, c) && !front.includes(c));
   if (lost.length) goHome(m, lost);
 }
