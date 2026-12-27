@@ -10,6 +10,7 @@
  * is what a fresh search would have cost, so a loaded save does the same.
  */
 import { clamp, dcos, dsin, len, TAU } from './core/dmath.ts';
+import { SITE } from './data/landmarks.ts';
 import { MARCH } from './data/march.ts';
 import { allied, CELL, cellOf, cellX, cellZ, inside, TOWN_RADIUS, WALL_RADIUS } from './geometry.ts';
 import { sectionFacing } from './systems/siege.ts';
@@ -60,6 +61,9 @@ function landOf(world: World, ctx: SimContext): Land {
       foot[c] = open ? ground + slope : 0;
       riders[c] = open ? ground + slope + Math.max(0, slope - MARCH.steepFrom / 2) * 4 : 0;
     }
+    // Nobody walks through a landmark. The map's version goes up when one is begun or falls.
+    for (const l of world.landmarks) for (let z = Math.floor((l.z - SITE.radius) / CELL); z <= (l.z + SITE.radius) / CELL; z++) for (let x = Math.floor((l.x - SITE.radius) / CELL); x <= (l.x + SITE.radius) / CELL; x++)
+      if (x >= 0 && z >= 0 && x < n && z < n && len((x + 0.5) * CELL - l.x, (z + 0.5) * CELL - l.z) < SITE.radius) foot[z * n + x] = riders[z * n + x] = 0;
     for (let c = 0; c < n * n; c++) { const x = c % n; room[c] = foot[c] === 0 ? 0 : x === 0 || c < n ? 1 : 1 + Math.min(8, room[c - 1], room[c - n], room[c - n - 1], x < n - 1 ? room[c - n + 1] : 0); }
     for (let c = n * n - 1; c >= 0; c--) { const x = c % n; if (room[c] > 0) room[c] = Math.min(room[c], x === n - 1 || c >= n * (n - 1) ? 1 : 1 + Math.min(room[c + 1], room[c + n], room[c + n + 1], x > 0 ? room[c + n - 1] : 0)); }
     s.version = map.version; s.grids.clear(); s.fields = 0;
