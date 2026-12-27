@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { Town } from '../../sim/index.ts';
 import { smoothstep } from '../../sim/core/dmath.ts';
 import { sharesSight } from '../../sim/geometry.ts';
-import { knowsTown, seesTown } from '../../sim/view.ts';
+import { knowsTown, seesTown, sightAt } from '../../sim/view.ts';
 import { moundsOf, restAt, risen } from '../ground.ts';
 import { landMaterial } from '../materials.ts';
 import { styleOf, townKey, townModel } from '../models/town.ts';
@@ -30,7 +30,10 @@ export class TownLayer implements Layer {
     for (const [id, s] of this.shown) if (!world.towns.some(t => t.id === id)) { this.drop(s); this.forget(s); this.shown.delete(id); }
     for (const t of world.towns) {
       let s = this.shown.get(t.id);
-      if (!knowsTown(world, me, t)) continue;
+      // Wagons on the road are drawn in trek.ts. Whoever has not seen them leave still sees the ring where it was.
+      const mesh = s && (s.meshes[0] ?? s.meshes[1]), rolls = (t.trek?.at ?? -1) >= 0, gone = mesh && t.wagons && Math.hypot(mesh.position.x - t.x, mesh.position.z - t.z) > 1 && sightAt(world, me, mesh.position.x, mesh.position.z) === 2;
+      if (s && (gone || (rolls && knowsTown(world, me, t) && (sharesSight(world, t.owner, me) || seesTown(world, me, t))))) { this.drop(s); this.forget(s); this.shown.delete(t.id); s = undefined; }
+      if (rolls || !knowsTown(world, me, t)) continue;
       // A rival's town out of sight stays as we last saw it.
       const news = !s || sharesSight(world, t.owner, me) || seesTown(world, me, t), // Homes come and go only when the number of people has really changed, not with every company called up and sent home.
         people = s && Math.abs(s.people - t.people) < 9 ? s.people : t.people, key = news ? `${townKey(world, t, people)}|${moundsOf(world.map).find(m => m.id === t.id)?.layers}` : s!.key;

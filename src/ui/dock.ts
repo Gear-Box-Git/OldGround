@@ -17,12 +17,13 @@ import { capital, count, el, number, setClass, setText, tip } from './dom.ts';
 import { keyOf, keys, type Action } from './keys.ts';
 import { landmarkAbout } from './landmarks.ts';
 import { isPlacement, offersFor, type Offer, type Picked } from './offers.ts';
+import { groundText, trekText } from './trek.ts';
 import { dockText, merchantText, seaRoadText } from './sea.ts';
 import type { Game, Panel } from './panel.ts';
 
 const isGift = (kind: string): kind is GiftKind => (GIFT_KINDS as readonly string[]).includes(kind);
 /** "One buried layer, three gifts". */
-const under = (t: Town): string => { const l = t.layers.length, g = giftCount(t); return `${capital(count(l))} buried layer${l === 1 ? '' : 's'}, ${count(g)} gift${g === 1 ? '' : 's'}`; };
+const under = (t: Town): string => { const l = t.layers.length, g = giftCount(t); if (t.wagons) return l ? `${capital(count(g))} gift${g === 1 ? '' : 's'} on its wagons` : 'No gifts on its wagons yet'; return `${capital(count(l))} buried layer${l === 1 ? '' : 's'}, ${count(g)} gift${g === 1 ? '' : 's'}`; };
 export const BURIALS = 3;
 
 /** How far a town is on its way to the next age, one part for each thing it needs. */
@@ -179,7 +180,8 @@ export class DockPanel implements Panel {
     const parts = new Map<string, HTMLElement>();
     this.live.push(() => {
       setClass(this.needs, 'hidden', true);
-      const held = world.tick < t.resistsUntil ? Math.ceil((t.resistsUntil - world.tick) / 10) : 0, trade = merchantText(world, t), people = `${peopleOf(world, t)} of ${homesIn(t)} people${trade ? `. ${trade}` : ''}`;
+      const held = world.tick < t.resistsUntil ? Math.ceil((t.resistsUntil - world.tick) / 10) : 0, extra = [merchantText(world, t), groundText(world, t)].filter(Boolean), people = [`${peopleOf(world, t)} of ${homesIn(t)} people`, ...extra].join('. '), trek = trekText(t);
+      if (trek) { this.say(trek.title, trek.text); this.progress(trek.part); return; }
       if (t.turning) { this.say(`${t.name} turns to the ${AGES[t.turning.to].name}`, `The gates stand open for ${Math.ceil(t.turning.ticksLeft / 10)} seconds`); this.progress(turned(t)); return; }
       if (held) { this.say(t.name, `Its people resist you for ${held} more seconds. No work, no building and no soldiers until then`); this.progress(1 - held / BALANCE.town.resists); return; }
       if (!t.capital) {
@@ -187,7 +189,7 @@ export class DockPanel implements Panel {
         this.say(`${t.name}, ${AGES[t.age].name}`, live.length ? `${people}. ${number(wait)} goods wait for a cart. ${live.length > 1 ? 'Its roads carry' : 'The road carries'} ${number(live.reduce((n, r) => n + roadCapacity(world, r), 0))} a minute${load >= 0.95 ? (live.length > 1 ? ' and are full' : ' and is full') : ''}` : `${people}. No road to the capital, so nothing arrives`);
         this.progress(load); return;
       }
-      if (t.age >= world.config.maxAge) { this.say(`${t.name}, ${AGES[t.age].name}`, `${people}. ${capital(count(giftCount(t)))} gifts below. Take every rival capital to win`); this.progress(1); return; }
+      if (t.age >= world.config.maxAge) { this.say(`${t.name}, ${AGES[t.age].name}`, `${people}. ${capital(count(giftCount(t)))} gifts ${t.wagons ? 'on the wagons' : 'below'}. Take every rival capital to win`); this.progress(1); return; }
       const need = turningNeeds(world, t), all = turningParts(game, t);
       this.say(AGES[need.to].name, need.reason ? `${people}. The next age needs:` : `${people}. Everything is ready. Choose Turn`);
       setClass(this.needs, 'hidden', need.reason === null);

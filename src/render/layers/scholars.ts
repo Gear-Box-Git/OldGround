@@ -16,6 +16,8 @@ export interface Ladder { x: number; low: number; high: number }
 /** The way down to a room: one ladder in the soil beside the rooms of each layer above it, and the last one up to the grass. */
 export function waysDown(t: Town, top: (x: number) => number): Ladder[] {
   const out: Ladder[] = [], n = t.layers.length;
+  // They climb onto a wagon, and need no ladder.
+  if (t.wagons) return out;
   const gaps = (layer: number): number[] => { const many = Math.max(1, t.layers[layer].buried.length), p = t.layers[layer].buried.map((_, s) => roomPosition(t, layer, s).x), step = many > 1 ? p[1] - p[0] : 14.2; return many ? [p[0] - step / 2, ...p.map(x => x + step / 2)] : [t.x]; };
   for (const s of t.studies) {
     let x = roomPosition(t, s.layer, s.slot).x + 5;

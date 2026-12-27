@@ -15,7 +15,7 @@ export const DRAWN_LAYER = 6.4, DRAWN_BASE = 3.2;
 export const RISE_TICKS = 50;
 
 /** A mound as the player last saw it. While it rises, `risen` goes from 0 to 1 and `from` is how many layers it had. */
-export interface Mound { id: number; x: number; z: number; base: number; layers: number; from: number; since: number; risen: number }
+export interface Mound { id: number; x: number; z: number; base: number; layers: number; from: number; since: number; risen: number; /** A ring of wagons: people live on the grass as it lies. */ flat?: boolean }
 
 interface Drawn { mounds: Mound[]; version: number }
 const drawn = new WeakMap<MapState, Drawn>();
@@ -41,7 +41,7 @@ export const rising = (map: MapState): string => of(map).mounds.filter(m => m.ri
 export const risen = (map: MapState, id: number): number => of(map).mounds.find(m => m.id === id)?.risen ?? 1;
 
 /** Buried layers of a town as the player last saw it. Those added since are not known yet. */
-export const layersSeen = (map: MapState, t: { id: number; layers: readonly unknown[] }): number => Math.min(t.layers.length, of(map).mounds.find(m => m.id === t.id)?.layers ?? t.layers.length);
+export const layersSeen = (map: MapState, t: { id: number; layers: readonly unknown[]; steps?: number; wagons?: boolean }): number => { const m = t.wagons ? undefined : of(map).mounds.find(m => m.id === t.id); return Math.min(t.layers.length, m ? m.layers - (t.steps ?? 0) : t.layers.length); };
 
 export const drawnHeight = (layers: number): number => layers * DRAWN_LAYER + DRAWN_BASE;
 
@@ -81,7 +81,7 @@ function at(map: MapState, x: number, z: number, settled: boolean): number {
   for (const m of of(map).mounds) {
     const dx = x - m.x, dz = z - m.z, edge = moundFoot(m.layers) + 5, dd = dx * dx + dz * dz;
     if (dd >= edge * edge) continue;
-    const d = Math.sqrt(dd), to = moundShape(m.layers, d), h = m.base + (settled || m.risen >= 1 ? to : moundShape(m.from, d) + (to - moundShape(m.from, d)) * smoothstep(0, 1, m.risen));
+    const d = Math.sqrt(dd), to = m.flat ? 0 : moundShape(m.layers, d), h = m.base + (settled || m.risen >= 1 ? to : moundShape(m.from, d) + (to - moundShape(m.from, d)) * smoothstep(0, 1, m.risen));
     if (d < TOWN_RADIUS) return h;
     if (land !== land) land = landAt(map, x, z);
     // Where the feet of two mounds meet, the higher one shows.

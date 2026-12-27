@@ -80,6 +80,20 @@ const SCENES: Record<string, Scene> = {
     const line = w.carts.find((c: any) => c.roadId === null && c.owner === 0 && c.at < 60).line, x = line[line.length - 2], z = line[line.length - 1], dx = (x - t.x) / Math.hypot(x - t.x, z - t.z), dz = (z - t.z) / Math.hypot(x - t.x, z - t.z);
     for (const side of [-1, 1]) w.companies.push({ id: w.nextId++, owner: 1, kind: 'ships', gear: 1, name: 'x', homeId: foe.id, standing: false, men: 16, maxMen: 16, wound: 0, nerve: 100, bread: 200, breath: 100, rank: 0, record: { fights: 0, felled: 0, since: 0 }, timer: 0, charging: false, x: x + dx * 32 - dz * side * 8, z: z + dz * 32 + dx * side * 8, fx: -dx, fz: -dz, frontage: 2, order: { type: 'hold' }, queue: [], path: [], state: 'ready' });
     g.skip(120); g.select([]); g.renderer.jump(x, z); g.renderer.setZoom(190); },
+  // The peoples of dry land: up the mountain, and in a ring of wagons that moves and is robbed.
+  keth: g => { g.skip(50); g.renderer.setZoom(190); },
+  'keth-later': g => { const w = g.world, t = w.towns[0], b = (kind: string) => ({ kind, broken: false, studied: false }); t.age = 2; t.people = 90; t.walls = Array(8).fill(400);
+    t.layers = [{ age: 0, buried: [b('granary'), b('barracks'), b('kiln')] }, { age: 1, buried: [b('well'), b('market'), b('granary')] }]; ['house', 'market', 'barracks', 'house', 'granary'].forEach((kind, i) => { t.plots[i * 2] = { kind, progress: 1, health: 300 }; }); w.map.version++; g.skip(20); g.renderer.setZoom(200); },
+  'keth-cut': g => { SCENES['keth-later'](g); g.cutTown = g.world.towns[0].id; g.select([g.world.towns[0].id]); },
+  tamsi: g => { g.skip(50); g.renderer.setZoom(170); },
+  'tamsi-later': g => { SCENES['keth-later'](g); g.renderer.setZoom(170); },
+  'tamsi-cut': g => { SCENES['tamsi-later'](g); g.cutTown = g.world.towns[0].id; g.select([g.world.towns[0].id]); },
+  'tamsi-road': g => { SCENES['tamsi-later'](g); const w = g.world, t = w.towns[0]; w.players[0].sight.fill(2);
+    for (let i = 0; i < 200 && !t.trek; i++) { const a = i * 0.7, r = 150 + (i % 5) * 12, body = { type: 'move-town', townId: t.id, x: Math.round(t.x + Math.sin(a) * r), z: Math.round(t.z + Math.cos(a) * r) }; if (!g.why(body)) { g.send(body); g.skip(1); } }
+    g.skip(420); g.select([t.id]); g.renderer.jump(t.x, t.z); g.renderer.setZoom(170); },
+  'tamsi-robbed': g => { SCENES['tamsi-road'](g); const w = g.world, t = w.towns[0]; w.players[1].controller = 'human';
+    for (const dx of [-9, 9]) w.companies.push({ id: w.nextId++, owner: 1, kind: 'riders', gear: 1, name: 'Raiders', homeId: w.towns[1].id, standing: false, men: 14, maxMen: 14, wound: 0, nerve: 100, bread: 170, breath: 100, x: t.x + dx, z: t.z + 11, fx: 0, fz: -1, frontage: 7, order: { type: 'hold' }, queue: [], path: [], state: 'ready', timer: 0, charging: false, rank: 0, record: { fights: 0, felled: 0, since: 0 } });
+    g.skip(130); g.renderer.jump(t.x, t.z); g.renderer.setZoom(150); },
   // An old mound with a company on it, a second one settled, lookouts and every rare good beside each other.
   ruins: g => { const w = g.world, t = w.towns[0], r = [...w.ruins].sort((a: any, b: any) => Math.hypot(a.x - t.x, a.z - t.z) - Math.hypot(b.x - t.x, b.z - t.z))[g.wanted ?? 0]; w.players[1].controller = 'human'; t.people = 40; Object.assign(w.players[0].goods, { grain: 900, timber: 900, clay: 900, metal: 300 });
     ['barracks', 'house', 'house'].forEach((kind, i) => { t.plots[i] = { kind, progress: 1, health: 300 }; }); g.send({ type: 'muster', townId: t.id, kind: 'spears', standing: false }); g.skip(3); const s = w.companies[0]; Object.assign(s, { x: r.x + 4, z: r.z + 6, state: 'ready', timer: 0, path: [] }); s.order = { type: 'hold' }; g.skip(12); g.select([s.id]); g.renderer.jump(r.x, r.z); g.renderer.setZoom(150); },
@@ -130,7 +144,7 @@ const take = async (name: string): Promise<void> => {
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate(({ code, table, title, map, seed }) => {
     const o = (window as any).oldground;
-    if (!title) { if (/^(oru|veyle)/.test(code)) o.play({ map: 'two-rivers', difficulty: 'easy', rivals: 1, people: /^oru/.test(code) ? 'oru' : 'veyle' }, 3); else o.play(seed, undefined, map); document.querySelector('.help')?.remove(); }
+    if (!title) { if (/^(oru|veyle|keth|tamsi)/.test(code)) o.play({ map: 'two-rivers', difficulty: 'easy', rivals: 1, people: /^[a-z]+/.exec(code)![0] }, 3); else o.play(seed, undefined, map); document.querySelector('.help')?.remove(); }
     const g = o.session; g.paused = true;
     const SCENES: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(table)) SCENES[k] = new Function('SCENES', `return (${v})`)(SCENES);
