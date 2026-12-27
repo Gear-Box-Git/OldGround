@@ -94,7 +94,7 @@ export class Pool {
   lod(far: boolean): void { if (this.distant) this.mesh.geometry = far ? this.distant : this.near; }
 
   /** Draws only the copies on screen, and cheaper ones beyond `far` metres from the camera. */
-  show(camera: THREE.PerspectiveCamera, far = 210): void {
+  show(camera: THREE.PerspectiveCamera, far = 175): void {
     m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     if (!this.stale && m.equals(this.seenFrom)) return;
     this.stale = false; this.seenFrom.copy(m); frustum.setFromProjectionMatrix(m, camera.coordinateSystem);

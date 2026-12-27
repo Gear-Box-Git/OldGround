@@ -184,7 +184,7 @@ export function landMaterial(o: LandOptions = {}): THREE.MeshLambertMaterial {
         float glow = 0.0;
         ${SURFACE_CODE}
         ${o.ground ? `{
-          vec3 near = texture2D(uFelt, vLand.xz * 0.068).rgb - 0.5, wide = texture2D(uFelt, vec2(vLand.x * 0.8 + vLand.z * 0.6, vLand.z * 0.8 - vLand.x * 0.6) * 0.0135).rgb - 0.5;
+          vec3 near = texture2D(uFelt, vLand.xz * 0.068).rgb - 0.5, wide = texture2D(uFelt, vLand.zx * 0.0135).rgb - 0.5;
           diffuseColor.rgb *= 1.0 + (near.r * 0.62 + near.g * 0.42 + wide.g * 0.30 + wide.b * 0.24) * ${o.ground.toFixed(3)};
         }` : ''}
         ${o.grain ? `diffuseColor.rgb *= 1.0 + (felt(vLand.xz * 2.3 + vLand.y) * 0.55 + felt(vLand.xz * 0.5) * 0.45 - 0.5) * ${o.grain.toFixed(3)};` : ''}

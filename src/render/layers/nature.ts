@@ -68,6 +68,8 @@ export class NatureLayer implements Layer {
     for (const d of map.deposits) if (d.good in RARES_DATA && !this.open.some(o => o.id === d.id) && knowsDeposit(this.world, view.me, d)) this.open.push({ id: d.id, x: d.x, z: d.z, r: 10 });
     if (this.roads !== roads.length || this.open.length !== had || cleared) { this.roads = roads.length; this.plant(); }
     for (const p of [...this.trees, ...this.rocks, ...Object.values(this.others)]) p.show(view.camera);
+    // From high up the tufts would only be dots.
+    this.others.tufts.mesh.visible = view.zoom < 240;
   }
 }
 
