@@ -34,14 +34,15 @@ export class Match {
   }
 }
 
-/** Only a match on this machine can be saved. */
-export const canSave = (match: Match): boolean => match.turns instanceof LocalTurns;
+/** A match on this machine, or one that this machine hosts. */
+export const canSave = (match: Match): boolean => !!match.turns.pending;
 
 /** A match as text, with the orders that are on their way, and back again. */
 export function saveMatch(match: Match): string {
   const turns = match.turns;
-  if (!(turns instanceof LocalTurns)) throw new Error('Only a match on this machine can be saved');
-  return JSON.stringify({ version: 1, world: saveWorld(match.world), pending: turns.pending, recording: turns.recording });
+  if (!turns.pending) throw new Error('Only the host can save this match');
+  // A host keeps no recording.
+  return JSON.stringify({ version: 1, world: saveWorld(match.world), pending: turns.pending, recording: turns instanceof LocalTurns ? turns.recording : { version: 1, turns: [] } });
 }
 export function loadMatch(text: string): Match {
   const s = JSON.parse(text) as { version: number; world: string; pending: Command[]; recording: Recording };

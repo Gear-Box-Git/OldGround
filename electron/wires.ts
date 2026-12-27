@@ -5,8 +5,10 @@
  * hosting. It has no Electron in it, so tests run it too.
  */
 import { createSocket, type Socket } from 'node:dgram';
+import { createServer, type Server } from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { WebSocket, WebSocketServer } from 'ws';
+import { Door, type Outside, type Way } from './door.ts';
 
 export const PORT = 47624;
 /** The one thing said here in the game's own words (`bye` in src/net/wire.ts). */
@@ -28,32 +30,35 @@ export class Wires {
   /** Goes up at each stop, so that work begun before one knows it is no longer wanted. */
   private round = 0;
   private readonly dialling = new Set<WebSocket>();
-  private server: WebSocketServer | null = null;
+  private server: Listening | null = null;
   private ear: Socket | null = null;
   private port = 0;
   private beacon: Beacon | null = null;
   private readonly key = `${process.pid}-${Math.random().toString(36).slice(2)}`;
   private readonly emit: (e: WireEvent) => void;
   private readonly first: number;
+  private readonly door: Door;
 
-  constructor(emit: (e: WireEvent) => void, first = PORT) { this.emit = emit; this.first = first; }
+  constructor(emit: (e: WireEvent) => void, first = PORT, outside?: Outside) { this.emit = emit; this.first = first; this.door = new Door(outside); }
 
   /** Opens the door to guests, on the usual port or the next free one. */
   async host(beacon: Beacon): Promise<Hosting> {
     void this.stop();
     const { round } = this;
     for (let port = this.first; port < this.first + 10; port++) {
-      const server = await listen(port);
-      if (round !== this.round) { server?.close(); return { error: 'Hosting was called off' }; }
+      const server = await listen(port, this.key);
+      if (round !== this.round) { server?.shut(); return { error: 'Hosting was called off' }; }
       if (!server) continue;
       this.server = server; this.port = port; this.beacon = beacon;
-      server.on('connection', ws => { if (this.links.size >= MOST_LINKS) ws.terminate(); else this.keep(ws, true); });
-      server.on('error', () => { /* One bad connection must not end the match. */ });
+      server.door.on('connection', ws => { if (this.links.size >= MOST_LINKS) ws.terminate(); else this.keep(ws, true); });
+      server.door.on('error', () => { /* One bad connection must not end the match. */ });
       this.listenForQuestions();
       return { port, addresses: ownAddresses() };
     }
     return { error: 'No free port to host on. Is another copy of the game hosting?' };
   }
+  /** Lets friends in from the internet, as far as this machine and its router can. Only while hosting. */
+  async open(): Promise<Way> { return this.server ? this.door.open(this.port, this.key) : { state: 'offline' }; }
   describe(beacon: Beacon): void { if (this.server) this.beacon = beacon; }
 
   /**
@@ -63,12 +68,13 @@ export class Wires {
   stop(): Promise<void> {
     this.round++;
     for (const ws of this.dialling) ws.terminate();
-    for (const ws of this.server?.clients ?? []) if (ws.readyState === WebSocket.OPEN) ws.send(BYE);
+    for (const ws of this.server?.door.clients ?? []) if (ws.readyState === WebSocket.OPEN) ws.send(BYE);
     const gone = [...this.links.values()].map(ws => new Promise<void>(done => { ws.once('close', () => done()); hangUp(ws); }));
-    this.server?.close(); this.server = null;
+    this.server?.shut(); this.server = null;
+    const shut = this.door.close();
     this.ear?.close(); this.ear = null;
     this.beacon = null;
-    return Promise.all(gone).then(() => {});
+    return Promise.all([...gone, shut]).then(() => {});
   }
 
   join(address: string): Promise<{ id: number } | { error: string }> {
@@ -76,7 +82,7 @@ export class Wires {
     if (!url) return Promise.resolve({ error: 'That is not an address. Try something like 192.168.1.20' });
     return new Promise(done => {
       const ws = new WebSocket(url, { handshakeTimeout: 8000, maxPayload: FROM_HOST, followRedirects: false });
-      const failed = (): void => { this.dialling.delete(ws); done({ error: 'Nobody answers at that address' }); };
+      const failed = (e: NodeJS.ErrnoException): void => { this.dialling.delete(ws); done({ error: whyNot(e) }); };
       this.dialling.add(ws);
       ws.once('error', failed);
       ws.once('open', () => { this.dialling.delete(ws); ws.off('error', failed); done({ id: this.keep(ws, false) }); });
@@ -131,13 +137,26 @@ export class Wires {
   }
 }
 
-function listen(port: number): Promise<WebSocketServer | null> {
+interface Listening { door: WebSocketServer; /** Lets nobody else in. Those inside are not sent out. */ shut(): void }
+function listen(port: number, key: string): Promise<Listening | null> {
   return new Promise(done => {
+    // Asked in the ordinary way of the web, it says only which match it is. That is how `door.ts` knows its own front door.
+    const web: Server = createServer({ requestTimeout: 5000, headersTimeout: 5000 }, (_q, a) => { a.writeHead(200, { 'Content-Type': 'text/plain', Connection: 'close' }); a.end(key); });
     // A browser always says which page it is on, and the game never does. So no web page can reach a match.
-    const server = new WebSocketServer({ port, maxPayload: FROM_GUEST, perMessageDeflate: { threshold: 4096 }, verifyClient: (info: { origin?: string }) => !info.origin });
+    const server = new WebSocketServer({ server: web, maxPayload: FROM_GUEST, perMessageDeflate: { threshold: 4096 }, verifyClient: (info: { origin?: string }) => !info.origin });
     server.once('error', () => done(null));
-    server.once('listening', () => { server.removeAllListeners('error'); done(server); });
+    server.once('listening', () => { server.removeAllListeners('error'); done({ door: server, shut: () => { server.close(); web.close(); } }); });
+    web.maxConnections = MOST_LINKS + 20;
+    web.listen(port);
   });
+}
+
+/** Why there is no connection, in words that say what to try next. */
+function whyNot(e: NodeJS.ErrnoException): string {
+  if (e.code === 'ENOTFOUND' || e.code === 'EAI_AGAIN') return 'There is no computer with that name. Check the address';
+  if (e.code === 'ECONNREFUSED') return 'Nobody answers at that address. The computer is there, but it is not hosting a match just now';
+  if (e.code === 'ENETUNREACH' || e.code === 'EHOSTUNREACH') return 'Nobody answers at that address. Are both computers on the network?';
+  return 'Nobody answers at that address. Check it with your host. If you are not in the same home, the host first has to choose “Friends over the internet”';
 }
 
 /** Says goodbye, and pulls the plug if the other side does not answer. */

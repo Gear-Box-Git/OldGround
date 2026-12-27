@@ -66,7 +66,7 @@ test('the lobby: names, seats, versions, teams and being ready', async () => {
   expect(seats().slice(1, 3).map(s => s.name)).toEqual(['Bo', 'bo 2']);
   expect(twin.guest.seat).toBe(2);
   const old = new Player(t, 'Old'); old.guest.close(); old.join('', 'v0'); t.players.push(old); await t.run(5);
-  expect(old.lost).toMatch(/another version/);
+  expect(old.lost).toMatch('You have version v0 and the host has v1');
   expect(t.host.start(1)).toMatch(/Bo, bo 2/);
   bo.guest.choose({ ready: true, team: 0, people: 'keth' }); twin.guest.choose({ ready: true, team: 0 }); await t.run(5);
   expect(seats()[1]).toMatchObject({ people: 'keth', team: 0, ready: true });
