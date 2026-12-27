@@ -113,6 +113,8 @@ export type Work =
   | { type: 'build'; townId: EntityId; plot: number; kind: BuildingKind }
   | { type: 'muster'; townId: EntityId; kind: UnitKind; standing: boolean }
   | { type: 'add-lane'; roadId: EntityId }
+  /** Turns a road into a railway. */
+  | { type: 'lay-rails'; roadId: EntityId }
   | { type: 'build-road'; fromId: EntityId; toId: EntityId }
   | { type: 'found-town'; fromId: EntityId; x: number; z: number }
   /** By the town `townId`, at a place on its land. */
@@ -203,6 +205,10 @@ export interface Town {
   studies: Study[];
   /** The bell has rung: everyone is behind the walls and nobody works. */
   sheltering?: boolean;
+  /** Ticks since an enemy was last near while the bell rings. It stops by itself after a while. */
+  calm?: number;
+  /** Damage that guns have done to the mound above the newest unbroken gift (systems/siege.ts). It heals when they stop. */
+  crack?: number;
   /** Who held it before it was last captured. */
   was?: PlayerId;
   /** Set while the captor chooses to keep, strip or free it. */
@@ -238,6 +244,8 @@ export interface Road {
   lanes: number;
   /** 0 to 1 while a lane is being laid, else -1. A new road starts with one lane. */
   laneProgress: number;
+  /** 0 to 1 while rails are being laid on a road. Carts go on until they are done. */
+  rails?: number;
   /** Tick when each lane can take the next cart. */
   laneFreeAt: number[];
   /** Nothing leaves before this tick: the road was raided. */
@@ -280,7 +288,8 @@ export interface March {
 export type Order =
   | { type: 'hold' }
   | { type: 'move'; x: number; z: number; fx: number; fz: number; march?: March }
-  | { type: 'attack'; targetId: EntityId; march?: March }
+  /** With `mound`, guns shell the ground under a town instead of its walls. */
+  | { type: 'attack'; targetId: EntityId; march?: March; mound?: boolean }
   | { type: 'guard'; targetId: EntityId }
   | { type: 'dig'; townId: EntityId; layer: number; slot: number }
   | { type: 'counter-dig'; tunnelId: EntityId }
@@ -296,10 +305,15 @@ export interface Company {
   kind: UnitKind;
   /** The age its weapons are of. With `kind` it says what the company is: ask unitOf. */
   gear: Age;
+  /** The gear it is taking up at home. It is 'mustering' until then. */
+  refit?: Age;
   name: string;
   /** Town its people came from, and go back to. */
   homeId: EntityId;
+  /** Soldiers for good, from the Bell Age: they need no home in their town, and must be paid. */
   standing: boolean;
+  /** Ticks that a standing company has gone without pay. */
+  unpaid?: number;
   /** A handful sent to look round. They live off the land and fight only soldiers: towns, work, carts and camps are safe from them. */
   scouts?: boolean;
   men: number;
