@@ -37,6 +37,7 @@ import { Input } from './input.ts';
 import { canSave, Match, quickMatch } from './match.ts';
 import { AUTOSAVE_TICKS, newRun, openSaves, problem, type About, type Run, type Saves, type Screen, type View } from './saves.ts';
 import { playTogether, type Company, type Stage } from './together.ts';
+import { showcase } from './showcase.ts';
 import { readSettings, writeSettings } from './settings.ts';
 
 const ui = document.getElementById('ui')!;
@@ -338,9 +339,8 @@ const openSetup = (): void => ui.append(setupBox(settings.choice, (c, seed) => p
 const chronicles = new Chronicles({ ui, settings, clear, play: config => begin(config), resume: about => void resume(about), title: () => title(), saves: async () => (await shelf).saves, openSettings, openSound, warn });
 
 function title(): void {
-  const config = quickMatch(7);
-  for (const p of config.players) p.controller = 'computer';
-  start(new Match(config), { show: true }).renderer.setZoom(170);
+  const { match, townId } = showcase(quickMatch(7)), behind = start(match, { show: true });
+  behind.cutTown = townId; behind.renderer.pose({ distance: 190, pitch: 0.4, low: 22, aside: 0 });
   const first = [button('Your first match', learn), button('New match', openSetup)];
   // Whoever has played it is offered a new match first.
   if (settings.taught) first.reverse();
