@@ -85,6 +85,8 @@ export const air: System = {
       const base = airBase(world, c);
       // Nowhere left to land.
       if (!base) { c.men = 0; lost = true; ctx.events.push({ type: 'destroyed', companyId: c.id, owner: c.owner, x: c.x, z: c.z }); continue; }
+      // From now on they belong to the airfield that takes them in.
+      c.homeId = base.id;
       const field = plotPosition(base, base.plots.findIndex(isField));
       c.charging = false;
       if (c.state === 'mustering') { c.x = field.x; c.z = field.z; continue; }
