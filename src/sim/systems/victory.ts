@@ -64,8 +64,14 @@ export function landShare(world: World, team: number): number {
  * The age that opens the Long view: the Signal Age, or the last one of a match that ends before it. A match of three
  * ages between two sides is short, so there it is open from the start. With more sides the share is smaller, and somebody
  * would have it before the first army had marched. Otherwise one good quarter of an hour would settle a match of seven.
+ * A long war of a Chronicle opens it to everyone.
  */
-export const viewOpens = (world: World): Age => (world.config.maxAge <= 2 && sidesOf(world) <= 2 ? 0 : world.config.maxAge < BALANCE.victory.longViewAge ? world.config.maxAge : BALANCE.victory.longViewAge);
+export function viewOpens(world: World): Age {
+  const { chronicle, maxAge } = world.config, V = BALANCE.victory;
+  if (chronicle && world.tick >= seconds(V.longViewWar.anyAge * 60)) return 0;
+  if (maxAge <= 2 && sidesOf(world) <= 2) return 0;
+  return maxAge < V.longViewAge ? maxAge : V.longViewAge;
+}
 /** Sides that began the match. */
 function sidesOf(world: World): number { return new Set(world.players.filter(p => !p.role).map(p => p.team)).size; }
 function bySides(world: World, shares: readonly number[]): number {
