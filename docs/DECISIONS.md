@@ -164,3 +164,10 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **S8. Pacts stay between two players, teams are fixed for the match.** A victory is a team's.
 - **S9. The Long view must be held for two minutes** once 60% of the map is in sight, because the design announces every ending and gives rivals time to act. That is as long as conquest. Deep roots keeps its eight minutes.
 - **S10. The three-age match stays as it is.** The foundations were checked to play four whole matches between computers bit for bit as before. It remains the quick match when all seven ages are in.
+
+## The later ages, as drawn
+
+- **V1. A few houses of the age before still stand in each later town,** as in the pictures of the captured Engine Age town and the Signal Age coast. A town that has lived through an age should show it above ground too.
+- **V2. Walls get lower from the Flight Age.** The pictures of the last two ages show none, but the rules keep walls to the end. They are drawn as a low bulwark, then as a barrier with a fence, so that breaches can still be read and the city shows over them.
+- **V3. Halls are drawn far taller than they count,** up to 48 metres for the Broadcast Tower. What a town sees still comes from the rules. The name of a town hangs higher to keep the hall in view.
+- **V4. Rows of windows and floors of glass are drawn by the shader or as single sheets,** so a city of towers costs no more triangles than a Road Age town.
