@@ -9,6 +9,7 @@
 import type { RngState } from './core/rng.ts';
 import type { IdeaKind } from './data/ideas.ts';
 import type { LandmarkKind } from './data/landmarks.ts';
+import type { PactReason } from './data/pacts.ts';
 
 export type PlayerId = number;
 export type EntityId = number;
@@ -244,7 +245,8 @@ export interface Road {
 export interface Cart {
   id: EntityId;
   owner: PlayerId;
-  cargo: 'goods' | 'bread' | 'gift' | 'home';
+  /** 'trade' is on its way to the capital of someone its owner has a pact with. */
+  cargo: 'goods' | 'bread' | 'gift' | 'home' | 'trade';
   load: Goods;
   /** The buried building in a 'gift' cart. */
   gift?: BuriedBuilding;
@@ -340,12 +342,24 @@ export interface Tunnel {
 
 // ---------------------------------------------------------------- diplomacy and ending
 
-export interface Pact { a: PlayerId; b: PlayerId; kind: 'trade' | 'sight' | 'ally'; since: number; brokenBy: PlayerId | null }
-/** Waiting for an answer until the tick `until`. */
-export interface Offer { from: PlayerId; to: PlayerId; kind: Pact['kind']; until: number }
+/**
+ * Two players have at most one pact in force, and each kind includes the ones before
+ * it: trade, then sight, then ally. Any of them is peace. Ask pactOf and atPeace
+ * (geometry.ts). A pact that was broken early stays on the list for good, with
+ * `brokenBy` set, because these two never trade again.
+ */
+export interface Pact {
+  a: PlayerId; b: PlayerId; kind: 'trade' | 'sight' | 'ally'; since: number; brokenBy: PlayerId | null;
+  /** Someone has given notice. It holds until the tick `at`. */
+  ending?: { by: PlayerId; at: number; early: boolean; why: Why | null };
+}
+/** Why a computer offers, refuses or ends a pact, in words a player can read (data/pacts.ts). People give no reason. */
+export interface Why { reason: PactReason; /** The nation it is about, when it is about somebody else. */ third: PlayerId | null }
+/** Waiting for an answer until the tick `until`. Once `refused`, it only stops the same question from being asked again before then. */
+export interface Offer { from: PlayerId; to: PlayerId; kind: Pact['kind']; until: number; why: Why | null; refused?: boolean }
 export type Victory = 'conquest' | 'deep-roots' | 'long-view' | 'last-standing';
 /** A team is about to win this way, and has been since this tick. Everyone is told. */
-export interface Clock { how: Exclude<Victory, 'last-standing'>; team: number; since: number }
+export interface Clock { how: Exclude<Victory, 'last-standing'>; team: number; since: number; /** Deep roots: the capital whose gifts have to stay whole. */ townId?: EntityId }
 /** `team` is null when nobody is left standing. */
 export interface Outcome { how: Victory; team: number | null; tick: number }
 
@@ -394,7 +408,7 @@ export interface World {
   pathQueue: EntityId[];
   pacts: Pact[];
   offers: Offer[];
-  /** Every victory that is close, at most one for each way and team. Ask clocksOf how long is left (systems/victory.ts). */
+  /** Every victory that is close, at most one for each way and team, and for each capital in Deep roots. Ask clocksOf how long is left (systems/victory.ts). */
   clocks: Clock[];
   outcome: Outcome | null;
 }

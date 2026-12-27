@@ -4,7 +4,7 @@
  */
 import type { IdeaKind } from './data/ideas.ts';
 import type { LandmarkKind } from './data/landmarks.ts';
-import type { Age, BuildingKind, Clock, EntityId, Good, PlayerId, Priority, Rare, Work, World } from './types.ts';
+import type { Age, BuildingKind, Clock, EntityId, Good, PlayerId, Priority, Rare, Why, Work, World } from './types.ts';
 import type { SimContext } from './systems/system.ts';
 
 export type CommandBody =
@@ -53,9 +53,11 @@ export type CommandBody =
   | { type: 'study'; townId: EntityId; layer: number; slot: number }
   | { type: 'choose-idea'; townId: EntityId; idea: IdeaKind }
   // rivals
-  | { type: 'offer-pact'; to: PlayerId; kind: 'trade' | 'sight' | 'ally' }
-  | { type: 'answer-pact'; from: PlayerId; kind: 'trade' | 'sight' | 'ally'; accept: boolean }
-  | { type: 'break-pact'; to: PlayerId }
+  /** `why` is for computers, so that a player can follow them. People send null. */
+  | { type: 'offer-pact'; to: PlayerId; kind: 'trade' | 'sight' | 'ally'; why: Why | null }
+  | { type: 'answer-pact'; from: PlayerId; kind: 'trade' | 'sight' | 'ally'; accept: boolean; why: Why | null }
+  /** Gives notice. The pact ends a little later. */
+  | { type: 'break-pact'; to: PlayerId; why: Why | null }
   /** The host gives a player who left to a computer, or back when they return. */
   | { type: 'set-controller'; controller: 'human' | 'computer' }
   | { type: 'resign' };
@@ -131,9 +133,14 @@ export type SimEvent =
   /** A company has taken up the weapons of a later age. */
   | { type: 'refitted'; companyId: EntityId; gear: Age }
   | { type: 'victory-clock'; how: Clock['how']; team: number; running: boolean }
-  | { type: 'pact'; a: PlayerId; b: PlayerId; kind: 'trade' | 'sight' | 'ally'; made: boolean }
+  /** Signed, or over. `by` signed it last or ended it, and is null when one side is out of the match. */
+  | { type: 'pact'; a: PlayerId; b: PlayerId; kind: 'trade' | 'sight' | 'ally'; made: boolean; by: PlayerId | null; early: boolean }
+  /** Someone has given notice, and it ends at the tick `at`. */
+  | { type: 'pact-ending'; by: PlayerId; to: PlayerId; kind: 'trade' | 'sight' | 'ally'; at: number; early: boolean; why: Why | null }
   | { type: 'player-out'; player: PlayerId }
-  | { type: 'pact-offered'; from: PlayerId; to: PlayerId; kind: 'trade' | 'sight' | 'ally' }
+  | { type: 'pact-offered'; from: PlayerId; to: PlayerId; kind: 'trade' | 'sight' | 'ally'; why: Why | null }
+  /** `to` turned down what `from` offered. */
+  | { type: 'pact-refused'; from: PlayerId; to: PlayerId; kind: 'trade' | 'sight' | 'ally'; why: Why | null }
   /** A ringed town has just been cut off: nothing gets in, and its people begin to starve. */
   | { type: 'cut-off'; townId: EntityId }
   /** Someone has claimed a find. */
