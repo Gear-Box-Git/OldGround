@@ -4,6 +4,7 @@ import { groundAt, layersSeen } from '../render/ground.ts';
 import { AGES } from '../sim/data/ages.ts';
 import { isCutOff } from '../sim/systems/economy.ts';
 import { roadLoad } from '../sim/systems/roads.ts';
+import { findRuin } from '../sim/systems/ruins.ts';
 import { CLAIM_TICKS } from '../sim/systems/finds.ts';
 import { sectionAngle, STORM_TICKS } from '../sim/systems/siege.ts';
 import { turned } from '../sim/town.ts';
@@ -34,7 +35,7 @@ export class LabelPanel implements Panel {
       if (t && cutReached(t)) t.layers.slice(0, layersSeen(world.map, t)).forEach((l, i) => l.buried.forEach((_, s) => { const p = roomPosition(t, i, s), tag = roomTag(game, t, i, s); if (tag) pin(`room${i}.${s}`, tag.text, p.x, p.y + roomHeight(t, i) + 0.35, p.z, `room ${tag.cls}`); }));
     } else {
       for (const t of knownTowns(world, me)) {
-        const rival = !ally(t.owner), y = groundAt(world.map, t.x, t.z) + [8, 13, 13, 13, 13, 13, 13][t.age], seen = canSee(world, me, t);
+        const rival = !ally(t.owner), y = groundAt(world.map, t.x, t.z) + [8, 13, 13, 28, 18, 34, 40][t.age], seen = canSee(world, me, t);
         if (t.turning && seen) pin(`t${t.id}`, `${t.name}, new ${AGES[t.turning.to].hall}, ${Math.round(turned(t) * 100)}%`, t.x, y, t.z, rival ? 'red' : 'dark');
         else if (t.storm && seen) pin(`t${t.id}`, `${t.name} is falling, ${Math.round((t.storm.ticks / STORM_TICKS) * 100)}%`, t.x, y, t.z, rival ? 'dark' : 'red');
         else if (isCutOff(t) && seen) pin(`t${t.id}`, `${t.name}, cut off and starving`, t.x, y, t.z, rival ? 'dark' : 'red');
@@ -62,7 +63,7 @@ export class LabelPanel implements Panel {
       // Planned work stands where it will be. In towns only while you look at one, or it would hide the houses.
       for (const { id, work } of world.players[me].plans) {
         const t = work.type === 'build' && game.selected.has(work.townId) ? findTown(world, work.townId) : undefined;
-        const at = work.type === 'found-town' || work.type === 'build-landmark' ? work : t && work.type === 'build' ? plotPosition(t, work.plot) : null;
+        const at = work.type === 'found-town' || work.type === 'build-lookout' || work.type === 'build-landmark' ? work : work.type === 'settle-ruin' ? findRuin(world, work.ruinId) : t && work.type === 'build' ? plotPosition(t, work.plot) : null;
         if (at) pin(`p${id}`, `${workName(world, work)}, planned`, at.x, groundAt(world.map, at.x, at.z) + 2, at.z, 'plan');
       }
       // Numbers only when there is an order to the orders.

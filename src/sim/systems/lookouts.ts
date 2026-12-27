@@ -1,0 +1,60 @@
+/** Cheap towers. What one sees belongs to its nation, until somebody burns it. */
+import { BALANCE } from '../data/balance.ts';
+import { dist } from '../core/dmath.ts';
+import { allied, cellOf, inside, seconds, TICKS_PER_SECOND } from '../geometry.ts';
+import { canStand } from '../path.ts';
+import type { PlayerId, World } from '../types.ts';
+import { lacks, newId, pay, type SimContext, type System } from './system.ts';
+
+const L = BALANCE.lookout;
+
+/** How many towers this nation can keep. */
+export const lookoutsAllowed = (world: World, player: PlayerId): number => world.towns.filter(t => t.owner === player && !t.free).length * L.perTown;
+
+/** Why no tower can go up here, or null. Goods are another matter. */
+export function lookoutProblem(world: World, ctx: SimContext, player: PlayerId, x: number, z: number): string | null {
+  if (!Number.isFinite(x) || !Number.isFinite(z) || !inside(world.map, x, z, 8) || !canStand(world, ctx, x, z)) return 'A lookout needs dry ground that people can climb';
+  const o = world.land[cellOf(world.map, x, z)] - 1;
+  if (o >= 0 && !allied(world, o, player)) return `That is the land of ${world.players[o].name}`;
+  if (world.towns.some(t => dist(t.x, t.z, x, z) < L.apart)) return 'Too close to a town, which sees as far by itself';
+  if (world.towns.some(t => !allied(world, t.owner, player) && dist(t.x, t.z, x, z) < L.clear)) return 'Too close to an enemy town';
+  // Scouts carry no tools, so they cannot claim the whole land in the first minutes.
+  if (o !== player && !world.companies.some(c => c.owner === player && !c.scouts && c.state !== 'broken' && c.state !== 'mustering' && dist(c.x, c.z, x, z) < L.reach)) return 'Outside your land a company must be there to build it';
+  const mine = world.lookouts.filter(l => l.owner === player), most = lookoutsAllowed(world, player);
+  if (mine.some(l => dist(l.x, l.z, x, z) < L.apart)) return 'Too close to another lookout';
+  return mine.length >= most ? `You can keep ${most} lookouts: ${L.perTown} for each town` : null;
+}
+
+export const lookouts: System = {
+  name: 'lookouts',
+  handlers: {
+    'build-lookout': {
+      check: (world, c, ctx) => lookoutProblem(world, ctx, c.player, c.x, c.z) ?? lacks(world.players[c.player].goods, L.cost),
+      run(world, c) {
+        pay(world.players[c.player].goods, L.cost);
+        world.lookouts.push({ id: newId(world), owner: c.player, x: c.x, z: c.z, progress: 0, health: L.health });
+      },
+    },
+  },
+
+  run(world, ctx) {
+    let gone = false;
+    for (const l of world.lookouts) {
+      if (l.progress < 1) {
+        l.progress = Math.min(1, l.progress + 1 / seconds(L.seconds));
+        if (l.progress > 1 - 1e-9) { l.progress = 1; ctx.events.push({ type: 'lookout-built', lookoutId: l.id, owner: l.owner }); }
+      }
+      for (const e of world.companies) {
+        if (e.owner === l.owner || e.scouts || e.state === 'broken' || e.state === 'mustering' || e.state === 'fighting' || dist(e.x, e.z, l.x, l.z) > 12 || allied(world, e.owner, l.owner)) continue;
+        l.health -= (e.men * L.burn) / TICKS_PER_SECOND;
+        if (l.health > 0) continue;
+        ctx.events.push({ type: 'lookout-lost', lookoutId: l.id, owner: l.owner, by: e.owner, x: l.x, z: l.z });
+        gone = true;
+        break;
+      }
+    }
+    if (gone) world.lookouts = world.lookouts.filter(l => l.health > 0);
+  },
+
+  onPlayerOut(world, _ctx, player) { world.lookouts = world.lookouts.filter(l => l.owner !== player); },
+};
