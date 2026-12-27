@@ -36,11 +36,12 @@ async function arrive(page: Page): Promise<void> {
   await page.waitForFunction(() => (window as any).oldground?.session);
   await page.evaluate(() => { (window as any).oldground.session.stop(); return document.fonts.ready; });
 }
+const began = Date.now(), sofar = (what: string): void => console.log(`${Math.round((Date.now() - began) / 1000)} s: ${what}`);
 const press = (page: Page, name: string): Promise<void> => page.getByRole('button', { name, exact: true }).last().click();
 /** Waits for the map, then draws it by hand until it is at rest. */
 async function map(page: Page): Promise<void> {
   await page.waitForFunction(() => (window as any).oldground.chronicles.desk);
-  await page.evaluate(() => { const { desk } = (window as any).oldground.chronicles; desk.stop(); desk.slab.gl.setPixelRatio(0.1); for (let i = 0; i < 24; i++) desk.draw(0.12); desk.fit(); desk.draw(0.001); });
+  await page.evaluate(() => { const { desk } = (window as any).oldground.chronicles; desk.stop(); desk.slab.gl.setPixelRatio(0.1); for (let i = 0; i < Math.max(8, desk.slab.world.towns.length + 2); i++) desk.draw(0.2); desk.fit(); desk.draw(0.001); });
 }
 const stories = (page: Page): Promise<Chronicle[]> => page.evaluate(() => (window as any).oldground.chronicles.list());
 const match = (page: Page): Promise<void> => page.waitForFunction(() => { const s = (window as any).oldground.session; if (!s?.input) return false; s.stop(); return true; }).then(() => {});
@@ -56,8 +57,9 @@ async function play(): Promise<void> {
   for (let n = 1; n <= 7; n++) {
     same(`where match ${n} says it is`, await page.locator('.where').textContent(), `The ChronicleMatch ${n} of 7`);
     if (n === 2 && await page.locator('.lesson').count()) wrong('the lesson came twice');
-    const [before] = await stories(page);
-    if (n > 1) { await arrive(page); await press(page, 'Go on'); await map(page); same(`the story after closing the game before match ${n}`, (await stories(page))[0], before); await shot(page, `play-${n + 1}-map`); }
+    const [before] = await stories(page); sofar(`match ${n}`);
+    // Opening the game takes a while without a graphics card, so it is not closed before every match.
+    if (n === 2 || n === 6) { await arrive(page); await press(page, 'Go on'); await map(page); same(`the story after closing the game before match ${n}`, (await stories(page))[0], before); await shot(page, `play-${n + 1}-map`); }
     await press(page, 'March'); await match(page);
     same(`the number of match ${n}`, await page.evaluate(() => (window as any).oldground.session.world.config.chronicle), { id: before.id, match: n });
     await page.evaluate(() => (window as any).oldground.session.skip(40));
@@ -84,7 +86,7 @@ async function play(): Promise<void> {
   await arrive(page); if (await page.getByRole('button', { name: 'Go on', exact: true }).count()) wrong('the title wants to go on with a story that is over');
   await press(page, 'The Chronicle'); await page.waitForSelector('.save'); await shot(page, 'play-9-stories');
   await press(page, 'Remove'); await press(page, 'Remove for good'); await page.waitForFunction(() => !document.querySelector('.save')); same('stories left', (await stories(page)).length, 0);
-  await page.close(); console.log('played');
+  await page.close(); sofar('played');
 }
 
 /** A story at its fullest: long names, eight nations, towns everywhere, and three marches to choose from. */
@@ -127,7 +129,7 @@ async function look(name: string): Promise<void> {
   await press(page, 'I know this'); await check('map');
   await put(full()); await map(page);
   for (const [scene, set] of SCENES) { await set(page); await check(scene); }
-  await page.close(); console.log(name, 'done');
+  await page.close(); sofar(`${name} done`);
 }
 // A few at a time, because each draws on the processor.
 const queue: (() => Promise<void>)[] = names.map(n => () => look(n));

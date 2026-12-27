@@ -123,7 +123,7 @@ export class Chronicles {
     if (document.querySelector('.how')) return;
     let gone = false;
     // A story that was thrown away must not stay on the screen.
-    this.table.ui.append(storiesBox(all, lasting, { open: c => void this.show(c), begin: () => this.begin(), remove: async c => { await shelf.remove(c.id); gone ||= c.id === this.shown; }, close: () => { if (gone) this.table.title(); } }));
+    this.table.ui.append(storiesBox(all, lasting, { open: c => void this.show(c), begin: () => this.begin(), remove: async c => { await shelf.remove(c.id); gone ||= c.id === this.shown; await this.table.saves().then(s => s.forgetChronicle(c.id)).catch(e => report(e, 'saving')); }, close: () => { if (gone) this.table.title(); } }));
   }
   private shown: string | null = null;
 
@@ -170,6 +170,8 @@ export class Chronicles {
       if (!c) { this.table.warn('The Chronicle of this match is gone, so nothing was written down.'); return true; }
       if (c.chapters.some(ch => ch.match === at.match)) { this.table.warn('This match is already part of your story, so nothing was written down.'); return true; }
       await shelf.put(rules.after(c, then, Date.now()));
+      // Runs of this match that were put aside for another start belong to the past now.
+      await this.table.saves().then(s => s.forgetChronicle(at.id)).catch(e => report(e, 'saving'));
       return true;
     })().catch(e => { report(e, 'writing the Chronicle'); this.table.warn('This match could not be written into your Chronicle. Your disk may be full. Its last save is kept, so you can play its end again.'); return false; });
     this.writing = job;
