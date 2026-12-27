@@ -35,6 +35,8 @@
     "story": "tsx tools/story.ts",
     "frames": "tsx tools/frames.ts",
     "listen": "tsx tools/listen.ts",
+    "listen:check": "tsx tools/listen-check.ts",
+    "listen:page": "tsx tools/listen-page.ts",
     "desktop": "npm run build && electron .",
     "dist:win": "npm run build && electron-builder --win --x64 --publish never"
   },

@@ -46,8 +46,30 @@ if (typeof document !== 'undefined') {
   for (const name of ['pointerdown', 'keydown']) addEventListener(name, () => { open(); attend(); }, true);
 }
 
-/** The title screen has a band of its own: a taste of what is to come. */
-const TITLE: Scene = { players: [true, true, true, true, false, true, false], mood: 'peace' };
+const EVERYONE: readonly boolean[] = Array(7).fill(true);
+/** What a screen without a match of its own plays. */
+let screen: Scene = { players: EVERYONE, mood: 'title', age: 0 };
+let alone = 0;
+
+/**
+ * Music for a screen between matches: `chronicle` for the map of a Chronicle,
+ * `title` for the title. `ages` is how many ages the story has reached, and so
+ * how many instruments remember. The match behind such a screen follows it, and
+ * a screen with no match behind it is played to as well. Starting a match ends it.
+ */
+export function playScreen(mood: 'title' | 'chronicle', ages = 7): void {
+  screen = { players: EVERYONE.map((_, i) => i < Math.max(1, ages)), mood, age: 0 };
+  if (alone || matches > 0) return;
+  let begun = false;
+  alone = window.setInterval(() => {
+    if (!speaker || context?.state !== 'running') return;
+    if (!begun) { begun = true; speaker.hush(0); speaker.band.start(new Composer(Date.now())); }
+    speaker.band.update(screen);
+  }, 100);
+}
+function leaveScreen(): void { clearInterval(alone); alone = 0; }
+/** Matches that have the loudspeaker now, the one behind the title included. */
+let matches = 0;
 
 export class Sound {
   private readonly ears: Ears;
@@ -60,8 +82,9 @@ export class Sound {
   private readonly me: number;
   /** The last great thing that happened while the player was away. */
   private missed: Cue | null = null;
+  private gone = false;
 
-  constructor(world: World, me: number, show = false) { this.world = world; this.show = show; this.me = me; this.ears = new Ears(world, me); this.composer = new Composer(world.config.seed); }
+  constructor(world: World, me: number, show = false) { this.world = world; this.show = show; this.me = me; this.ears = new Ears(world, me); this.composer = new Composer(show ? Date.now() : world.config.seed); matches++; leaveScreen(); if (!show) screen = { players: EVERYONE, mood: 'title', age: 0 }; }
 
   events(events: readonly SimEvent[]): void {
     const cues = this.ears.hear(events, this.listener, performance.now() / 1000);
@@ -79,12 +102,12 @@ export class Sound {
     const passed = this.since;
     this.since = 0;
     if (this.composer) { speaker.band.start(this.composer); this.composer = null; }
-    speaker.band.update(this.show ? TITLE : sceneOf(this.world, this.me, this.ears.tension));
+    speaker.band.update(this.show ? screen : sceneOf(this.world, this.me, this.ears.tension));
     if (this.missed) { speaker.play([this.missed]); this.missed = null; }
     speaker.hush(paused ? 0.15 : this.world.outcome ? 0.4 : this.show ? 0.5 : 1, paused ? 0.35 : 1);
     speaker.mix(this.ears.beds(listener));
     if (!paused) speaker.play(this.ears.chores(listener, passed, performance.now() / 1000));
   }
 
-  dispose(): void { speaker?.hush(0); speaker?.silence(); speaker?.band.start(null); }
+  dispose(): void { speaker?.hush(0); speaker?.silence(); speaker?.band.start(null); if (!this.gone) { this.gone = true; matches--; } }
 }
