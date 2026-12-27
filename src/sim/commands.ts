@@ -110,7 +110,10 @@ export type SimEvent =
   | { type: 'tunnel-spotted'; tunnelId: EntityId; townId: EntityId }
   /** It was met from below, or its miners are gone. */
   | { type: 'tunnel-lost'; tunnelId: EntityId; owner: PlayerId; by: PlayerId | null; townId: EntityId }
-  | { type: 'gift-lost'; townId: EntityId; layer: number; slot: number }
+  /** Two tunnels have broken into each other, and the miners fight below. Told once for each `byId`, the counter-tunnel. */
+  | { type: 'tunnel-met'; tunnelId: EntityId; byId: EntityId; townId: EntityId }
+  /** Miners broke in, or guns cracked the mound. `by` is whose they were. */
+  | { type: 'gift-lost'; townId: EntityId; layer: number; slot: number; by: PlayerId }
   | { type: 'town-captured'; townId: EntityId; from: PlayerId; by: PlayerId }
   | { type: 'study-started'; townId: EntityId; layer: number; slot: number }
   | { type: 'study-finished'; townId: EntityId; player: PlayerId }
