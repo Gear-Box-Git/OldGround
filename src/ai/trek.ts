@@ -36,9 +36,9 @@ export function runTrek(m: Mind): void {
     // Townsfolk throw stones and hold the square, so a town is never as weak as its army. Behind a whole ring they hold out longer,
     // and a capital has more to lose on the road than anyone, so it runs only when all is lost.
     const strength = powerOf(near(m.army, t, 140)) + t.people / 45;
-    if (world.config.maxAge <= 2 && danger > strength * (t.capital ? 4 : t.walls.length ? 3 : 1.8)) { if (!near(m.foes, t, TREK.clear).length) go(m, t, foes); continue; }
+    if (danger > strength * (t.capital ? 4 : t.walls.length ? 3 : 1.8)) { if (!near(m.foes, t, TREK.clear).length) go(m, t, foes); continue; }
     // In the later ages a road is too dangerous for a nation's whole past, and one walk costs more than grass gives.
-    if (away || (world.config.maxAge > 2 || t.age >= SETTLED) || near(m.foes, t, SAFE).length || pasture(world, t) > (t.capital ? THIN_CAPITAL : THIN) || turningNeeds(world, t).reason === null) continue;
+    if (away || t.age >= SETTLED || near(m.foes, t, SAFE).length || pasture(world, t) > (t.capital ? THIN_CAPITAL : THIN) || turningNeeds(world, t).reason === null) continue;
     // Nobody leaves the place that is winning the match, nor a building half done.
     if (world.clocks.some(c => c.team === world.players[m.player].team) || t.plots.some(p => p && p.progress < 1)) continue;
     away = go(m, t, []);
