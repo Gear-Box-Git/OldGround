@@ -56,7 +56,7 @@ export class LabelPanel implements Panel {
         if (seen) t.walls.map((h, i) => ({ h, i })).filter(({ h }) => h > 0 && h <= AGES[t.age].wall * 0.97).sort((a, b) => a.h - b.h).slice(0, 2).forEach(({ h, i }) => {
           const full = AGES[t.age].wall;
           const a = sectionAngle(i), x = t.x + Math.sin(a) * WALL_RADIUS, z = t.z + Math.cos(a) * WALL_RADIUS;
-          pin(`w${t.id}.${i}`, `${SIDES[i]} wall, ${Math.ceil((h / full) * 100)}%`, x, groundAt(world.map, x, z) + 7, z, rival ? 'dark' : 'red');
+          pin(`w${t.id}.${i}`, `${SIDES[i]} ${t.wagons ? 'wagons' : 'wall'}, ${Math.ceil((h / full) * 100)}%`, x, groundAt(world.map, x, z) + 7, z, rival ? 'dark' : 'red');
         });
       }
       for (const r of world.roads) if (r.owner === me) {

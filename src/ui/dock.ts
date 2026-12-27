@@ -52,12 +52,12 @@ export class DockPanel implements Panel {
     const { world, me, selected } = game;
     const companies = world.companies.filter(c => selected.has(c.id) && c.owner === me);
     const town = world.towns.find(t => selected.has(t.id)), mine = town?.owner === me, road = world.roads.find(r => selected.has(r.id) && r.owner === me), landmark = world.landmarks.find(l => selected.has(l.id));
-    if (!mine || town.turning || town.free || town.captor !== null) { game.menu = 'none'; }
+    if (!mine || town.turning || town.free || town.trek || town.captor !== null) { game.menu = 'none'; }
     // The Turning has the bottom of the screen to itself.
     setClass(this.root, 'hidden', game.burying !== null);
     if (game.burying) return;
     const on: Picked = companies.length ? { type: 'army', companies } : town && mine && !town.free && town.captor === null ? { type: 'town', town } : town ? { type: 'their-town', town } : road ? { type: 'road', road } : landmark ? { type: 'landmark', landmark } : { type: 'nation' };
-    const key = [companies.map(c => `${c.id}:${c.gear}`).join(), town?.id, town?.owner, town?.captor, town?.capital, town?.age, road?.id, game.menu, game.standing, game.cutTown, !!town?.turning, town?.priority, world.roads.filter(r => r.a === town?.id).length,
+    const key = [companies.map(c => `${c.id}:${c.gear}`).join(), town?.id, town?.owner, town?.captor, town?.capital, town?.age, road?.id, game.menu, game.standing, game.cutTown, !!town?.turning, !!town?.trek, town?.priority, world.roads.filter(r => r.a === town?.id).length,
       typeof game.placing === 'object' && game.placing && 'body' in game.placing ? game.placing.name : JSON.stringify(game.placing), landmark?.id, this.offers(game, on).map(o => o.id + o.label).join(), companies.length ? world.carts.some(c => c.owner === me) : 0, companies.some(c => c.queue.length), town && world.tick < town.resistsUntil, town?.free, town?.plots.map(p => p?.kind).join(), Object.values(keys()).join()].join('|');
     if (key !== this.key) { this.key = key; this.rebuild(game, companies, town, mine, road, on); }
     for (const f of this.live) f();
@@ -201,7 +201,7 @@ export class DockPanel implements Panel {
       }
       this.progress(all.reduce((n, p) => n + Math.min(1, p.have / p.need), 0) / all.length);
     });
-    if (t.turning || world.tick < t.resistsUntil) return;
+    if (t.turning || t.trek || world.tick < t.resistsUntil) return;
     for (const a of ['build', 'muster', 'turn', 'lane'] as const) this.act(game, a);
     if (t.capital) this.act(game, 'found');
     const home = world.towns.find(o => o.owner === t.owner && o.capital);

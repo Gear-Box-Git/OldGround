@@ -63,10 +63,10 @@ export function trekNews(news: NewsPanel, game: Game, e: SimEvent): boolean {
   }
 }
 
-/** Tags on wagons under way, and on robbed gifts. */
+/** Tags on robbed gifts, once they are clear of the wagons and of the tag that stands there. */
 export function trekTags(game: Game, pin: (key: string, text: string, x: number, y: number, z: number, cls?: string) => void): void {
   const { world, me } = game;
-  for (const c of world.carts) if (c.cargo === 'home' && c.gift && canSee(world, me, c)) pin(`k${c.id}`, c.owner === me ? `${GIFTS[c.gift.kind].name}, robbed for you` : `A robbed gift, for ${who(world, me, c.owner)}`, c.x, groundAt(world.map, c.x, c.z) + 6, c.z, atPeace(world, c.owner, me) ? '' : 'red');
+  for (const c of world.carts) if (c.cargo === 'home' && c.gift && !world.towns.some(t => t.trek && Math.hypot(t.x - c.x, t.z - c.z) < 22) && canSee(world, me, c)) pin(`k${c.id}`, c.owner === me ? `${GIFTS[c.gift.kind].name}, robbed for you` : `A robbed gift, for ${who(world, me, c.owner)}`, c.x, groundAt(world.map, c.x, c.z) + 6, c.z, atPeace(world, c.owner, me) ? '' : 'red');
 }
 const who = (world: World, me: number, p: number): string => (allied(world, p, me) || atPeace(world, p, me) ? world.players[p].name : 'a rival');
 /** What the tag of a town says while it packs or rolls, or null. */

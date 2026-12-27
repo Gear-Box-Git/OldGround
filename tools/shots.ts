@@ -82,8 +82,7 @@ const SCENES: Record<string, Scene> = {
     g.skip(120); g.select([]); g.renderer.jump(x, z); g.renderer.setZoom(190); },
   // The peoples of dry land: up the mountain, and in a ring of wagons that moves and is robbed.
   keth: g => { g.skip(50); g.renderer.setZoom(190); },
-  'keth-later': g => { const w = g.world, t = w.towns[0], b = (kind: string) => ({ kind, broken: false, studied: false }); t.age = 2; t.people = 90; t.walls = Array(8).fill(400);
-    t.layers = [{ age: 0, buried: [b('granary'), b('barracks'), b('kiln')] }, { age: 1, buried: [b('well'), b('market'), b('granary')] }]; ['house', 'market', 'barracks', 'house', 'granary'].forEach((kind, i) => { t.plots[i * 2] = { kind, progress: 1, health: 300 }; }); w.map.version++; g.skip(20); g.renderer.setZoom(200); },
+  'keth-later': g => { g.wanted = 2; SCENES.age(g); g.renderer.setZoom(200); },
   'keth-cut': g => { SCENES['keth-later'](g); g.cutTown = g.world.towns[0].id; g.select([g.world.towns[0].id]); },
   tamsi: g => { g.skip(50); g.renderer.setZoom(170); },
   'tamsi-later': g => { SCENES['keth-later'](g); g.renderer.setZoom(170); },
@@ -127,7 +126,7 @@ const asked = process.argv.slice(2);
 const [part, parts] = asked.find(a => a.startsWith('--part='))?.slice(7).split('/').map(Number) ?? [1, 1];
 const some = asked.filter(a => !a.startsWith('--')), names = (some.length ? some : Object.keys(SCENES)).filter((_, i) => i % parts === part - 1);
 mkdirSync('shots', { recursive: true });
-const server = await preview({ preview: { port: 4179, host: '127.0.0.1' }, logLevel: 'error' });
+const server = await preview({ preview: { port: Number(process.env.PORT ?? 4179), host: '127.0.0.1' }, logLevel: 'error' });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 let bad = 0;
 const take = async (name: string): Promise<void> => {
@@ -139,7 +138,7 @@ const take = async (name: string): Promise<void> => {
   // tsx wraps named functions with this helper, which the page does not have.
   // The finest picture, whatever this machine can keep up with.
   await page.addInitScript(`globalThis.__name = f => f; localStorage.setItem('oldground.settings', '{"quality":"high"}')`);
-  await page.goto('http://127.0.0.1:4179/', { timeout: 90_000 });
+  await page.goto(`http://127.0.0.1:${process.env.PORT ?? 4179}/`, { timeout: 90_000 });
   await page.waitForFunction(() => (window as any).oldground?.session);
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate(({ code, table, title, map, seed }) => {

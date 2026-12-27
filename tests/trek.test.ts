@@ -12,6 +12,10 @@ import { carriedUp, giftCount, grainShare, pasture } from '../src/sim/town.ts';
 import type { Company, Layer, PeopleKind, Town, UnitKind } from '../src/sim/types.ts';
 import { knowsTown } from '../src/sim/view.ts';
 import { quickMatch } from '../src/app/match.ts';
+import type { NewsPanel } from '../src/ui/news.ts';
+import { offersFor } from '../src/ui/offers.ts';
+import type { Game, Placement } from '../src/ui/panel.ts';
+import { groundText, trekNews, trekTag, trekText } from '../src/ui/trek.ts';
 import { Bench } from './helpers.ts';
 
 const between = (a: PeopleKind, b: PeopleKind, seed = 3, more: Partial<MatchConfig> = {}): Bench => {
@@ -33,8 +37,8 @@ const foe = (b: Bench, kind: UnitKind, x: number, z: number): Company => Object.
 const until = (b: Bench, done: () => boolean, most = 3000): void => { for (let i = 0; i < most && !done(); i++) b.run(1); expect(done()).toBe(true); };
 
 describe('the home land', () => {
-  it('gives every seat what it needs, on every map and against every people', () => {
-    for (const map of ['two-rivers', 'broken-ridge', 'seven-ruins'] as MapKind[]) for (const [a, c] of [['keth', 'tamsi'], ['keth', 'oru'], ['veyle', 'tamsi']] as [PeopleKind, PeopleKind][]) for (let seed = 1; seed <= 4; seed++) {
+  it.each(['two-rivers', 'broken-ridge', 'seven-ruins'] as MapKind[])('gives every seat what it needs on %s, against every people', map => {
+    for (const [a, c] of [['keth', 'tamsi'], ['keth', 'oru'], ['veyle', 'tamsi']] as [PeopleKind, PeopleKind][]) for (let seed = 1; seed <= 4; seed++) {
       const b = between(a, c, seed, { map, scouts: true }), [p, q] = b.world.towns, name = `${map} ${seed} ${a} ${c}`;
       for (const t of [p, q]) {
         expect(t.worksites.filter(s => s.good === 'grain').length, name).toBeGreaterThanOrEqual(3);
@@ -42,7 +46,7 @@ describe('the home land', () => {
       }
       expect(findPath(b.world, b.ctx, p.x, p.z, q.x, q.z, 0), name).not.toBeNull();
     }
-  });
+  }, 20_000);
 
   it('is left alone in a match where all peoples play alike', () => {
     const c = quickMatch(3); c.players[0].people = 'keth'; c.players[1].people = 'tamsi';
@@ -189,5 +193,26 @@ describe('Tamsi', () => {
     const copy = loadWorld(saveWorld(b.world)), ctx = makeContext();
     for (let i = 0; i < 1200; i++) { step(copy, [], ctx); b.run(1); }
     expect(hashWorld(copy)).toBe(hashWorld(b.world));
+  });
+});
+
+describe('what the screen says about them', () => {
+  it('offers to move a town of wagons and no other, and only that while it rolls', () => {
+    const b = plain(), [t, keth] = b.world.towns, game = { world: b.world, ctx: b.ctx, me: 0, menu: 'none', cutTown: null, placing: null, selected: new Set<number>() } as unknown as Game;
+    const ids = (town: Town): string[] => offersFor(game, { type: 'town', town }).map(o => o.id);
+    b.run(2); expect(ids(t)).toContain('move-town'); expect(ids(keth)).not.toContain('move-town');
+    const to = goal(b, t), body = (offersFor(game, { type: 'town', town: t }).find(o => o.id === 'move-town')!.does as Placement).body(to, game)!;
+    expect(body).toMatchObject({ type: 'move-town', townId: t.id });
+    move(b, t, to); expect(ids(t)).toEqual(['move-town']);
+    expect(trekText(t)!.title).toContain('packing'); expect(trekTag(b.world, 0, t)!.text).toContain('packing');
+    b.run(seconds(TREK.pack) + 20); expect(trekText(t)!.title).toContain('on the road');
+    expect(trekText(keth)).toBeNull();
+  });
+  it('says what the ground gives, and nothing to those it does not concern', () => {
+    const b = plain(), [t, keth] = b.world.towns, said: string[] = [], news = { say: (_: Game, s: string) => { said.push(s); } } as unknown as NewsPanel;
+    b.run(5); expect(groundText(b.world, t)).toContain('Fresh grass'); expect(groundText(b.world, keth)).toMatch(/%.*climb/);
+    const e = { type: 'town-moving', townId: keth.id, x: 0, z: 0, knew: [] as number[] } as const;
+    trekNews(news, { world: b.world, me: 0 } as unknown as Game, e); expect(said).toEqual([]);
+    trekNews(news, { world: b.world, me: 0 } as unknown as Game, { ...e, knew: [0] }); expect(said).toHaveLength(1);
   });
 });

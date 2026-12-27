@@ -15,7 +15,7 @@ export const DRAWN_LAYER = 6.4, DRAWN_BASE = 3.2;
 export const RISE_TICKS = 50;
 
 /** A mound as the player last saw it. While it rises, `risen` goes from 0 to 1 and `from` is how many layers it had. */
-export interface Mound { id: number; x: number; z: number; base: number; layers: number; from: number; since: number; risen: number; /** A ring of wagons: people live on the grass as it lies. */ flat?: boolean }
+export interface Mound { id: number; x: number; z: number; base: number; layers: number; from: number; since: number; risen: number; /** A ring of wagons: people live on the grass as it lies. */ flat?: boolean; /** Steps cut into a mountain: grass on the ledges and bare rock between them. */ rocky?: boolean }
 
 interface Drawn { mounds: Mound[]; version: number }
 const drawn = new WeakMap<MapState, Drawn>();

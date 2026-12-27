@@ -72,5 +72,6 @@ const camp: Offers = (_, on) => (on.type === 'army' && on.companies.some(walks)
 /** In the order they stand on the screen. */
 const OFFERS: readonly Offers[] = [belowOffers, study, landmarks, walls, talk, camp, bell, rails, refit, crack, air, standing, landOffers, trekOffers, seaOffers];
 
-export const offersFor = (game: Game, on: Picked): Offer[] => OFFERS.flatMap(o => o(game, on));
+/** A town on the road can do nothing but go somewhere else. */
+export const offersFor = (game: Game, on: Picked): Offer[] => (on.type === 'town' && on.town.trek ? trekOffers(game, on) : OFFERS.flatMap(o => o(game, on)));
 export const isPlacement = (does: Offer['does']): does is Placement => typeof does === 'object' && 'body' in does;

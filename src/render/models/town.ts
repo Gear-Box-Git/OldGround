@@ -166,7 +166,7 @@ export function townModel(world: World, t: Town, fine = true, people = t.people)
   }
 
   const all = sites(world, t, ways), plainAge = t.age === 0 && !t.steps && !t.wagons, within = plainAge ? 99 : all.filter(s => s.order < 100).length;
-  const homes = t.wagons ? Math.min(all.length, 7 + Math.floor(people / 4)) : t.steps ? Math.min(within, 8 + Math.floor(people * 0.7)) + Math.min(110, 10 + Math.floor(people * 0.9)) : t.age === 0 ? Math.min(11, 5 + Math.floor(people / 4)) : Math.min(within, 12 + Math.floor(people * 0.8)) + Math.min(t.age > 3 ? 92 : 56, Math.floor(Math.max(0, people - 12) * (t.age > 3 ? 0.9 : 0.62)));
+  const homes = t.wagons ? Math.min(all.length, 7 + Math.floor(people / 4)) : t.steps ? Math.min(within, 8 + Math.floor(people * 0.7)) + Math.min(110, 18 + Math.floor(people * 0.9)) : t.age === 0 ? Math.min(11, 5 + Math.floor(people / 4)) : Math.min(within, 12 + Math.floor(people * 0.8)) + Math.min(t.age > 3 ? 92 : 56, Math.floor(Math.max(0, people - 12) * (t.age > 3 ? 0.9 : 0.62)));
   all.slice(0, homes).forEach(s => one(() => k.group({ x: s.x, y: y(s.x, s.z) - 0.2, z: s.z, ry: s.ry }, () => {
     home(k, t, s.v);
     // On the slope a home stands on a footing that reaches down to the ground in front of it.
