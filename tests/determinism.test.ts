@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { posix } from 'node:path';
 import { expect, test } from 'vitest';
 import { Match } from '../src/app/match.ts';
 import { ReplayTurns, type LocalTurns } from '../src/net/turns.ts';
@@ -7,7 +7,7 @@ import { hashWorld, loadWorld, makeContext, saveWorld, step } from '../src/sim/i
 import { dcos, dsin } from '../src/sim/core/dmath.ts';
 import { botMatch } from './helpers.ts';
 
-const files = (dir: string): string[] => readdirSync(dir).flatMap(f => { const p = join(dir, f); return statSync(p).isDirectory() ? files(p) : [p]; });
+const files = (dir: string): string[] => readdirSync(dir).flatMap(f => { const p = `${dir}/${f}`; return statSync(p).isDirectory() ? files(p) : [p]; });
 
 test('the simulation uses nothing that differs between machines, and imports nothing outside itself', () => {
   for (const f of files('src/sim')) {
@@ -15,7 +15,7 @@ test('the simulation uses nothing that differs between machines, and imports not
     expect(code, f).not.toMatch(/Math\.(sin|cos|tan|atan2?|asin|acos|exp|log\w*|pow|hypot|cbrt|random)\b|\bDate\b|performance\.|\*\*|\bwindow\b|\bdocument\b|localeCompare/);
     for (const [, from] of code.matchAll(/from '([^']+)'/g)) {
       expect(from, f).toMatch(/^\./);
-      expect(join(f, '..', from), f).toMatch(/^src\/sim\//);
+      expect(posix.join(f, '..', from), f).toMatch(/^src\/sim\//);
     }
   }
 });
