@@ -13,7 +13,7 @@ export const TREK = {
   /** What the fields give on fresh grass and on grass that is eaten down, and the seconds between the two. */
   grass: { fresh: 1.2, eaten: 0.85, seconds: 600 },
   /** Every other town rises with each layer and sees further. From the Bell Age on Tamsi riders make up for it: past so many layers each counts this much for how far the town sees. */
-  outriders: { from: 2, each: 1.5 },
+  outriders: { from: 2, each: 2 },
   /** Metres that wagons look round for another place when theirs is taken. */
   search: 180,
   /** The column on the road: two files, so far apart, with this between one pair and the next. A pair for every so many people. */
