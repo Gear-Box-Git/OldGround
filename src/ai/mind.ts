@@ -25,11 +25,11 @@ export interface Mind extends Sights {
   ctx: SimContext;
   /** Places worked out so far. Only a shortcut: they are thrown away whenever the land, the walls or the roads change. */
   spots: Map<string, Spot>;
+  /** Goods that a part has spent in this thought. The world does not show it yet. */
+  spent: Goods;
   player: PlayerId;
   level: Level;
   who: Character;
-  /** Goods that orders of this thought have used up already. */
-  spent: Partial<Goods>;
   can(body: CommandBody): boolean;
   /** Gives an order if it is allowed, and tells whether it was. */
   say(body: CommandBody): boolean;

@@ -56,7 +56,7 @@ const met = (m: Mind, tn: Tunnel): boolean => counterTo(m.world, tn) !== undefin
 
 function callUp(m: Mind, t: Town): void {
   const { world, player } = m, cost = musterCost(world, player, 'miners', t.age);
-  if (m.say({ type: 'muster', townId: t.id, kind: 'miners', standing: false })) for (const g of GOODS) m.spent[g] = (m.spent[g] ?? 0) + (cost[g] ?? 0);
+  if (m.say({ type: 'muster', townId: t.id, kind: 'miners', standing: false })) for (const g of GOODS) m.spent[g] += cost[g] ?? 0;
 }
 
 /** Digs wherever the army is, and keeps one company of miners ready for that. */

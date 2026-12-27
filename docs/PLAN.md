@@ -40,8 +40,8 @@ Paths are under `src` unless they start with `tools`, `tests`, `electron` or `.g
 
 K, L and M of the first plan are now the ten areas below. The [foundations](ARCHITECTURE.md#how-stage-2-plugs-in) are on `main`: the types, commands, events and data that they share. What each still has to fill in:
 
-- **Below ground:** no study. Miners can break a gift (2.1 is done), but nobody can steal or read one.
-- **On the land:** no landmarks, lookouts, rare goods or settled ruins. Seven Ruins is not offered.
+- **Below ground:** nobody can steal a gift. They can be read, and miners can break them.
+- **On the land:** no lookouts, rare goods or settled ruins. Seven Ruins is not offered.
 - **Peoples:** four names with one way to play.
 - **Ages:** four to seven have costs and names, but no units, buildings, rules or looks of their own.
 - **Water and air:** no docks, ships, sea roads, railways or aircraft.

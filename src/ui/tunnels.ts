@@ -3,6 +3,7 @@
  * meet theirs, and the choice of what your own miners dig for. While the cut is open on
  * a town with a tunnel under it, this has the bottom of the screen to itself.
  */
+import { roomLabel } from './study.ts';
 import { cutReached, roomHeight, roomPosition } from '../render/layers/cutaway.ts';
 import { wayOf } from '../render/layers/tunnels.ts';
 import { groundAt, layersSeen } from '../render/ground.ts';
@@ -132,10 +133,10 @@ export const belowOffers: Offers = (game, on) => {
 /** What to write on a buried room. The rooms you can choose from have tags of their own. */
 export function roomTag(game: Game, t: Town, layer: number, slot: number): { text: string; cls: string } | null {
   const b = t.layers[layer].buried[slot], what = GIFTS[b.kind].name;
-  if (b.broken) return { text: `${what}, lost`, cls: 'red' };
+  if (b.broken) return roomLabel(t, layer, slot, b);
   if (choosing(game) === t) return null;
   const tn = game.world.tunnels.find(o => !o.counter && o.townId === t.id && o.layer === layer && o.slot === slot && knowsTunnel(game.world, game.me, o));
-  return tn ? { text: haveMet(tn, counterTo(game.world, tn)) ? `${what}, fighting` : `${what}, ${secondsToRoom(game.world, tn)} s`, cls: allied(game.world, tn.owner, game.me) ? '' : 'red' } : { text: what, cls: 'dark' };
+  return tn ? { text: haveMet(tn, counterTo(game.world, tn)) ? `${what}, fighting` : `${what}, ${secondsToRoom(game.world, tn)} s`, cls: allied(game.world, tn.owner, game.me) ? '' : 'red' } : roomLabel(t, layer, slot, b);
 }
 
 export class TunnelPanel implements Panel {
