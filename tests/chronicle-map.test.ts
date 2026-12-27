@@ -1,10 +1,11 @@
-/** The Chronicle's map and words. Its rules are tested in campaign.test.ts, and its screens by tools/story.ts. */
+/** The Chronicle's map and words. Its rules are tested in chronicle.test.ts, and its screens by tools/story.ts. */
 import { describe, expect, it } from 'vitest';
 import { pictureOf } from '../src/campaign/picture.ts';
 import { sampleChronicle } from '../src/campaign/sample.ts';
 import { MATCHES, type Chapter, type Chronicle } from '../src/campaign/types.ts';
 import { cellOf, mapWidth } from '../src/sim/geometry.ts';
 import { Ground } from '../src/sim/types.ts';
+import { resample } from '../src/render/ribbon.ts';
 import { aboutRuin, aboutTown, beginning, ending, nextTitle, opening, result, ruinName, townName } from '../src/ui/chronicle-words.ts';
 
 const near = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z);
@@ -38,6 +39,13 @@ describe('the picture of the land', () => {
     gone.towns = []; gone.roads = []; expect(pictureOf(gone).world.towns).toEqual([]);
     const lost = sampleChronicle(); lost.towns = lost.towns.filter(t => t.nation === 2); lost.roads = [];
     expect(pictureOf(lost).world.players[0].sight.length).toBeGreaterThan(0);
+  });
+});
+
+describe('a border', () => {
+  it('stays on its curve, however fine the steps it is made of', () => {
+    const ring = Array.from({ length: 400 }, (_, i) => [Math.cos(i / 400 * Math.PI * 2) * 100, Math.sin(i / 400 * Math.PI * 2) * 100]).flat();
+    for (const step of [2, 4, 12]) { const l = resample(ring, step, true); for (let i = 0; i < l.length; i += 2) expect(Math.hypot(l[i], l[i + 1]), `step ${step}`).toBeGreaterThan(99); }
   });
 });
 
