@@ -233,7 +233,7 @@ it('a match on the water plays on the same from a save', () => {
 });
 
 describe('computers at sea', () => {
-  const duel = (seed = 3): Match => { const c = quickMatch(seed, { peoples: true, scouts: true }); c.players.forEach(p => { p.controller = 'computer'; p.difficulty = 'hard'; }); return new Match(c); };
+  const duel = (map: MapKind = 'two-rivers'): Match => { const c = quickMatch(3, { map, peoples: true, scouts: true }); c.players.forEach(p => { p.controller = 'computer'; p.difficulty = 'hard'; }); return new Match(c); };
   const cues = (m: Match, ticks: number, stop: (e: SimEvent) => boolean): boolean => { for (let i = 0; i < ticks; i++) if (m.tick()!.some(stop)) return true; return false; };
   /** A Bronze Age port with an enemy on the water before it. */
   const besieged = (): { m: Match; t: Town } => {
@@ -251,9 +251,9 @@ describe('computers at sea', () => {
     expect(isShut(t)).toBe(false);
   });
   it('buy gifts, build docks and shut the ports of others', () => {
-    // One match may end before its merchants have bought anything, so a few are played, until all of it has been seen.
+    // Gifts are bought out of ruins, and only Seven Ruins is sure to have some.
     const wanted = ['gift-bought', 'gift-landed', 'ships', 'blockade'], seen = new Set<string>();
-    for (let seed = 3; seed < 7 && wanted.some(x => !seen.has(x)); seed++) for (let m = duel(seed), i = 0; i < 12_000 && !m.world.outcome; i++) for (const e of m.tick()!) seen.add(e.type === 'mustered' ? m.world.companies.find(c => c.id === e.companyId)?.kind ?? '' : e.type);
+    for (const map of ['seven-ruins', 'two-rivers'] as const) for (let m = duel(map), i = 0; i < 12_000 && !m.world.outcome; i++) for (const e of m.tick()!) seen.add(e.type === 'mustered' ? m.world.companies.find(c => c.id === e.companyId)?.kind ?? '' : e.type);
     for (const what of wanted) expect(seen, what).toContain(what);
   }, 60_000);
 });
