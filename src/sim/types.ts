@@ -9,6 +9,7 @@
 import type { RngState } from './core/rng.ts';
 import type { IdeaKind } from './data/ideas.ts';
 import type { LandmarkKind } from './data/landmarks.ts';
+import type { PactReason } from './data/pacts.ts';
 
 export type PlayerId = number;
 export type EntityId = number;
@@ -196,6 +197,8 @@ export interface Town {
   ringed?: number;
   /** The ring has held: nothing gets in until it has been broken for a while. Ask isCutOff, which knows about buried wells. */
   cutOff?: boolean;
+  /** Enemy warships lie before its docks, or have just left: `by` is whose. The port is shut from BLOCKADE_TICKS on (systems/sea.ts). */
+  blockade?: { by: PlayerId; ticks: number };
   /** Scholars at work below, one entry for each buried building they read. */
   studies: Study[];
   /** The bell has rung: everyone is behind the walls and nobody works. */
@@ -246,7 +249,8 @@ export interface Road {
 export interface Cart {
   id: EntityId;
   owner: PlayerId;
-  cargo: 'goods' | 'bread' | 'gift' | 'home';
+  /** 'trade' is on its way to the capital of someone its owner has a pact with. */
+  cargo: 'goods' | 'bread' | 'gift' | 'home' | 'trade';
   load: Goods;
   /** The buried building in a 'gift' cart. */
   gift?: BuriedBuilding;
@@ -334,20 +338,33 @@ export interface Tunnel {
   mouthX: number; mouthZ: number;
   /** The buried building it is heading for. */
   layer: number; slot: number;
+  /** 0 to 1 along the way between the mouth and the room. A counter-tunnel runs along the same way from the room, so the two meet when their shares add up to 1. */
   progress: number;
   counter: boolean;
-  /** Defenders that have spotted it. */
+  /** The town has heard it, and its alarm has rung. */
   spotted: boolean;
 }
 
 // ---------------------------------------------------------------- diplomacy and ending
 
-export interface Pact { a: PlayerId; b: PlayerId; kind: 'trade' | 'sight' | 'ally'; since: number; brokenBy: PlayerId | null }
-/** Waiting for an answer until the tick `until`. */
-export interface Offer { from: PlayerId; to: PlayerId; kind: Pact['kind']; until: number }
+/**
+ * Two players have at most one pact in force, and each kind includes the ones before
+ * it: trade, then sight, then ally. Any of them is peace. Ask pactOf and atPeace
+ * (geometry.ts). A pact that was broken early stays on the list for good, with
+ * `brokenBy` set, because these two never trade again.
+ */
+export interface Pact {
+  a: PlayerId; b: PlayerId; kind: 'trade' | 'sight' | 'ally'; since: number; brokenBy: PlayerId | null;
+  /** Someone has given notice. It holds until the tick `at`. */
+  ending?: { by: PlayerId; at: number; early: boolean; why: Why | null };
+}
+/** Why a computer offers, refuses or ends a pact, in words a player can read (data/pacts.ts). People give no reason. */
+export interface Why { reason: PactReason; /** The nation it is about, when it is about somebody else. */ third: PlayerId | null }
+/** Waiting for an answer until the tick `until`. Once `refused`, it only stops the same question from being asked again before then. */
+export interface Offer { from: PlayerId; to: PlayerId; kind: Pact['kind']; until: number; why: Why | null; refused?: boolean }
 export type Victory = 'conquest' | 'deep-roots' | 'long-view' | 'last-standing';
 /** A team is about to win this way, and has been since this tick. Everyone is told. */
-export interface Clock { how: Exclude<Victory, 'last-standing'>; team: number; since: number }
+export interface Clock { how: Exclude<Victory, 'last-standing'>; team: number; since: number; /** Deep roots: the capital whose gifts have to stay whole. */ townId?: EntityId }
 /** `team` is null when nobody is left standing. */
 export interface Outcome { how: Victory; team: number | null; tick: number }
 
@@ -367,6 +384,8 @@ export interface MatchConfig {
   maxAge: Age;
   /** Everyone starts with scouts, and there are finds on the land. */
   scouts?: boolean;
+  /** Each people plays in its own way (data/peoples.ts): rafts, harbours and so on. Left out, all four play alike, as in the first match and the lessons. */
+  peoples?: boolean;
   players: { name: string; people: PeopleKind; team: number; controller: 'human' | 'computer'; difficulty: 'easy' | 'fair' | 'hard'; setup?: Setup }[];
   /** Old mounds on the map: the campaign's ruins. */
   ruins?: { name: string; x: number; z: number; layers: Layer[] }[];
@@ -396,7 +415,7 @@ export interface World {
   pathQueue: EntityId[];
   pacts: Pact[];
   offers: Offer[];
-  /** Every victory that is close, at most one for each way and team. Ask clocksOf how long is left (systems/victory.ts). */
+  /** Every victory that is close, at most one for each way and team, and for each capital in Deep roots. Ask clocksOf how long is left (systems/victory.ts). */
   clocks: Clock[];
   outcome: Outcome | null;
 }
