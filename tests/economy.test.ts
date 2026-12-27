@@ -9,6 +9,8 @@ import { conquestClock } from '../src/sim/systems/victory.ts';
 import type { Company, GiftKind, Good, Town } from '../src/sim/types.ts';
 import { Bench } from './helpers.ts';
 
+/** Ticks a nation must hold every rival's seat. */
+const CLOCK = BALANCE.victory.conquestSeconds * 10;
 const staff = (t: Town, good: Good): number => t.worksites.reduce((n, s) => n + (s.good === good ? s.workers : 0), 0);
 const bury = (t: Town, ...kinds: GiftKind[]): void => { t.layers.push({ age: 0, buried: kinds.map(kind => ({ kind, broken: false, studied: false })) }); };
 const put = (c: Company, x: number, z: number): Company => Object.assign(c, { x, z, order: { type: 'hold' } });
@@ -128,17 +130,17 @@ test('a town with a buried well keeps growing on an empty store', () => {
   expect(b.town.people).toBeGreaterThan(17);
 });
 
-test('holding a rival’s first capital for three minutes wins, and winning it back stops the clock', () => {
+test('holding a rival’s first capital for two minutes wins, and winning it back stops the clock', () => {
   const b = new Bench(), seat = b.world.towns[1]; b.world.players[1].goods.grain = 1e5;
   const heir = addTown(b.world, 1, 60, 60, false, 10);
   expect(conquestClock(b.world)).toBeNull();
   const take = (by: number): void => { seat.owner = by; seat.capital = false; heir.capital = true; seat.resistsUntil = b.world.tick + BALANCE.town.resists * 10; };
-  take(0); b.run(1700);
+  take(0); b.run(CLOCK - 100);
   expect(b.world.outcome).toBeNull();
   expect(conquestClock(b.world)).toMatchObject({ team: 0 });
   take(1); b.run(20); expect(conquestClock(b.world)).toBeNull();
   b.run(200); expect(b.world.outcome).toBeNull();
-  take(0); b.run(1830);
+  take(0); b.run(CLOCK + 30);
   expect(b.world.outcome).toMatchObject({ how: 'conquest', team: 0 });
 });
 
@@ -164,7 +166,7 @@ test('a rival who resigns starts the clock rather than ending the match', () => 
   addTown(b.world, 1, 60, 60, false, 5); b.world.towns[1].owner = 0;
   b.run(2500); b.run(1, { type: 'resign', player: 2 }); b.run(60);
   expect(b.world.outcome).toBeNull();
-  expect(conquestClock(b.world)!.ticksLeft).toBeGreaterThan(1700);
+  expect(conquestClock(b.world)!.ticksLeft).toBeGreaterThan(CLOCK - 100);
 });
 
 test('farmers feed a captured town that still resists', () => {

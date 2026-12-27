@@ -89,7 +89,7 @@ function refit(m: Mind): void {
   if (worn.length && m.say({ type: 'send-home', companyIds: ids(worn) })) m.army = m.army.filter(c => !worn.includes(c));
 }
 
-/** Three minutes to win a lost seat back come before everything else. */
+/** Two minutes to win a lost seat back come before everything else. */
 function winSeatBack(m: Mind): boolean {
   const { world } = m, clock = conquestClock(world), seat = seatOf(world, m.player);
   if (!m.level.returns || !clock || clock.team === world.players[m.player].team || !seat || allied(world, seat.owner, m.player)) return false;
