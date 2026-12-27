@@ -165,6 +165,12 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **S9. The Long view must be held for two minutes** once 60% of the map is in sight, because the design announces every ending and gives rivals time to act. That is as long as conquest. Deep roots keeps its eight minutes.
 - **S10. The three-age match stays as it is.** The foundations were checked to play four whole matches between computers bit for bit as before. It remains the quick match when all seven ages are in.
 
+## The later ages, as drawn
+
+- **V1. A few houses of the age before still stand in each later town,** as in the pictures of the captured Engine Age town and the Signal Age coast. A town that has lived through an age should show it above ground too.
+- **V2. Walls get lower from the Flight Age.** The pictures of the last two ages show none, but the rules keep walls to the end. They are drawn as a low bulwark, then as a barrier with a fence, so that breaches can still be read and the city shows over them.
+- **V3. Halls are drawn far taller than they count,** up to 48 metres for the Broadcast Tower. What a town sees still comes from the rules. The name of a town hangs higher to keep the hall in view.
+- **V4. Rows of windows and floors of glass are drawn by the shader or as single sheets,** so a city of towers costs no more triangles than a Road Age town.
 ## Below ground
 
 - **T1. What a town on wagons carries cannot be dug for.** A Tamsi town has no mound, so miners find nothing under it and guns have nothing to crack. Its gifts are lost or taken on the road instead. This goes by the town and not by its owner: a mounded town the Tamsi capture can be dug under, and so can anything else that stands on its layers, the steps of the Keth included. Tamsi miners dig under other towns like anyone's.

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { alongLine } from '../../sim/geometry.ts';
 import { roadLoad } from '../../sim/systems/roads.ts';
 import { canSee, sightAt } from '../../sim/view.ts';
+import { afloat } from '../../sim/water.ts';
 import { drawnVersion, groundAt, rising } from '../ground.ts';
 import { landMaterial } from '../materials.ts';
 import { cart } from '../models/figures.ts';
@@ -26,7 +27,7 @@ export class RoadLayer implements Layer {
 
   update(view: View): void {
     const { world, me } = view;
-    const roads = world.roads.filter(r => world.players[r.owner].team === world.players[me].team || sightAt(world, me, r.line[0], r.line[1]) > 0);
+    const roads = world.roads.filter(r => r.way !== 'sea' && (world.players[r.owner].team === world.players[me].team || sightAt(world, me, r.line[0], r.line[1]) > 0));
     const load = roads.map(r => (r.owner !== me ? 0 : roadLoad(world, r) >= 0.95 ? 2 : view.selected.has(r.id) || view.selected.has(r.a) ? 1 : 0));
     const key = `${world.map.version}.${drawnVersion(world.map)}|${rising(world.map)}|` + roads.map((r, i) => `${r.id}:${r.lanes}:${load[i]}`).join();
     if (key !== this.key) {
@@ -45,7 +46,7 @@ export class RoadLayer implements Layer {
 
     this.carts.begin();
     for (const c of world.carts) {
-      if (!canSee(world, me, c)) continue;
+      if (!canSee(world, me, c) || afloat(world, c)) continue;
       alongLine(c.line, c.at + view.blend * 0.6, p); alongLine(c.line, c.at + 2, ahead);
       const lanes = world.roads.find(r => r.id === c.roadId)?.lanes ?? 1, turn = Math.atan2(ahead.x - p.x, ahead.z - p.z) || 0;
       const side = (c.id % lanes - (lanes - 1) / 2) * 2.4, x = p.x + Math.cos(turn) * side, z = p.z - Math.sin(turn) * side;

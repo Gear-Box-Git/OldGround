@@ -101,3 +101,6 @@ const TABLE = Object.fromEntries(UNIT_KINDS.map(kind => {
 export const unitAt = (kind: UnitKind, age: Age): UnitData => TABLE[kind][age];
 /** What a company is now, by the gear it carries. */
 export const unitOf = (c: Pick<Company, 'kind' | 'gear'>): UnitData => TABLE[c.kind][c.gear];
+/** Goes about on the ground, so it can stand in a field, a square or somebody's way. Ships and aircraft cannot. */
+export const walks = (c: Pick<Company, 'kind'>): boolean => UNITS[c.kind].moves === 'land';
+export const flies = (c: Pick<Company, 'kind'>): boolean => UNITS[c.kind].moves === 'air';
