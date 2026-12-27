@@ -19,11 +19,12 @@ import { runArmy } from './army.ts';
 import { runLater } from './later.ts';
 import { runRivals } from './rivals.ts';
 import { runScouts } from './scouts.ts';
+import { runTrek } from './trek.ts';
 import { runTunnels } from './tunnels.ts';
 import { runSea } from './sea.ts';
 
 /** What a computer sees to each time it thinks, in this order. An area adds a file of its own and a line here. The first to give a company an order keeps it: see `Mind`. */
-const PARTS: readonly ((m: Mind) => void)[] = [runTunnels, runLearning, runSea, runNation, runLater, runRivals, runLand, runArmy, runScouts];
+const PARTS: readonly ((m: Mind) => void)[] = [runTunnels, runLearning, runSea, runNation, runLater, runRivals, runLand, runTrek, runArmy, runScouts];
 
 export interface Bot {
   readonly player: PlayerId;
@@ -32,7 +33,7 @@ export interface Bot {
 }
 
 /** Everything that a search for a way depends on. Ways found before are good for as long as this stays the same. */
-const lieOfTheLand = (w: World): string => [w.map.version, ...w.towns.map(t => `${t.id} ${t.owner} ${t.free} ${t.age} ${t.turning ? 1 : 0} ${t.walls.map(h => (h > 0 ? 1 : 0)).join('')}`), ...w.roads.map(r => `r${r.id}${r.way}`)].join();
+const lieOfTheLand = (w: World): string => [w.map.version, ...w.towns.map(t => `${t.id} ${t.owner}${t.wagons ? ` ${Math.round(t.x)} ${Math.round(t.z)}` : ''} ${t.free} ${t.age} ${t.turning ? 1 : 0} ${t.walls.map(h => (h > 0 ? 1 : 0)).join('')}`), ...w.roads.map(r => `r${r.id}${r.way}`)].join();
 
 export function createBot(player: PlayerId, difficulty: Difficulty): Bot {
   const level = LEVELS[difficulty], pause = Math.round(level.every * TICKS_PER_SECOND), spots: Mind['spots'] = new Map();

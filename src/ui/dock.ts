@@ -17,12 +17,13 @@ import { capital, count, el, number, setClass, setText, tip } from './dom.ts';
 import { keyOf, keys, type Action } from './keys.ts';
 import { landmarkAbout } from './landmarks.ts';
 import { isPlacement, offersFor, type Offer, type Picked } from './offers.ts';
+import { groundText, trekText } from './trek.ts';
 import { dockText, merchantText, seaRoadText } from './sea.ts';
 import type { Game, Panel } from './panel.ts';
 
 const isGift = (kind: string): kind is GiftKind => (GIFT_KINDS as readonly string[]).includes(kind);
 /** "One buried layer, three gifts". */
-const under = (t: Town): string => { const l = t.layers.length, g = giftCount(t); return `${capital(count(l))} buried layer${l === 1 ? '' : 's'}, ${count(g)} gift${g === 1 ? '' : 's'}`; };
+const under = (t: Town): string => { const l = t.layers.length, g = giftCount(t); if (t.wagons) return l ? `${capital(count(g))} gift${g === 1 ? '' : 's'} on its wagons` : 'No gifts on its wagons yet'; return `${capital(count(l))} buried layer${l === 1 ? '' : 's'}, ${count(g)} gift${g === 1 ? '' : 's'}`; };
 export const BURIALS = 3;
 
 /** How far a town is on its way to the next age, one part for each thing it needs. */
@@ -30,7 +31,7 @@ export function turningParts(game: Game, t: Town): { name: string; have: number;
   const next = AGES[turningNeeds(game.world, t).to], goods = game.world.players[t.owner].goods;
   return [...GOODS.filter(g => next.cost[g]).map(g => ({ name: capital(g), have: goods[g], need: next.cost[g]! })),
     { name: 'People at home', have: t.people, need: next.people },
-    { name: 'Buildings to bury', have: t.plots.filter(p => p && p.progress >= 1 && isGift(p.kind)).length, need: BURIALS }];
+    { name: t.wagons ? 'Buildings to load' : 'Buildings to bury', have: t.plots.filter(p => p && p.progress >= 1 && isGift(p.kind)).length, need: BURIALS }];
 }
 
 export class DockPanel implements Panel {
@@ -51,12 +52,12 @@ export class DockPanel implements Panel {
     const { world, me, selected } = game;
     const companies = world.companies.filter(c => selected.has(c.id) && c.owner === me);
     const town = world.towns.find(t => selected.has(t.id)), mine = town?.owner === me, road = world.roads.find(r => selected.has(r.id) && r.owner === me), landmark = world.landmarks.find(l => selected.has(l.id));
-    if (!mine || town.turning || town.free || town.captor !== null) { game.menu = 'none'; }
+    if (!mine || town.turning || town.free || town.trek || town.captor !== null) { game.menu = 'none'; }
     // The Turning has the bottom of the screen to itself.
     setClass(this.root, 'hidden', game.burying !== null);
     if (game.burying) return;
     const on: Picked = companies.length ? { type: 'army', companies } : town && mine && !town.free && town.captor === null ? { type: 'town', town } : town ? { type: 'their-town', town } : road ? { type: 'road', road } : landmark ? { type: 'landmark', landmark } : { type: 'nation' };
-    const key = [companies.map(c => `${c.id}:${c.gear}`).join(), town?.id, town?.owner, town?.captor, town?.capital, town?.age, road?.id, game.menu, game.standing, game.cutTown, !!town?.turning, town?.priority, world.roads.filter(r => r.a === town?.id).length,
+    const key = [companies.map(c => `${c.id}:${c.gear}`).join(), town?.id, town?.owner, town?.captor, town?.capital, town?.age, road?.id, game.menu, game.standing, game.cutTown, !!town?.turning, !!town?.trek, town?.priority, world.roads.filter(r => r.a === town?.id).length,
       typeof game.placing === 'object' && game.placing && 'body' in game.placing ? game.placing.name : JSON.stringify(game.placing), landmark?.id, this.offers(game, on).map(o => o.id + o.label).join(), companies.length ? world.carts.some(c => c.owner === me) : 0, companies.some(c => c.queue.length), town && world.tick < town.resistsUntil, town?.free, town?.plots.map(p => p?.kind).join(), Object.values(keys()).join()].join('|');
     if (key !== this.key) { this.key = key; this.rebuild(game, companies, town, mine, road, on); }
     for (const f of this.live) f();
@@ -154,7 +155,7 @@ export class DockPanel implements Panel {
   private placing(game: Game): void {
     const p = game.placing!;
     if (p === 'town') this.live.push(() => this.say('Choose where the new town will stand', `${game.siteProblem ?? (game.siteWaits ? `This is a good place. ${game.siteWaits}. Click to plan the town` : 'This is a good place. Click to found the town')}. Right-click to stop`));
-    else if ('body' in p) this.live.push(() => this.say(p.ask, `${game.siteProblem ?? (game.siteWaits ? `This is a good place. ${game.siteWaits}. Click to plan it` : p.ready)}. Right-click to stop`));
+    else if ('body' in p) this.live.push(() => this.say(p.ask, `${game.siteProblem ?? (game.siteWaits ? `This is a good place. ${game.siteWaits}. Click to plan it` : typeof p.ready === 'string' ? p.ready : p.ready())}. Right-click to stop`));
     else this.live.push(() => this.say(`Choose a plot for the ${BUILDINGS[p.build].name.toLowerCase()}`, 'Click a glowing plot, or press Enter for the nearest one. Hold Shift to plan several. Right-click to stop'));
   }
 
@@ -179,7 +180,8 @@ export class DockPanel implements Panel {
     const parts = new Map<string, HTMLElement>();
     this.live.push(() => {
       setClass(this.needs, 'hidden', true);
-      const held = world.tick < t.resistsUntil ? Math.ceil((t.resistsUntil - world.tick) / 10) : 0, trade = merchantText(world, t), people = `${peopleOf(world, t)} of ${homesIn(t)} people${trade ? `. ${trade}` : ''}`;
+      const held = world.tick < t.resistsUntil ? Math.ceil((t.resistsUntil - world.tick) / 10) : 0, extra = [merchantText(world, t), groundText(world, t)].filter(Boolean), people = [`${peopleOf(world, t)} of ${homesIn(t)} people`, ...extra].join('. '), trek = trekText(t);
+      if (trek) { this.say(trek.title, trek.text); this.progress(trek.part); return; }
       if (t.turning) { this.say(`${t.name} turns to the ${AGES[t.turning.to].name}`, `The gates stand open for ${Math.ceil(t.turning.ticksLeft / 10)} seconds`); this.progress(turned(t)); return; }
       if (held) { this.say(t.name, `Its people resist you for ${held} more seconds. No work, no building and no soldiers until then`); this.progress(1 - held / BALANCE.town.resists); return; }
       if (!t.capital) {
@@ -187,7 +189,7 @@ export class DockPanel implements Panel {
         this.say(`${t.name}, ${AGES[t.age].name}`, live.length ? `${people}. ${number(wait)} goods wait for a cart. ${live.length > 1 ? 'Its roads carry' : 'The road carries'} ${number(live.reduce((n, r) => n + roadCapacity(world, r), 0))} a minute${load >= 0.95 ? (live.length > 1 ? ' and are full' : ' and is full') : ''}` : `${people}. No road to the capital, so nothing arrives`);
         this.progress(load); return;
       }
-      if (t.age >= world.config.maxAge) { this.say(`${t.name}, ${AGES[t.age].name}`, `${people}. ${capital(count(giftCount(t)))} gifts below. Take every rival capital to win`); this.progress(1); return; }
+      if (t.age >= world.config.maxAge) { this.say(`${t.name}, ${AGES[t.age].name}`, `${people}. ${capital(count(giftCount(t)))} gifts ${t.wagons ? 'on the wagons' : 'below'}. Take every rival capital to win`); this.progress(1); return; }
       const need = turningNeeds(world, t), all = turningParts(game, t);
       this.say(AGES[need.to].name, need.reason ? `${people}. The next age needs:` : `${people}. Everything is ready. Choose Turn`);
       setClass(this.needs, 'hidden', need.reason === null);
@@ -199,11 +201,11 @@ export class DockPanel implements Panel {
       }
       this.progress(all.reduce((n, p) => n + Math.min(1, p.have / p.need), 0) / all.length);
     });
-    if (t.turning || world.tick < t.resistsUntil) return;
+    if (t.turning || t.trek || world.tick < t.resistsUntil) return;
     for (const a of ['build', 'muster', 'turn', 'lane'] as const) this.act(game, a);
     if (t.capital) this.act(game, 'found');
     const home = world.towns.find(o => o.owner === t.owner && o.capital);
-    if (home && !t.capital && !world.roads.some(r => r.a === t.id && r.way !== 'sea')) this.lay(game, 'Build a road', 'Joins this town to the capital, so that its goods arrive', { type: 'build-road', fromId: t.id, toId: home.id });
+    if (home && !home.trek && !t.capital && !world.roads.some(r => r.a === t.id && r.way !== 'sea')) this.lay(game, 'Build a road', 'Joins this town to the capital, so that its goods arrive', { type: 'build-road', fromId: t.id, toId: home.id });
 
     // With the ground open, the cards are about what lies in it.
     if (game.menu === 'none' && game.cutTown !== t.id) for (const [p, name, about] of [['food', 'Food first', 'More people farm'], ['building', 'Building first', 'More people cut timber and dig clay'], ['war', 'War first', 'More people dig metal']] as [Priority, string, string][]) {
@@ -212,7 +214,7 @@ export class DockPanel implements Panel {
     }
     if (game.menu === 'build') for (const [kind, b] of Object.entries(BUILDINGS) as [BuildingKind, (typeof BUILDINGS)[BuildingKind]][]) {
       if (b.soon || b.age > t.age + 1 || b.age > world.config.maxAge) continue;
-      const gift = isGift(kind) ? ` Buried: ${GIFTS[kind].gives.toLowerCase()}` : '';
+      const gift = isGift(kind) ? ` ${t.wagons ? 'On a wagon' : 'Buried'}: ${GIFTS[kind].gives.toLowerCase()}` : '';
       this.work(game, `${b.name}, ${price(buildCost(world, t.owner, kind))}`, `${b.does}.${kind === 'dock' ? dockText(world, t) : gift}`, () => ({ type: 'build', townId: t.id, plot: sparePlot(world, t), kind }),
         () => { game.placing = { build: kind, townId: t.id }; game.renderer.look(t.x, t.z); }, ['build', kind], () => noPlot(game, t));
     }

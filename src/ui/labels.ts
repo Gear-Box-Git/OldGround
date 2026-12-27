@@ -23,6 +23,7 @@ import { kindName } from './actions.ts';
 import { landmarkLabel } from './landmarks.ts';
 import { workName } from './plans.ts';
 import { seaTags } from './sea.ts';
+import { trekTag, trekTags } from './trek.ts';
 import { roomTag } from './tunnels.ts';
 
 const SIDES = ['South', 'South-east', 'East', 'North-east', 'North', 'North-west', 'West', 'South-west'];
@@ -45,7 +46,9 @@ export class LabelPanel implements Panel {
     } else {
       for (const t of knownTowns(world, me)) {
         const rival = !ally(t.owner), y = groundAt(world.map, t.x, t.z) + [8, 13, 13, 28, 18, 34, 40][t.age], seen = canSee(world, me, t);
-        if (t.turning && seen) pin(`t${t.id}`, `${t.name}, new ${AGES[t.turning.to].hall}, ${Math.round(turned(t) * 100)}%`, t.x, y, t.z, rival ? 'red' : 'dark');
+        const trek = seen ? trekTag(world, me, t) : null;
+        if (trek) pin(`t${t.id}`, trek.text, t.x, groundAt(world.map, t.x, t.z) + 9, t.z, trek.bad ? 'red' : 'dark');
+        else if (t.turning && seen) pin(`t${t.id}`, `${t.name}, new ${AGES[t.turning.to].hall}, ${Math.round(turned(t) * 100)}%`, t.x, y, t.z, rival ? 'red' : 'dark');
         else if (t.storm && seen) pin(`t${t.id}`, `${t.name} is falling, ${Math.round((t.storm.ticks / STORM_TICKS) * 100)}%`, t.x, y, t.z, rival ? 'dark' : 'red');
         else if (isCutOff(t) && seen) pin(`t${t.id}`, `${t.name}, cut off and starving`, t.x, y, t.z, rival ? 'dark' : 'red');
         else pin(`t${t.id}`, t.name + (rival || t.owner !== me && !t.free ? `, ${rival ? calm(t.owner) ? `${world.players[t.owner].name}, at peace` : t.capital ? 'rival capital' : 'rival town' : `${world.players[t.owner].name}, ally`}` : t.free ? ', free town' : t.capital ? ', capital' : ''), t.x, y, t.z, rival && !calm(t.owner) ? 'red' : '');
@@ -53,7 +56,7 @@ export class LabelPanel implements Panel {
         if (seen) t.walls.map((h, i) => ({ h, i })).filter(({ h }) => h > 0 && h <= AGES[t.age].wall * 0.97).sort((a, b) => a.h - b.h).slice(0, 2).forEach(({ h, i }) => {
           const full = AGES[t.age].wall;
           const a = sectionAngle(i), x = t.x + Math.sin(a) * WALL_RADIUS, z = t.z + Math.cos(a) * WALL_RADIUS;
-          pin(`w${t.id}.${i}`, `${SIDES[i]} wall, ${Math.ceil((h / full) * 100)}%`, x, groundAt(world.map, x, z) + 7, z, rival ? 'dark' : 'red');
+          pin(`w${t.id}.${i}`, `${SIDES[i]} ${t.wagons ? 'wagons' : 'wall'}, ${Math.ceil((h / full) * 100)}%`, x, groundAt(world.map, x, z) + 7, z, rival ? 'dark' : 'red');
         });
       }
       for (const r of world.roads) if (r.owner === me) {
@@ -64,7 +67,7 @@ export class LabelPanel implements Panel {
         else if (roadLoad(world, r) >= 0.95) pin(`r${r.id}`, `${WAYS[r.way].name} full`, x, y, z, 'red');
         else if (game.selected.has(r.id)) pin(`r${r.id}`, r.way === 'sea' ? 'Sea road' : `${r.way === 'rail' ? 'Railway' : 'Road'} clear`, x, y, z);
       }
-      seaTags(game, pin);
+      seaTags(game, pin); trekTags(game, pin);
       for (const d of world.depots) if (canSee(world, me, d)) pin(`d${d.id}`, d.progress < 1 ? `Camp, ${Math.round(d.progress * 100)}%` : d.owner === me ? `Your camp, ${Math.floor(d.grain)} grain` : 'Enemy camp', d.x, groundAt(world.map, d.x, d.z) + 6, d.z, ally(d.owner) ? '' : 'red');
 
       // Everybody follows a landmark while it rises. One that stands is named when you come close.

@@ -36,10 +36,10 @@ export const study: Offers = (game, on) => {
   // While a choice waits its cards come first, and the rooms are one click away.
   if (cut && (reading || !choice)) for (const { b, layer, slot } of rooms) {
     const [one, two] = nextFork(world, me, b.kind)!;
-    out.push({ id: `study-${layer}-${slot}`, card: true, label: `Read ${old(b)}`, about: `${capital(count(STUDY.scholars))} people go down for ${time(studyTicks(world, me))}. ${IDEAS[one].name} or ${IDEAS[two].name}`, more: `${IDEAS[one].name}: ${low(IDEAS[one].does)}. ${IDEAS[two].name}: ${low(IDEAS[two].does)}`, does: { type: 'study', townId: t.id, layer, slot } });
+    out.push({ id: `study-${layer}-${slot}`, card: true, label: `Read ${old(b)}`, about: `${capital(count(STUDY.scholars))} people ${t.wagons ? 'unpack it for' : 'go down for'} ${time(studyTicks(world, me))}. ${IDEAS[one].name} or ${IDEAS[two].name}`, more: `${IDEAS[one].name}: ${low(IDEAS[one].does)}. ${IDEAS[two].name}: ${low(IDEAS[two].does)}`, does: { type: 'study', townId: t.id, layer, slot } });
   }
   if (cut && choice && (reading || rooms.length)) out.push({ id: 'study-more', label: reading ? 'Back to the ideas' : 'Read another', about: reading ? 'An idea still waits for you' : 'Sends more people down before you choose', does: () => { game.menu = reading ? 'none' : 'read'; } });
-  else if (rooms.length || t.studies.length) out.push({ id: 'study', label: cut ? 'Close the ground' : 'Study', about: cut ? 'Covers the mound again' : `Sends ${count(STUDY.scholars)} people down to a buried building. They come back with two ideas, and you keep one`, does: () => { if (cut) { game.cutTown = null; game.menu = 'none'; } else open(game, t.id); } });
+  else if (rooms.length || t.studies.length) out.push({ id: 'study', label: cut ? (t.wagons ? 'Leave the wagons' : 'Close the ground') : 'Study', about: cut ? (t.wagons ? 'Goes back to the town' : 'Covers the mound again') : `Sends ${count(STUDY.scholars)} people ${t.wagons ? 'to a gift on its wagon' : 'down to a buried building'}. They come back with two ideas, and you keep one`, does: () => { if (cut) { game.cutTown = null; game.menu = 'none'; } else open(game, t.id); } });
   return out;
 };
 

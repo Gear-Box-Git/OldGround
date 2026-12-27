@@ -17,6 +17,7 @@ import { nearestTown } from '../town.ts';
 import { canBreakGround, findTunnel } from '../tunnel.ts';
 import { Ground, type Company, type EntityId, type March, type Order, type Town, type World } from '../types.ts';
 import { outOfRange } from './air.ts';
+import { knowsTown } from '../view.ts';
 import { bodyAt, isFord, isShip, nearestWater, portFor, quaysOf, sails, watersOf } from '../water.ts';
 import { gunReach } from './siege.ts';
 import { isHungry } from './supply.ts';
@@ -53,7 +54,8 @@ function aim(world: World, c: Company): { x: number; z: number } | null {
   }
   if (o.type === 'move') return o;
   // A town that has come over to us since is no longer a target.
-  if (o.type === 'attack') { const t = findCompany(world, o.targetId) ?? findTown(world, o.targetId); return t && !atPeace(world, t.owner, c.owner) ? t : null; }
+  // Nor is one whose wagons have gone out of sight.
+  if (o.type === 'attack') { const foe = findCompany(world, o.targetId), t = foe ?? findTown(world, o.targetId); return t && !atPeace(world, t.owner, c.owner) && (foe || !(t as Town).wagons || knowsTown(world, c.owner, t as Town)) ? t : null; }
   if (o.type === 'guard') return findCompany(world, o.targetId) ?? findTown(world, o.targetId) ?? world.carts.find(k => k.id === o.targetId) ?? null;
   if (o.type === 'dig' || o.type === 'counter-dig') return digsAt(world, o) ?? null;
   return null;

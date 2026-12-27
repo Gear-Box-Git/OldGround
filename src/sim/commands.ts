@@ -4,7 +4,7 @@
  */
 import type { IdeaKind } from './data/ideas.ts';
 import type { LandmarkKind } from './data/landmarks.ts';
-import type { Age, BuildingKind, Clock, EntityId, Good, PlayerId, Priority, Rare, Why, Work, World } from './types.ts';
+import type { Age, BuildingKind, GiftKind, Clock, EntityId, Good, PlayerId, Priority, Rare, Why, Work, World } from './types.ts';
 import type { SimContext } from './systems/system.ts';
 
 export type CommandBody =
@@ -24,6 +24,8 @@ export type CommandBody =
   | { type: 'ring-bell'; townId: EntityId }
   /** Tamsi: the whole town packs up and moves. */
   | { type: 'move-town'; townId: EntityId; x: number; z: number }
+  /** Keth: cuts one more step under the town, so that it stands higher. */
+  | { type: 'raise-town'; townId: EntityId }
   | { type: 'repair-walls'; townId: EntityId }
   // land and roads
   | { type: 'build-depot'; x: number; z: number }
@@ -139,8 +141,14 @@ export type SimEvent =
   | { type: 'blockade'; townId: EntityId; by: PlayerId; shut: boolean }
   /** Warships have sunk a building on a raft. */
   | { type: 'raft-lost'; townId: EntityId; plot: number; kind: BuildingKind; by: PlayerId; x: number; z: number }
-  | { type: 'town-moving'; townId: EntityId }
-  | { type: 'town-settled'; townId: EntityId }
+  /** Wagons begin to pack at (x, z). `knew` are the players who knew that the town stood there. */
+  | { type: 'town-moving'; townId: EntityId; x: number; z: number; knew: PlayerId[] }
+  | { type: 'town-raised'; townId: EntityId }
+  | { type: 'town-settled'; /** Roads that could not be laid again. */ lost: number; townId: EntityId }
+  /** A gift was taken off the wagons of a town. It goes to the robber's capital by cart. */
+  | { type: 'wagon-robbed'; townId: EntityId; by: PlayerId; kind: GiftKind; x: number; z: number }
+  /** A robbed gift has a new home: `by` had it robbed, or took it off the robbers' cart. */
+  | { type: 'gift-homed'; townId: EntityId; by: PlayerId; kind: GiftKind }
   | { type: 'bell'; townId: EntityId; ringing: boolean }
   /** A company has taken up the weapons of a later age. */
   | { type: 'refitted'; companyId: EntityId; gear: Age }

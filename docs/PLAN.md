@@ -42,7 +42,7 @@ K, L and M of the first plan are now the ten areas below. The [foundations](ARCH
 
 - **Below ground:** nobody can steal a gift. They can be read, and miners and heavy guns can break them.
 - **On the land:** done. Ruins, lookouts and rare goods.
-- **Peoples:** the Oru and the Veyle have their own way to play, the Keth and the Tamsi not yet.
+- **Peoples:** all four have their own way to play: Oru and Veyle by the sea, Keth up a mountainside, and Tamsi in wagons that move.
 - **Ages:** done. Four to seven have their own units, buildings, rules and looks.
 - **Water:** done. Docks, trade ships, war boats and blockades.
 - **Rivals:** done. Pacts and three ways to win.
@@ -57,7 +57,7 @@ K, L and M of the first plan are now the ten areas below. The [foundations](ARCH
 | 2.5 | The sea, Oru and Veyle | `data/{ways,peoples}.ts`, the sea in `roads.ts`, `sim/systems/sea.ts`, paths over water in `path.ts` and `movement.ts`, `mapgen/homes.ts` for Oru and Veyle, `render/layers/sea.ts`, boat and dock models, town styles for both peoples, `ui/sea.ts`, `ai/sea.ts`. The stat `ship-load` is read already | now | [#47](https://github.com/Gear-Box-Git/OldGround/issues/47) |
 | 2.6 | Later armies and the rules of ages four to seven | `sim/systems/{combat,siege,refit,air}.ts`, `data/{units,ages,buildings}.ts`, rails in `roads.ts`, `ui/{refit,air}.ts`, `ai/later.ts`. The stats `air-range` and `fuel` are yours. Aircraft, factories and airfields lose their `soon` | now | [#48](https://github.com/Gear-Box-Git/OldGround/issues/48) |
 | 2.7 | How the later ages look and sound | `render/models` except landmarks and the towns of one people, `render/layers/{armies,towns,effects,work}.ts`, `audio` | now | [#14](https://github.com/Gear-Box-Git/OldGround/issues/14) |
-| 2.8 | Keth and Tamsi | `sim/systems/trek.ts`, the steps and wagons in `geometry.ts` and `towns.ts`, `mapgen/homes.ts` for Keth and Tamsi, town styles and the cutaway for both, `ui/trek.ts`, `ai/trek.ts` | after 2.1 has settled what a layer without a mound means | [#49](https://github.com/Gear-Box-Git/OldGround/issues/49) |
+| 2.8 | Keth and Tamsi | `sim/systems/trek.ts`, the steps and wagons in `geometry.ts` and `towns.ts`, `mapgen/homes.ts` for Keth and Tamsi, town styles and the cutaway for both, `ui/trek.ts`, `ai/trek.ts` | done | [#49](https://github.com/Gear-Box-Git/OldGround/issues/49) |
 | 2.9 | Setting up a match, interface and lessons | `ui` except files other areas own, `app/{input,main}.ts`, `index.html`, `tools/{ui,learn}.ts` | after 2.1 to 2.6 are on main | [#50](https://github.com/Gear-Box-Git/OldGround/issues/50) |
 | 2.10 | Computer opponents, balance and playtests | `ai` (the files of the other areas become yours when they are done), all numbers in `data`, `tools/{balance,match,matches}.ts` | after 2.1 to 2.6, and again at the end | [#51](https://github.com/Gear-Box-Git/OldGround/issues/51) |
 

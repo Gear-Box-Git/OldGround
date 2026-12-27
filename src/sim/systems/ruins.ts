@@ -5,7 +5,7 @@ import { dist } from '../core/dmath.ts';
 import { boost } from '../effects.ts';
 import { allied, cellOf, findTown, moundFoot, stepsOf, TICKS_PER_SECOND, TOWN_SPACING } from '../geometry.ts';
 import { findPath } from '../path.ts';
-import { addRoad, addTown } from '../spawn.ts';
+import { addTown, joinRoad } from '../spawn.ts';
 import type { Goods, PlayerId, Ruin, World } from '../types.ts';
 import { every, lacks, pay, priced, type SimContext, type System } from './system.ts';
 import { owned } from './towns.ts';
@@ -50,7 +50,7 @@ export const ruins: System = {
         if (r.was !== c.player) for (const l of r.layers) for (const b of l.buried) b.studied = false;
         world.ruins = world.ruins.filter(o => o !== r);
         const town = addTown(world, c.player, r.x, r.z, false, BALANCE.town.settlers, undefined, r), capital = world.towns.find(t => t.owner === c.player && t.capital)!;
-        addRoad(world, ctx, town, capital);
+        joinRoad(world, ctx, town, capital);
         ctx.events.push({ type: 'ruin-settled', ruinId: r.id, townId: town.id }, { type: 'terrain-changed', x: town.x, z: town.z, radius: moundFoot(stepsOf(town)) + 12 });
       },
     },

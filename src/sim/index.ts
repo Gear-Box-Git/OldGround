@@ -15,7 +15,7 @@ import { heightAt, shapeMound, stepsOf } from './geometry.ts';
 import { validateCommand } from './validate.ts';
 import { RARES, type MapState, type MatchConfig, type Ruin, type World } from './types.ts';
 
-export const WORLD_VERSION = 4;
+export const WORLD_VERSION = 5;
 
 /** The land of a match before anyone lives there: what `createWorld` starts from, and what the setup shows. */
 export function landFor(config: MatchConfig, takeId: () => number): { map: MapState; ruins: Ruin[] } {
@@ -52,6 +52,7 @@ export function createWorld(config: MatchConfig): World {
   world.players.forEach((p, i) => {
     const s = world.map.starts[i], setup = config.players[i].setup, c = setup?.capital;
     const town = addTown(world, p.id, s.x, s.z, true, c?.people ?? BALANCE.start.people);
+    if (town.wagons) town.seat = p.id;
     if (c?.name) town.name = c.name;
     if (c?.layers) { town.layers = structuredClone(c.layers); shapeMound(world.map, town.x, town.z, town.baseHeight, stepsOf(town)); }
     if (c?.age) { town.age = c.age; town.walls = fullWalls(c.age); }

@@ -6,7 +6,7 @@ import { BALANCE } from '../data/balance.ts';
 import { LATER } from '../data/later.ts';
 import { flies, unitOf, walks } from '../data/units.ts';
 import { boost } from '../effects.ts';
-import { allied, atPeace, capitalOf, findCompany, findTown, moundFoot, seconds, stepsOf, TICKS_PER_SECOND, TOWN_RADIUS, WALL_RADIUS, WALL_SECTIONS } from '../geometry.ts';
+import { allied, atPeace, capitalOf, findCompany, findTown, moundFoot, moundHeight, shapeMound, seconds, stepsOf, TICKS_PER_SECOND, TOWN_RADIUS, WALL_RADIUS, WALL_SECTIONS } from '../geometry.ts';
 import { gatesOpen, nearestTown } from '../town.ts';
 import { canSee } from '../view.ts';
 import type { Company, Goods, Town, World } from '../types.ts';
@@ -252,7 +252,7 @@ function capture(world: World, ctx: SimContext, t: Town, by: number): void {
   const from = t.owner;
   ctx.events.push({ type: 'town-captured', townId: t.id, from, by });
   world.roads = world.roads.filter(r => r.a !== t.id && r.b !== t.id);
-  t.owner = by; t.was = from; t.turning = null; t.waiting = noGoods(); t.storm = null; t.studies = []; t.repairs = 0; t.free = false; t.sheltering = false; t.trek = undefined;
+  t.owner = by; t.was = from; t.turning = null; t.waiting = noGoods(); t.storm = null; t.studies = []; t.repairs = 0; t.free = false; t.sheltering = false;
   t.resistsUntil = world.tick + resists(world, by);
   for (const c of world.companies) if (c.order.type === 'attack' && c.order.targetId === t.id) { c.order = { type: 'hold' }; c.path = []; }
   if (t.capital) {
@@ -298,8 +298,14 @@ function decide(world: World, ctx: SimContext, t: Town, choice: 'keep' | 'strip'
       if (into) into.buried.push({ kind: b.kind, broken: false, studied: b.studied });
       else for (const g of ['grain', 'timber', 'clay', 'metal'] as const) world.players[by].goods[g] += C.giftWorth;
     }
-    ruinId = newId(world);
-    world.ruins.push({ id: ruinId, name: t.name, was: t.was ?? null, x: t.x, z: t.z, baseHeight: t.baseHeight, layers: t.layers, until: world.tick + resists(world, by) });
+    // Wagons leave no mound behind. What was in the others burns with them.
+    if (!t.wagons) {
+      ruinId = newId(world);
+      // The steps of a Keth town are bare earth now, like the ground they were cut into.
+      const baseHeight = t.baseHeight + moundHeight(t.steps ?? 0);
+      if (t.steps) shapeMound(world.map, t.x, t.z, baseHeight, t.layers.length);
+      world.ruins.push({ id: ruinId, name: t.name, was: t.was ?? null, x: t.x, z: t.z, baseHeight, layers: t.layers, until: world.tick + resists(world, by) });
+    }
     world.towns = world.towns.filter(o => o !== t);
     // Half its people come along. The rest are gone.
     const refuge = nearestTown(world, by, t.x, t.z);

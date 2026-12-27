@@ -74,7 +74,7 @@ export function deed(game: Game, action: Action, later = false): Deed | null {
   switch (action) {
     case 'build': return town && !town.turning ? { label: 'Build', about: `Raise a building. ${town.plots.filter(p => p === null).length} of ${town.plots.length} plots are free`, why: null, run() { const open = game.menu === 'build' && game.selected.has(town.id); pickTown(town); game.menu = open ? 'none' : 'build'; } } : null;
     case 'muster': return town && !town.turning ? { label: 'Call up', about: 'Take people from the fields and make them soldiers', why: null, run() { const open = game.menu === 'muster' && game.selected.has(town.id); pickTown(town); game.menu = open ? 'none' : 'muster'; } } : null;
-    case 'turn': return town && !town.turning && town.age < world.config.maxAge ? { label: 'Turn', about: turningNeeds(world, town).reason ?? 'Choose three buildings to bury, and rise to the next age', why: null, run() { if (game.burying) stopTurning(game); else { pickTown(town); startTurning(game, town); } } } : null;
+    case 'turn': return town && !town.turning && town.age < world.config.maxAge ? { label: 'Turn', about: turningNeeds(world, town).reason ?? `Choose three buildings to ${town.wagons ? 'load onto wagons' : 'bury'}, and rise to the next age`, why: null, run() { if (game.burying) stopTurning(game); else { pickTown(town); startTurning(game, town); } } } : null;
     case 'found': {
       const home = myCapital(game); if (!home) return null;
       const f = foundCost(world, me), short = GOODS.filter(g => world.players[me].goods[g] < (f[g] ?? 0)), many = BALANCE.town.settlers + 6;

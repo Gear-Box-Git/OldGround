@@ -13,6 +13,8 @@ import { FORMS, unitAt, unitOf, UNITS } from '../src/sim/data/units.ts';
 import { isSoon } from '../src/sim/data/soon.ts';
 import { boost } from '../src/sim/effects.ts';
 import { moundFoot, plotPosition, stepsOf } from '../src/sim/geometry.ts';
+import { handlerFor } from '../src/sim/systems/index.ts';
+import { COMMANDS } from '../src/sim/validate.ts';
 import { musterCost } from '../src/sim/systems/combat.ts';
 import { buildCost, foundCost } from '../src/sim/systems/towns.ts';
 import { UNIT_KINDS, type Age } from '../src/sim/types.ts';
@@ -105,11 +107,8 @@ test('at forty companies a planned one holds nothing up', () => {
   expect(b.town.plots[3]?.kind).toBe('house');
 });
 
-test('what has no rules yet cannot be ordered, and says so', () => {
-  const b = new Bench(3, { maxAge: 6 }).rich().build('workshop');
-  b.town.age = 6; b.town.people = 100;
-  const no = (c: Parameters<Bench['run']>[1]): void => { expect(b.run(1, c)).toContainEqual(expect.objectContaining({ type: 'rejected' })); };
-  no({ type: 'move-town', player: 0, townId: b.town.id, x: 100, z: 100 });
+test('every command has rules, now that all four peoples have theirs', () => {
+  expect(COMMANDS.filter(type => !handlerFor(type))).toEqual([]);
 });
 
 test('a town on wagons raises no mound, and rafts lie off the shore', () => {

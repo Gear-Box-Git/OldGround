@@ -41,14 +41,15 @@ describe('choosing what to bury', () => {
 
 describe('match setup', () => {
   it('mends a saved choice', () => { expect(readChoice({ map: 'moon', rivals: 9, difficulty: 'hard' })).toEqual({ ...FIRST_CHOICE, difficulty: 'hard' }); expect(readChoice({ length: 'whole' }).length).toBe('whole'); expect(readChoice(null)).toEqual(FIRST_CHOICE); });
-  it('makes a match that runs on every map with every number of rivals', () => {
-    for (const map of ['two-rivers', 'broken-ridge'] as const) for (const rivals of [1, 2, 3]) for (const people of ['alike', 'oru', 'veyle'] as const) for (const length of ['short', 'whole'] as const) {
+  // Two halves, so that neither takes a slow machine too long.
+  it.each([['alike', 'oru', 'veyle'], ['keth', 'tamsi']] as const)('makes a match that runs on every map with every number of rivals, for %s and %s', (...folk) => {
+    for (const map of ['two-rivers', 'broken-ridge'] as const) for (const rivals of [1, 2, 3]) for (const people of folk) for (const length of ['short', 'whole'] as const) {
       const m = new Match(configFor({ map, rivals, difficulty: 'fair', people, length }, 5));
       expect(m.world.config.maxAge).toBe(length === 'whole' ? 6 : 2);
       for (let i = 0; i < 60; i++) m.tick();
       expect(m.world.towns.length).toBe(rivals + 1);
     }
-  });
+  }, 20_000);
 });
 
 describe('the story of a match', () => {

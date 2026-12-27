@@ -38,6 +38,7 @@ const FIELDS: { [T in CommandType]: Record<Exclude<keyof Extract<Command, { type
   'capture-choice': { townId: id, choice: one('keep', 'strip', 'free') },
   'ring-bell': { townId: id },
   'move-town': { townId: id, x: spot, z: spot },
+  'raise-town': { townId: id },
   'repair-walls': { townId: id },
   'add-lane': { roadId: id },
   'build-road': { fromId: id, toId: id },
@@ -68,6 +69,9 @@ const FIELDS: { [T in CommandType]: Record<Exclude<keyof Extract<Command, { type
   'set-controller': { controller: one('human', 'computer') },
   resign: {},
 };
+
+/** Every command there is. */
+export const COMMANDS = Object.keys(FIELDS) as CommandType[];
 
 export function validateCommand(raw: unknown): Command | null {
   if (typeof raw !== 'object' || raw === null) return null;
