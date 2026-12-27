@@ -234,12 +234,13 @@ export class DockPanel implements Panel {
     const ids = new Set(companies.map(c => c.id)), now = () => game.world.companies.filter(c => ids.has(c.id));
     this.live.push(() => {
       const c = now(); if (!c.length) return;
+      if (c.every(x => x.scouts)) { this.say(c[0].name, game.world.map.finds?.length ? 'Right-click a smoke to send them there. Hold Shift to line up more than one. They live off the land, but take no town' : 'Every smoke has gone out. Send them home, and they join the workers'); return; }
       const nerve = Math.min(...c.map(x => x.nerve)), s = Math.floor(Math.min(...c.map(x => x.bread))), least = c.length > 1 ? ' at least' : '';
       const then = Math.max(...c.map(x => x.queue.length));
       const same = c.every(x => shapeOf(x) === shapeOf(c[0]));
       this.say(c.length === 1 ? c[0].name : `${c.length} companies selected`, `${same ? SHAPES[shapeOf(c[0])].name : 'Mixed formation'}. Nerve is ${nerve > 70 ? 'high' : nerve > 35 ? 'shaken' : 'breaking'}. Bread for ${s >= 60 ? `${Math.floor(s / 60)} min ` : ''}${s % 60} s${least}${then ? `. ${capital(count(then))} more order${then === 1 ? '' : 's'} after this one` : ''}`);
     });
-    for (const k of UNIT_KINDS) if (companies.some(c => c.kind === k)) this.count(() => now().filter(c => c.kind === k).reduce((n, c) => n + c.men, 0), UNITS[k].name, `${UNITS[k].does} Click to pick only these`, () => game.select(now().filter(c => c.kind === k).map(c => c.id)));
+    for (const k of UNIT_KINDS) if (companies.some(c => c.kind === k)) this.count(() => now().filter(c => c.kind === k).reduce((n, c) => n + c.men, 0), companies.every(c => c.scouts) ? 'Scouts' : UNITS[k].name, `${companies.every(c => c.scouts) ? 'They look round, claim what lies under a smoke, and harm no one but other soldiers.' : UNITS[k].does} Click to pick only these`, () => game.select(now().filter(c => c.kind === k).map(c => c.id)));
     for (const a of ['charge', 'guard'] as const) this.act(game, a);
     let camp: HTMLElement | null = null;
     if (game.why({ type: 'build-depot', x: companies[0].x, z: companies[0].z }) !== NOT_YET) {

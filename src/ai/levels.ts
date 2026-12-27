@@ -34,6 +34,8 @@ export interface Level {
   /** Minute of the match before which it never marches on a town, and the share of its army that stays behind when it does. */
   warFrom: number;
   staysHome: number;
+  /** Metres from home within which its scouts look for finds. */
+  roams: number;
   /** Comes back for a capital it has lost while the conquest clock runs. */
   returns: boolean;
   /** Mends walls, and sends soldiers to the fields when people are short. */
@@ -41,7 +43,7 @@ export interface Level {
 }
 
 export const LEVELS: Record<Difficulty, Level> = {
-  easy: { sally: 45, every: 8, armed: 0.3, odds: 0.8, flee: 0.2, least: 1.8, saves: false, raiders: 0, camps: false, counters: false, flanks: false, grows: 1, towns: 2, companies: 2, houses: 1, lingers: 22, warFrom: 18, staysHome: 0.34, returns: false, tidy: false },
-  fair: { sally: 95, every: 3, armed: 0.8, odds: 1, flee: 0.5, least: 5.5, saves: true, raiders: 1, camps: false, counters: false, flanks: false, grows: 2, towns: 4, companies: 40, houses: 8, lingers: 0, warFrom: 0, staysHome: 0, returns: true, tidy: true },
-  hard: { sally: 95, every: 2, armed: 0.8, odds: 1.1, flee: 0.6, least: 5.5, saves: true, raiders: 2, camps: true, counters: true, flanks: true, grows: 3, towns: 4, companies: 40, houses: 8, lingers: 0, warFrom: 0, staysHome: 0, returns: true, tidy: true },
+  easy: { sally: 45, every: 8, armed: 0.3, odds: 0.8, flee: 0.2, least: 1.8, saves: false, raiders: 0, camps: false, counters: false, flanks: false, grows: 1, towns: 2, companies: 2, houses: 1, lingers: 22, warFrom: 18, staysHome: 0.34, roams: 170, returns: false, tidy: false },
+  fair: { sally: 95, every: 3, armed: 0.8, odds: 1, flee: 0.5, least: 5.5, saves: true, raiders: 1, camps: false, counters: false, flanks: false, grows: 2, towns: 4, companies: 40, houses: 8, lingers: 0, warFrom: 0, staysHome: 0, roams: 330, returns: true, tidy: true },
+  hard: { sally: 95, every: 2, armed: 0.8, odds: 1.1, flee: 0.6, least: 5.5, saves: true, raiders: 2, camps: true, counters: true, flanks: true, grows: 3, towns: 4, companies: 40, houses: 8, lingers: 0, warFrom: 0, staysHome: 0, roams: 600, returns: true, tidy: true },
 };

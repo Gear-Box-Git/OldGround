@@ -2,7 +2,7 @@
  * Everything a player can do. People, computer opponents, replays and the
  * network all go through these commands, and nothing else changes the world.
  */
-import type { Age, BuildingKind, EntityId, PlayerId, Priority, Work, World } from './types.ts';
+import type { Age, BuildingKind, EntityId, Good, PlayerId, Priority, Work, World } from './types.ts';
 import type { SimContext } from './systems/system.ts';
 
 export type CommandBody =
@@ -104,5 +104,7 @@ export type SimEvent =
   | { type: 'pact-offered'; from: PlayerId; to: PlayerId; kind: 'trade' | 'sight' | 'ally' }
   /** A ringed town has just been cut off: nothing gets in, and its people begin to starve. */
   | { type: 'cut-off'; townId: EntityId }
+  /** Someone has claimed a find. */
+  | { type: 'found'; findId: EntityId; by: PlayerId; kind: 'family' | Good; amount: number; x: number; z: number }
   | { type: 'storming'; townId: EntityId; by: PlayerId }
   | { type: 'match-over'; team: number | null };

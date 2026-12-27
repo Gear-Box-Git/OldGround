@@ -136,7 +136,7 @@ const NUMBERS = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Sevent
 
 export function addCompany(world: World, ctx: SimContext, town: Town, kind: UnitKind, standing: boolean, rank: number): Company {
   const u = UNITS[kind];
-  const n = world.companies.filter(c => c.owner === town.owner && c.kind === kind).length;
+  const n = world.companies.filter(c => c.owner === town.owner && !c.scouts && c.kind === kind).length;
   const slot = world.companies.filter(c => c.homeId === town.id).length;
   // Form up outside the south gate, or as near to it as there is ground that leads somewhere.
   let a = ((slot % 8) - 3.5) * 0.3, r = moundFoot(town.layers.length) + 4;
@@ -153,4 +153,10 @@ export function addCompany(world: World, ctx: SimContext, town: Town, kind: Unit
   };
   world.companies.push(company);
   return company;
+}
+
+/** The handful that every nation starts with. They are nobody's farmers yet, so they need no homes until they come back. */
+export function addScouts(world: World, ctx: SimContext, town: Town): Company {
+  const { men, frontage } = BALANCE.scouts;
+  return Object.assign(addCompany(world, ctx, town, 'spears', true, 0), { name: `${town.name} Scouts`, scouts: true, men, maxMen: men, frontage });
 }

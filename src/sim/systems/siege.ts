@@ -37,7 +37,7 @@ const FOOT = TOWN_RADIUS + 5, WAIT = TOWN_RADIUS + 13;
 export const repairCost = (t: Town): Partial<Goods> => ({ clay: Math.ceil((missing(t) - t.repairs) / S.perClay) });
 const missing = (t: Town): number => t.walls.reduce((n, h) => n + AGES[t.age].wall - h, 0);
 const enemyNear = (world: World, t: Town): boolean =>
-  world.companies.some(c => c.state !== 'broken' && c.state !== 'mustering' && dist(c.x, c.z, t.x, t.z) < S.enemyNear && !allied(world, c.owner, t.owner));
+  world.companies.some(c => !c.scouts && c.state !== 'broken' && c.state !== 'mustering' && dist(c.x, c.z, t.x, t.z) < S.enemyNear && !allied(world, c.owner, t.owner));
 
 export const siege: System = {
   name: 'siege',
@@ -105,7 +105,7 @@ export const siege: System = {
 
 /** Sent against a town, or against a company that hides behind its walls. */
 function besieges(world: World, c: Company, t: Town): boolean {
-  if (c.order.type !== 'attack') return false;
+  if (c.order.type !== 'attack' || c.scouts) return false;
   if (c.order.targetId === t.id) return true;
   const e = findCompany(world, c.order.targetId);
   return e !== undefined && dist(e.x, e.z, t.x, t.z) < TOWN_RADIUS && allied(world, e.owner, t.owner);

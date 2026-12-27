@@ -11,6 +11,14 @@ export const BALANCE = {
   raidReach: 22,
   /** Grain one person eats in a minute. */
   eats: 2,
+  scouts: { men: 8, frontage: 4 },
+  finds: {
+    /** Metres from a find at which a company claims it, and at which a town takes it in. Seconds it takes. */
+    reach: 12, town: 42, seconds: 5,
+    /** Two of these pairs lie near each start, between these distances. The rest lie in the middle, where everyone wants them. */
+    near: [92, 150], nearby: [['family', 4], ['timber', 50], ['clay', 40]],
+    middle: [['family', 8], ['metal', 50], ['clay', 70]],
+  },
   siege: {
     /** A town is ringed when enemies this near have this many times the soldiers of its friends there. Metres. */
     reach: 145, odds: 1.2,

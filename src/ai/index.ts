@@ -13,6 +13,7 @@ import { LEVELS, type Difficulty } from './levels.ts';
 import { look, type Mind } from './mind.ts';
 import { runNation } from './nation.ts';
 import { runArmy } from './army.ts';
+import { runScouts } from './scouts.ts';
 
 export interface Bot {
   readonly player: PlayerId;
@@ -39,6 +40,7 @@ export function createBot(player: PlayerId, difficulty: Difficulty): Bot {
       };
       runNation(mind);
       runArmy(mind);
+      runScouts(mind);
       return out;
     },
   };
