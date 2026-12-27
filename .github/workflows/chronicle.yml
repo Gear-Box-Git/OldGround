@@ -1,0 +1,59 @@
+# Whole Chronicles between computers, shared out over several machines. It says how the campaign is balanced, and fails when a story breaks.
+# Run it by hand from the Actions page, or put [chronicle] or [chronicle 24*8] in the message of a commit on a branch of its own: 24 stories on 8 machines.
+name: Chronicle
+on:
+  workflow_dispatch:
+    inputs:
+      stories: { description: "How many stories", default: "24" }
+      machines: { description: "On how many machines", default: "8" }
+      more: { description: "More for tools/chronicle.ts, such as --difficulty hard", default: "" }
+  push: { branches-ignore: [main] }
+permissions: { contents: read }
+jobs:
+  plan:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[chronicle')
+    runs-on: ubuntu-latest
+    outputs: { stories: "${{ steps.plan.outputs.stories }}", parts: "${{ steps.plan.outputs.parts }}", all: "${{ steps.plan.outputs.all }}" }
+    steps:
+      - id: plan
+        env: { STORIES: "${{ inputs.stories }}", MACHINES: "${{ inputs.machines }}", MESSAGE: "${{ github.event.head_commit.message }}" }
+        run: |
+          node -e '
+            const asked = /\[chronicle (\d+)\*(\d+)\]/.exec(process.env.MESSAGE) || [], all = Number(asked[2] || process.env.MACHINES || 8);
+            require("fs").appendFileSync(process.env.GITHUB_OUTPUT, `stories=${Number(asked[1] || process.env.STORIES || 24)}\nall=${all}\nparts=${JSON.stringify(Array.from({ length: all }, (_, i) => i + 1))}\n`);'
+  play:
+    needs: plan
+    strategy: { fail-fast: false, max-parallel: 12, matrix: { part: "${{ fromJSON(needs.plan.outputs.parts) }}" } }
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - env: { STORIES: "${{ needs.plan.outputs.stories }}", PART: "${{ matrix.part }}/${{ needs.plan.outputs.all }}", MORE: "${{ inputs.more }}" }
+        run: npm run chronicle -- "$STORIES" --part "$PART" --tell --json "part-${{ matrix.part }}.json" $MORE
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "stories.${{ matrix.part }}", path: "part-*.json", retention-days: 14 }
+  add-up:
+    needs: [plan, play]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@v7
+        with: { pattern: "stories.*", merge-multiple: true, path: parts }
+      - run: |
+          set -o pipefail
+          npm run -s chronicle -- --read parts --json all.json | tee all.txt && ok=0 || ok=1
+          { echo '```'; cat all.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          split -l 25 -d all.txt lines-
+          for f in lines-*; do echo "::notice title=Chronicles $f::$(sed 's/%/%25/g' "$f" | awk '{ printf "%s%%0A", $0 }')"; done
+          exit $ok
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: sum-chronicles, path: "all.*", retention-days: 30 }

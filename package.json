@@ -25,6 +25,7 @@
     "together": "tsx tools/together.ts",
     "matches": "tsx tools/matches.ts",
     "night": "tsx tools/night.ts",
+    "chronicle": "tsx tools/chronicle.ts",
     "maps": "tsx tools/maps.ts",
     "try": "tsx tools/try.ts",
     "below": "tsx tools/below.ts",
