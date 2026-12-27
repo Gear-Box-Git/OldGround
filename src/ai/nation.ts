@@ -132,13 +132,22 @@ function turn(m: Mind, t: Town, buy: (w: Want | null, keep?: boolean) => boolean
   }
   // What the plan needs is still going up.
   if (t.plots.some(p => p && isGift(p.kind) && p.progress < 1 && plan.includes(p.kind))) return;
-  if (powerOf(near(m.foes, t, 170)) > 0.3) return;
+  if (powerOf(near(m.foes, t, 170)) > safeWith(m, t)) return;
   const bury = t.plots.map((b, i) => ({ b, i })).filter(p => p.b && p.b.progress >= 1 && isGift(p.b.kind)).sort((x, y) => rank(plan, x.b!.kind) - rank(plan, y.b!.kind)).map(p => p.i);
   const chosen: number[] = [], left = [...plan];
   for (const i of bury) { const k = left.indexOf(t.plots[i]!.kind as GiftKind); if (k >= 0) { left.splice(k, 1); chosen.push(i); } }
   for (const i of bury) if (chosen.length < 3 && !chosen.includes(i)) chosen.push(i);
   const { reason } = turningNeeds(world, t), body: CommandBody = { type: 'turn', townId: t.id, bury: chosen.slice(0, 3) };
   if (!reason || short < 8) buy({ cost: a.cost, body });
+}
+/**
+ * How strong an enemy may be near a town that begins its Turning. A raider or two always hang about in a war, and whoever
+ * waits for all of them to leave never gets out of the Bronze Age. So those at home count: soldiers, and everyone who would
+ * have to be beaten in the square. Once the wall is down anyway, open gates cost nothing, and the Turning puts up a new one.
+ */
+function safeWith(m: Mind, t: Town): number {
+  const guard = powerOf(near(m.army, t, 110)), crowd = t.people / 40;
+  return Math.max(0.3, (guard + crowd) * (t.walls.some(h => h <= 0) ? 1.2 : 0.7));
 }
 const rank = (plan: GiftKind[], k: BuildingKind): number => { const i = plan.indexOf(k as GiftKind); return i < 0 ? 9 : i; };
 

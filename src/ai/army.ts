@@ -153,9 +153,11 @@ function defend(m: Mind, main: Company[]): Set<number> {
 /**
  * Minute before which a nation leaves a rival's towns alone, and another for the seat.
  * In a match of seven ages nobody stakes everything on one siege while the first
- * towns are still growing: raids come first, then towns, then capitals.
+ * towns are still growing: raids come first, then towns, then capitals. With several
+ * rivals the wars have to begin sooner, or the last of them would never be over.
  */
-const peaceUntil = (m: Mind, seat: boolean): number => Math.max(m.level.warFrom, (m.world.config.maxAge - 2) * (seat ? 10 : 6));
+const peaceUntil = (m: Mind, seat: boolean): number => Math.max(m.level.warFrom, (m.world.config.maxAge - 2) * (seat ? 10 : 6) * (severalLeft(m) ? 0.75 : 1));
+const severalLeft = (m: Mind): boolean => new Set(m.world.players.filter(p => p.alive).map(p => p.team)).size > 2;
 
 /** The town worth most for the walk: seats, old layers, weak towns, and above all open gates. */
 function chooseTarget(m: Mind, from: Spot, race: Race | null): Town | undefined {
