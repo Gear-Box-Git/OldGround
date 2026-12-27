@@ -60,10 +60,12 @@ function found(c: Chronicle, n: NationId, at: { x: number; z: number }): Chronic
   if (stage.opens > 0) { raise(town, stage.opens, lots(c, 20 + n), RULES.care); settle(town, nation.people); }
   return town;
 }
+/** One if an ally would march with the player, whose capital counts like a town of their own. */
+const withAlly = (c: Chronicle): number => Number(c.nations.some((n, i) => n.stance === 'ally' && stands(c, i)));
 /** Strangers: a first town where the march points, and from the middle of the story on some more round it. */
 function land(c: Chronicle, n: NationId, at: { x: number; z: number }): void {
-  const seat = found(c, n, at), stage = stageOf(c), mine = townsOf(c, 0).filter(t => !t.free).length;
-  for (let i = 1; i < Math.max(stage.landed, Math.min(stage.towns, mine)); i++) another(c, seat, stage, lots(c, 40 + n * 8 + i));
+  const seat = found(c, n, at), stage = stageOf(c), mine = townsOf(c, 0).filter(t => !t.free).length + withAlly(c);
+  for (let i = 1; i < Math.max(stage.landed, Math.min(stage.towns + withAlly(c), mine)); i++) another(c, seat, stage, lots(c, 40 + n * 8 + i));
 }
 /** One more town for a nation, as near to its capital as there is room, or none. */
 function another(c: Chronicle, seat: ChronicleTown, stage: Stage, rng: RngState, since = c.chapters.length + 1): ChronicleTown | null {
@@ -107,7 +109,8 @@ function active(c: Chronicle, n: NationId, march: March, most: number): Chronicl
 /** How many towns take orders. On the side with more nations only one leads all it can, and the others come with their capital alone. */
 function limit(stage: Stage, n: NationId, allies: readonly NationId[], rivals: readonly NationId[]): number {
   const more = allies.includes(n) ? rivals.length <= allies.length : rivals.indexOf(n) > allies.length;
-  return more ? 1 : stage.towns;
+  // Alone against you and an ally, a rival leads one town more.
+  return more ? 1 : stage.towns + Number(rivals.includes(n) && rivals.length <= allies.length);
 }
 
 const asSetup = ({ id: _i, nation: _n, capital: _c, since: _s, taken: _t, ...t }: ChronicleTown, free: boolean): TownSetup => { const { free: _f, ...rest } = structuredClone(t); return free ? { ...rest, free: true } : rest; };
@@ -303,7 +306,7 @@ function apart(c: Chronicle, towns: ChronicleTown[], ruins: readonly { x: number
 
 /** The years until the next match: every town comes into the new age, rivals grow, and houses fill again. */
 function quietYears(c: Chronicle, next: Stage, rng: RngState, tell: (weight: number, text: string) => void): void {
-  const { map } = landOf(c.land), mine = townsOf(c, 0).filter(t => !t.free).length, wanted = Math.min(next.towns, Math.max(1, mine));
+  const { map } = landOf(c.land), mine = townsOf(c, 0).filter(t => !t.free).length, wanted = Math.min(next.towns, Math.max(1, mine)) + withAlly(c);
   const theirs = Math.max(0, ...c.nations.map((n, i) => (n.stance === 'rival' ? townsOf(c, i).filter(t => !t.free).length : 0)));
   c.nations.forEach((n, i) => {
     const seat = seatOf(c, i);
