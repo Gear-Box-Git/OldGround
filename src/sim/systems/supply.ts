@@ -4,13 +4,17 @@ import { dist } from '../core/dmath.ts';
 import { allied, cellOf, findCompany, inside, seconds, TICKS_PER_SECOND } from '../geometry.ts';
 import { canStand, findPath } from '../path.ts';
 import { nearestTown } from '../town.ts';
-import type { Company, Depot, World } from '../types.ts';
+import { isCutOff } from './economy.ts';
+import type { Company, Depot, Town, World } from '../types.ts';
 import { every, lacks, newId, noGoods, pay, type SimContext, type System } from './system.ts';
 
 const B = BALANCE.bread, D = BALANCE.depot;
 export const atHome = (world: World, c: Company): boolean => {
   const o = world.land[cellOf(world.map, c.x, c.z)];
-  return o > 0 && allied(world, o - 1, c.owner);
+  if (o === 0 || !allied(world, o - 1, c.owner)) return false;
+  // Soldiers in a town that is cut off live on what they carry.
+  const t = nearestTown(world, o - 1, c.x, c.z);
+  return !t || !isCutOff(t) || dist(t.x, t.z, c.x, c.z) > BALANCE.siege.reach;
 };
 export const isHungry = (c: Company): boolean => c.bread < B.hungry;
 
@@ -36,6 +40,12 @@ function sendBread(world: World, ctx: SimContext, owner: number, from: { x: numb
   world.carts.push({ id: newId(world), owner, cargo: 'bread', load, roadId: null, toId: to.id, line, at: 0, health: BALANCE.roads.cartHealth, x: from.x, z: from.z });
   return true;
 }
+/** The nearest town that can send bread. Carts cannot leave one that is cut off. */
+function openTown(world: World, owner: number, x: number, z: number): Town | undefined {
+  let best: Town | undefined, bd = Infinity;
+  for (const t of world.towns) if (t.owner === owner && !isCutOff(t)) { const d = dist(t.x, t.z, x, z); if (d < bd) { bd = d; best = t; } }
+  return best;
+}
 const cartComing = (world: World, id: number): boolean => world.carts.some(k => k.cargo === 'bread' && k.toId === id);
 
 export const supply: System = {
@@ -46,6 +56,7 @@ export const supply: System = {
         if (!Number.isFinite(c.x) || !Number.isFinite(c.z) || !inside(world.map, c.x, c.z, 8) || !canStand(world, ctx, c.x, c.z)) return 'A camp needs dry, level ground';
         if (!world.companies.some(k => k.owner === c.player && k.state !== 'broken' && k.state !== 'mustering' && dist(k.x, k.z, c.x, c.z) < D.reach)) return 'A company must be there to pitch the camp';
         if (world.towns.some(t => !allied(world, t.owner, c.player) && dist(t.x, t.z, c.x, c.z) < D.clear)) return 'Too close to an enemy town';
+        if (world.towns.some(t => isCutOff(t) && allied(world, t.owner, c.player) && dist(t.x, t.z, c.x, c.z) < BALANCE.siege.reach)) return 'Nothing gets through to a town that is cut off';
         const mine = world.depots.filter(d => d.owner === c.player);
         if (mine.length >= D.max) return `You can keep ${D.max} camps at most`;
         if (mine.some(d => dist(d.x, d.z, c.x, c.z) < D.reach)) return 'There is a camp here already';
@@ -73,7 +84,7 @@ export const supply: System = {
 
       if (c.state === 'broken' || !every(world, 20, c.id) || c.bread > B.carried * 0.75 || cartComing(world, c.id)) continue;
       // Bread comes from the nearest town or camp that has some.
-      const store = world.players[c.owner].goods, town = nearestTown(world, c.owner, c.x, c.z);
+      const store = world.players[c.owner].goods, town = openTown(world, c.owner, c.x, c.z);
       const near = campFor(world, c, town ? dist(town.x, town.z, c.x, c.z) : Infinity, B.cartGrain);
       if (near) { if (sendBread(world, ctx, c.owner, near, c)) near.grain -= B.cartGrain; }
       else if (town && store.grain >= B.cartGrain && sendBread(world, ctx, c.owner, town, c)) store.grain -= B.cartGrain;
@@ -109,7 +120,7 @@ function camps(world: World, ctx: SimContext): void {
       d.progress = Math.min(1, d.progress + 1 / seconds(D.seconds));
       if (d.progress > 1 - 1e-9) { d.progress = 1; ctx.events.push({ type: 'depot-built', depotId: d.id, owner: d.owner }); }
     } else if (every(world, 20, d.id) && d.grain < D.restock && !cartComing(world, d.id)) {
-      const store = world.players[d.owner].goods, town = nearestTown(world, d.owner, d.x, d.z);
+      const store = world.players[d.owner].goods, town = openTown(world, d.owner, d.x, d.z);
       if (town && store.grain >= B.cartGrain && sendBread(world, ctx, d.owner, town, d)) store.grain -= B.cartGrain;
     }
     for (const e of world.companies) {

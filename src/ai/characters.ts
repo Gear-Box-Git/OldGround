@@ -38,7 +38,7 @@ export const characterOf = (world: World, player: PlayerId): Character =>
  */
 export function burialPlan(world: World, town: Town, who: Character): GiftKind[] {
   const like = { ...who.gifts }, mine = world.towns.filter(t => t.owner === town.owner && !t.free).length;
-  if (mine > 1) like.market *= 1.4;
+  if (mine > 1) like.market *= 1.1;
   if (!town.capital) { like.barracks *= 0.6; like.granary *= 1.3; }
   const plan: GiftKind[] = [];
   for (let i = 0; i < 3; i++) {
