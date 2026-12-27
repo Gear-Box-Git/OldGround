@@ -128,9 +128,11 @@ function turn(m: Mind, t: Town, buy: (w: Want | null, keep?: boolean) => boolean
     if (gifts < 3) return;
   }
   const a = AGES[t.age + 1], short = a.people - t.people;
-  // Soldiers who stand idle go home first when hands are missing.
-  if (short > 0 && m.level.tidy && t.capital && !m.foes.length && GOODS.every(g => world.players[m.player].goods[g] >= (a.cost[g] ?? 0) * 0.9)) {
-    const idle = m.army.filter(c => c.homeId === t.id && c.order.type === 'hold' && dist(c.x, c.z, t.x, t.z) < 120).sort((x, y) => power(x) - power(y))[0];
+  // Soldiers who stand idle go home first when hands are missing. In a long match they may wait far out, before a town that will not fall
+  // for years, and with everyone under arms the nation would never leave its age.
+  const calm = isLong(m) ? !near(m.foes, t, 170).length : !m.foes.length;
+  if (short > 0 && m.level.tidy && t.capital && calm && GOODS.every(g => world.players[m.player].goods[g] >= (a.cost[g] ?? 0) * 0.9)) {
+    const idle = m.army.filter(c => c.homeId === t.id && c.order.type === 'hold' && (isLong(m) || dist(c.x, c.z, t.x, t.z) < 120)).sort((x, y) => power(x) - power(y))[0];
     if (idle) m.say({ type: 'send-home', companyIds: [idle.id], queue: false });
   }
   // What the plan needs is still going up.
@@ -174,6 +176,8 @@ function recruit(m: Mind, towns: Town[], buy: (w: Want | null, keep?: boolean) =
 }
 /** Miners are not soldiers: see tunnels.ts. */
 const armySize = (m: Mind): number => m.world.companies.filter(c => c.owner === m.player && !c.scouts && c.kind !== 'miners' && c.state !== 'broken').length;
+/** Easy waits a long while before it goes to war. When the time is near, it calls up all it may keep, although its few people are missed. */
+const atLast = (m: Mind): boolean => m.level.warFrom > 0 && m.world.tick > (m.level.warFrom - 2) * 600;
 /** How many companies the nation can feed and still work its fields. */
 function wantedArmy(m: Mind): number {
   let people = 0;
@@ -181,7 +185,7 @@ function wantedArmy(m: Mind): number {
   // With full stores or no age left to reach, hands are worth more on a spear than in a field.
   const goods = m.world.players[m.player].goods, rich = (m.capital?.age ?? 0) >= m.world.config.maxAge || GOODS.every(g => goods[g] > 400);
   // Standing troops take nobody from the fields, so they come on top.
-  return Math.max(1, Math.min(m.level.companies, Math.floor((people * m.level.armed * m.who.armed * (rich ? 1.4 : 1)) / 17) + standingFor(m)));
+  return Math.max(atLast(m) ? m.level.companies : 1, Math.min(m.level.companies, Math.floor((people * m.level.armed * m.who.armed * (rich ? 1.4 : 1)) / 17) + standingFor(m)));
 }
 
 /** People a town keeps at home because its next Turning needs them, once the goods for it are in sight. In the short match an army leaves enough of them behind anyway. */
@@ -206,12 +210,12 @@ function muster(m: Mind, t: Town, urgent: boolean, only?: UnitKind[]): Want | nu
   if (only) kinds.push(...only);
   // One crew for each 300 of wall they may meet, so a siege is over before help comes.
   const wall = Math.max(0, ...m.marks.map(t => AGES[t.age].wall)), rams = Math.min(3, Math.max(1, Math.round(wall / 300), Math.floor(mine.length / 6)));
-  if (!only && !urgent && mine.length >= 3 && count('siege') < rams) kinds.push('siege');
+  if (!only && !urgent && mine.length >= Math.min(3, m.level.companies - 1) && count('siege') < rams) kinds.push('siege');
   if (!only) kinds.push(...(Object.keys(mix) as FieldKind[]).sort((a, b) => count(a) / mix[a] - count(b) / mix[b]));
   // Only an enemy in the streets comes before the next age. Help comes from the other towns.
   const stay = urgent && gatesOpen(t) ? 0 : forTurning(m, t);
   // Whoever is away still has a home here, so nobody new comes. Too many away, and the town would never have the people for its next Turning.
-  const spare = m.world.config.maxAge > 2 && t.capital && t.age > 0 && t.age < m.world.config.maxAge && !gatesOpen(t) ? homesIn(t) - AGES[t.age + 1].people - 4 : Infinity;
+  const spare = m.world.config.maxAge > 2 && !atLast(m) && t.capital && t.age > 0 && t.age < m.world.config.maxAge && !gatesOpen(t) ? homesIn(t) - AGES[t.age + 1].people - 4 : Infinity;
   // With full stores and no age left to reach, nobody is missed in the fields.
   const idle = isLong(m) && (m.capital?.age ?? 0) >= m.world.config.maxAge && GOODS.every(g => m.world.players[m.player].goods[g] > 400);
   const stands = t.age >= 3 && mine.filter(c => c.standing).length < standingFor(m);
@@ -221,7 +225,7 @@ function muster(m: Mind, t: Town, urgent: boolean, only?: UnitKind[]): Want | nu
   for (const kind of kinds) {
     if (plenty(kind)) continue;
     const u = unitAt(kind, t.age);
-    if (t.age < u.age || (countBuildings(t, u.from) === 0 && !hasMounts(world, m.player, kind, t.age)) || t.people < u.men + (urgent ? 4 : kind === 'siege' || t.age === 0 || idle ? 12 : 20) || homesIn(t) < u.men + 4 || t.people - u.men < stay || (!stands && peopleOf(world, t) - t.people + u.men > spare)) continue;
+    if (t.age < u.age || (countBuildings(t, u.from) === 0 && !hasMounts(world, m.player, kind, t.age)) || t.people < u.men + (urgent || atLast(m) ? 4 : kind === 'siege' || t.age === 0 || idle ? 12 : 20) || homesIn(t) < u.men + 4 || (t.people - u.men < stay && !atLast(m)) || (!stands && peopleOf(world, t) - t.people + u.men > spare)) continue;
     return { cost: musterCost(world, m.player, kind, t.age, stands), body: { type: 'muster', townId: t.id, kind, standing: stands } };
   }
   return null;

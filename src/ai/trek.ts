@@ -29,6 +29,8 @@ export function runTrek(m: Mind): void {
   let away = mine.some(t => t.trek);
   for (const t of mine) {
     if (!t.wagons || t.trek || t.turning || t.captor !== null || world.tick < t.resistsUntil) continue;
+    // In a long match a capital on the road is a match lost: whoever meets it there takes the town and its whole past. The smaller towns still go.
+    if (t.capital && world.config.maxAge > 2) continue;
     const foes = near(m.foes, t, FLEE), danger = powerOf(foes);
     // Townsfolk throw stones and hold the square, so a town is never as weak as its army. Behind a whole ring they hold out longer,
     // and a capital has more to lose on the road than anyone, so it runs only when all is lost.

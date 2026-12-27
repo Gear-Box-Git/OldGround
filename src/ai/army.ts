@@ -183,7 +183,7 @@ function defend(m: Mind, main: Company[]): Set<number> {
  * capitals is drawn by lot, so that nobody can set a clock by it. With several
  * rivals the wars have to begin sooner, or the last of them would never be over.
  */
-const peaceUntil = (m: Mind, seat: boolean): number => Math.max(m.level.warFrom, (m.world.config.maxAge - 2) * (seat ? 9.5 + 2.5 * hash2(m.world.config.seed, m.player, 57) : 6) * (severalLeft(m) ? 0.75 : 1));
+const peaceUntil = (m: Mind, seat: boolean): number => Math.max(m.level.warFrom, (m.world.config.maxAge - 2) * (seat ? 10.5 + 2.5 * hash2(m.world.config.seed, m.player, 57) : 6) * (severalLeft(m) ? 0.75 : 1));
 
 /** The town worth most for the walk: seats, old layers, weak towns, and above all open gates. */
 function chooseTarget(m: Mind, from: Spot, race: Race | null): Town | undefined {
@@ -278,7 +278,7 @@ function advance(m: Mind, main: Company[], target: Town, race: Race | null): voi
   // Everyone who would lose by it marches at the same time, so nobody needs to be strong enough alone.
   const now = race !== null && race.clock.ticksLeft < LAST_CHANCE * TICKS_PER_SECOND, need = Math.max(level.least, garrison * level.odds) * (now ? 0.5 : 1) / (race && isLong(m) ? Math.min(3, race.hunters) : 1);
   // Nobody waits in front of a capital with open gates and next to nobody in it, once the first towns have had their time.
-  const bare = isLong(m) && seen && open && garrison < BARE && m.world.tick > peaceUntil(m, true) * 0.6 * 60 * TICKS_PER_SECOND;
+  const bare = isLong(m) && seen && open && garrison < BARE && m.world.tick > peaceUntil(m, true) * 0.75 * 60 * TICKS_PER_SECOND;
   const early = !race && !bare && m.world.tick < peaceUntil(m, seatOf(m.world, target.owner) === target || target.capital) * 60 * TICKS_PER_SECOND && !(m.world.config.maxAge > 2 && seen && target.storm);
   const front = early ? [] : main.filter(c => resting(c) && dist(c.x, c.z, camp.x, camp.z) < 60), coming = main.filter(c => goingTo(c, camp, 40)), storming = main.filter(c => attacks(c, target.id));
   const spare = main.length - (race ? 0 : Math.ceil(main.length * level.staysHome)) - front.length - coming.length - storming.length;
