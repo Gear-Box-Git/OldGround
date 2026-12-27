@@ -130,8 +130,8 @@ export function endBox(w: World, me: number, story: Story, buttons: { /** Null w
   const tallest = [...w.towns].sort((a, b) => b.layers.length - a.layers.length || Number(b.owner === me) - Number(a.owner === me)).filter(t => t.layers.length).slice(0, 4);
   const lines = el('ol', 'tale', ...story.told().map(l => { const li = el('li', '', el('em', '', clock(l.tick)), l.text); if (l.who !== null) li.style.borderColor = hex(TEAMS[l.who].cloth); return li; }));
   const rows: [string, (t: Tale['totals'][number]) => number][] = [['Most people', t => t.people], ['Most towns', t => t.towns], ['Companies called up', t => t.companies], ['Companies broken', t => t.broken], ['Carts lost', t => t.carts]];
-  const table = el('table', `totals${w.players.length > 4 ? ' many' : ''}`, el('tr', '', el('th'), ...w.players.map(p => { const th = el('th', '', p.name); th.style.color = hex(TEAMS[p.id].cloth); return th; })),
-    ...rows.map(([label, of]) => el('tr', '', el('td', '', label), ...story.tale.totals.map(t => el('td', '', number(of(t)))))));
+  const table = el('table', `totals${w.players.filter(p => !p.role).length > 4 ? ' many' : ''}`, el('tr', '', el('th'), ...w.players.filter(p => !p.role).map(p => { const th = el('th', '', p.name); th.style.color = hex(TEAMS[p.id].cloth); return th; })),
+    ...rows.map(([label, of]) => el('tr', '', el('td', '', label), ...story.tale.totals.filter((_, i) => !w.players[i].role).map(t => el('td', '', number(of(t)))))));
   const box = el('div', 'full end', el('div', 'card', el('h2', '', title), el('p', '', text),
     el('div', 'endgrid', lines, el('div', '', tallest.length ? el('div', 'columns', ...tallest.map(t => column(t, w))) : null, table)),
     el('div', 'row', buttons.again && button('Play again', () => { box.remove(); buttons.again!(); }), button(over ? 'Look at the land' : 'Watch the others', () => { box.remove(); buttons.look(); }), button(buttons.leaving ?? 'Title', () => { box.remove(); buttons.leave(); }))));

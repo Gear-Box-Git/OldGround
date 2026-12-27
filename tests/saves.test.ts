@@ -1,6 +1,8 @@
-import { expect, test } from 'vitest';
-import { AUTOSAVE_TICKS, MemoryShelf, problem, Saves, spare, type About, type Run } from '../src/app/saves.ts';
-import { reportText } from '../src/app/crash.ts';
+import { describe, expect, it, test } from 'vitest';
+import { AUTOSAVE_TICKS, MemoryChronicles, MemoryShelf, problem, Saves, spare, upToDate, type About, type Run } from '../src/app/saves.ts';
+import { loadMatch, Match, quickMatch, saveMatch } from '../src/app/match.ts';
+import { sampleChronicle } from '../src/campaign/sample.ts';
+import { reportText, sendUrl } from '../src/app/crash.ts';
 import { Governor, LEVELS } from '../src/render/quality.ts';
 import { hashWorld } from '../src/sim/index.ts';
 import { botMatch } from './helpers.ts';
@@ -69,6 +71,25 @@ test('trying an old save again and again never costs the end of the match', asyn
   expect(autos.length).toBeLessThan(8);
 });
 
+test('a match of a Chronicle waits, however many other matches are played meanwhile', async () => {
+  const { saves } = setUp(), a = botMatch(5);
+  a.world.config.chronicle = { id: 'tale', match: 3 };
+  for (let i = 0; i < 900; i++) { a.tick(); if (a.world.tick % AUTOSAVE_TICKS === 0) await saves.save(a, run('tale3'), 0, 'auto', view); }
+  delete a.world.config.chronicle;
+  for (let i = 0; i < 8; i++) await saves.save(a, run(`other${i}`), 0, 'auto', view);
+  const mine = (await saves.list()).filter(s => s.chronicle);
+  expect(mine.map(s => [s.tick, s.chronicle])).toEqual([[900, { id: 'tale', match: 3 }]]);
+  await saves.forgetChronicle('tale');
+  expect((await saves.list()).some(s => s.chronicle)).toBe(false);
+});
+
+test('a story that a later version wrote is left alone, and not shown', async () => {
+  const shelf = new MemoryChronicles(), c = sampleChronicle();
+  await shelf.put(c); await shelf.put({ ...c, id: 'later', version: c.version + 1 });
+  expect((await shelf.list()).map(s => s.id)).toEqual([c.id]);
+  expect(upToDate(c)).toEqual(c);
+});
+
 test('two windows on one match leave each other’s saves alone', async () => {
   const { saves } = setUp(), a = botMatch(5);
   await saves.save(a, run('one'), 0, 'auto', view);
@@ -133,4 +154,56 @@ test('the picture gets lighter only on a machine that stays slow', () => {
   g.set('auto'); expect(run(0.33, 20)).toBeGreaterThan(0);
   g.set('auto'); for (let i = 0; i < 900; i++) g.frame(i % 90 ? 1 / 60 : 2, 1); expect(g.level).toBe(0);
   g.set('high'); expect(run(1 / 10, 1000)).toBe(0);
+});
+
+describe('A tick worked out in pieces', () => {
+  const config = { ...quickMatch(12, { maxAge: 6, scouts: true }), peoples: true };
+  config.players = [0, 1, 2, 3].map(i => ({ ...config.players[i % 2], name: `Seat ${i}`, team: i, controller: 'computer' as const }));
+
+  it('ends as it does in one go, wherever it was broken off', () => {
+    const whole = new Match(config), parts = new Match(config);
+    let midway = 0;
+    for (let i = 0; i < 1200; i++) {
+      const seen = whole.tick()!;
+      for (let k = 0; k < i % 7; k++) parts.ahead(0);
+      if (parts.midway) { midway++; expect(parts.shown).toBe(i); }
+      expect(parts.tick()).toEqual(seen);
+      expect(parts.shown).toBe(i + 1);
+    }
+    expect(midway).toBeGreaterThan(900);
+    expect(hashWorld(parts.world)).toBe(hashWorld(whole.world));
+  }, 60_000);
+
+  it('that throws is never played on or saved', () => {
+    const m = new Match(config);
+    for (let i = 0; i < 20; i++) m.tick();
+    (m.world as { companies: unknown }).companies = null;
+    expect(() => m.tick()).toThrow();
+    expect(() => m.settle()).toThrow();
+    expect(() => saveMatch(m)).toThrow();
+    expect(() => m.ahead(1)).toThrow();
+    expect(m.world.tick).toBe(21);
+  });
+
+  it('is finished before a save is made of it', () => {
+    const a = new Match(config), b = new Match(config);
+    for (let i = 0; i < 300; i++) { a.tick(); b.tick(); }
+    while (!a.midway) a.ahead(0);
+    b.tick();
+    const again = loadMatch(saveMatch(a));
+    expect(again.world.tick).toBe(301);
+    expect(hashWorld(again.world)).toBe(hashWorld(b.world));
+    // What happened in it is still told, once.
+    expect(a.tick()).not.toBeNull();
+    expect(a.world.tick).toBe(301);
+  });
+});
+
+test('a report can be sent as it is, however long it is', () => {
+  const url = new URL(sendUrl(reportText(new Error(`Bröken & "odd" #1 ${'é😀'.repeat(9000)}`), 'playing', { seed: 7, map: 'two-rivers' }), true));
+  expect(url.href.length).toBeLessThan(8000);
+  expect(url.origin + url.pathname).toBe('https://github.com/Gear-Box-Git/OldGround/issues/new');
+  expect(url.searchParams.get('title')).toMatch(/^Old Ground .* stopped: playing$/);
+  expect(url.searchParams.get('body')).toContain('seed: 7');
+  expect(url.searchParams.get('body')).toContain('.match.gz');
 });

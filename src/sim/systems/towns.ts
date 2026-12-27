@@ -7,7 +7,7 @@ import { BUILDINGS } from '../data/buildings.ts';
 import { dist } from '../core/dmath.ts';
 import { boost } from '../effects.ts';
 import { cellOf, findTown, inside, moundFoot, seconds, shapeMound, stepsOf, TICKS_PER_SECOND, TOWN_RADIUS, TOWN_SPACING } from '../geometry.ts';
-import { findPath } from '../path.ts';
+import { hasPath } from '../path.ts';
 import { addTown, joinRoad, fullWalls } from '../spawn.ts';
 import { dockProblem } from '../water.ts';
 import { byLandmark, countBuildings, giftLevel, homesIn, peopleOf } from '../town.ts';
@@ -54,7 +54,7 @@ export function siteProblem(world: World, ctx: SimContext, player: number, x: nu
   if (short) return short;
   // A town whose goods can never arrive would be money thrown away: river islands have no ford.
   const capital = world.towns.find(t => t.owner === player && t.capital);
-  return capital && findPath(world, ctx, x, z, capital.x, capital.z, player) ? null : 'No cart could reach the capital from there';
+  return capital && hasPath(world, ctx, x, z, capital.x, capital.z, player) ? null : 'No cart could reach the capital from there';
 }
 /** What is wrong with a place, whoever's land it is, or null. `self` is a town that means to move there, and `asked` leaves out whatever that nation does not know of. */
 export function groundProblem(world: World, player: number, x: number, z: number, self?: Town, asked = false): string | null {

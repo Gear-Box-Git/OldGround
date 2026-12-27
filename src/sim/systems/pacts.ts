@@ -39,6 +39,7 @@ export const pacts: System = {
       check(world, c) {
         const them = world.players[c.to], pact = pactOf(world, c.player, c.to);
         if (!them || c.to === c.player) return 'A pact is made with someone else';
+        if (them.role) return `${them.name} has no part in this war`;
         if (!them.alive) return `${them.name} is out of this match`;
         if (them.team === world.players[c.player].team) return 'You are on the same side already';
         if (!hasMet(world, c.player, c.to)) return `Find a town of ${them.name} first`;
@@ -79,7 +80,7 @@ export const pacts: System = {
     },
   },
 
-  run(world, ctx) {
+  *run(world, ctx) {
     for (const o of [...world.offers]) if (world.tick >= o.until) {
       if (o.refused) world.offers.splice(world.offers.indexOf(o), 1); else refuse(world, ctx, o, null);
     }
@@ -88,7 +89,7 @@ export const pacts: System = {
       if (early) { p.brokenBy = by; delete p.ending; } else world.pacts.splice(world.pacts.indexOf(p), 1);
       ctx.events.push({ type: 'pact', a: p.a, b: p.b, kind: p.kind, made: false, by, early, why });
     }
-    for (const p of world.pacts) if (p.brokenBy === null && !p.ending && every(world, seconds(PACTS.every), p.since) && !tradeLost(world, p.a, p.b)) { send(world, ctx, p.a, p.b); send(world, ctx, p.b, p.a); }
+    for (const p of world.pacts) if (p.brokenBy === null && !p.ending && every(world, seconds(PACTS.every), p.since) && !tradeLost(world, p.a, p.b)) { send(world, ctx, p.a, p.b); yield; send(world, ctx, p.b, p.a); yield; }
     arrive(world, ctx);
   },
 
