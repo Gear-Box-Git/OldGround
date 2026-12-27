@@ -19,15 +19,21 @@ export interface Character {
   warFirst: boolean;
   /** Raiding companies on top of the level's. */
   raiders: number;
+  /** Trades with anyone who asks, not only against a common danger. */
+  trades: boolean;
+  /** How often it asks for pacts, from 0 to 1. */
+  talks: number;
+  /** Ends a pact with a weaker neighbour as soon as the promise has run out. */
+  faithless: boolean;
   /** Ideas it leans to when scholars come up with two. The lot can still fall the other way. */
   leans: readonly IdeaKind[];
 }
 
 export const CHARACTERS: readonly Character[] = [
-  { name: 'the Hammer', gifts: { granary: 1, barracks: 2, kiln: 0.8, market: 0.7, well: 0.7, shrine: 1.5 }, mix: { spears: 3, archers: 2, riders: 1 }, towns: 2, armed: 1.1, warFirst: true, raiders: 0, leans: ['hard-bread', 'drill', 'hard-blows', 'quartermasters', 'hot-furnace', 'siege-craft', 'steady-hearts', 'spoils'] },
-  { name: 'the Wolf', gifts: { granary: 1.2, barracks: 1.3, kiln: 0.7, market: 1.4, well: 0.7, shrine: 1 }, mix: { spears: 2, archers: 1.5, riders: 2.5 }, towns: 3, armed: 1, warFirst: true, raiders: 1, leans: ['field-kitchens', 'long-stride', 'old-soldiers', 'spoils', 'good-axles', 'far-eyes', 'light-packs', 'mercy'] },
-  { name: 'the Mason', gifts: { granary: 1.3, barracks: 0.8, kiln: 1.8, market: 1, well: 1.0, shrine: 0.8 }, mix: { spears: 2.5, archers: 2.5, riders: 1 }, towns: 3, armed: 0.9, warFirst: false, raiders: 0, leans: ['terraces', 'cellars', 'muster', 'deep-clay', 'thick-walls', 'heavy-stones', 'plumb-line', 'high-watch', 'short-rites'] },
-  { name: 'the Merchant', gifts: { granary: 1, barracks: 0.8, kiln: 0.8, market: 2, well: 1.0, shrine: 1 }, mix: { spears: 2, archers: 2, riders: 1.5 }, towns: 4, armed: 0.95, warFirst: false, raiders: 0, leans: ['thrift', 'open-door', 'deep-carts', 'toll-books', 'laid-stone', 'shared-tools', 'road-gangs', 'long-memory', 'quick-mortar'] },
+  { name: 'the Hammer', gifts: { granary: 1, barracks: 2, kiln: 0.8, market: 0.7, well: 0.7, shrine: 1.5 }, mix: { spears: 3, archers: 2, riders: 1 }, towns: 2, armed: 1.1, warFirst: true, raiders: 0, trades: false, talks: 0.4, faithless: false, leans: ['hard-bread', 'drill', 'hard-blows', 'quartermasters', 'hot-furnace', 'siege-craft', 'steady-hearts', 'spoils'] },
+  { name: 'the Wolf', gifts: { granary: 1.2, barracks: 1.3, kiln: 0.7, market: 1.4, well: 0.7, shrine: 1 }, mix: { spears: 2, archers: 1.5, riders: 2.5 }, towns: 3, armed: 1, warFirst: true, raiders: 1, trades: true, talks: 0.6, faithless: true, leans: ['field-kitchens', 'long-stride', 'old-soldiers', 'spoils', 'good-axles', 'far-eyes', 'light-packs', 'mercy'] },
+  { name: 'the Mason', gifts: { granary: 1.3, barracks: 0.8, kiln: 1.8, market: 1, well: 1.0, shrine: 0.8 }, mix: { spears: 2.5, archers: 2.5, riders: 1 }, towns: 3, armed: 0.9, warFirst: false, raiders: 0, trades: true, talks: 0.5, faithless: false, leans: ['terraces', 'cellars', 'muster', 'deep-clay', 'thick-walls', 'heavy-stones', 'plumb-line', 'high-watch', 'short-rites'] },
+  { name: 'the Merchant', gifts: { granary: 1, barracks: 0.8, kiln: 0.8, market: 2, well: 1.0, shrine: 1 }, mix: { spears: 2, archers: 2, riders: 1.5 }, towns: 4, armed: 0.95, warFirst: false, raiders: 0, trades: true, talks: 0.9, faithless: false, leans: ['thrift', 'open-door', 'deep-carts', 'toll-books', 'laid-stone', 'shared-tools', 'road-gangs', 'long-memory', 'quick-mortar'] },
 ];
 
 /** Fixed for the match, so a loaded save meets the same opponent. */

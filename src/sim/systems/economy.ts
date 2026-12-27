@@ -3,7 +3,7 @@ import { AGES } from '../data/ages.ts';
 import { BALANCE } from '../data/balance.ts';
 import { dist } from '../core/dmath.ts';
 import { boost, boosts } from '../effects.ts';
-import { allied, seconds, TICKS_PER_SECOND } from '../geometry.ts';
+import { allied, atPeace, seconds, TICKS_PER_SECOND } from '../geometry.ts';
 import { countBuildings, freeEaters, giftLevel, scholarsOf } from '../town.ts';
 import { GOODS, RARES, type Good, type Goods, type PlayerId, type Priority, type Rare, type Town, type World, type Worksite } from '../types.ts';
 import { every, type System } from './system.ts';
@@ -61,7 +61,7 @@ function mouthsFor(world: World, town: Town): number {
 export function isRaided(world: World, town: Town, s: { x: number; z: number }): boolean {
   for (const c of world.companies) {
     if (c.owner === town.owner || c.scouts || c.state === 'broken' || c.state === 'mustering') continue;
-    if (dist(c.x, c.z, s.x, s.z) < BALANCE.raidReach && !allied(world, c.owner, town.owner)) return true;
+    if (dist(c.x, c.z, s.x, s.z) < BALANCE.raidReach && !atPeace(world, c.owner, town.owner)) return true;
   }
   return false;
 }
@@ -81,7 +81,7 @@ function ring(world: World, t: Town): void {
     const d = dist(c.x, c.z, t.x, t.z);
     if (c.scouts || c.state === 'broken' || c.state === 'mustering' || d > BALANCE.siege.reach) continue;
     if (allied(world, c.owner, t.owner)) friends += c.men;
-    else if (!world.towns.some(o => o !== t && dist(o.x, o.z, c.x, c.z) < Math.min(d, BALANCE.siege.home) && allied(world, o.owner, c.owner))) enemies += c.men;
+    else if (!atPeace(world, c.owner, t.owner) && !world.towns.some(o => o !== t && dist(o.x, o.z, c.x, c.z) < Math.min(d, BALANCE.siege.home) && allied(world, o.owner, c.owner))) enemies += c.men;
   }
   const now = t.ringed ?? 0, full = seconds(BALANCE.siege.after);
   t.ringed = enemies >= BALANCE.siege.fewest && enemies > friends * BALANCE.siege.odds ? Math.min(full, now + TICKS_PER_SECOND) : Math.max(0, now - TICKS_PER_SECOND * 3);

@@ -5,17 +5,20 @@
 import { BALANCE } from '../sim/data/balance.ts';
 import { dist } from '../sim/core/dmath.ts';
 import { hash2 } from '../sim/core/rng.ts';
-import { alongLine, allied, cellOf, cellX, cellZ, findCompany, inside, lineLength, moundFoot, TICKS_PER_SECOND, stepsOf } from '../sim/geometry.ts';
+import { alongLine, allied, atPeace, cellOf, cellX, cellZ, findCompany, inside, lineLength, moundFoot, TICKS_PER_SECOND, stepsOf } from '../sim/geometry.ts';
 import { canStand, Finder, findPath } from '../sim/path.ts';
 import { atHome } from '../sim/systems/supply.ts';
 import { conquestClock, seatOf } from '../sim/systems/victory.ts';
 import { gatesOpen } from '../sim/town.ts';
 import type { Company, Town } from '../sim/types.ts';
 import { knownTowns, seesTown, sightAt, visibleCarts } from '../sim/view.ts';
+import { raceAgainst, toHold, type Race } from './rivals.ts';
 import { middleOf, near, nearest, power, powerOf, towards, type Mind, type Spot } from './mind.ts';
 
 /** Metres from an enemy town where an army draws up: too far for its soldiers to come out one by one, near enough for one rush. */
 const CAMP = 135;
+/** Seconds before a rival wins at which an army goes as it is, ready or not. */
+const LAST_CHANCE = 240;
 const ids = (list: readonly Company[]): number[] => list.map(c => c.id);
 export const resting = (c: Company): boolean => (c.order.type === 'hold' || c.order.type === 'guard') && c.state !== 'fighting';
 export const fresh = (c: Company): boolean => c.bread > BALANCE.bread.carried * 0.6 && c.nerve > 70;
@@ -32,15 +35,15 @@ export function runArmy(m: Mind): void {
   for (const id of eyes) raiders.add(id);
   const busy = defend(m, m.army.filter(c => !raiders.has(c.id)));
   const main = m.army.filter(c => !raiders.has(c.id) && !busy.has(c.id));
-  if (!main.length || holdSeat(m, main)) return;
-  const target = chooseTarget(m, middleOf(main));
+  if (!main.length || holdSeat(m, main) || holdLead(m, main)) return;
+  const race = m.level.returns ? raceAgainst(m) : null, target = chooseTarget(m, middleOf(main), race);
   if (!target) { scout(m, main); return; }
   watchField(m, main, target);
-  advance(m, main, target);
+  advance(m, main, target, race?.keys.includes(target) ? race : null);
 }
 
 /** Whether a company at rest can get there. One that is cut off waits, instead of being told the same in every thought. */
-function canGo(m: Mind, c: Company, to: Spot, group: number): boolean {
+export function canGo(m: Mind, c: Company, to: Spot, group: number): boolean {
   if (!resting(c)) return true;
   const { world, ctx, player } = m, cell = (at: Spot): number => cellOf(world.map, at.x, at.z), key = `go ${c.kind === 'riders'} ${cell(c)} ${cell(to)}`, known = m.spots.get(key);
   if (known) return known.x > 0;
@@ -94,7 +97,7 @@ function refit(m: Mind): void {
 /** Two minutes to win a lost seat back come before everything else. */
 function winSeatBack(m: Mind): boolean {
   const { world } = m, clock = conquestClock(world), seat = seatOf(world, m.player);
-  if (!m.level.returns || !clock || clock.team === world.players[m.player].team || !seat || allied(world, seat.owner, m.player)) return false;
+  if (!m.level.returns || !clock || clock.team === world.players[m.player].team || !seat || atPeace(world, seat.owner, m.player)) return false;
   const free = m.army.filter(c => c.state !== 'fighting'), close = near(free, seat, 170);
   if (clock.ticksLeft < 70 * TICKS_PER_SECOND || powerOf(close) >= Math.max(2, powerOf(near(m.foes, seat, 60)))) assault(m, free, seat);
   else {
@@ -110,6 +113,14 @@ function holdSeat(m: Mind, main: Company[]): boolean {
   if (clock?.team !== world.players[m.player].team) return false;
   const seats = world.players.filter(p => p.alive && !allied(world, p.id, m.player)).map(p => seatOf(world, p.id)).filter(t => t?.owner === m.player) as Town[];
   for (const c of main) { const seat = nearest(seats, c); if (seat && c.state !== 'fighting' && !hunting(m, c)) guard(m, [c], seat); }
+  return true;
+}
+
+/** While another clock runs for us, the army stays with the towns it stands on. */
+function holdLead(m: Mind, main: Company[]): boolean {
+  const keys = toHold(m);
+  if (!keys?.length) return false;
+  for (const c of main) { const t = nearest(keys, c)!; if (c.state !== 'fighting' && !hunting(m, c)) guard(m, [c], t); }
   return true;
 }
 
@@ -139,13 +150,13 @@ function defend(m: Mind, main: Company[]): Set<number> {
 // ---------------------------------------------------------------- abroad
 
 /** The town worth most for the walk: seats, old layers, weak towns, and above all open gates. */
-function chooseTarget(m: Mind, from: Spot): Town | undefined {
+function chooseTarget(m: Mind, from: Spot, race: Race | null): Town | undefined {
   const { world, player } = m;
   let best: Town | undefined, most = -Infinity;
-  const seats = world.players.filter(p => p.alive && !allied(world, p.id, player)).map(p => seatOf(world, p.id));
+  const seats = world.players.filter(p => p.alive && !atPeace(world, p.id, player)).map(p => seatOf(world, p.id));
   for (const t of m.marks) {
     const seen = canSeeTown(m, t);
-    let score = -dist(t.x, t.z, from.x, from.z) / 60 + (seats.includes(t) ? 4 : 0) + t.layers.length * 0.4;
+    let score = -dist(t.x, t.z, from.x, from.z) / 60 + (seats.includes(t) ? 4 : 0) + t.layers.length * 0.4 + (race?.keys.includes(t) ? 8 : 0);
     if (seen) score += (t.turning ? 2 : 0) - powerOf(near(m.foes, t, 80)) * 0.4;
     // Stay with what has begun, or the army walks to and fro.
     // Working out where the camp would be takes long, so only for towns that someone is near or on the way to.
@@ -220,15 +231,16 @@ function watchField(m: Mind, main: Company[], target: Town): void {
 }
 
 /** Gathers, marches out in a body, draws up near the enemy and storms. */
-function advance(m: Mind, main: Company[], target: Town): void {
+function advance(m: Mind, main: Company[], target: Town, race: Race | null): void {
   const { level } = m, seen = canSeeTown(m, target), open = target.walls.length === 0 || (seen && gatesOpen(target));
-  const camp = camping(m, target), rams = (list: readonly Company[]): boolean => list.some(c => c.kind === 'siege');
+  const camp = camping(m, target), rams = (list: readonly Company[]): boolean => now || list.some(c => c.kind === 'siege');
   // What waits inside: the companies in sight and the people on the wall, or a guess.
   const garrison = Math.max(seen ? 0.5 : 2, powerOf(near(m.foes, target, 85))) * 1.25 + (seen ? target.people / 45 : 1);
-  const need = Math.max(level.least, garrison * level.odds);
-  const early = m.world.tick < level.warFrom * 60 * TICKS_PER_SECOND;
+  // With a countdown running against us, waiting for rams or better odds is in the end the same as losing.
+  const now = race !== null && race.clock.ticksLeft < LAST_CHANCE * TICKS_PER_SECOND, need = Math.max(level.least, garrison * level.odds) * (now ? 0.5 : 1);
+  const early = !race && m.world.tick < level.warFrom * 60 * TICKS_PER_SECOND;
   const front = early ? [] : main.filter(c => resting(c) && dist(c.x, c.z, camp.x, camp.z) < 60), coming = main.filter(c => goingTo(c, camp, 40)), storming = main.filter(c => attacks(c, target.id));
-  const spare = main.length - Math.ceil(main.length * level.staysHome) - front.length - coming.length - storming.length;
+  const spare = main.length - (race ? 0 : Math.ceil(main.length * level.staysHome)) - front.length - coming.length - storming.length;
   // Whoever walks about at home can be called on too.
   const free = main.filter(c => fresh(c) && !front.includes(c) && (resting(c) || (isHome(m, c) && c.order.type === 'move' && !c.queue.length && c.state !== 'fighting' && !coming.includes(c))));
   const rest = free.slice(0, early ? 0 : Math.max(0, spare));
@@ -300,7 +312,7 @@ function raid(m: Mind, eyes: ReadonlySet<number>): Set<number> {
     // Archers and rams caught alone are the best prey of all.
     const prey = nearest(near(m.foes, c, 80).filter(f => (f.kind === 'archers' || f.kind === 'siege') && powerOf(near(m.foes, f, 35)) < 1.2), c);
     if (prey) { strike(m, [c], prey, [prey]); continue; }
-    const cart = nearest(visibleCarts(world, m.player).filter(k => !allied(world, k.owner, m.player) && powerOf(near(m.foes, k, 45)) < 0.5), c);
+    const cart = nearest(visibleCarts(world, m.player).filter(k => !atPeace(world, k.owner, m.player) && powerOf(near(m.foes, k, 45)) < 0.5), c);
     // Having set out for somewhere safe, they see it through.
     const o = c.order, under = o.type === 'move' && powerOf(near(m.foes, o, 50)) < 0.5;
     if (cart && dist(cart.x, cart.z, c.x, c.z) < (under ? 60 : 110)) {

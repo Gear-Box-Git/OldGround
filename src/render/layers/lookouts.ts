@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { BALANCE } from '../../sim/data/balance.ts';
 import { sharesSight } from '../../sim/geometry.ts';
-import { canSee, sightAt } from '../../sim/view.ts';
+import { knownLookouts, sightAt } from '../../sim/view.ts';
 import { groundAt } from '../ground.ts';
 import { Haze } from '../haze.ts';
 import { landMaterial } from '../materials.ts';
@@ -31,8 +31,7 @@ export class LookoutLayer implements Layer {
   update({ world, me, time, camera }: View): void {
     this.smoke.begin(); this.people.begin(); this.eye.look(camera);
     for (const [id, had] of this.drawn) if (!world.lookouts.some(l => l.id === id) && (sharesSight(world, had.owner, me) || sightAt(world, me, had.x, had.z) === 2)) { this.root.remove(had.mesh); had.mesh.geometry.dispose(); this.drawn.delete(id); }
-    for (const l of world.lookouts) {
-      if (!canSee(world, me, l)) continue;
+    for (const l of knownLookouts(world, me)) {
       const base = groundAt(world.map, l.x, l.z), key = String(Math.floor(l.progress * 4)), had = this.drawn.get(l.id);
       if (had?.key !== key) {
         if (had) { this.root.remove(had.mesh); had.mesh.geometry.dispose(); }

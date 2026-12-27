@@ -20,7 +20,7 @@ import { addCompany } from '../src/sim/spawn.ts';
 import { Bench } from './helpers.ts';
 
 /** Promised by an idea, a landmark or a rare good, and waiting for the area that builds the thing it changes. Take a line away when the stat is read. */
-const WAITING: readonly Stat[] = ['air-range', 'dig', 'listen', 'roots-time'];
+const WAITING: readonly Stat[] = ['air-range', 'dig', 'listen'];
 
 const code = (dir: string): string => readdirSync(dir, { withFileTypes: true }).map(f => (f.isDirectory() ? code(`${dir}/${f.name}`) : readFileSync(`${dir}/${f.name}`, 'utf8'))).join('\n');
 

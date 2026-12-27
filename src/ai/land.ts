@@ -2,12 +2,16 @@
 import { BALANCE } from '../sim/data/balance.ts';
 import { dist } from '../sim/core/dmath.ts';
 import { hash2 } from '../sim/core/rng.ts';
-import { allied, atPeace, cellOf, heightAt, inside, TOWN_SPACING } from '../sim/geometry.ts';
+import { allied, atPeace, cellOf, cellX, cellZ, heightAt, inside, TOWN_SPACING } from '../sim/geometry.ts';
+import { lookoutsAllowed } from '../sim/systems/lookouts.ts';
 import { settleCost } from '../sim/systems/ruins.ts';
+import { landShare } from '../sim/systems/victory.ts';
 import { GOODS, type Company, type Ruin } from '../sim/types.ts';
-import { canSee, knowsRuin, visibleCompanies } from '../sim/view.ts';
+import { knownLookouts, knowsRuin, visibleCompanies } from '../sim/view.ts';
+import { canGo } from './army.ts';
 import { near, nearest, power, powerOf, type Mind, type Spot } from './mind.ts';
 import { townsWanted } from './nation.ts';
+import { raceAgainst } from './rivals.ts';
 
 /** Where someone who is to hold a mound stands: on it, or on the way there. */
 export const holds = (c: Company, r: Ruin): boolean => (c.order.type === 'move' ? dist(c.order.march?.x ?? c.order.x, c.order.march?.z ?? c.order.z, r.x, r.z) < 8 : c.order.type === 'hold' && dist(c.x, c.z, r.x, r.z) < 16);
@@ -74,8 +78,9 @@ function ready(m: Mind): boolean {
 /** A tower on the best height near a town, one after another, when timber is not short. */
 function watch(m: Mind): void {
   const { world, player, mine } = m, cost = BALANCE.lookout.cost, goods = world.players[player].goods;
-  const have = world.lookouts.filter(l => l.owner === player);
-  if (have.length >= Math.floor(mine.length * m.level.lookouts) || have.some(l => l.progress < 1) || GOODS.some(g => goods[g] < (cost[g as 'timber'] ?? 0) * 3)) return;
+  const have = world.lookouts.filter(l => l.owner === player), leads = nearLongView(m);
+  if (have.length >= (leads ? lookoutsAllowed(world, player) : Math.floor(mine.length * m.level.lookouts)) || have.some(l => l.progress < 1) || GOODS.some(g => goods[g] < (cost[g as 'timber'] ?? 0) * 3)) return;
+  if (leads) { reachOut(m); return; }
   let best: Spot | undefined, most = 5;
   for (let i = 0; i < 12; i++) {
     const t = mine[Math.floor(hash2(i, world.tick, player + 31) * mine.length)], a = hash2(world.tick, i, player + 37) * Math.PI * 2, d = 55 + hash2(i, player + 41, world.tick) * 75;
@@ -88,14 +93,46 @@ function watch(m: Mind): void {
   if (best) m.say({ type: 'build-lookout', ...best });
 }
 
-/** The nearest company at rest puts out an enemy's eyes close to home. */
+/** From this share of the map on, a computer that leads builds its lookouts for the Long view. */
+const WITHIN_REACH = 0.5;
+/** Metres round a lookout that count when a place for it is judged, and the share of them that has to be new. */
+const LOOKS = 80, NEW = 0.35;
+function nearLongView(m: Mind): boolean {
+  const { world } = m, team = world.players[m.player].team, share = landShare(world, team);
+  return share >= WITHIN_REACH && !world.players.some(p => p.alive && p.team !== team && landShare(world, p.team) >= share);
+}
+/** A lookout where it would add the most land. It tries a few places each time, so it needs no list of them. */
+function reachOut(m: Mind): void {
+  const { world, player } = m, { map } = world, team = world.players[player].team;
+  let best: Spot | undefined, most = NEW;
+  for (let i = 0; i < 12; i++) {
+    const cell = Math.floor(hash2(world.config.seed + world.tick, player, i) * world.land.length), at = { x: cellX(map, cell), z: cellZ(map, cell) };
+    if (world.land[cell] !== player + 1) continue;
+    let fresh = 0, all = 0;
+    for (let dx = -LOOKS; dx <= LOOKS; dx += 16) for (let dz = -LOOKS; dz <= LOOKS; dz += 16) {
+      if (dx * dx + dz * dz > LOOKS * LOOKS || !inside(map, at.x + dx, at.z + dz)) continue;
+      const o = world.land[cellOf(map, at.x + dx, at.z + dz)];
+      all++;
+      if (o === 0 || world.players[o - 1].team !== team) fresh++;
+    }
+    if (fresh / all > most && m.can({ type: 'build-lookout', ...at })) { best = at; most = fresh / all; }
+  }
+  if (best) m.say({ type: 'build-lookout', ...best });
+}
+
+/** Companies sent across the map at once to burn what somebody is winning by. */
+const TORCHES = 3;
+/** The nearest company at rest puts out an enemy's eyes close to home, and anywhere once they are winning by the Long view: a tower is quicker to burn than a town is to take. */
 function burn(m: Mind): void {
-  const { world, player } = m;
-  for (const l of world.lookouts) {
-    if (atPeace(world, l.owner, player) || !canSee(world, player, l) || powerOf(near(m.foes, l, 70)) > 0.5) continue;
+  const { world, player } = m, race = m.level.returns ? raceAgainst(m) : null, home = m.capital!;
+  let sent = 0;
+  for (const l of [...knownLookouts(world, player)].sort((a, b) => dist(a.x, a.z, home.x, home.z) - dist(b.x, b.z, home.x, home.z))) {
+    const wins = race?.clock.how === 'long-view' && world.players[l.owner].team === race.clock.team;
+    if (atPeace(world, l.owner, player) || powerOf(near(m.foes, l, 70)) > (wins ? 1.5 : 0.5)) continue;
     const at = { x: Math.round(l.x), z: Math.round(l.z) }, on = m.army.find(c => (c.order.type === 'move' || c.order.type === 'hold') && dist(c.order.type === 'move' ? c.order.x : c.x, c.order.type === 'move' ? c.order.z : c.z, l.x, l.z) < 10);
-    if (on) { keep(m, [on]); continue; }
-    const goer = nearest(near(m.army, l, 170).filter(c => c.kind !== 'siege' && c.state !== 'fighting' && c.order.type === 'hold' && c.bread > BALANCE.bread.carried * 0.5), l);
-    if (goer && m.say({ type: 'move', companyIds: [goer.id], ...at, fx: at.x - goer.x || 1, fz: at.z - goer.z, queue: false })) keep(m, [goer]);
+    if (on) { keep(m, [on]); sent++; continue; }
+    if (wins && sent >= TORCHES) continue;
+    const goer = nearest(near(m.army, l, wins ? 1e6 : 170).filter(c => c.kind !== 'siege' && c.state !== 'fighting' && (c.order.type === 'hold' || (wins && c.order.type === 'guard')) && c.bread > BALANCE.bread.carried * 0.5 && canGo(m, c, at, 1)), l);
+    if (goer && m.say({ type: 'move', companyIds: [goer.id], ...at, fx: at.x - goer.x || 1, fz: at.z - goer.z, queue: false })) { keep(m, [goer]); sent++; }
   }
 }

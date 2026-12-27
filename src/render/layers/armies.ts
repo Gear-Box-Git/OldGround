@@ -4,7 +4,7 @@
  * into the match. What a company looks like is in looks.ts.
  */
 import * as THREE from 'three';
-import { cellOf, WALL_RADIUS, WALL_SECTIONS } from '../../sim/geometry.ts';
+import { atPeace, cellOf, WALL_RADIUS, WALL_SECTIONS } from '../../sim/geometry.ts';
 import { Ground } from '../../sim/types.ts';
 import type { Company, SimEvent, World } from '../../sim/index.ts';
 import { canSee } from '../../sim/view.ts';
@@ -181,7 +181,7 @@ export class ArmyLayer implements Layer {
   private foe(view: View, c: Company): Company | null {
     let best: Company | null = null, near = 12;
     for (const e of view.world.companies) {
-      if (view.world.players[e.owner].team === view.world.players[c.owner].team || e.state === 'mustering' || e.kind === 'planes' || !canSee(view.world, view.me, e)) continue;
+      if (atPeace(view.world, e.owner, c.owner) || e.state === 'mustering' || e.kind === 'planes' || !canSee(view.world, view.me, e)) continue;
       const d = Math.hypot(e.x - c.x, e.z - c.z);
       if (d < near) { near = d; best = e; }
     }
