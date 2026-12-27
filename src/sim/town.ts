@@ -4,7 +4,8 @@ import { AGES } from './data/ages.ts';
 import { STUDY } from './data/ideas.ts';
 import { SITE } from './data/landmarks.ts';
 import { dist } from './core/dmath.ts';
-import type { BuildingKind, GiftKind, Town, World } from './types.ts';
+import { unitAt } from './data/units.ts';
+import type { Age, BuildingKind, GiftKind, Town, UnitKind, World } from './types.ts';
 
 /** How many unbroken burials of a kind a town holds. 0 means no gift. */
 export function giftLevel(town: Town, kind: GiftKind): number {
@@ -22,6 +23,8 @@ export function countBuildings(town: Town, kind: BuildingKind): number {
   for (const p of town.plots) if (p && p.kind === kind && p.progress >= 1) n++;
   return n;
 }
+/** Whether a nation that works a deposit of horses can do without the building this company comes from. An engine needs its workshop all the same. */
+export const hasMounts = (world: World, player: number, kind: UnitKind, age: Age): boolean => kind === 'riders' && !unitAt(kind, age).engine && world.players[player].rares.includes('horses');
 /** How many people a buried granary feeds for nothing. */
 export function freeEaters(town: Town): number {
   const n = giftLevel(town, 'granary');

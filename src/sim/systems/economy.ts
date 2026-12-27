@@ -5,7 +5,7 @@ import { dist } from '../core/dmath.ts';
 import { boost, boosts } from '../effects.ts';
 import { allied, seconds, TICKS_PER_SECOND } from '../geometry.ts';
 import { countBuildings, freeEaters, giftLevel, scholarsOf } from '../town.ts';
-import { GOODS, type Good, type Goods, type Priority, type Town, type World, type Worksite } from '../types.ts';
+import { GOODS, RARES, type Good, type Goods, type PlayerId, type Priority, type Rare, type Town, type World, type Worksite } from '../types.ts';
 import { every, type System } from './system.ts';
 
 const SHARES: Record<Priority, Record<Good, number>> = {
@@ -22,12 +22,16 @@ const SHARES: Record<Priority, Record<Good, number>> = {
  */
 export function assignWorkers(town: Town, store?: Goods, shut?: (s: Worksite) => boolean, mouths = town.people - freeEaters(town)): void {
   const room: Record<Good, number> = { grain: 0, timber: 0, clay: 0, metal: 0 }, staff = { ...room }, pull = { ...room };
+  // A town that has them at work already keeps them there when a company is called up.
+  const spares = town.people >= (town.worksites.some(s => !(s.good in room) && s.workers > 0) ? BALANCE.rares.keeps : BALANCE.rares.least);
   for (const s of town.worksites) { s.workers = 0; if (s.good in room && !shut?.(s)) room[s.good as Good] += s.maxWorkers; }
   for (const g of GOODS) {
     const held = store ? store[g] + town.waiting[g] : 0;
     pull[g] = SHARES[town.priority][g] / (1 + held / BALANCE.comfort);
   }
   let left = Math.max(0, Math.floor(town.people) - scholarsOf(town));
+  // A few hands go to a rare good before anything else, for what it gives does not grow with more of them.
+  if (spares) for (const s of town.worksites) if (!(s.good in room) && !shut?.(s) && left >= s.maxWorkers) left -= s.workers = s.maxWorkers;
   // Bread first when the store is low: enough farmers for every mouth.
   if (store && store.grain < Math.max(60, mouths)) {
     const each = BALANCE.workRate.grain * AGES[town.age].work;
@@ -85,6 +89,20 @@ function ring(world: World, t: Town): void {
 }
 const relieve = (t: Town): void => { t.ringed = 0; t.cutOff = false; };
 
+/** The rare goods that reach a nation now: worked by people of a town of its own, with a road from there to the capital. */
+function raresOf(world: World, player: PlayerId): Rare[] {
+  const has = new Set(world.config.players[player].setup?.rares);
+  for (const t of world.towns) {
+    if (t.owner !== player || t.free || t.captor !== null || world.tick < t.resistsUntil || isCutOff(t) || !(t.capital || world.roads.some(r => r.a === t.id && r.owner === player))) continue;
+    for (const s of t.worksites) if (!(s.good in BALANCE.workRate)) {
+      if (s.workers > 0) s.worked = world.tick;
+      // What is in store lasts a little, so a rider who gallops past takes nothing away.
+      if (s.worked !== undefined && world.tick - s.worked < seconds(BALANCE.rares.lasts)) has.add(s.good as Rare);
+    }
+  }
+  return RARES.filter(r => has.has(r));
+}
+
 export const economy: System = {
   name: 'economy',
   onCapture(_world, _ctx, town) { relieve(town); },
@@ -107,11 +125,17 @@ export const economy: System = {
       if (t.captor !== null || world.tick < t.resistsUntil) continue;
       const into = t.capital ? store : t.waiting;
       for (const s of t.worksites) {
-        if (!(s.good in BALANCE.workRate)) continue; // rare goods arrive in stage 2
+        if (!(s.good in BALANCE.workRate)) continue;
         const good = s.good as Good;
         const bonus = (good === 'grain' && countBuildings(t, 'granary') > 0) || (good === 'clay' && countBuildings(t, 'kiln') > 0) ? 1.2 : 1;
         into[good] += s.workers * BALANCE.workRate[good] * work[good][t.owner] * AGES[t.age].work * bonus * perTick;
       }
+    }
+    for (const p of world.players) if (every(world, TICKS_PER_SECOND, p.id)) {
+      const now = raresOf(world, p.id);
+      for (const rare of now) if (!p.rares.includes(rare)) ctx.events.push({ type: 'rare-gained', player: p.id, rare });
+      for (const rare of p.rares) if (!now.includes(rare)) ctx.events.push({ type: 'rare-lost', player: p.id, rare });
+      p.rares = now;
     }
   },
 };

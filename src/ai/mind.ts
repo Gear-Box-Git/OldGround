@@ -31,6 +31,8 @@ export interface Mind extends Sights {
   level: Level;
   who: Character;
   can(body: CommandBody): boolean;
+  /** Scouts who have their orders for this thought. */
+  sent: Set<number>;
   /** Gives an order if it is allowed, and tells whether it was. */
   say(body: CommandBody): boolean;
 }
