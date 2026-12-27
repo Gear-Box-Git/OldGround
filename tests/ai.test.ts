@@ -3,8 +3,10 @@ import { burialPlan, characterOf, CHARACTERS } from '../src/ai/characters.ts';
 import { createBot } from '../src/ai/index.ts';
 import type { Difficulty } from '../src/ai/levels.ts';
 import { Match, quickMatch } from '../src/app/match.ts';
-import { hashWorld, loadWorld, saveWorld, type SimEvent, type World } from '../src/sim/index.ts';
-import { cellOf, moundFoot } from '../src/sim/geometry.ts';
+import { AGES } from '../src/sim/data/ages.ts';
+import { addCompany } from '../src/sim/spawn.ts';
+import { hashWorld, loadWorld, saveWorld, step, type SimEvent, type World } from '../src/sim/index.ts';
+import { cellOf, moundFoot, WALL_SECTIONS } from '../src/sim/geometry.ts';
 import { seesTown } from '../src/sim/view.ts';
 import { GIFT_KINDS } from '../src/sim/types.ts';
 
@@ -86,6 +88,35 @@ describe('computer opponents', () => {
     expect(breaches).toBeGreaterThan(0);
     expect(taken).toBeGreaterThan(0);
   }, 90_000);
+
+  it('begin a Turning although a raider hangs about, but not with an army at the gate', () => {
+    const turns = (raiders: number): boolean => {
+      const { world, ctx } = versus(3, ['fair', 'fair']), t = world.towns[1], foe = world.towns[0];
+      Object.assign(world.players[1].goods, { grain: 900, timber: 900, clay: 900, metal: 900 });
+      Object.assign(t, { age: 1, people: 38, walls: Array(WALL_SECTIONS).fill(AGES[1].wall) });
+      GIFT_KINDS.forEach((kind, i) => { t.plots[i] = { kind, progress: 1, health: 300 }; });
+      for (let i = 0; i < raiders; i++) { const c = addCompany(world, ctx, foe, 'riders', false, 0); Object.assign(c, { state: 'idle', x: t.x + 90, z: t.z + i * 9 }); }
+      for (let i = 0; i < 20; i++) step(world, [], ctx);
+      const bot = createBot(1, 'fair');
+      for (let i = 0; i < 40; i++) { world.tick++; if (bot.think(world, ctx).some(c => c.type === 'turn')) return true; }
+      return false;
+    };
+    expect(turns(0)).toBe(true);
+    expect(turns(1)).toBe(true);
+    expect(turns(6)).toBe(false);
+  });
+
+  it('never go to war with riders alone', () => {
+    const match = versus(5, ['fair', 'fair']), w = match.world;
+    run(match, 30, () => {
+      if (w.tick % 600) return;
+      for (const p of w.players) {
+        const army = w.companies.filter(c => c.owner === p.id && !c.scouts && c.kind !== 'miners' && c.kind !== 'siege');
+        // Losses can leave a few riders over, but nobody builds an army of them.
+        if (army.length > 8) expect(army.filter(c => c.kind === 'riders').length / army.length).toBeLessThan(0.75);
+      }
+    });
+  }, 60_000);
 
   it('do not think for a player who is out', () => {
     const { world, ctx } = versus(3, ['fair', 'fair']);

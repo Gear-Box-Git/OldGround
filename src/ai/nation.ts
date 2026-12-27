@@ -1,6 +1,7 @@
 /** Building, growing, burying, founding, roads and calling people up. */
 import { AGES } from '../sim/data/ages.ts';
 import { BALANCE } from '../sim/data/balance.ts';
+import { BATTLE } from '../sim/data/battle.ts';
 import { BUILDINGS } from '../sim/data/buildings.ts';
 import { unitAt, unitOf } from '../sim/data/units.ts';
 import { WAYS } from '../sim/data/ways.ts';
@@ -12,7 +13,7 @@ import { laneCost, railCost, roadLoad } from '../sim/systems/roads.ts';
 import { musterCost } from '../sim/systems/combat.ts';
 import { buildCost, foundCost, turningNeeds } from '../sim/systems/towns.ts';
 import { countBuildings, gatesOpen, hasMounts, homesIn, peopleOf } from '../sim/town.ts';
-import { GIFT_KINDS, Ground, GOODS, type BuildingKind, type GiftKind, type Goods, type Town, type UnitKind } from '../sim/types.ts';
+import { GIFT_KINDS, Ground, GOODS, type BuildingKind, type Company, type GiftKind, type Goods, type Town, type UnitKind } from '../sim/types.ts';
 import { sightAt } from '../sim/view.ts';
 import { ruinProblem, settleCost } from '../sim/systems/ruins.ts';
 import { seatOf } from '../sim/systems/victory.ts';
@@ -100,8 +101,8 @@ const roomForHouses = (t: Town): number => (t.capital ? t.plots.length - 6 - hav
 
 /** With stores that nobody uses up, hands are what is missing, and another town brings them. */
 export function townsWanted(m: Mind): number {
-  const goods = m.world.players[m.player].goods, idle = m.level.grows > 1 && GOODS.every(g => goods[g] > 500) ? 2 : 0;
-  return Math.min(m.level.towns, Math.max(1, m.who.towns + m.level.grows - 2)) + idle;
+  const goods = m.world.players[m.player].goods, least = m.level.grows > 1 ? Math.min(...GOODS.map(g => goods[g])) : 0;
+  return least > 1200 ? BALANCE.town.max : Math.min(m.level.towns, Math.max(1, m.who.towns + m.level.grows - 2)) + (least > 500 ? 2 : 0);
 }
 
 function build(m: Mind, t: Town, kind: BuildingKind): Want | null {
@@ -134,7 +135,7 @@ function turn(m: Mind, t: Town, buy: (w: Want | null, keep?: boolean) => boolean
   }
   // What the plan needs is still going up.
   if (t.plots.some(p => p && isGift(p.kind) && p.progress < 1 && plan.includes(p.kind))) return;
-  if (powerOf(near(m.foes, t, 170)) > safeWith(m, t)) return;
+  if (!canOpen(m, t)) return;
   const bury = t.plots.map((b, i) => ({ b, i })).filter(p => p.b && p.b.progress >= 1 && isGift(p.b.kind)).sort((x, y) => rank(plan, x.b!.kind) - rank(plan, y.b!.kind)).map(p => p.i);
   const chosen: number[] = [], left = [...plan];
   for (const i of bury) { const k = left.indexOf(t.plots[i]!.kind as GiftKind); if (k >= 0) { left.splice(k, 1); chosen.push(i); } }
@@ -143,13 +144,13 @@ function turn(m: Mind, t: Town, buy: (w: Want | null, keep?: boolean) => boolean
   if (!reason || short < 8) buy({ cost: a.cost, body });
 }
 /**
- * How strong an enemy may be near a town that begins its Turning. A raider or two always hang about in a war, and whoever
- * waits for all of them to leave never gets out of the Bronze Age. So those at home count: soldiers, and everyone who would
- * have to be beaten in the square. Once the wall is down anyway, open gates cost nothing, and the Turning puts up a new one.
+ * Whether a town can open its gates with these enemies about. A raider or two always hang about in a war, and whoever
+ * waits for all of them to leave never gets out of the Bronze Age. So it counts as the square does (systems/siege.ts):
+ * attackers need twice the men of those at home. Some room is left for whoever is still out of sight.
  */
-function safeWith(m: Mind, t: Town): number {
-  const guard = powerOf(near(m.army, t, 110)), crowd = t.people / 40;
-  return Math.max(0.3, (guard + crowd) * (t.walls.some(h => h <= 0) ? 1.2 : 0.7));
+function canOpen(m: Mind, t: Town): boolean {
+  const men = (list: readonly Company[]): number => list.reduce((n, c) => n + c.men, 0), S = BATTLE.siege;
+  return men(near(m.foes, t, 170)) <= (men(near(m.army, t, 110)) + t.people / S.townsfolk) * S.odds * 0.7;
 }
 const rank = (plan: GiftKind[], k: BuildingKind): number => { const i = plan.indexOf(k as GiftKind); return i < 0 ? 9 : i; };
 

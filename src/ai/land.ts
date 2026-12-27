@@ -5,7 +5,7 @@ import { hash2 } from '../sim/core/rng.ts';
 import { allied, atPeace, cellOf, cellX, cellZ, heightAt, inside, TOWN_SPACING } from '../sim/geometry.ts';
 import { lookoutsAllowed } from '../sim/systems/lookouts.ts';
 import { settleCost } from '../sim/systems/ruins.ts';
-import { landShare, watches } from '../sim/systems/victory.ts';
+import { landShare, viewShare, watches } from '../sim/systems/victory.ts';
 import { GOODS, type Company, type Ruin } from '../sim/types.ts';
 import { knownLookouts, knowsRuin, visibleCompanies } from '../sim/view.ts';
 import { canGo } from './army.ts';
@@ -93,13 +93,13 @@ function watch(m: Mind): void {
   if (best) m.say({ type: 'build-lookout', ...best });
 }
 
-/** From this share of the map on, a computer that leads builds its lookouts for the Long view. */
-const WITHIN_REACH = 0.42;
+/** From this part of the winning share on, a computer that leads builds its lookouts for the Long view. */
+const WITHIN_REACH = 0.7;
 /** Metres round a lookout that count when a place for it is judged, and the share of them that has to be new. */
 const LOOKS = 80, NEW = 0.35;
 function nearLongView(m: Mind): boolean {
   const { world } = m, team = world.players[m.player].team, share = landShare(world, team);
-  return watches(world, team) && share >= WITHIN_REACH && !world.players.some(p => p.alive && p.team !== team && landShare(world, p.team) >= share);
+  return watches(world, team) && share >= viewShare(world) * WITHIN_REACH && !world.players.some(p => p.alive && p.team !== team && landShare(world, p.team) >= share);
 }
 /** A lookout where it would add the most land. It tries a few places each time, so it needs no list of them. */
 function reachOut(m: Mind): void {

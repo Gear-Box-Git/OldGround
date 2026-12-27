@@ -13,7 +13,7 @@ import { conquestClock, seatOf } from '../sim/systems/victory.ts';
 import { gatesOpen } from '../sim/town.ts';
 import type { Company, Town } from '../sim/types.ts';
 import { knownTowns, seesTown, sightAt, visibleCarts } from '../sim/view.ts';
-import { raceAgainst, severalLeft, toHold, type Race } from './rivals.ts';
+import { isLong, raceAgainst, severalLeft, toHold, type Race } from './rivals.ts';
 import { middleOf, near, nearest, power, powerOf, towards, type Mind, type Spot } from './mind.ts';
 
 /** Metres from an enemy town where an army draws up: too far for its soldiers to come out one by one, near enough for one rush. */
@@ -71,10 +71,12 @@ function guard(m: Mind, list: readonly Company[], t: Town): void {
 const BESET = 110;
 /** Whether whoever is at a town can stand up to the enemies about it. */
 const isSafe = (m: Mind, t: Town): boolean => { const danger = powerOf(near(m.foes, t, BESET)); return danger < 0.3 || danger < powerOf(near(m.army, t, BESET)) * 0.9; };
+/** Whether this computer knows to wait behind walls, and the match is long enough to pay for it. */
+const waits = (m: Mind): boolean => m.level.tidy && isLong(m);
 /** Towns to gather at. Where nobody has thought about it, or nowhere is safe, any will do. */
-const havens = (m: Mind): Town[] => { const safe = m.level.tidy ? m.mine.filter(t => isSafe(m, t)) : []; return safe.length ? safe : m.mine; };
+const havens = (m: Mind): Town[] => { const safe = waits(m) ? m.mine.filter(t => isSafe(m, t)) : []; return safe.length ? safe : m.mine; };
 /** Where people of a town in danger wait for each other, or undefined when they have to stand where they are. The seat is held whatever happens. */
-const refuge = (m: Mind, t: Town): Town | undefined => (!m.level.tidy ? undefined : !gatesOpen(t) ? t : t.capital ? undefined : nearest(m.mine.filter(o => !gatesOpen(o)), t));
+const refuge = (m: Mind, t: Town): Town | undefined => (!waits(m) ? undefined : !gatesOpen(t) ? t : t.capital ? undefined : nearest(m.mine.filter(o => !gatesOpen(o)), t));
 /**
  * The weaker side waits behind its walls until enough have come together. One company after another
  * walking up to an army only feeds it. A town without a whole wall is no shelter, so they gather in the nearest that has one.
@@ -158,7 +160,7 @@ function defend(m: Mind, main: Company[]): Set<number> {
     if (!help.length) continue;
     for (const c of help) busy.add(c.id);
     // Only those who are there can strike together. The others come in first.
-    const hall = refuge(m, t) ?? t, ready = m.level.tidy && !t.storm ? help.filter(c => dist(c.x, c.z, t.x, t.z) < BESET || dist(c.x, c.z, hall.x, hall.z) < 40 || hunting(m, c) || c.state === 'fighting') : help;
+    const hall = refuge(m, t) ?? t, ready = waits(m) && !t.storm ? help.filter(c => dist(c.x, c.z, t.x, t.z) < BESET || dist(c.x, c.z, hall.x, hall.z) < 40 || hunting(m, c) || c.state === 'fighting') : help;
     strength = powerOf(ready);
     const begun = powerOf(ready.filter(c => hunting(m, c) || c.state === 'fighting')) > strength * 0.4;
     if (t.storm || strength >= danger * m.level.odds * (begun ? 0.6 : 1.1)) {
@@ -180,7 +182,6 @@ function defend(m: Mind, main: Company[]): Set<number> {
  * rivals the wars have to begin sooner, or the last of them would never be over.
  */
 const peaceUntil = (m: Mind, seat: boolean): number => Math.max(m.level.warFrom, (m.world.config.maxAge - 2) * (seat ? 9.5 + 2.5 * hash2(m.world.config.seed, m.player, 57) : 6) * (severalLeft(m) ? 0.75 : 1));
-
 
 /** The town worth most for the walk: seats, old layers, weak towns, and above all open gates. */
 function chooseTarget(m: Mind, from: Spot, race: Race | null): Town | undefined {
@@ -299,9 +300,9 @@ function advance(m: Mind, main: Company[], target: Town, race: Race | null): voi
   if (front.length && !storming.length && !coming.length && powerOf(front) < need * 0.8) goHome(m, front);
   // Otherwise stand between home and the enemy.
   const town = nearest(havens(m), target)!;
-  if (m.level.tidy && !isSafe(m, town) && m.capital) { shelter(m, main.filter(c => resting(c) && !front.includes(c)), m.capital); return; }
+  if (waits(m) && !isSafe(m, town) && m.capital) { shelter(m, main.filter(c => resting(c) && !front.includes(c)), m.capital); return; }
   const rally = standBy(m, town, target, moundFoot(stepsOf(town)) + 14, false);
-  const back = main.filter(c => resting(c) && fresh(c) && !front.includes(c)), threat = m.level.tidy ? powerOf(near(m.foes, rally, 80)) : 0;
+  const back = main.filter(c => resting(c) && fresh(c) && !front.includes(c)), threat = waits(m) ? powerOf(near(m.foes, rally, 80)) : 0;
   if (threat > 0.3 && threat > powerOf(near(m.army, rally, 80)) * 0.9) shelter(m, back, town);
   else move(m, back.filter(c => dist(c.x, c.z, rally.x, rally.z) > 50), rally, target);
   const lost = main.filter(c => resting(c) && !fresh(c) && !isHome(m, c) && !front.includes(c));
