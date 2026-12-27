@@ -1,0 +1,56 @@
+# Many whole matches between computers, shared out over several machines. It says how the game is balanced and fails nothing.
+# Run it by hand from the Actions page, or put [balance] in the message of a commit on a branch of its own.
+name: Balance
+on:
+  workflow_dispatch:
+    inputs:
+      kinds: { description: "Which sets to play, as named in tools/balance.ts", default: "short,long,four,ruins,peoples" }
+      parts: { description: "Machines for each set", default: "3" }
+  push: { branches-ignore: [main] }
+permissions: { contents: read }
+concurrency: { group: "balance-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  plan:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[balance')
+    runs-on: ubuntu-latest
+    outputs: { jobs: "${{ steps.plan.outputs.jobs }}", kinds: "${{ steps.plan.outputs.kinds }}" }
+    steps:
+      - id: plan
+        env: { KINDS: "${{ inputs.kinds }}", PARTS: "${{ inputs.parts }}", MESSAGE: "${{ github.event.head_commit.message }}" }
+        # A commit can name its sets: [balance long,four].
+        run: |
+          node -e '
+            const asked = process.env.KINDS || (/\[balance ([a-z0-9,-]+)\]/.exec(process.env.MESSAGE) || [])[1] || "short,long,four,ruins,peoples";
+            const kinds = asked.split(","), parts = Number(process.env.PARTS || 3);
+            const jobs = kinds.flatMap(kind => Array.from({ length: parts }, (_, i) => ({ kind, part: i + 1, parts })));
+            require("fs").appendFileSync(process.env.GITHUB_OUTPUT, `jobs=${JSON.stringify(jobs)}\nkinds=${JSON.stringify(kinds)}\n`);'
+  play:
+    needs: plan
+    strategy: { fail-fast: false, max-parallel: 12, matrix: { job: "${{ fromJSON(needs.plan.outputs.jobs) }}" } }
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run balance -- --set ${{ matrix.job.kind }} --part ${{ matrix.job.part }}/${{ matrix.job.parts }} --json part-${{ matrix.job.part }}.json
+      - uses: actions/upload-artifact@v7
+        with: { name: "${{ matrix.job.kind }}-${{ matrix.job.part }}", path: "part-*.json", retention-days: 14 }
+  add-up:
+    needs: [plan, play]
+    if: always() && needs.plan.result == 'success'
+    strategy: { fail-fast: false, matrix: { kind: "${{ fromJSON(needs.plan.outputs.kinds) }}" } }
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@v7
+        with: { pattern: "${{ matrix.kind }}-*", merge-multiple: true, path: parts }
+      - run: |
+          npm run -s balance -- --set ${{ matrix.kind }} --read parts --json all.json | tee all.txt
+          { echo '### ${{ matrix.kind }}'; echo '```'; cat all.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with: { name: "sum-${{ matrix.kind }}", path: "all.*", retention-days: 30 }
