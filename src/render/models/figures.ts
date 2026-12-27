@@ -54,14 +54,16 @@ function trooper(k: Kit, seat = 0): void {
   k.ball(0.2, S.skin, { y: seat + 1.38 }, 1, 5).ball(0.255, S.gold, { y: seat + 1.47 }, 0.9, 5).drum(0.05, 0, 0.16, 4, S.gold, { y: seat + 1.67 });
 }
 
-function horse(k: Kit): void {
-  k.drum(0.32, 0.3, 1.6, 8, S.horse, { y: 1.12, z: -0.8, rx: Math.PI / 2 }).ball(0.34, S.horse, { y: 1.12, z: -0.72 }, 1, 5).ball(0.32, S.horse, { y: 1.12, z: 0.76 }, 1, 5);
-  k.box(0.26, 0.95, 0.42, S.horse, { y: 1.18, z: 0.82, rx: 0.5 }, 0.75).box(0.24, 0.27, 0.66, S.horse, { y: 1.88, z: 1.42, rx: 0.42 }, 0.8).box(0.08, 0.85, 0.2, S.woodDark, { y: 1.34, z: 0.66, rx: 0.5 });
-  for (const x of [-0.08, 0.08]) k.box(0.06, 0.16, 0.06, S.horse, { x, y: 2.12, z: 1.24 });
+/** A war horse with a cloth on its back in the owner's colour, or a wild one with a coat of its own. */
+export function horse(k: Kit, wild?: number): void {
+  const coat = wild ?? S.horse;
+  k.drum(0.32, 0.3, 1.6, 8, coat, { y: 1.12, z: -0.8, rx: Math.PI / 2 }).ball(0.34, coat, { y: 1.12, z: -0.72 }, 1, 5).ball(0.32, coat, { y: 1.12, z: 0.76 }, 1, 5);
+  k.box(0.26, 0.95, 0.42, coat, { y: 1.18, z: 0.82, rx: 0.5 }, 0.75).box(0.24, 0.27, 0.66, coat, { y: 1.88, z: 1.42, rx: 0.42 }, 0.8).box(0.08, 0.85, 0.2, S.woodDark, { y: 1.34, z: 0.66, rx: 0.5 });
+  for (const x of [-0.08, 0.08]) k.box(0.06, 0.16, 0.06, coat, { x, y: 2.12, z: 1.24 });
   k.box(0.1, 0.75, 0.12, S.woodDark, { y: 0.62, z: -1.12, rx: 0.2 });
   // Diagonal pairs move together.
-  for (const [x, z] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) k.limb({ y: 1, z: z * 0.66, walk: x * z * 0.85 }, () => k.box(0.16, 0.98, 0.19, S.horse, { x: x * 0.18, z: z * 0.66 }).box(0.17, 0.14, 0.2, S.woodDark, { x: x * 0.18, z: z * 0.66 }));
-  k.box(0.72, 0.07, 0.72, TEAM, { y: 1.42, z: -0.05 });
+  for (const [x, z] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) k.limb({ y: 1, z: z * 0.66, walk: x * z * 0.85 }, () => k.box(0.16, 0.98, 0.19, coat, { x: x * 0.18, z: z * 0.66 }).box(0.17, 0.14, 0.2, S.woodDark, { x: x * 0.18, z: z * 0.66 }));
+  if (wild === undefined) k.box(0.72, 0.07, 0.72, TEAM, { y: 1.42, z: -0.05 });
 }
 
 /** Seen from so far away that only colour, helmet and spear matter. */

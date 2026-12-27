@@ -2,12 +2,14 @@
 import { cellOf } from '../sim/geometry.ts';
 import { dist } from '../sim/core/dmath.ts';
 import { AGES } from '../sim/data/ages.ts';
+import { GIFTS } from '../sim/data/buildings.ts';
+import { RARES_DATA } from '../sim/data/rares.ts';
 import { unitOf } from '../sim/data/units.ts';
 import type { SimEvent } from '../sim/index.ts';
 import { isRaided } from '../sim/systems/economy.ts';
 import { visibleCompanies } from '../sim/view.ts';
 import { DecidePanel } from './decide.ts';
-import { el, setText } from './dom.ts';
+import { el, listed, setText } from './dom.ts';
 import { keyOf } from './keys.ts';
 import { middle } from './pins.ts';
 import type { Game, Panel, Spot, Tell } from './panel.ts';
@@ -97,6 +99,12 @@ export class NewsPanel implements Panel {
         else if (e.by !== me && world.players[e.by].team !== team(me)) this.say(game, 'A smoke has gone out. A rival was there first', place);
         break;
       }
+      // Everyone hears who was first, because the others have to look elsewhere now.
+      case 'ruin-settled': { const t = town(e.townId); if (t) this.say(game, t.owner === me ? `Your people live on ${t.name} now. ${t.layers.some(l => l.buried.some(b => !b.broken)) ? `Its gifts are yours: ${listed(t.layers.flatMap(l => l.buried.filter(b => !b.broken).map(b => GIFTS[b.kind].name.toLowerCase())))}` : 'Nothing whole was left under it'}` : `${world.players[t.owner].name} has settled the ruin of ${t.name}`, { at: { x: t.x, z: t.z } }); break; }
+      case 'lookout-built': if (e.owner === me) { const l = world.lookouts.find(l => l.id === e.lookoutId); this.say(game, 'The lookout stands. What it sees is your land', { at: l && { x: l.x, z: l.z } }); } break;
+      case 'lookout-lost': if (e.owner === me) this.say(game, 'A lookout was burned. The land around it goes dark', { bad, at: { x: e.x, z: e.z } }); else if (e.by === me) this.say(game, 'You burned a lookout. They are blind there now', { at: { x: e.x, z: e.z } }); break;
+      case 'rare-gained': if (e.player === me) this.say(game, `${RARES_DATA[e.rare].name} reaches you. ${RARES_DATA[e.rare].does}`); break;
+      case 'rare-lost': if (e.player === me) this.say(game, `${RARES_DATA[e.rare].name} no longer reaches you`); break;
       case 'depot-built': if (e.owner === me) { const d = world.depots.find(d => d.id === e.depotId); this.say(game, 'The camp is ready. Bread for the army waits there', { at: d && { x: d.x, z: d.z } }); } break;
       case 'depot-lost': if (e.owner === me) this.say(game, 'A bread camp was burned', { bad, at: { x: e.x, z: e.z } }); break;
       case 'mustered': { const c = world.companies.find(c => c.id === e.companyId); if (c?.owner === me) this.say(game, `${unitOf(c).name} are ready at ${name(c.homeId)}`, { at: { x: c.x, z: c.z }, then: () => game.select([e.companyId]) }); break; }

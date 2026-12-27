@@ -17,6 +17,7 @@ export class NatureLayer implements Layer {
   private readonly others: Record<'cypress' | 'palm' | 'reeds', Pool>;
   private readonly world: World;
   private roads = 0;
+  private towers = 0;
 
   constructor(world: World) {
     this.world = world;
@@ -31,6 +32,7 @@ export class NatureLayer implements Layer {
     const { map, towns } = this.world, n = map.size, pools = [...this.trees, ...this.rocks, ...Object.values(this.others)];
     for (const p of pools) p.begin();
     const free = (x: number, z: number): boolean => towns.every(t => Math.hypot(t.x - x, t.z - z) > moundFoot(stepsOf(t)) + 5 && t.worksites.every(s => Math.hypot(s.x - x, s.z - z) > 9.5))
+      && map.deposits.every(d => d.good === 'clay' || d.good === 'metal' || Math.hypot(d.x - x, d.z - z) > 10) && this.world.lookouts.every(l => Math.hypot(l.x - x, l.z - z) > 5)
       && this.world.roads.every(r => { for (let i = 0; i + 3 < r.line.length; i += 2) if (toSegment(x, z, r.line, i) < 3.4) return false; return true; });
     for (let cz = 0; cz < n; cz++) for (let cx = 0; cx < n; cx++) {
       const g = map.ground[cz * n + cx], roll = hash2(cx, cz, 11);
@@ -49,8 +51,8 @@ export class NatureLayer implements Layer {
 
   events(events: readonly SimEvent[]): void { if (events.some(e => e.type === 'terrain-changed' || e.type === 'town-founded')) this.plant(); }
   update(view: View): void {
-    // A new road clears the trees in its way.
-    if (this.roads !== this.world.roads.length) { this.roads = this.world.roads.length; this.plant(); }
+    // A new road clears the trees in its way, and so does a lookout.
+    if (this.roads !== this.world.roads.length || this.towers !== this.world.lookouts.length) { this.roads = this.world.roads.length; this.towers = this.world.lookouts.length; this.plant(); }
     for (const p of [...this.trees, ...this.rocks, ...Object.values(this.others)]) p.show(view.camera);
   }
 }

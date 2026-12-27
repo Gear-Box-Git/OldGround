@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { createBot } from '../src/ai/index.ts';
+import { Match } from '../src/app/match.ts';
 import { BALANCE } from '../src/sim/data/balance.ts';
 import { dist } from '../src/sim/core/dmath.ts';
 import { cellOf, heightAt, isWater, mapWidth, moundHeight, TOWN_SPACING } from '../src/sim/geometry.ts';
@@ -161,6 +163,12 @@ describe('lookouts', () => {
     b.run(25);
     expect(b.world.lookouts).toHaveLength(0); expect(own()).toBe(before);
   });
+  it('stay out of the way of fields, pits and old mounds', () => {
+    const b = new Bench(3, { map: 'seven-ruins' }).rich(), r = b.world.ruins[0]; b.run(25);
+    const why = (x: number, z: number): string | null => checkCommand(b.world, { type: 'build-lookout', player: 0, x: Math.round(x), z: Math.round(z) }, b.ctx), s = b.town.worksites.find(s => s.good === 'grain')!;
+    expect(why(s.x, s.z)).toContain('a place for people to work');
+    b.world.land[cellOf(b.world.map, r.x + 20, r.z)] = 1; expect(why(r.x + 20, r.z)).toContain('for settling');
+  });
   it('keep their distance, and are two for each town', () => {
     const b = new Bench(4).rich(); b.run(25);
     const at = spot(b), no = (x: number, z: number): string | null => checkCommand(b.world, { type: 'build-lookout', player: 0, x, z }, b.ctx);
@@ -170,5 +178,21 @@ describe('lookouts', () => {
     b.run(1, { type: 'build-lookout', player: 0, ...spot(b) });
     expect(() => spot(b)).toThrow();
     expect(no(256, 256)).toBe('Outside your land a company must be there to build it');
+  });
+});
+
+describe('computer opponents on the land', () => {
+  it('race for the old mounds, and build lookouts', () => {
+    const config = seats('seven-ruins', 2, 1), match = new Match(config), w = match.world, all = w.ruins.length, seen: string[] = [];
+    while (w.tick < 9000 && !w.outcome) for (const e of match.tick()!) seen.push(e.type === 'ruin-settled' ? `settled by ${w.towns.find(t => t.id === e.townId)!.owner}` : e.type);
+    expect(seen).toContain('settled by 0'); expect(seen).toContain('settled by 1'); expect(seen).toContain('lookout-built');
+    expect(w.ruins.length).toBeLessThan(all - 1);
+  }, 60_000);
+  it('put out an enemy lookout close to home', () => {
+    const b = new Bench(4), w = b.world, bot = createBot(0, 'hard'); b.run(25);
+    const c = send(b, 0, { x: b.town.x + 50, z: b.town.z }); c.order = { type: 'hold' };
+    w.lookouts.push({ id: 9100, owner: 1, x: b.town.x + 95, z: b.town.z + 10, progress: 1, health: BALANCE.lookout.health }); b.run(5);
+    const orders = Array.from({ length: 40 }, () => { b.run(1); return bot.think(w, b.ctx); }).flat();
+    expect(orders).toContainEqual(expect.objectContaining({ type: 'move', companyIds: [c.id], x: Math.round(b.town.x + 95), z: Math.round(b.town.z + 10) }));
   });
 });

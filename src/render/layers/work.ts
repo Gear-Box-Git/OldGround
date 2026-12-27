@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { alongLine, lineLength, plotPosition, sharesSight } from '../../sim/geometry.ts';
 import type { Town, World, Worksite } from '../../sim/index.ts';
+import { RARES } from '../../sim/types.ts';
 import { canSee, knowsTown, sightAt } from '../../sim/view.ts';
 import { groundAt } from '../ground.ts';
 import { Kit } from '../kit.ts';
@@ -18,6 +19,7 @@ import { waterway, type Waterway } from '../waterway.ts';
 /** People are drawn larger than life, so work reads from above. */
 const SIZE = 1.42;
 const TOOL: Record<string, LoadKind> = { grain: 'hoe', timber: 'axe', clay: 'pick', metal: 'pick' };
+// Rare goods lie on the land whether anyone works them or not: see rares.ts.
 const GOODS: Record<string, LoadKind> = { grain: 'sack', timber: 'logs', clay: 'clay', metal: 'clay' };
 const at = { x: 0, z: 0 }, ahead = { x: 0, z: 0 };
 /** The same number between 0 and 1 for the same two numbers. */
@@ -51,7 +53,7 @@ export class WorkLayer implements Layer {
       for (const s of t.worksites) {
         sites.add(s.id);
         // A rival's new field shows only once someone has seen it.
-        if (!this.drawn.has(s.id) && (sharesSight(world, t.owner, me) || sightAt(world, me, s.x, s.z) === 2)) { const m = this.model(world, s, t); this.drawn.set(s.id, m); this.root.add(m); }
+        if (!RARES.some(r => r === s.good) && !this.drawn.has(s.id) && (sharesSight(world, t.owner, me) || sightAt(world, me, s.x, s.z) === 2)) { const m = this.model(world, s, t); this.drawn.set(s.id, m); this.root.add(m); }
         if (sightAt(world, me, s.x, s.z) === 2) this.workers(world, s, this.way(world, t, s, key), cloth, time);
       }
       if (sightAt(world, me, t.x, t.z) === 2) this.townsfolk(world, t, cloth, time);

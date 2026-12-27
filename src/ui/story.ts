@@ -34,6 +34,7 @@ export class Story {
     for (const e of events) switch (e.type) {
       case 'town-founded': { const t = town(e.townId); if (t) this.add(w, `${t.name} was founded`, t.owner, w.towns.filter(o => o.owner === t.owner).length === 2 ? 5 : 2); break; }
       case 'turning-finished': { const t = town(e.townId), l = t?.layers.at(-1); if (t && l) this.add(w, `${t.name} rose to the ${AGES[e.to].name}, on top of ${listed(l.buried.map(b => `a ${GIFTS[b.kind].name.toLowerCase()}`))}`, t.owner, t.capital ? 7 : 3); break; }
+      case 'ruin-settled': { const t = town(e.townId); if (t) this.add(w, `${name(t.owner)} settled the ruin of ${t.name}`, t.owner, 6); break; }
       case 'town-captured': { const t = town(e.townId); if (t) this.add(w, `${name(e.by)} took ${t.name} from ${name(e.from)}`, e.by, 9); break; }
       case 'cart-lost': totals[e.owner].carts++; if (totals[e.owner].carts === 1) this.add(w, `${name(e.by)} burned the first cart of ${name(e.owner)}`, e.by, 4); break;
       case 'mustered': { const c = w.companies.find(c => c.id === e.companyId); if (c && ++totals[c.owner].companies === 1) this.add(w, `${name(c.owner)} called up the ${c.name}`, c.owner, 3); break; }

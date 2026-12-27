@@ -13,6 +13,8 @@ export interface Placement {
   ask: string;
   /** What to say when the spot will do. */
   ready: string;
+  /** What to say when the mouse is over nothing that would do. */
+  none?: string;
   /** The order a click there would give, or null when the spot means nothing. */
   body(at: Spot, game: Game): CommandBody | null;
 }

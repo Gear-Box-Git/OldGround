@@ -118,6 +118,11 @@ export class Ears {
       case 'road-full': if (findRoad(world, e.roadId)?.owner === me) tell('full'); break;
       case 'lane-finished': if (findRoad(world, e.roadId)?.owner === me) tell('lane'); break;
       case 'cart-lost': if (seen(e.x, e.z) || this.mine(e.owner)) at('crash', e.x, e.z); if (this.mine(e.owner)) tell('raid', e.x, e.z); break;
+      case 'ruin-settled': town(e.townId, t => { if (this.mine(t.owner)) tell('founded', t.x, t.z); }); break;
+      case 'lookout-built': if (this.mine(e.owner)) { const l = world.lookouts.find(l => l.id === e.lookoutId); tell('built', l?.x, l?.z); } break;
+      case 'lookout-lost': if (seen(e.x, e.z) || this.mine(e.owner)) at('crash', e.x, e.z); if (this.mine(e.owner)) tell('raid', e.x, e.z); break;
+      case 'rare-gained': if (e.player === me) tell('idea'); break;
+      case 'rare-lost': break;
       case 'depot-built': if (this.mine(e.owner)) { const d = world.depots.find(d => d.id === e.depotId); tell('built', d?.x, d?.z); } break;
       case 'depot-lost': if (seen(e.x, e.z) || this.mine(e.owner)) at('crash', e.x, e.z); if (this.mine(e.owner)) tell('raid', e.x, e.z); break;
       case 'mustered': { const c = findCompany(world, e.companyId); if (c && this.mine(c.owner)) tell('ready', c.x, c.z); break; }

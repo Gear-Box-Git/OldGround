@@ -1,7 +1,7 @@
 /** Cheap towers. What one sees belongs to its nation, until somebody burns it. */
 import { BALANCE } from '../data/balance.ts';
 import { dist } from '../core/dmath.ts';
-import { allied, cellOf, inside, seconds, TICKS_PER_SECOND } from '../geometry.ts';
+import { allied, cellOf, inside, moundFoot, seconds, TICKS_PER_SECOND } from '../geometry.ts';
 import { canStand } from '../path.ts';
 import type { PlayerId, World } from '../types.ts';
 import { lacks, newId, pay, type SimContext, type System } from './system.ts';
@@ -16,6 +16,8 @@ export function lookoutProblem(world: World, ctx: SimContext, player: PlayerId, 
   if (!Number.isFinite(x) || !Number.isFinite(z) || !inside(world.map, x, z, 8) || !canStand(world, ctx, x, z)) return 'A lookout needs dry ground that people can climb';
   const o = world.land[cellOf(world.map, x, z)] - 1;
   if (o >= 0 && !allied(world, o, player)) return `That is the land of ${world.players[o].name}`;
+  if (world.towns.some(t => t.worksites.some(s => dist(s.x, s.z, x, z) < L.work)) || world.map.deposits.some(d => dist(d.x, d.z, x, z) < L.work)) return 'That is a place for people to work. A lookout would be in their way';
+  if (world.ruins.some(r => dist(r.x, r.z, x, z) < moundFoot(r.layers.length))) return 'An old mound is for settling, not for a lookout';
   if (world.towns.some(t => dist(t.x, t.z, x, z) < L.apart)) return 'Too close to a town, which sees as far by itself';
   if (world.towns.some(t => !allied(world, t.owner, player) && dist(t.x, t.z, x, z) < L.clear)) return 'Too close to an enemy town';
   // Scouts carry no tools, so they cannot claim the whole land in the first minutes.

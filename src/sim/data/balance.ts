@@ -78,6 +78,8 @@ export const BALANCE = {
     cost: { timber: 50 }, seconds: 15, health: 150, sight: 90, eye: 12,
     /** How many a nation can keep for each of its towns, and how far apart they and its towns stand. Metres. */
     perTown: 2, apart: 45,
+    /** Metres kept clear round fields and pits. */
+    work: 13,
     /** Outside your own land a company has to stand this near, and never this near an enemy town. Metres. */
     reach: 40, clear: 75,
     /** Damage each enemy man beside it does in a second. */
