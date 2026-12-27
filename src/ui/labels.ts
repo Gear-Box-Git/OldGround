@@ -8,7 +8,7 @@ import { roadLoad } from '../sim/systems/roads.ts';
 import { CLAIM_TICKS } from '../sim/systems/finds.ts';
 import { sectionAngle, STORM_TICKS } from '../sim/systems/siege.ts';
 import { UNITS } from '../sim/data/units.ts';
-import { canSee, knownTowns, knowsFind } from '../sim/view.ts';
+import { canSee, knownTowns, knowsFind, sightAt } from '../sim/view.ts';
 import type { Company } from '../sim/index.ts';
 import { cutReached, roomHeight, roomPosition } from '../render/layers/cutaway.ts';
 import { el } from './dom.ts';
@@ -53,8 +53,8 @@ export class LabelPanel implements Panel {
       for (const d of world.depots) if (canSee(world, me, d)) pin(`d${d.id}`, d.progress < 1 ? `Camp, ${Math.round(d.progress * 100)}%` : d.owner === me ? `Your camp, ${Math.floor(d.grain)} grain` : 'Enemy camp', d.x, groundAt(world.map, d.x, d.z) + 6, d.z, ally(d.owner) ? '' : 'red');
 
       for (const f of world.map.finds ?? []) {
-        const known = knowsFind(world, me, f), what = !known ? 'Smoke' : f.kind === 'family' ? `A family of ${f.amount}` : `${f.amount} ${f.kind}`;
-        pin(`f${f.id}`, f.claim && known ? `${what}, ${Math.round((f.claim.ticks / CLAIM_TICKS) * 100)}%` : what, f.x, groundAt(world.map, f.x, f.z) + 7, f.z, f.claim && known && !ally(f.claim.by) ? 'red' : '');
+        const known = knowsFind(world, me, f), watched = known && f.claim !== null && (ally(f.claim.by) || sightAt(world, me, f.x, f.z) === 2), what = !known ? 'Smoke' : f.kind === 'family' ? `A family of ${f.amount}` : `${f.amount} ${f.kind}`;
+        pin(`f${f.id}`, watched && f.claim ? `${what}, ${Math.round((f.claim.ticks / CLAIM_TICKS) * 100)}%` : what, f.x, groundAt(world.map, f.x, f.z) + 7, f.z, watched && f.claim && !ally(f.claim.by) ? 'red' : '');
       }
 
       // Trouble first: each company gets at most one word, and neighbours with the same word share it.

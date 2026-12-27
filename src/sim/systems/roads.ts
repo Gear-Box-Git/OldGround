@@ -109,7 +109,7 @@ export const roads: System = {
       const arrived = alongLine(cart.line, cart.at, p);
       cart.x = p.x; cart.z = p.z;
       for (const e of world.companies) {
-        if (e.owner === cart.owner || e.state === 'broken' || dist(e.x, e.z, cart.x, cart.z) > 9 || allied(world, e.owner, cart.owner)) continue;
+        if (e.owner === cart.owner || e.scouts || e.state === 'broken' || dist(e.x, e.z, cart.x, cart.z) > 9 || allied(world, e.owner, cart.owner)) continue;
         cart.health -= 60 / TICKS_PER_SECOND;
         if (cart.health <= 0) {
           gone = true;

@@ -74,7 +74,7 @@ function ring(world: World, t: Town): void {
   let friends = 0, enemies = 0;
   for (const c of world.companies) {
     const d = dist(c.x, c.z, t.x, t.z);
-    if (c.state === 'broken' || c.state === 'mustering' || d > BALANCE.siege.reach) continue;
+    if (c.scouts || c.state === 'broken' || c.state === 'mustering' || d > BALANCE.siege.reach) continue;
     if (allied(world, c.owner, t.owner)) friends += c.men;
     else if (!world.towns.some(o => o !== t && dist(o.x, o.z, c.x, c.z) < Math.min(d, BALANCE.siege.home) && allied(world, o.owner, c.owner))) enemies += c.men;
   }

@@ -197,7 +197,7 @@ export function generateMap(kind: MapKind, players: number, seed: number, takeId
       if (list.some(f => dist(f.x, f.z, x, z) < 50) || dist(x, z, other.x, other.z) < 50 || map.deposits.some(p => dist(p.x, p.z, x, z) < 16)) continue;
       const gaps = all.map(s => { const l = lay(s); return dist(l.x, l.z, x, z); });
       // What lies near a start is clearly nearer to it than to any other, and on its own bank.
-      if (gaps.some(g => g < (home ? 80 : 115)) || (home && (gaps.some(g => g < d * 1.25 && g !== d && Math.abs(g - d) > 1.5) || (t < 80 && spec.river && wet(map, o, { x, z }))))) continue;
+      if (gaps.some(g => g < (home ? 80 : half > 1 ? F.near[1] : 115)) || (home && (gaps.some(g => g < d * 1.25 && g !== d && Math.abs(g - d) > 1.5) || (t < 80 && spec.river && wet(map, o, { x, z }))))) continue;
       list.push({ id: takeId(), kind, amount, x, z, claim: null }, { id: takeId(), kind, amount, ...other, claim: null });
       return;
     }

@@ -19,7 +19,7 @@ export class FindLayer implements Layer {
   readonly root = new THREE.Group();
   private readonly mat = landMaterial({ grain: 0.12 });
   /** Room for every column of the largest match. */
-  private readonly smoke = new Haze(PUFFS * 40);
+  private readonly smoke = new Haze(PUFFS * 64);
   private readonly people: Pool;
   private readonly eye = new Eye();
   private readonly drawn = new Map<number, THREE.Mesh>();

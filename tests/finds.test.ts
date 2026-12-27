@@ -86,4 +86,27 @@ describe('scouts and finds', () => {
     put(c, f); b.run(CLAIM_TICKS);
     expect(b.world.players[0].goods.clay).toBeGreaterThanOrEqual(clay + 40);
   });
+  it('leaves carts, camps, walls and rings alone', () => {
+    const { b, theirs } = field(), w = b.world, t = b.town, crowd = [0, 1, 2, 3, 4].map(i => ({ ...structuredClone(theirs), id: 900 + i, x: t.x + 50, z: t.z + i }));
+    w.companies = crowd; t.age = 1; t.walls = Array(8).fill(200); w.players[0].goods.clay = 500;
+    w.depots.push({ id: 950, owner: 0, x: t.x + 50, z: t.z, progress: 1, health: 150, grain: 100 });
+    w.carts.push({ id: 951, owner: 0, cargo: 'bread', load: { grain: 20, timber: 0, clay: 0, metal: 0 }, roadId: null, toId: 950, line: [t.x + 50, t.z + 8, t.x + 50, t.z + 200], at: 0, health: 40, x: t.x + 50, z: t.z + 8 });
+    const events = b.run(300, { type: 'repair-walls', player: 0, townId: t.id });
+    expect(events.filter(e => ['rejected', 'cart-lost', 'depot-lost', 'cut-off'].includes(e.type))).toEqual([]);
+    expect(t.walls.some(h => h > 200)).toBe(true); expect(t.ringed ?? 0).toBe(0);
+  });
+  it('goes to a town beside it even with a rival on the spot', () => {
+    const { b, theirs, f } = field('clay', 40);
+    f.x = b.town.x + 38; f.z = b.town.z; put(theirs, f);
+    expect(b.run(CLAIM_TICKS).filter(e => e.type === 'found')).toMatchObject([{ by: 0 }]);
+  });
+  it('stays with the ally who began, whichever seat they have', () => {
+    const { b, mine, theirs, f } = field();
+    b.world.players[1].team = 0; put(theirs, f); b.run(CLAIM_TICKS - 5); put(mine, f, 8);
+    expect(b.run(5).filter(e => e.type === 'found')).toMatchObject([{ by: 1 }]);
+  });
+  it('does not count scouts when it names the first company', () => {
+    const { b } = field();
+    expect(addCompany(b.world, b.ctx, b.town, 'spears', false, 0).name).toMatch(/^First/);
+  });
 });

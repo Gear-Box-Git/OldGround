@@ -37,7 +37,7 @@ const FOOT = TOWN_RADIUS + 5, WAIT = TOWN_RADIUS + 13;
 export const repairCost = (t: Town): Partial<Goods> => ({ clay: Math.ceil((missing(t) - t.repairs) / S.perClay) });
 const missing = (t: Town): number => t.walls.reduce((n, h) => n + AGES[t.age].wall - h, 0);
 const enemyNear = (world: World, t: Town): boolean =>
-  world.companies.some(c => c.state !== 'broken' && c.state !== 'mustering' && dist(c.x, c.z, t.x, t.z) < S.enemyNear && !allied(world, c.owner, t.owner));
+  world.companies.some(c => !c.scouts && c.state !== 'broken' && c.state !== 'mustering' && dist(c.x, c.z, t.x, t.z) < S.enemyNear && !allied(world, c.owner, t.owner));
 
 export const siege: System = {
   name: 'siege',

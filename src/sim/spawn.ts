@@ -136,7 +136,7 @@ const NUMBERS = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Sevent
 
 export function addCompany(world: World, ctx: SimContext, town: Town, kind: UnitKind, standing: boolean, rank: number): Company {
   const u = UNITS[kind];
-  const n = world.companies.filter(c => c.owner === town.owner && c.kind === kind).length;
+  const n = world.companies.filter(c => c.owner === town.owner && !c.scouts && c.kind === kind).length;
   const slot = world.companies.filter(c => c.homeId === town.id).length;
   // Form up outside the south gate, or as near to it as there is ground that leads somewhere.
   let a = ((slot % 8) - 3.5) * 0.3, r = moundFoot(town.layers.length) + 4;

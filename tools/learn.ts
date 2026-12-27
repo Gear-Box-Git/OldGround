@@ -45,7 +45,7 @@ for (let turn = 0; turn < 400; turn++) {
   if (now === 'Look around') { await page.mouse.move(640, 300); await page.mouse.wheel(0, 300); continue; }
   if (now === 'March out') {
     const t = await target(); if (t) { await page.mouse.click(t.x, t.y); continue; }
-    if (stuck % 25 === 1) await page.evaluate(() => { const s = (window as any).oldground.session, c = s.world.companies.find((c: any) => c.owner === 0); for (let a = 0; a < 40; a++) { const x = c.x + Math.cos(a) * (60 + a * 4), z = c.z + Math.sin(a) * (60 + a * 4), i = Math.floor(z / 4) * s.world.map.size + Math.floor(x / 4); if (x > 20 && z > 20 && x < 490 && z < 490 && s.world.land[i] === 0 && s.world.map.ground[i] < 3) { s.renderer.jump(x, z); s.draw(0.1); break; } } });
+    if (stuck % 25 === 1) await page.evaluate(() => { const s = (window as any).oldground.session, c = s.world.companies.find((c: any) => c.owner === 0 && !c.scouts); for (let a = 0; a < 40; a++) { const x = c.x + Math.cos(a) * (60 + a * 4), z = c.z + Math.sin(a) * (60 + a * 4), i = Math.floor(z / 4) * s.world.map.size + Math.floor(x / 4); if (x > 20 && z > 20 && x < 490 && z < 490 && s.world.land[i] === 0 && s.world.map.ground[i] < 3) { s.renderer.jump(x, z); s.draw(0.1); break; } } });
     if (stuck % 25 === 1) await page.mouse.click(640, 340, { button: 'right' });
     continue;
   }
@@ -58,7 +58,7 @@ for (let turn = 0; turn < 400; turn++) {
   }
   if (!t.hit) { console.log('COVERED', now, t.what); bad++; }
   if (/kiln|granary|well|house|barracks|workshop/i.test(now) && await page.evaluate(() => document.querySelector('.point.off') !== null)) continue;
-  await page.mouse.click(t.x, t.y);
+  await page.mouse.click(t.x, t.y, { button: /^Right-click/.test(t.what) ? 'right' : 'left' });
 }
 if (errors.length) { bad++; console.log(errors); }
 await browser.close(); await server.close();

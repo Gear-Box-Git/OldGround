@@ -254,7 +254,7 @@ export interface Company {
   /** Town its people came from, and go back to. */
   homeId: EntityId;
   standing: boolean;
-  /** A handful sent to look round. They live off the land, take no town and stop no work. */
+  /** A handful sent to look round. They live off the land and fight only soldiers: towns, work, carts and camps are safe from them. */
   scouts?: boolean;
   men: number;
   maxMen: number;

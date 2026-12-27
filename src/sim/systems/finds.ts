@@ -11,12 +11,18 @@ export const CLAIM_TICKS = seconds(F.seconds);
 
 /** Who could have it now: null for nobody, or when rivals stand there together. */
 function claimant(world: World, f: Find): number | null {
-  let by: number | null = null;
-  const stands = (owner: number): boolean => { if (by === null) by = owner; return allied(world, by, owner); };
-  for (const c of world.companies) if (c.state !== 'broken' && c.state !== 'mustering' && dist(c.x, c.z, f.x, f.z) < F.reach && !stands(c.owner)) return null;
-  // A town founded on the spot takes it in.
-  for (const t of world.towns) if (!t.free && t.captor === null && dist(t.x, t.z, f.x, f.z) < F.town && !stands(t.owner)) return null;
-  return by;
+  // A town that stands beside it takes it in, whoever else is about.
+  const town = nearestOf(world.towns.filter(t => !t.free && t.captor === null), f, F.town);
+  if (town) return town.owner;
+  const there = world.companies.filter(c => c.state !== 'broken' && c.state !== 'mustering' && dist(c.x, c.z, f.x, f.z) < F.reach).map(c => c.owner);
+  if (!there.length || there.some(o => !allied(world, o, there[0]))) return null;
+  // Among allies, whoever began goes on.
+  return f.claim && there.includes(f.claim.by) ? f.claim.by : there[0];
+}
+function nearestOf<T extends { x: number; z: number }>(list: readonly T[], at: { x: number; z: number }, reach: number): T | null {
+  let best: T | null = null, bd = reach;
+  for (const t of list) { const d = dist(t.x, t.z, at.x, at.z); if (d < bd) { bd = d; best = t; } }
+  return best;
 }
 
 export const finds: System = {

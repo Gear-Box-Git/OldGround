@@ -212,9 +212,15 @@ export class GuidePanel implements Panel {
     while (this.state.step < STEPS.length && STEPS[this.state.step].done(l)) this.state.step++;
     const s = current(l, this.state.step);
     if (this.shown !== (s?.id ?? null)) {
+      const t = home(l.world, l.me);
+      // Back from the scouts: the next lessons are all in the town.
+      if (this.shown === 'scouts' && t) r.look(t.x, t.z);
       this.shown = s?.id ?? null;
       this.card.classList.remove('fresh'); void this.card.offsetWidth; this.card.classList.add('fresh');
       if (!s) { this.point(null); this.finished(); }
+      // The nearest smoke may lie off the screen.
+      const c = s?.id === 'scouts' ? scouts(l.world, l.me) : undefined, f = c && nearestFind(l.world, c);
+      if (c && f) { r.look((c.x + f.x) / 2, (c.z + f.z) / 2); r.zoomTo(170 + dist(c.x, c.z, f.x, f.z)); }
     }
     setClass(this.card, 'hidden', !s);
     if (!s) return;
@@ -233,7 +239,7 @@ export class GuidePanel implements Panel {
 
   frame(game: Game): void {
     const used = new Set<string>(), s = current({ world: game.world, me: game.me, selected: game.selected, seen: this.state.seen }, this.state.step), spot = game.cutTown === null ? s?.spot?.(game) : null;
-    if (s && spot) pinTo(this.root, this.pins, used, game, 'here', s.id === 'win' ? 'Take this' : s.id === 'found' && game.placing ? 'A good place' : 'Click here', spot.x, groundAt(game.world.map, spot.x, spot.z) + (game.world.towns.includes(spot as Town) ? 18 : 6), spot.z, 'here');
+    if (s && spot) pinTo(this.root, this.pins, used, game, 'here', s.id === 'win' ? 'Take this' : s.id === 'found' && game.placing ? 'A good place' : s.id === 'scouts' && !game.world.companies.includes(spot as Company) ? 'Right-click here' : 'Click here', spot.x, groundAt(game.world.map, spot.x, spot.z) + (game.world.towns.includes(spot as Town) ? 18 : 6), spot.z, 'here');
     for (const [k, e] of this.pins) if (!used.has(k)) { e.remove(); this.pins.delete(k); }
   }
 }
