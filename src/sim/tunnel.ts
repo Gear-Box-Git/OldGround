@@ -53,12 +53,18 @@ export function heardFrom(w: World, t: Town, c: Company): number { return T.hear
 
 /**
  * Whether a player knows of a tunnel: their own side's always, one towards their
- * side once the town has heard it, and any whose fresh soil they can see. A
+ * side once the town has been warned of it, and any other whose fresh soil they can see. A
  * counter-tunnel starts inside the town, so attackers learn of it when it meets them.
  */
 export function knowsTunnel(w: World, player: PlayerId, tunnel: Tunnel): boolean {
   if (allied(w, tunnel.owner, player)) return true;
   if (tunnel.counter) { const to = metBy(w, tunnel); return !!to && haveMet(to, tunnel) && allied(w, to.owner, player); }
   const t = findTown(w, tunnel.townId);
-  return (tunnel.spotted && !!t && allied(w, t.owner, player)) || sightAt(w, player, tunnel.mouthX, tunnel.mouthZ) === 2;
+  return t && allied(w, t.owner, player) ? tunnel.spotted : sightAt(w, player, tunnel.mouthX, tunnel.mouthZ) === 2;
+}
+
+/** Whether the town learns of a tunnel now: it hears the digging, or soldiers of its side stand near enough to the mouth to see what goes on there. */
+export function givenAway(w: World, tunnel: Tunnel, t: Town, digger: Company): boolean {
+  return (1 - tunnel.progress) * wayLength(t, tunnel.mouthX, tunnel.mouthZ) <= heardFrom(w, t, digger)
+    || w.companies.some(c => c.state !== 'mustering' && c.state !== 'broken' && allied(w, c.owner, t.owner) && dist(c.x, c.z, tunnel.mouthX, tunnel.mouthZ) < T.sees);
 }

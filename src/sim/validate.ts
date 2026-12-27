@@ -56,7 +56,7 @@ const FIELDS: { [T in CommandType]: Record<Exclude<keyof Extract<Command, { type
   charge: { companyIds: ids },
   halt: { companyIds: ids },
   'set-frontage': { companyIds: ids, frontage: id },
-  dig: { companyIds: ids, townId: id, layer: id, slot: id },
+  dig: { companyIds: ids, townId: id, layer: id, slot: id, queue: yes },
   'counter-dig': { companyIds: ids, tunnelId: id },
   refit: { companyIds: ids },
   crack: { companyIds: ids, townId: id, queue: yes },

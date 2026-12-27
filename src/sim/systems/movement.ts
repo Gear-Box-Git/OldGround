@@ -113,7 +113,8 @@ const free = (c: Company): boolean => c.state !== 'mustering' && c.state !== 'di
 /** An order that never ends by itself, so nothing behind it would ever be carried out. */
 const endless = (world: World, o: Order): boolean => o.type === 'hold' || o.type === 'home' || (o.type === 'guard' && !world.carts.some(k => k.id === o.targetId));
 
-function give(world: World, c: Company, order: Order, queue: boolean): void {
+/** Gives one company an order, in place of those it has or behind them. */
+export function give(world: World, c: Company, order: Order, queue: boolean): void {
   // The next order takes the place of one that would never end.
   if (queue && c.queue.length && endless(world, c.queue[c.queue.length - 1])) c.queue.pop();
   if (!queue || (!c.queue.length && endless(world, c.order))) setOrder(c, order);

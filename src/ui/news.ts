@@ -27,8 +27,6 @@ export class NewsPanel implements Panel {
   private readonly items: Item[] = [];
   private last: Item['more'] | null = null;
   private warned = -1e9;
-  /** Enemy tunnels the player has been told of. */
-  private readonly heard = new Set<number>();
   /** When stones and raids were last spoken of, so that a long siege does not fill the screen. */
   private stoned = -1e9;
   private raided = -1e9;
@@ -112,11 +110,12 @@ export class NewsPanel implements Panel {
       case 'lane-finished': { const r = world.roads.find(r => r.id === e.roadId); if (r?.owner === me) this.say(game, 'A new lane is open'); break; }
       case 'ranked': { const c = world.companies.find(c => c.id === e.companyId); if (c?.owner === me && e.rank >= 2) this.say(game, `${c.name} are ${e.rank === 2 ? 'veterans' : 'famous'} now`, { at: { x: c.x, z: c.z } }); break; }
       case 'gift-lost': if (ours(e.townId)) this.say(game, `The ${gift(world, e)} under ${name(e.townId)} is lost`, { bad, at: at(e.townId), then: below(e.townId) }); else if (e.by === me) this.say(game, `The ${gift(world, e)} under ${name(e.townId)} is broken`, { at: at(e.townId), then: below(e.townId) }); break;
-      case 'tunnel-spotted': if (ours(e.townId)) { const tn = world.tunnels.find(t => t.id === e.tunnelId); this.heard.add(e.tunnelId); this.say(game, `Miners are digging to the ${tn ? giftName(world, tn) : 'gifts'} of ${name(e.townId)}`, { bad, at: at(e.townId), then: below(e.townId) }); } break;
-      case 'tunnel-met': if (ours(e.townId)) { this.heard.add(e.tunnelId); this.say(game, `Your miners have met them under ${name(e.townId)}`, { at: at(e.townId), then: below(e.townId) }); } else if (world.tunnels.find(t => t.id === e.tunnelId)?.owner === me) this.say(game, `Miners of ${name(e.townId)} have broken into your tunnel`, { bad, at: at(e.townId), then: below(e.townId) }); break;
+      case 'tunnel-spotted': if (ours(e.townId)) { const tn = world.tunnels.find(t => t.id === e.tunnelId); this.say(game, `Miners are digging to the ${tn ? giftName(world, tn) : 'gifts'} of ${name(e.townId)}`, { bad, at: at(e.townId), then: below(e.townId) }); } break;
+      case 'tunnel-met': if (ours(e.townId)) { this.say(game, `Your miners have met them under ${name(e.townId)}`, { at: at(e.townId), then: below(e.townId) }); } else if (world.tunnels.find(t => t.id === e.tunnelId)?.owner === me) this.say(game, `Miners of ${name(e.townId)} have broken into your tunnel`, { bad, at: at(e.townId), then: below(e.townId) }); break;
+      case 'counter-lost': if (e.owner === me || ours(e.townId)) this.say(game, `Your miners were beaten back under ${name(e.townId)}`, { bad, at: at(e.townId), then: below(e.townId) }); break;
       case 'tunnel-lost':
         if (e.owner === me && e.by !== null) this.say(game, `Your tunnel under ${name(e.townId)} has fallen in`, { bad, at: at(e.townId) });
-        else if (ours(e.townId) && this.heard.delete(e.tunnelId)) this.say(game, e.by === null ? `The miners under ${name(e.townId)} have given up` : `The enemy tunnel under ${name(e.townId)} has fallen in`, { at: at(e.townId) });
+        else if (ours(e.townId) && e.spotted) this.say(game, e.by === null ? `The miners under ${name(e.townId)} are gone` : `The enemy tunnel under ${name(e.townId)} has fallen in`, { at: at(e.townId) });
         break;
     }
   }

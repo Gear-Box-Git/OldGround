@@ -9,14 +9,16 @@
 import { dist } from '../core/dmath.ts';
 import { AGES } from '../data/ages.ts';
 import { BATTLE } from '../data/battle.ts';
+import { MARCH } from '../data/march.ts';
 import { TUNNELS as T } from '../data/tunnels.ts';
 import { unitOf } from '../data/units.ts';
 import { boost } from '../effects.ts';
 import { allied, atPeace, findCompany, findTown, PLOTS, plotPosition, TICKS_PER_SECOND } from '../geometry.ts';
-import { canBreakGround, counterTo, digSpeed, findTunnel, haveMet, heardFrom, knowsTunnel, metBy, wayLength } from '../tunnel.ts';
+import { canBreakGround, counterTo, digSpeed, findTunnel, givenAway, haveMet, knowsTunnel, metBy, wayLength } from '../tunnel.ts';
 import type { Company, EntityId, PlayerId, Town, Tunnel, World } from '../types.ts';
 import { knowsTown } from '../view.ts';
 import { credit, wound } from './combat.ts';
+import { give } from './movement.ts';
 import { sectionFacing } from './siege.ts';
 import { newId, type SimContext, type System } from './system.ts';
 
@@ -53,8 +55,9 @@ export function breakGift(_world: World, ctx: SimContext, t: Town, layer: number
   ctx.events.push({ type: 'gift-lost', townId: t.id, layer, slot, by });
 }
 
-const miners = (world: World, ids: EntityId[], player: PlayerId): Company[] =>
-  (Array.isArray(ids) ? world.companies.filter(c => c.owner === player && c.kind === 'miners' && c.state !== 'broken' && c.state !== 'mustering' && ids.includes(c.id)) : []);
+/** `soon` takes in those who are still being called up. They keep the order until they are ready. */
+const miners = (world: World, ids: EntityId[], player: PlayerId, soon = false): Company[] =>
+  (Array.isArray(ids) ? world.companies.filter(c => c.owner === player && c.kind === 'miners' && c.state !== 'broken' && (soon || c.state !== 'mustering') && ids.includes(c.id)) : []);
 
 /** The one that gets the order: whoever is on the job already, or else the nearest. The rest of a group carries on, because only one company fits into a tunnel. */
 function digger(list: Company[], t: Town, busy: (c: Company) => boolean): Company {
@@ -88,25 +91,26 @@ export const tunnels: System = {
     dig: {
       check(world, c) {
         const who = miners(world, c.companyIds, c.player);
-        return who.length ? whyNot(world, c.player, c.townId, c.layer, c.slot, who) : 'Only miners can dig';
+        return !who.length ? 'Only miners can dig' : c.queue && who.every(k => k.queue.length >= MARCH.queue) ? 'They have as many orders as they can remember' : whyNot(world, c.player, c.townId, c.layer, c.slot, who);
       },
       run(world, c) {
         const t = findTown(world, c.townId)!, m = digger(miners(world, c.companyIds, c.player), t, k => digsAt(k, t.id)), o = m.order;
         // Asking twice for the same room must not fill in what is dug.
         if (o.type === 'dig' && o.townId === t.id && o.layer === c.layer && o.slot === c.slot) return;
-        send(m, { type: 'dig', townId: t.id, layer: c.layer, slot: c.slot });
+        const order = { type: 'dig', townId: t.id, layer: c.layer, slot: c.slot } as const;
+        if (c.queue) give(world, m, order, true); else send(m, order);
       },
     },
     'counter-dig': {
       check(world, c) {
-        const who = miners(world, c.companyIds, c.player), to = findTunnel(world, c.tunnelId), t = to && findTown(world, to.townId);
+        const who = miners(world, c.companyIds, c.player, true), to = findTunnel(world, c.tunnelId), t = to && findTown(world, to.townId);
         if (!who.length) return 'Only miners can dig to meet them';
         if (!to || !t || to.counter || !knowsTunnel(world, c.player, to)) return 'There is no tunnel to meet';
         if (!allied(world, t.owner, c.player)) return 'You can only defend your own side below ground';
         return world.companies.some(k => meets(k, to.id) && !who.includes(k) && allied(world, k.owner, c.player)) ? 'Miners are on their way to meet them already' : null;
       },
       run(world, c) {
-        const to = findTunnel(world, c.tunnelId)!, m = digger(miners(world, c.companyIds, c.player), findTown(world, to.townId)!, k => meets(k, to.id));
+        const to = findTunnel(world, c.tunnelId)!, m = digger(miners(world, c.companyIds, c.player, true), findTown(world, to.townId)!, k => meets(k, to.id));
         if (!meets(m, to.id)) send(m, { type: 'counter-dig', tunnelId: to.id });
       },
     },
@@ -130,7 +134,7 @@ export const tunnels: System = {
         if (haveMet(tn, k)) { k!.progress = 1 - tn.progress; ctx.events.push({ type: 'tunnel-met', tunnelId: tn.id, byId: k!.id, townId: t.id }); tn.spotted = true; }
       }
       if (haveMet(tn, k)) fights.push([tn, k!]);
-      if (!tn.spotted && (1 - tn.progress) * way <= heardFrom(world, t, c)) { tn.spotted = true; ctx.events.push({ type: 'tunnel-spotted', tunnelId: tn.id, townId: t.id }); }
+      if (!tn.spotted && givenAway(world, tn, t, c)) { tn.spotted = true; ctx.events.push({ type: 'tunnel-spotted', tunnelId: tn.id, townId: t.id }); }
     }
     for (const [a, b] of fights) fightBelow(world, ctx, a, b);
     // Whoever is stopped at the last step has still been stopped.
@@ -177,7 +181,7 @@ function close(world: World, ctx: SimContext, tn: Tunnel, by: PlayerId | null): 
   const c = findCompany(world, tn.companyId), to = metBy(world, tn);
   world.tunnels = world.tunnels.filter(o => o !== tn);
   if (c && c.state === 'digging' && (c.order.type === 'dig' ? digsAt(c, tn.townId) && !tn.counter : c.order.type === 'counter-dig' && tn.counter && (!to || by !== null))) goOn(c);
-  if (!tn.counter) ctx.events.push({ type: 'tunnel-lost', tunnelId: tn.id, owner: tn.owner, by, townId: tn.townId });
+  if (!tn.counter) ctx.events.push({ type: 'tunnel-lost', tunnelId: tn.id, owner: tn.owner, by, townId: tn.townId, spotted: tn.spotted });
 }
 
 /** Miners face to face in the dark, only a few abreast. Both blows are worked out before either lands. */
@@ -195,7 +199,7 @@ function fightBelow(world: World, ctx: SimContext, tn: Tunnel, counter: Tunnel):
   // The tunnel is decided now. Combat sends the broken home in the next tick, and a moment's rest must not change its mind.
   for (const c of [a, b]) if (c.nerve <= 0) c.nerve = Math.min(c.nerve, -1);
   if (a.nerve <= 0 || a.men <= 0) { close(world, ctx, counter, b.owner); close(world, ctx, tn, b.owner); }
-  else if (b.nerve <= 0 || b.men <= 0) close(world, ctx, counter, a.owner);
+  else if (b.nerve <= 0 || b.men <= 0) { close(world, ctx, counter, a.owner); ctx.events.push({ type: 'counter-lost', tunnelId: tn.id, owner: b.owner, townId: tn.townId }); }
 }
 
 /** They are in: the gift is lost, and the ground gives way under the houses and the wall above. */

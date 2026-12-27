@@ -64,7 +64,7 @@ export class DockPanel implements Panel {
     this.choices.replaceChildren();
     while (this.dock.children.length > 1) this.dock.lastChild!.remove();
     setClass(this.dock, 'hidden', false); setClass(this.bar, 'hidden', true); setClass(this.needs, 'hidden', true);
-    if (game.placing) { this.placing(game); return; }
+    if (game.placing) { this.placing(game); for (const o of this.offers(game, on)) this.offer(game, on, o); return; }
     if (companies.length) this.army(game, companies);
     else if (town && town.captor === game.me) this.captured(game, town);
     else if (town?.free && mine) this.say(`${town.name}, a free town`, 'It looks after itself, takes no orders and sends no goods. You see what it sees');
@@ -77,9 +77,10 @@ export class DockPanel implements Panel {
 
   /** What the areas offer for what is picked, without whatever has no rules yet. */
   private offers(game: Game, on: Picked): Offer[] {
-    if (game.placing || (on.type === 'town' && (on.town.turning || game.world.tick < on.town.resistsUntil))) return [];
+    // An alarm cannot wait until your hands are free.
+    const only = game.placing || (on.type === 'town' && (on.town.turning || game.world.tick < on.town.resistsUntil));
     const spot = game.world.towns[0] ?? { x: 0, z: 0 };
-    return offersFor(game, on).filter(({ does }) => { const body = typeof does === 'function' ? null : isPlacement(does) ? does.body(spot, game) : does; return !body || game.why(body) !== NOT_YET; });
+    return offersFor(game, on).filter(({ does, alarm }) => { if (only && !alarm) return false; const body = typeof does === 'function' ? null : isPlacement(does) ? does.body(spot, game) : does; return !body || game.why(body) !== NOT_YET; });
   }
 
   private offer(game: Game, on: Picked, { id, label, about, does, card }: Offer): void {
@@ -257,7 +258,7 @@ export class DockPanel implements Panel {
       const nerve = Math.min(...c.map(x => x.nerve)), s = Math.floor(Math.min(...c.map(x => x.bread))), least = c.length > 1 ? ' at least' : '';
       const then = Math.max(...c.map(x => x.queue.length));
       const same = c.every(x => shapeOf(x) === shapeOf(c[0]));
-      this.say(c.length === 1 ? c[0].name : `${c.length} companies selected`, `${same ? SHAPES[shapeOf(c[0])].name : 'Mixed formation'}. Nerve is ${nerve > 70 ? 'high' : nerve > 35 ? 'shaken' : 'breaking'}. Bread for ${s >= 60 ? `${Math.floor(s / 60)} min ` : ''}${s % 60} s${least}${then ? `. ${capital(count(then))} more order${then === 1 ? '' : 's'} after this one` : ''}`);
+      this.say(c.length === 1 ? c[0].name : `${c.length} companies selected`, `${c.every(x => x.state === 'digging') ? 'Digging' : same ? SHAPES[shapeOf(c[0])].name : 'Mixed formation'}. Nerve is ${nerve > 70 ? 'high' : nerve > 35 ? 'shaken' : 'breaking'}. Bread for ${s >= 60 ? `${Math.floor(s / 60)} min ` : ''}${s % 60} s${least}${then ? `. ${capital(count(then))} more order${then === 1 ? '' : 's'} after this one` : ''}`);
     });
     // A company with old gear counts apart from one with new.
     for (const name of new Set([...companies].sort((a, b) => UNIT_KINDS.indexOf(a.kind) - UNIT_KINDS.indexOf(b.kind) || a.gear - b.gear).map(c => kindName(c)))) {

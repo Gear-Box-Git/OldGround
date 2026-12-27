@@ -12,6 +12,8 @@ export const TUNNELS = {
   room: 12, least: 18,
   /** A town hears digging this near to the room. */
   hears: 20,
+  /** Its people do not know the soil of a mouth from any other, but soldiers this near to one do. */
+  sees: 35,
   /** Tunnels one nation can have under one town. */
   each: 1,
   /** Men who can fight side by side below, how much harder they hit there, and the edge of those who fight under their own town. */

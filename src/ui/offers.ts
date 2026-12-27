@@ -29,6 +29,8 @@ export interface Offer {
   does: CommandBody | Placement | (() => void);
   /** Stands above the bar as a card, with `about` in full view. */
   card?: boolean;
+  /** Stands there whatever else goes on: while something is being placed, and in a town that takes no orders. */
+  alarm?: boolean;
 }
 
 /** Asked about ten times a second, so it must be quick. It changes nothing. */

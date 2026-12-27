@@ -11,7 +11,7 @@ import { drawnVersion, groundAt, risen } from '../ground.ts';
 import { Haze } from '../haze.ts';
 import { Kit } from '../kit.ts';
 import { landMaterial, landUniforms } from '../materials.ts';
-import { worker, type LoadKind } from '../models/figures.ts';
+import { soldier, worker } from '../models/figures.ts';
 import { STUFF as S, TEAMS } from '../palette.ts';
 import { Pool } from '../pool.ts';
 import type { Layer, View } from '../view.ts';
@@ -72,7 +72,7 @@ export class TunnelLayer implements Layer {
     const posed = { posed: true, alwaysClear: true, uncut: true }, mat = landMaterial(posed), land = landMaterial({ grain: 0.15 });
     this.sheds = new Pool(this.root, shed(), land, 8);
     this.heaps = new Pool(this.root, heap(), land, 8);
-    this.people = { pick: new Pool(this.root, worker('pick'), mat, 16, false, posed), clay: new Pool(this.root, worker('clay'), mat, 16, false, posed) };
+    this.people = { pick: new Pool(this.root, soldier('miners'), mat, 16, false, posed), clay: new Pool(this.root, worker('clay'), mat, 16, false, posed) };
     this.root.add(this.haze.mesh);
   }
 
@@ -101,7 +101,8 @@ export class TunnelLayer implements Layer {
       this.mouths.set(tn.id, { x: tn.mouthX + dx * 5, z: tn.mouthZ + dz * 5, turn: Math.atan2(dx, dz), size: Math.min(1, (had?.size ?? 0) + dt * 1.5), heap: Math.max(had?.heap ?? 0, 0.45 + Math.min(1, tn.progress * 1.5) * 0.85), age: 0 });
     }
     for (const [id, m] of this.mouths) {
-      if (!seen.some(tn => tn.id === id) && (m.age += dt) > SINKS) { this.mouths.delete(id); continue; }
+      // Out of sight is not the end of it.
+      if (!seen.some(tn => tn.id === id) && (world.tunnels.some(tn => tn.id === id) || (m.age += dt) > SINKS)) { this.mouths.delete(id); continue; }
       const sink = Math.max(0, m.age - 1) / (SINKS - 1), hx = m.x + Math.cos(m.turn) * 5.4 - Math.sin(m.turn) * 2, hz = m.z - Math.sin(m.turn) * 5.4 - Math.cos(m.turn) * 2;
       if (m.age === 0) this.sheds.add(m.x, groundAt(map, m.x, m.z), m.z, m.turn, m.size);
       else if (m.age < 1.6) for (let i = 0; i < 6; i++) this.haze.add(m.x + Math.sin(i * 2.1) * 2.4, groundAt(map, m.x, m.z) + 0.6 + m.age * 1.2, m.z + Math.cos(i * 2.1) * 2.4, 1.6 + m.age * 1.4, DUST, 0.55 * (1 - m.age / 1.6), i * 1.3);
@@ -129,7 +130,7 @@ export class TunnelLayer implements Layer {
     // The first two swing their picks at the face. The others carry the soil away.
     const c = findCompany(world, tn.companyId); if (!c) return;
     const cloth = TEAMS[tn.owner].cloth, ahead = tn.counter ? way.side : -way.side, other = tn.counter ? own : counterTo(world, tn), fight = tn.counter ? haveMet(own, tn) : haveMet(tn, other), size = 1.2;
-    const person = (load: LoadKind & ('pick' | 'clay'), s: number, dir: number, walk: number, act: number, out: number): void => {
+    const person = (load: 'pick' | 'clay', s: number, dir: number, walk: number, act: number, out: number): void => {
       if (s < 0.4 || s > dug + 0.2) return;
       const [x, y] = from(s);
       this.people[load].add(x, y + 0.12 + Math.abs(Math.cos(walk)) * (walk ? 0.05 : 0), z + 0.75 + out, (dir * Math.PI) / 2, size, cloth, walk ? 0.05 : 0.12 + Math.max(0, act) * 0.14).pose(walk ? Math.sin(walk) * 0.6 : 0, act);

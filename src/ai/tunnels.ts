@@ -19,14 +19,14 @@ const HURTS: Record<GiftKind, number> = { barracks: 3, granary: 2.6, shrine: 2.2
 /** Friends an army must have at a town, or on the way there, before miners follow it. A full company of spears counts 1. */
 const COVER = 1.5;
 /** Companies a nation has before it calls up miners of its own accord. */
-const ARMY = 4;
+const ARMY = 6;
 
 export function runTunnels(m: Mind): void {
   if (!m.level.digs || !m.mine.length) return;
   const all = m.army.filter(c => c.kind === 'miners');
   m.army = m.army.filter(c => c.kind !== 'miners');
-  const free = answer(m, all.filter(c => c.state !== 'fighting' && c.order.type !== 'counter-dig'));
-  dig(m, free);
+  const free = answer(m, all.filter(c => c.state !== 'fighting' && c.order.type !== 'counter-dig' && c.order.type !== 'dig'));
+  dig(m, [...all.filter(c => c.order.type === 'dig'), ...free]);
 }
 
 /** Sends the nearest miners to meet each tunnel under a town of ours or of a friend, or calls some up. Returns whoever is left. */
@@ -45,6 +45,10 @@ function answer(m: Mind, miners: Company[]): Company[] {
     const from = [...m.mine].sort((a, b) => dist(a.x, a.z, t.x, t.z) - dist(b.x, b.z, t.x, t.z)).find(o => countBuildings(o, 'workshop') > 0 && BALANCE.muster.seconds + 4 + (Math.max(0, dist(o.x, o.z, t.x, t.z) - mouthRing(t)) / unitAt('miners', o.age).speed) * 1.2 < left && m.can({ type: 'muster', townId: o.id, kind: 'miners', standing: false }));
     if (from) callUp(m, from);
   }
+  // Miners at the gate mean digging. Soldiers called up in haste would leave nobody to answer it.
+  const at = !threats.length && !miners.length && !world.companies.some(c => c.owner === player && c.kind === 'miners' && c.state !== 'broken')
+    ? m.mine.find(t => countBuildings(t, 'workshop') > 0 && m.foes.some(f => f.kind === 'miners' && dist(f.x, f.z, t.x, t.z) < 110)) : undefined;
+  if (at) callUp(m, at);
   return miners;
 }
 /** Whether somebody on our side is on the way to meet a tunnel, or there already. */
@@ -86,5 +90,5 @@ function aim(m: Mind, t: Town, c: Company): boolean {
   const rooms = t.layers.flatMap((l, layer) => l.buried.flatMap((b, slot) => (b.broken ? [] : [{ layer, slot, kind: b.kind }])));
   const many = (kind: GiftKind): number => rooms.filter(r => r.kind === kind).length;
   const best = rooms.sort((a, b) => HURTS[b.kind] / many(b.kind) - HURTS[a.kind] / many(a.kind) || a.layer - b.layer || a.slot - b.slot)[0];
-  return !!best && m.say({ type: 'dig', companyIds: [c.id], townId: t.id, layer: best.layer, slot: best.slot });
+  return !!best && m.say({ type: 'dig', companyIds: [c.id], townId: t.id, layer: best.layer, slot: best.slot, queue: false });
 }

@@ -68,7 +68,7 @@ class Siege extends Bench {
   /** Miners outside the south-west of the enemy town, sent to dig. */
   dig(slot = 1): Company {
     const t = this.theirs, c = this.put(0, 'miners', t.x - 70, t.z + 70);
-    this.run(1, { type: 'dig', player: 0, companyIds: [c.id], townId: t.id, layer: 0, slot });
+    this.run(1, { type: 'dig', player: 0, companyIds: [c.id], townId: t.id, layer: 0, slot, queue: false });
     return c;
   }
   until(most: number, done: () => boolean): number { let n = 0; while (n < most && !done()) { this.run(1); n++; } return n / 10; }
@@ -149,16 +149,16 @@ test('digging stops when they are ordered away, when the town changes hands, and
   const b = new Siege(), c = b.dig();
   b.until(600, () => c.state === 'digging'); b.run(50);
   const first = b.world.tunnels[0].id;
-  b.run(5, { type: 'dig', player: 0, companyIds: [c.id], townId: b.theirs.id, layer: 0, slot: 1 });
+  b.run(5, { type: 'dig', player: 0, companyIds: [c.id], townId: b.theirs.id, layer: 0, slot: 1, queue: false });
   expect(b.world.tunnels.map(t => t.id)).toEqual([first]);
-  b.run(5, { type: 'dig', player: 0, companyIds: [c.id], townId: b.theirs.id, layer: 1, slot: 2 });
+  b.run(5, { type: 'dig', player: 0, companyIds: [c.id], townId: b.theirs.id, layer: 1, slot: 2, queue: false });
   expect(b.world.tunnels).toEqual([expect.objectContaining({ layer: 1, slot: 2 })]);
   expect(b.world.tunnels[0].id).not.toBe(first);
 });
 
 test('orders that make no sense are refused in words', () => {
   const b = new Siege(), w = b.world, t = b.theirs, m = b.put(0, 'miners', t.x - 90, t.z), s = b.put(0, 'spears', t.x - 100, t.z), two = b.put(0, 'miners', t.x - 90, t.z + 20);
-  const why = (body: object): string | undefined => { const e = b.run(1, { type: 'dig', player: 0, companyIds: [m.id], townId: t.id, layer: 0, slot: 0, ...body } as Parameters<Bench['run']>[1]).find(e => e.type === 'rejected'); return e?.type === 'rejected' ? e.reason : undefined; };
+  const why = (body: object): string | undefined => { const e = b.run(1, { type: 'dig', player: 0, companyIds: [m.id], townId: t.id, layer: 0, slot: 0, queue: false, ...body } as Parameters<Bench['run']>[1]).find(e => e.type === 'rejected'); return e?.type === 'rejected' ? e.reason : undefined; };
   expect(why({ companyIds: [s.id] })).toBe('Only miners can dig');
   expect(why({ townId: b.town.id })).toBe('That is a friend');
   expect(why({ layer: 5 })).toBe('Nothing is buried there');
@@ -241,4 +241,49 @@ test('a computer sends its miners below once its army stands before a town', () 
   for (let i = 0; i < 3; i++) b.put(0, 'spears', t.x - 100, t.z + 60 + i * 8);
   thinks(b, 0, 'fair', 100, () => m.order.type === 'dig');
   expect(m.order).toMatchObject({ type: 'dig', townId: t.id });
+});
+
+test('a patrol near the mouth gives the alarm early, and only once', () => {
+  const b = new Siege(), c = b.dig();
+  b.until(600, () => c.state === 'digging');
+  b.run(20);
+  expect(knowsTunnel(b.world, 1, b.world.tunnels[0]), 'seen from the walls it is only a company').toBe(false);
+  b.put(1, 'archers', c.x + 34, c.z);
+  b.run(2);
+  expect(knowsTunnel(b.world, 1, b.world.tunnels[0])).toBe(true);
+  b.run(300);
+  expect(b.told('tunnel-spotted')).toHaveLength(1);
+});
+
+test('miners who are still being called up take the order and keep it', () => {
+  const b = new Siege(), c = b.dig();
+  b.until(600, () => c.state === 'digging');
+  b.world.tunnels[0].spotted = true;
+  b.run(1, { type: 'muster', player: 1, townId: b.theirs.id, kind: 'miners', standing: false });
+  const d = b.world.companies.find(k => k.owner === 1)!;
+  b.run(1, { type: 'counter-dig', player: 1, companyIds: [d.id], tunnelId: b.world.tunnels[0].id });
+  expect(d.state).toBe('mustering');
+  b.until(900, () => d.state === 'digging');
+  expect(d.state).toBe('digging');
+});
+
+test('defenders are told when their miners are beaten back', () => {
+  const b = new Siege(), t = b.theirs, c = b.dig();
+  b.until(600, () => c.state === 'digging');
+  b.world.tunnels[0].spotted = true;
+  const d = b.put(1, 'miners', t.x + 40, t.z + 20);
+  d.men = 2;
+  b.run(1, { type: 'counter-dig', player: 1, companyIds: [d.id], tunnelId: b.world.tunnels[0].id });
+  b.until(2000, () => b.told('counter-lost').length > 0);
+  expect(b.told('counter-lost')).toEqual([expect.objectContaining({ owner: 1, townId: t.id })]);
+  expect(b.told('tunnel-lost')).toHaveLength(0);
+});
+
+test('digging can wait behind a march', () => {
+  const b = new Siege(), t = b.theirs, m = b.put(0, 'miners', t.x - 100, t.z + 70);
+  b.run(1, { type: 'move', player: 0, companyIds: [m.id], x: t.x - 80, z: t.z + 70, fx: 1, fz: 0, queue: false });
+  b.run(1, { type: 'dig', player: 0, companyIds: [m.id], townId: t.id, layer: 0, slot: 1, queue: true });
+  expect(m.order.type).toBe('move');
+  b.until(900, () => m.state === 'digging');
+  expect(m.state).toBe('digging');
 });
