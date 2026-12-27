@@ -27,6 +27,8 @@ export interface About {
   age: number;
   town: string;
   rivals: string[];
+  /** The match of a Chronicle that this is. */
+  chronicle?: { id: string; match: number };
   view: View;
   /** What the screen remembers besides the match: groups, lessons and the story so far. */
   screen?: Screen;
@@ -66,7 +68,7 @@ export class Saves {
     const w = match.world, home = w.towns.find(t => t.owner === me && t.capital), at = this.clock();
     const about: About = {
       id: `${kind}-${run.match}-${w.tick}`, kind, match: run.match, root: run.root, at, tick: w.tick, age: home?.age ?? 0, town: home?.name ?? '',
-      rivals: w.players.filter(p => p.team !== w.players[me].team).map(p => p.name), view, screen: screen && structuredClone(screen), game: VERSION, world: WORLD_VERSION,
+      rivals: w.players.filter(p => p.team !== w.players[me].team).map(p => p.name), view, screen: screen && structuredClone(screen), game: VERSION, world: WORLD_VERSION, chronicle: w.config.chronicle,
     };
     const text = saveMatch(match);
     return this.queue(async () => this.shelf.change({ about, text }, kind === 'auto' ? spare(await this.shelf.list(), about) : []));
@@ -191,4 +193,7 @@ export class DatabaseChronicles implements ChronicleShelf {
 /** The best shelf this machine offers. */
 export async function openSaves(): Promise<{ saves: Saves; lasting: boolean }> {
   try { return { saves: new Saves(await DatabaseShelf.open()), lasting: true }; } catch (e) { console.warn('Saves will not outlast this window', e); return { saves: new Saves(new MemoryShelf()), lasting: false }; }
+}
+export async function openChronicles(): Promise<{ shelf: ChronicleShelf; lasting: boolean }> {
+  try { return { shelf: await DatabaseChronicles.open(), lasting: true }; } catch (e) { console.warn('Chronicles will not outlast this window', e); return { shelf: new MemoryChronicles(), lasting: false }; }
 }

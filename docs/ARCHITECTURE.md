@@ -76,6 +76,7 @@ Units are metres, seconds and people. +x is east, +z is south, and models face +
 - **What stands before the match** comes through `Setup`: a capital anywhere on the land, more `towns` with their layers and buildings, `roads` and companies with their gear, and through `MatchConfig.ruins` and `pacts`. Give a town or a ruin its `baseHeight`, because it may stand where the land has a mound. A town settled on an old mound says so with `mound`.
 - **What a match leaves** is read by `remains(world)`. It only reports. What of it counts, and what becomes of towns whose nation was not there, is for `ChronicleRules.after`.
 - **`ChronicleRules`** is where rules and screens meet. The screens can be built on `sampleChronicle()` before the rules are there.
+- **The map between matches** is drawn by `Slab` (`render/slab.ts`) from the world that `pictureOf` makes of a Chronicle. A town, ruin or road needs nothing more to be on it. Places on the map are shorter than on the land: ask `place`.
 - **`MatchConfig.chronicle`** says which match of which story a world is, so a save finds its way back. The rules of the match never read it.
 - **Chronicles are saved apart from matches**, in `DatabaseChronicles` (`app/saves.ts`). Clearing up automatic saves cannot reach them.
 - **A new strength for computers** is a word in `DIFFICULTIES` (`sim/types.ts`) and a row in `LEVELS`. The compiler shows what else has to know it.
@@ -108,5 +109,6 @@ What a player may know comes from `src/sim/view.ts`. Bots, renderer and interfac
 - `npm run maps -- [map] [players] [seeds]` draws maps from above into `shots/maps` and measures how far each start is from pits, rare goods, old mounds and rivals.
 - `npm run balance -- [matches]` plays many matches at once and reports length, winners, ages, roads and gifts. Run it before and after a change to numbers. `--set long` and the other sets in the file are what we judge the game by, and `[balance long,four]` in a commit message lets GitHub play them.
 - `npm run bench -- 40 --late` times a war of the last age with computers giving the orders.
+- `npm run story -- [size]` plays the Chronicle's screens from the first page to the last, closes the game on the way, and opens each at every window size.
 - Decisions the design leaves open are recorded in [DECISIONS.md](DECISIONS.md).
 - The design and its pictures live outside this repository. Threads of this project find copies of the pictures in the project's files under `concept/`.
