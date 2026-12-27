@@ -4,6 +4,7 @@
  * the line to it, so hills cast blind spots.
  */
 import { TREK } from '../data/trek.ts';
+import { ridesOut } from '../town.ts';
 import { BALANCE } from '../data/balance.ts';
 import { LATER } from '../data/later.ts';
 import { CELL, heightAt, moundFoot, sharesSight, stepsOf, townEyeHeight } from '../geometry.ts';
@@ -107,7 +108,7 @@ export const townRange = (layers: number): number => S.town + layers * S.perLaye
 const RADAR = 6;
 
 /** A town on wagons never stands higher, so its riders go further out instead (TREK.outriders). */
-const rangeOf = (t: Town): number => townRange(t.wagons ? Math.max(0, t.layers.length - TREK.outriders.from) * TREK.outriders.each : stepsOf(t));
+const rangeOf = (t: Town): number => townRange(t.wagons ? ridesOut(t) * TREK.outriders.each : stepsOf(t));
 
 /** `further` is the owner's `town-sight`. */
 const ofTown = (map: MapState, ctx: SimContext, t: Town, further: number): View => viewFrom(map, ctx, t.id, t.x, t.z, townEyeHeight(t), rangeOf(t) * further, t.age >= RADAR ? rangeOf(t) * further : moundFoot(stepsOf(t)) + 6);

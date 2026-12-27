@@ -48,6 +48,8 @@ export function nearestTown(world: World, owner: number, x: number, z: number): 
   }
   return best;
 }
+/** Layers of a town on wagons that count for its outriders (TREK.outriders), and 0 for every other town. */
+export const ridesOut = (town: Pick<Town, 'wagons' | 'layers'>): number => (town.wagons ? Math.max(0, town.layers.length - TREK.outriders.from) : 0);
 /** What the grass round a town of wagons still gives: most when it has just made camp, then less and less. 1 for every other town. */
 export function pasture(world: World, town: Town): number {
   if (!town.wagons) return 1;

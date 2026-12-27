@@ -20,6 +20,9 @@ const SPARE = 2.5;
 /** Grass this far down is worth a move. A capital waits longer, because more stands still while it travels. */
 const THIN = 0.95, THIN_CAPITAL = 0.88;
 
+/** From this age on towns stay where they are, unless they have to flee. */
+const SETTLED = 3;
+
 export function runTrek(m: Mind): void {
   hunt(m);
   const { world, mine } = m, home = m.capital;
@@ -34,7 +37,8 @@ export function runTrek(m: Mind): void {
     // and a capital has more to lose on the road than anyone, so it runs only when all is lost.
     const strength = powerOf(near(m.army, t, 140)) + t.people / 45;
     if (danger > strength * (t.capital ? 4 : t.walls.length ? 3 : 1.8)) { if (!near(m.foes, t, TREK.clear).length) go(m, t, foes); continue; }
-    if (away || near(m.foes, t, SAFE).length || pasture(world, t) > (t.capital ? THIN_CAPITAL : THIN) || turningNeeds(world, t).reason === null) continue;
+    // In the later ages a road is too dangerous for a nation's whole past, and one walk costs more than grass gives.
+    if (away || t.age >= SETTLED || near(m.foes, t, SAFE).length || pasture(world, t) > (t.capital ? THIN_CAPITAL : THIN) || turningNeeds(world, t).reason === null) continue;
     // Nobody leaves the place that is winning the match, nor a building half done.
     if (world.clocks.some(c => c.team === world.players[m.player].team) || t.plots.some(p => p && p.progress < 1)) continue;
     away = go(m, t, []);
