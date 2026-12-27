@@ -84,7 +84,7 @@ The game is all there on one machine. Now it gets its campaign, is played togeth
 | # | Area | Owns | Starts | Issue |
 | --- | --- | --- | --- | --- |
 | 3.1 | The Chronicle: rules and what carries over | `src/campaign`, `app/saves.ts`, `tools/chronicle.ts`, `tests/campaign.test.ts` | now | [#15](https://github.com/Gear-Box-Git/OldGround/issues/15) |
-| 3.2 | The Chronicle: map, story and flow | `app/chronicle.ts`, `ui/chronicle.ts`, `ui/chronicle-words.ts`, `ui/chronicle.css`, `render/slab.ts`, `campaign/picture.ts`, `tools/story.ts`, `tests/chronicle.test.ts`. In `app/main.ts` and `ui/story.ts` only the lines that lead in and out | now | [#76](https://github.com/Gear-Box-Git/OldGround/issues/76) |
+| 3.2 | The Chronicle: map, story and flow | `app/chronicle.ts`, `ui/chronicle.ts`, `ui/chronicle-words.ts`, `ui/chronicle.css`, `render/slab.ts`, `campaign/picture.ts`, `tools/story.ts`, `tests/chronicle-map.test.ts`. In `app/main.ts` and `ui/story.ts` only the lines that lead in and out | now | [#76](https://github.com/Gear-Box-Git/OldGround/issues/76) |
 | 3.3 | Multiplayer between separate PCs | `src/net`, `app/together.ts`, `ui/together.css`, `electron/wires.ts`, `tools/together.ts`, the network tests | now | [#11](https://github.com/Gear-Box-Git/OldGround/issues/11) |
 | 3.4 | Music and sound | `src/audio`, `ui/sound.ts`, `tools/listen*`, `tests/{audio,music}.test.ts` | now | [#77](https://github.com/Gear-Box-Git/OldGround/issues/77) |
 | 3.5 | Opponents and balance | `src/ai`, all numbers in `sim/data`, `tools/{balance,match,matches}.ts` | now | [#4](https://github.com/Gear-Box-Git/OldGround/issues/4) |
