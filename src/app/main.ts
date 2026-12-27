@@ -30,6 +30,7 @@ import { TipPanel } from '../ui/tips.ts';
 import { TopPanel } from '../ui/top.ts';
 import { goBelow, TunnelPanel } from '../ui/tunnels.ts';
 import { TurningPanel } from '../ui/turning.ts';
+import { Chronicles } from './chronicle.ts';
 import { brokenBox, savesBox, settingsBox } from './boxes.ts';
 import { describeWith, keepMatch, report, watchErrors } from './crash.ts';
 import { Input } from './input.ts';
@@ -242,14 +243,15 @@ class Session implements Game {
   finish(): void {
     for (const e of ui.querySelectorAll('.end, .storyback')) e.remove();
     this.over = true; this.burying = this.placing = this.cutTown = null; this.menu = 'none';
-    if (this.world.outcome || !this.company?.hosting) void shelf.then(({ saves }) => saves.finish(this.run.match)).catch(e => report(e, 'saving'));
+    // A host who is out still needs them for the others. A Chronicle first writes down what happened. If it cannot, the saves of the match stay.
+    if (this.world.outcome || !this.company?.hosting) void chronicles.told(this.world).then(async kept => { if (kept) await (await shelf).saves.finish(this.run.match); }).catch(e => report(e, 'saving'));
     if (this.guide) { settings.taught = true; writeSettings(settings); }
     const back = button('Back to the story', () => { back.remove(); this.showStory(back); }, 'storyback');
     this.showStory(back);
   }
   /** Shows how it went. The player may close it to look at the land, and open it again. */
   private showStory(back: HTMLElement): void {
-    ui.append(endBox(this.world, this.me, this.story, { again: this.company ? null : () => (this.guide ? play(settings.choice) : again()), leaving: this.company?.hosting && !this.world.outcome ? 'End the match for everyone' : 'Title', look: () => ui.append(back), leave: title }));
+    ui.append(endBox(this.world, this.me, this.story, { again: this.company || this.world.config.chronicle ? null : () => (this.guide ? play(settings.choice) : again()), leaving: this.company?.hosting && !this.world.outcome ? 'End the match for everyone' : this.world.config.chronicle ? 'Back to the map' : 'Title', look: () => ui.append(back), leave: () => (this.world.config.chronicle ? void chronicles.back(this.world) : title()) }));
   }
 
   stop(): void { this.running = false; }
@@ -260,10 +262,14 @@ const freshSeed = (): number => Math.floor(Math.random() * 1e9);
 /** Sets up the same kind of match again, on new land. */
 let again: () => void = () => play(settings.choice);
 
-function start(match: Match, options: SessionOptions): Session {
+/** Ends whatever is on the screen. */
+function clear(company: Company | null = null): void {
   // Going on to anything else means leaving the others.
-  if (session?.company && session.company !== options.company) session.company.leave();
-  session?.dispose(); session = null; ui.replaceChildren(); pauseCard = null;
+  if (session?.company && session.company !== company) session.company.leave();
+  session?.dispose(); session = null; chronicles.close(); ui.replaceChildren(); pauseCard = null;
+}
+function start(match: Match, options: SessionOptions): Session {
+  clear(options.company);
   return session = new Session(match, options);
 }
 function begin(config: MatchConfig, options: SessionOptions = {}): void { start(new Match(config), options); }
@@ -342,9 +348,11 @@ async function openSavesBox(): Promise<void> {
     ui.append(box);
   } catch (e) { report(e, 'opening a save'); warn('Your saves cannot be read just now.'); } finally { opening = false; }
 }
-const openSettings = (): void => { if (!document.querySelector('.how')) ui.append(settingsBox(settings, () => { setTextSize(settings.text); fitUi(ui); session?.renderer.setQuality(settings.quality); })); };
+const openSettings = (): void => { if (!document.querySelector('.how')) ui.append(settingsBox(settings, () => { setTextSize(settings.text); fitUi(ui); session?.renderer.setQuality(settings.quality); chronicles.setQuality(); })); };
 const openSound = (): void => { const card = soundCard(() => card.remove()); ui.append(card); };
 const openSetup = (): void => ui.append(setupBox(settings.choice, (c, seed) => play(c, seed)));
+
+const chronicles = new Chronicles({ ui, settings, clear, play: config => begin(config), resume: about => void resume(about), title: () => title(), saves: async () => (await shelf).saves, openSettings, openSound, warn });
 
 function title(): void {
   const { match, townId } = showcase(quickMatch(7)), behind = start(match, { show: true });
@@ -353,13 +361,13 @@ function title(): void {
   // Whoever has played it is offered a new match first.
   if (settings.taught) first.reverse();
   first[1].classList.add('quiet');
-  first.push(button('Play together', () => playTogether(stage), 'quiet'));
+  first.push(button('The Chronicle', () => void chronicles.enter(), 'quiet'), button('Play together', () => playTogether(stage), 'quiet'));
   const row = el('div', 'row', ...first), more = el('div', 'row', button('How to play', () => ui.append(bookBox()), 'quiet'), button('Settings', openSettings, 'quiet'), button('Sound', openSound, 'quiet'));
   ui.append(el('div', 'full menu', el('h1', '', 'Old Ground'), el('p', '', 'Build a town, bury it, and build a better one on top.'), row, more));
   // Only when there is something to open.
-  void shelf.then(({ saves }) => saves.list()).then(list => {
-    const last = list.find(a => !problem(a));
-    if (last) { for (const b of first) b.classList.add('quiet'); row.prepend(button('Go on', () => void resume(last))); }
+  void Promise.all([shelf.then(({ saves }) => saves.list()), chronicles.current().catch(() => null)]).then(([list, story]) => {
+    const last = list.find(a => !problem(a)), tale = story && (!last || story.played > last.at) ? story : null;
+    if (last || tale) { for (const b of first) b.classList.add('quiet'); row.prepend(button('Go on', () => void (tale ? chronicles.show(tale) : resume(last!)))); }
     if (list.length) more.prepend(button('Open a save', () => void openSavesBox(), 'quiet'));
   }).catch(e => report(e, 'opening a save'));
 }
@@ -386,8 +394,8 @@ function togglePause(): void {
   const save = button('Save', () => { save.disabled = true; s.save('hand').then(() => { save.textContent = 'Saved'; }, e => { report(e, 'saving'); save.textContent = 'Could not save'; save.disabled = false; }); });
   // A network match is kept by its host.
   save.disabled = !canSave(s.match);
-  const { company } = s, leave = button(company?.hosting && !s.world.outcome ? 'End the match for everyone' : 'Leave the match', () => { leave.disabled = true; void keepThen(() => { if (session === s) { close(); title(); } }).finally(() => { leave.disabled = false; }); }, 'quiet');
-  pauseCard = el('div', 'full', el('div', 'card', el('h2', '', company ? 'The match goes on' : 'Paused'), el('div', 'row', button('Go on', close), ...(company ? [...company.menu(close), ...(company.hosting ? [save] : [])] : [save, button('Open a save', () => void openSavesBox())])), el('div', 'row', button('Settings', openSettings, 'quiet'), button('Sound', openSound, 'quiet'), button('How to play', () => ui.append(bookBox()), 'quiet'), leave)));
+  const { company } = s, leave = button(company?.hosting && !s.world.outcome ? 'End the match for everyone' : 'Leave the match', () => { leave.disabled = true; void keepThen(() => { if (session === s) { close(); if (s.world.config.chronicle) void chronicles.back(s.world); else title(); } }).finally(() => { leave.disabled = false; }); }, 'quiet');
+  pauseCard = el('div', 'full', el('div', 'card', el('h2', '', company ? 'The match goes on' : 'Paused'), el('div', 'row', button('Go on', close), ...(company ? [...company.menu(close), ...(company.hosting ? [save] : [])] : [save, button('Open a save', () => void openSavesBox())])), el('div', 'row', button('Settings', openSettings, 'quiet'), button('Sound', openSound, 'quiet'), button('How to play', () => ui.append(bookBox()), 'quiet'), s.world.config.chronicle && !s.over && chronicles.giveUp(() => { s.match.settle(); return s.world; }, () => { s.over = true; void shelf.then(({ saves }) => saves.finish(s.run.match)).catch(e => report(e, 'saving')); }), leave)));
   ui.append(pauseCard);
 }
 // You may be about to close the window or the lid. The desktop window also calls `closing` and waits for it.
@@ -400,4 +408,4 @@ const closing = async (): Promise<void> => { session?.stop(); session?.company?.
 title();
 
 // Handle for screenshots and smoke tests.
-Object.assign(window, { oldground: { play, learn, title, resume, shelf, closing, hash: () => { session!.match.settle(); return hashWorld(session!.world); }, get session() { return session; } } });
+Object.assign(window, { oldground: { play, learn, title, chronicles, resume, shelf, closing, hash: () => { session!.match.settle(); return hashWorld(session!.world); }, get session() { return session; } } });

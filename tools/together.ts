@@ -62,7 +62,7 @@ const address = bo.getByLabel('Address, like 192.168.1.20');
 await address.fill('127.0.0.1:1'); await address.press('Enter');
 await bo.getByText('Nobody answers at that address').waitFor();
 check(await address.inputValue() === '127.0.0.1:1', 'a wrong address stays to be corrected');
-await address.fill('127.0.0.1'); await address.press('Enter'); await address.press('Enter').catch(() => {});
+await address.fill('127.0.0.1'); await address.press('Enter'); await address.press('Enter', { timeout: 2000 }).catch(() => {}); // It may have joined already.
 await bo.getByRole('heading', { name: 'Ada’s match' }).waitFor();
 await ada.getByLabel('Seat 3').selectOption({ label: 'Computer' });
 await bo.getByLabel('People of seat 2').selectOption({ index: 3 });
