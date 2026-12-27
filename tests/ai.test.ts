@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest';
+import { burialPlan, characterOf, CHARACTERS } from '../src/ai/characters.ts';
+import { createBot } from '../src/ai/index.ts';
+import type { Difficulty } from '../src/ai/levels.ts';
+import { Match, quickMatch } from '../src/app/match.ts';
+import { hashWorld, loadWorld, saveWorld, type SimEvent, type World } from '../src/sim/index.ts';
+import { cellOf, moundFoot } from '../src/sim/geometry.ts';
+import { seesTown } from '../src/sim/view.ts';
+import { GIFT_KINDS } from '../src/sim/types.ts';
+
+function versus(seed: number, levels: [Difficulty, Difficulty], world?: World): Match {
+  const config = quickMatch(seed);
+  config.players.forEach((p, i) => { p.controller = 'computer'; p.difficulty = levels[i]; });
+  return new Match(config, { world });
+}
+function run(match: Match, minutes: number, each?: (events: SimEvent[]) => void): Match {
+  const end = match.world.tick + minutes * 600;
+  while (match.world.tick < end && !match.world.outcome) { const e = match.tick()!; each?.(e); }
+  return match;
+}
+
+describe('computer opponents', () => {
+  it('remember nothing, so a loaded save plays on the same', () => {
+    const a = run(versus(5, ['hard', 'fair']), 12);
+    // Nothing may be on its way when the save is made.
+    while ((a.turns as unknown as { pending: unknown[] }).pending.length) a.tick();
+    const b = versus(5, ['hard', 'fair'], loadWorld(saveWorld(a.world)));
+    run(a, 3); run(b, 3);
+    expect(hashWorld(b.world)).toBe(hashWorld(a.world));
+  }, 60_000);
+
+  it('carry nothing over from one thought to the next', () => {
+    const match = versus(21, ['fair', 'hard']), bots = (match as unknown as { bots: Map<number, ReturnType<typeof createBot>> }).bots;
+    let thoughts = 0;
+    // The first tick makes the bots.
+    run(match, 1);
+    for (const bot of bots.values()) {
+      const think = bot.think.bind(bot), level = match.world.config.players[bot.player].difficulty;
+      bot.think = (world, ctx) => {
+        const orders = think(world, ctx);
+        if (orders.length) { thoughts++; expect(createBot(bot.player, level).think(world, ctx)).toEqual(orders); }
+        return orders;
+      };
+    }
+    run(match, 17);
+    expect(thoughts).toBeGreaterThan(200);
+  }, 60_000);
+
+  it('never repeat an order that cannot be carried out', () => {
+    // On this map the straight line in front of one town ends at a cliff, where an army once stood still for minutes.
+    let refused = 0;
+    run(versus(103, ['hard', 'fair']), 18, events => { for (const e of events) if (e.type === 'rejected' && e.reason === 'There is no way there') refused++; });
+    expect(refused).toBeLessThan(5);
+  }, 60_000);
+
+  it('bury for a plan, and not all the same one', () => {
+    const count = Object.fromEntries(GIFT_KINDS.map(k => [k, 0])), names = new Set<string>();
+    for (let seed = 1; seed <= 200; seed++) {
+      const { world } = new Match(quickMatch(seed)), who = characterOf(world, 1), plan = burialPlan(world, world.towns[1], who);
+      names.add(who.name);
+      expect(plan).toHaveLength(3);
+      expect(burialPlan(world, world.towns[1], who)).toEqual(plan);
+      for (const k of new Set(plan)) count[k]++;
+    }
+    expect(names.size).toBe(CHARACTERS.length);
+    for (const k of GIFT_KINDS) { expect(count[k]).toBeGreaterThan(50); expect(count[k]).toBeLessThan(130); }
+  }, 60_000);
+
+  it('stay small and peaceful on easy', () => {
+    const match = versus(7, ['easy', 'easy']), w = match.world;
+    run(match, 20, () => {
+      for (const p of w.players) {
+        expect(w.towns.filter(t => t.owner === p.id).length).toBeLessThanOrEqual(2);
+        expect(w.companies.filter(c => c.owner === p.id && c.state !== 'broken').length).toBeLessThanOrEqual(2);
+      }
+      if (w.tick < 18 * 600) expect(w.companies.some(c => c.order.type === 'attack' && w.towns.some(t => t.id === (c.order as { targetId: number }).targetId))).toBe(false);
+    });
+  }, 60_000);
+
+  it('raid, bring rams and take towns on hard', () => {
+    let lost = 0, breaches = 0, taken = 0;
+    for (const seed of [107, 115, 117]) run(versus(seed, ['hard', 'fair']), 28, events => {
+      for (const e of events) { if (e.type === 'cart-lost' && e.by === 0) lost++; if (e.type === 'breach') breaches++; if (e.type === 'town-captured' && e.by === 0) taken++; }
+    });
+    expect(lost).toBeGreaterThan(0);
+    expect(breaches).toBeGreaterThan(0);
+    expect(taken).toBeGreaterThan(0);
+  }, 90_000);
+
+  it('do not think for a player who is out', () => {
+    const { world, ctx } = versus(3, ['fair', 'fair']);
+    world.players[1].alive = false;
+    const bot = createBot(1, 'hard');
+    for (let i = 0; i < 40; i++) { world.tick++; expect(bot.think(world, ctx)).toEqual([]); }
+  });
+});
+
+it('a town is found when any side of its mound is in sight', () => {
+  const m = new Match(quickMatch(1)), w = m.world, t = w.towns.find(t => t.owner === 1)!;
+  w.players[0].sight.fill(0);
+  expect(seesTown(w, 0, t)).toBe(false);
+  w.players[0].sight[cellOf(w.map, t.x + moundFoot(t.layers.length) - 4, t.z)] = 2;
+  expect(seesTown(w, 0, t)).toBe(true);
+});

@@ -1,0 +1,191 @@
+/** Building, growing, burying, founding, roads and calling people up. */
+import { AGES } from '../sim/data/ages.ts';
+import { BALANCE } from '../sim/data/balance.ts';
+import { BUILDINGS } from '../sim/data/buildings.ts';
+import { UNITS } from '../sim/data/units.ts';
+import { dist } from '../sim/core/dmath.ts';
+import { hash2 } from '../sim/core/rng.ts';
+import { cellOf, inside, TOWN_SPACING, WORKSITE_RADIUS } from '../sim/geometry.ts';
+import type { CommandBody } from '../sim/commands.ts';
+import { laneCost, roadLoad } from '../sim/systems/roads.ts';
+import { turningNeeds } from '../sim/systems/towns.ts';
+import { countBuildings, homesIn, peopleOf } from '../sim/town.ts';
+import { GIFT_KINDS, Ground, GOODS, type BuildingKind, type GiftKind, type Goods, type Town, type UnitKind } from '../sim/types.ts';
+import { sightAt } from '../sim/view.ts';
+import { armyMix, burialPlan, type FieldKind } from './characters.ts';
+import { near, nearest, power, powerOf, type Mind, type Spot } from './mind.ts';
+
+const isGift = (k: BuildingKind): k is GiftKind => (GIFT_KINDS as readonly string[]).includes(k);
+/** Standing or going up. */
+const have = (t: Town, kind: BuildingKind): number => t.plots.filter(p => p?.kind === kind).length;
+
+/** Something to spend goods on. */
+interface Want { cost: Partial<Goods>; body: CommandBody }
+
+export function runNation(m: Mind): void {
+  const { world, player, mine, capital, level } = m;
+  const purse = { ...world.players[player].goods }, used = new Set<string>();
+  /** Buys it, or puts its price aside so that nothing less important eats it. */
+  const buy = (w: Want | null, keep = true): boolean => {
+    if (!w) return false;
+    // One plot and one call-up for each town in a thought.
+    const once = w.body.type === 'build' || w.body.type === 'muster' ? `${w.body.type} ${w.body.townId}` : '';
+    if (used.has(once)) return false;
+    const enough = GOODS.every(g => purse[g] >= (w.cost[g] ?? 0));
+    if (enough && once) used.add(once);
+    if (enough ? !m.say(w.body) : !(keep && level.saves)) return false;
+    for (const g of GOODS) purse[g] = Math.max(0, purse[g] - (w.cost[g] ?? 0));
+    return enough;
+  };
+
+  for (const t of mine) {
+    const choice = captureChoice(m, t);
+    if (t.captor === player && m.say({ type: 'capture-choice', townId: t.id, choice }) && choice !== 'keep') { m.mine = m.mine.filter(o => o !== t); continue; }
+    const danger = powerOf(near(m.foes, t, 110)), guard = powerOf(near(m.army, t, 110));
+    // Soldiers now are worth more than anything later.
+    if (danger > guard) buy(muster(m, t, true));
+  }
+  const active = mine.filter(t => !t.turning && t.captor === null && world.tick >= t.resistsUntil).sort((a, b) => Number(b.capital) - Number(a.capital) || b.people - a.people);
+  for (const t of active) {
+    setPriority(m, t);
+    if (peopleOf(world, t) >= homesIn(t) - 4 && have(t, 'house') < Math.min(level.houses, t.capital ? 6 : 8) && !t.plots.some(p => p?.kind === 'house' && p.progress < 1)) buy(build(t, 'house'));
+  }
+  // People arrive town by town, so a well and another town are what makes a nation grow.
+  if (level.grows > 2) for (const t of active) if (have(t, 'well') === 0) buy(build(t, 'well'));
+  const settle = (): void => {
+    if (!capital || mine.length >= townsWanted(m) || capital.people < BALANCE.town.settlers + 8) return;
+    const site = findSite(m, capital);
+    // No good place in this handful of tries: keep the price ready for the next.
+    if (site) buy({ cost: BALANCE.town.found, body: { type: 'found-town', fromId: capital.id, ...site } });
+    else if (level.saves) for (const g of GOODS) purse[g] = Math.max(0, purse[g] - ((BALANCE.town.found as Partial<Goods>)[g] ?? 0));
+  };
+  if (world.tick > 1200 && mine.length < level.grows) settle();
+  // A full road is work thrown away.
+  const widen = (): void => { for (const r of world.roads) if (r.owner === player && r.laneProgress < 0 && r.lanes < 3 && roadLoad(world, r) >= 1) buy({ cost: laneCost(r), body: { type: 'add-lane', roadId: r.id } }, level.grows > 2); };
+  if (capital && capital.age > 0) widen();
+  if (capital && active.includes(capital)) {
+    const early = m.who.warFirst && capital.age >= 1;
+    if (early) recruit(m, active, buy, 0.6);
+    turn(m, capital, buy);
+    // A nation that means to grow spares nobody until its second town stands.
+    if (level.grows < 3 || capital.age > 0 || mine.length > 1) recruit(m, active, buy, capital.age === 0 ? 0.35 : 1);
+  }
+  if (capital) {
+    for (const t of active) if (!t.capital && !world.roads.some(r => r.a === t.id && r.b === capital.id)) buy({ cost: BALANCE.roads.newRoadCost, body: { type: 'build-road', fromId: t.id, toId: capital.id } });
+    if (capital.age >= 1) settle(); else widen();
+  }
+  for (const t of active) if (!t.capital) turn(m, t, buy);
+  for (const t of active) {
+    if (level.tidy && !near(m.foes, t, 90).length && t.walls.some(h => h < AGES[t.age].wall * 0.6)) m.say({ type: 'repair-walls', townId: t.id });
+    for (const kind of ['granary', 'well', 'kiln', 'market', 'shrine'] as const) if (t.plots.filter(p => !p).length > 3 && have(t, kind) === 0) { buy(build(t, kind), false); break; }
+  }
+}
+
+/** With stores that nobody uses up, hands are what is missing, and another town brings them. */
+function townsWanted(m: Mind): number {
+  const goods = m.world.players[m.player].goods, idle = m.level.grows > 1 && GOODS.every(g => goods[g] > 500) ? 2 : 0;
+  return Math.min(m.level.towns, Math.max(1, m.who.towns + m.level.grows - 2)) + idle;
+}
+
+function build(t: Town, kind: BuildingKind): Want | null {
+  const plot = t.plots.indexOf(null);
+  return plot < 0 || t.age < BUILDINGS[kind].age ? null : { cost: BUILDINGS[kind].cost, body: { type: 'build', townId: t.id, plot, kind } };
+}
+
+function setPriority(m: Mind, t: Town): void {
+  const goods = m.world.players[m.player].goods;
+  const priority = goods.grain < 50 ? 'food' : t.age >= 1 && goods.metal < 150 && goods.clay > 200 ? 'war' : 'building';
+  if (priority !== t.priority) m.say({ type: 'set-priority', townId: t.id, priority });
+}
+
+/** Raises what the plan wants buried, then saves for the Turning and begins it when nobody is near enough to walk in. */
+function turn(m: Mind, t: Town, buy: (w: Want | null, keep?: boolean) => boolean): void {
+  const { world } = m;
+  if (t.age >= world.config.maxAge || (t.age > 0 && world.tick < m.level.lingers * 600) || (!t.capital && t.age >= (m.capital?.age ?? 0))) return;
+  const plan = burialPlan(world, t, m.who), gifts = t.plots.filter(p => p && isGift(p.kind)).length;
+  if (gifts < 3 || plan.some(k => have(t, k) < plan.filter(o => o === k).length)) {
+    for (const k of plan) if (have(t, k) < plan.filter(o => o === k).length) { buy(build(t, k)); if (!m.level.saves) break; }
+    if (gifts < 3) return;
+  }
+  const a = AGES[t.age + 1], short = a.people - t.people;
+  // Soldiers who stand idle go home first when hands are missing.
+  if (short > 0 && m.level.tidy && t.capital && !m.foes.length && GOODS.every(g => world.players[m.player].goods[g] >= (a.cost[g] ?? 0) * 0.9)) {
+    const idle = m.army.filter(c => c.homeId === t.id && c.order.type === 'hold' && dist(c.x, c.z, t.x, t.z) < 120).sort((x, y) => power(x) - power(y))[0];
+    if (idle) m.say({ type: 'send-home', companyIds: [idle.id] });
+  }
+  // What the plan needs is still going up.
+  if (t.plots.some(p => p && isGift(p.kind) && p.progress < 1 && plan.includes(p.kind))) return;
+  if (powerOf(near(m.foes, t, 170)) > 0.3) return;
+  const bury = t.plots.map((b, i) => ({ b, i })).filter(p => p.b && p.b.progress >= 1 && isGift(p.b.kind)).sort((x, y) => rank(plan, x.b!.kind) - rank(plan, y.b!.kind)).map(p => p.i);
+  const chosen: number[] = [], left = [...plan];
+  for (const i of bury) { const k = left.indexOf(t.plots[i]!.kind as GiftKind); if (k >= 0) { left.splice(k, 1); chosen.push(i); } }
+  for (const i of bury) if (chosen.length < 3 && !chosen.includes(i)) chosen.push(i);
+  const { reason } = turningNeeds(world, t), body: CommandBody = { type: 'turn', townId: t.id, bury: chosen.slice(0, 3) };
+  if (!reason || short < 8) buy({ cost: a.cost, body });
+}
+const rank = (plan: GiftKind[], k: BuildingKind): number => { const i = plan.indexOf(k as GiftKind); return i < 0 ? 9 : i; };
+
+/** Calls people up until the nation has its army, or `share` of it while something else matters more. */
+function recruit(m: Mind, towns: Town[], buy: (w: Want | null, keep?: boolean) => boolean, share: number): void {
+  if (armySize(m) >= wantedArmy(m) * share) return;
+  // Whoever has the most hands sends them, so no town is emptied while another idles.
+  for (const t of [...towns].sort((a, b) => b.people - a.people)) {
+    if (have(t, 'barracks') === 0) { if (t.capital || t.people > 30) buy(build(t, 'barracks')); continue; }
+    if (t.age >= 1 && t.capital) {
+      if (have(t, 'workshop') === 0) buy(build(t, 'workshop'));
+      if (have(t, 'stable') === 0) buy(build(t, 'stable'), false);
+    }
+    if (buy(muster(m, t, false))) return;
+  }
+}
+const armySize = (m: Mind): number => m.world.companies.filter(c => c.owner === m.player && c.state !== 'broken').length;
+/** How many companies the nation can feed and still work its fields. */
+function wantedArmy(m: Mind): number {
+  let people = 0;
+  for (const t of m.mine) if (m.world.tick >= t.resistsUntil) people += peopleOf(m.world, t);
+  // With full stores or no age left to reach, hands are worth more on a spear than in a field.
+  const goods = m.world.players[m.player].goods, rich = (m.capital?.age ?? 0) >= m.world.config.maxAge || GOODS.every(g => goods[g] > 400);
+  return Math.max(1, Math.min(m.level.companies, Math.floor((people * m.level.armed * m.who.armed * (rich ? 1.4 : 1)) / 17)));
+}
+
+function muster(m: Mind, t: Town, urgent: boolean): Want | null {
+  const { world } = m, mine = world.companies.filter(c => c.owner === m.player && c.state !== 'broken');
+  if (mine.length >= m.level.companies) return null;
+  const mix = armyMix(m.who, m.foes, m.level.counters), kinds: UnitKind[] = [], count = (k: UnitKind): number => mine.filter(c => c.kind === k).length;
+  // One crew for each 300 of wall they may meet, so a siege is over before help comes.
+  const wall = Math.max(0, ...m.marks.map(t => AGES[t.age].wall)), rams = Math.min(3, Math.max(1, Math.round(wall / 300), Math.floor(mine.length / 6)));
+  if (!urgent && mine.length >= 3 && count('siege') < rams) kinds.push('siege');
+  kinds.push(...(Object.keys(mix) as FieldKind[]).sort((a, b) => count(a) / mix[a] - count(b) / mix[b]));
+  for (const kind of kinds) {
+    const u = UNITS[kind];
+    if (t.age < u.age || countBuildings(t, u.from) === 0 || t.people < u.men + (urgent ? 4 : kind === 'siege' || t.age === 0 ? 12 : 20) || homesIn(t) < u.men + 4) continue;
+    return { cost: u.cost, body: { type: 'muster', townId: t.id, kind, standing: false } };
+  }
+  return null;
+}
+
+function captureChoice(m: Mind, t: Town): 'keep' | 'strip' | 'free' {
+  if (t.capital || m.mine.length < BALANCE.town.max - 1) return 'keep';
+  return t.layers.length ? 'strip' : 'free';
+}
+
+/** The best of some places by lot: pits in reach, trees near by, room for fields, and the enemy far off. */
+function findSite(m: Mind, from: Town): Spot | null {
+  const { world, player } = m, { map } = world;
+  let best: Spot | null = null, most = -Infinity;
+  for (let i = 0; i < 20; i++) {
+    const a = hash2(i, world.tick, player) * Math.PI * 2, d = TOWN_SPACING + 4 + hash2(world.tick, i, player + 9) * 50;
+    const x = Math.round(from.x + Math.sin(a) * d), z = Math.round(from.z + Math.cos(a) * d);
+    if (!inside(map, x, z, 46) || world.land[cellOf(map, x, z)] !== player + 1 || !m.can({ type: 'found-town', fromId: from.id, x, z })) continue;
+    let score = -d * 0.01;
+    for (const p of map.deposits) if (dist(p.x, p.z, x, z) < 78 && dist(p.x, p.z, x, z) > 42 && sightAt(world, player, p.x, p.z) > 0 && !m.mine.some(t => t.worksites.some(s => dist(s.x, s.z, p.x, p.z) < WORKSITE_RADIUS))) score += p.good === 'clay' || p.good === 'metal' ? 1 : 0.5;
+    for (let k = 0; k < 12; k++) {
+      const g = map.ground[cellOf(map, x + Math.sin(k * 0.524) * 58, z + Math.cos(k * 0.524) * 58)];
+      score += g === Ground.Grass ? 0.12 : g === Ground.Forest ? 0.1 : g === Ground.Water ? -0.1 : 0;
+    }
+    const foe = nearest(m.marks, { x, z });
+    if (foe) score -= Math.max(0, 200 - dist(foe.x, foe.z, x, z)) * 0.01;
+    if (score > most) { most = score; best = { x, z }; }
+  }
+  return best;
+}

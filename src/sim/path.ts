@@ -42,6 +42,8 @@ interface Land {
   g: Float32Array; from: Int32Array; stamp: Int32Array; run: number;
 }
 
+const slopeAt = (h: ArrayLike<number>, i: number, w: number): number => Math.max(Math.abs(h[i] - h[i + w + 1]), Math.abs(h[i + 1] - h[i + w])) / CELL;
+
 function landOf(world: World, ctx: SimContext): Land {
   const map = world.map, n = map.size;
   let s = ctx.cache.path as Land | undefined;
@@ -54,8 +56,7 @@ function landOf(world: World, ctx: SimContext): Land {
     const h = map.height, w = n + 1, { foot, riders, room } = s;
     for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
       const c = z * n + x, i = z * w + x, ground = MARCH.ground[map.ground[c] as Ground];
-      const slope = Math.max(Math.abs(h[i] - h[i + w + 1]), Math.abs(h[i + 1] - h[i + w])) / CELL;
-      const open = ground > 0 && slope <= MARCH.cliff;
+      const slope = slopeAt(h, i, w), open = ground > 0 && slope <= MARCH.cliff;
       foot[c] = open ? ground + slope : 0;
       riders[c] = open ? ground + slope + Math.max(0, slope - MARCH.steepFrom / 2) * 4 : 0;
     }
@@ -107,7 +108,7 @@ const shutTo = (world: World, t: Town, player: number): boolean => !gatesOpen(t)
 export const WALL_PARTS = 24;
 const PARTS: readonly (readonly [number, number])[] = Array.from({ length: WALL_PARTS }, (_, i) => [dsin((i / WALL_PARTS) * TAU), dcos((i / WALL_PARTS) * TAU)]);
 
-/** Parts of a town's wall ring that have a gate: one due south, and one wherever a road comes in. The picture and the rules share this. */
+/** Parts of a town's wall ring that have a gate: one due south, and one wherever a road comes in. Where rock bars all of these, one more opens at the nearest place with a way out. The picture and the rules share this. */
 export function gates(world: World, t: Town): number[] {
   const parts = [0];
   for (const r of world.roads) {
@@ -119,11 +120,30 @@ export function gates(world: World, t: Town): number[] {
       if (len(dx, dz) < WALL_RADIUS && i < n - 1) continue;
       let g = 0;
       for (let k = 1; k < WALL_PARTS; k++) if (dx * PARTS[k][0] + dz * PARTS[k][1] > dx * PARTS[g][0] + dz * PARTS[g][1] + 1e-9) g = k;
-      if (parts.every(p => { const d = Math.abs(p - g); return Math.min(d, WALL_PARTS - d) > 1; })) parts.push(g);
+      if (parts.every(p => apart(p, g) > 1)) parts.push(g);
       break;
     }
   }
+  if (!parts.some(p => wayOut(world.map, t, p))) for (let k = 1; k <= WALL_PARTS / 2; k++) {
+    const g = [k, WALL_PARTS - k].find(g => wayOut(world.map, t, g));
+    if (g === undefined) continue;
+    if (parts.every(p => apart(p, g) > 1)) parts.push(g); else parts[parts.findIndex(p => apart(p, g) <= 1)] = g;
+    break;
+  }
   return parts;
+}
+const apart = (a: number, b: number): number => Math.min(Math.abs(a - b), WALL_PARTS - Math.abs(a - b));
+
+/** Whether people can walk straight out of a town through one part of its wall ring, and a little way on. */
+function wayOut(map: MapState, t: Town, part: number): boolean {
+  const n = map.size, w = n + 1, [dx, dz] = PARTS[part];
+  for (let d = WALL_RADIUS - 7; d <= WALL_RADIUS + 15; d += 2) for (const side of [-2, 0, 2]) {
+    const x = t.x + dx * d + dz * side, z = t.z + dz * d - dx * side;
+    if (!inside(map, x, z)) return false;
+    const c = cellOf(map, x, z), cx = c % n;
+    if (MARCH.ground[map.ground[c] as Ground] <= 0 || slopeAt(map.height, ((c - cx) / n) * w + cx, w) > MARCH.cliff) return false;
+  }
+  return true;
 }
 
 /** How one town's walls stand to one player. `ways` are the gates that let them through. */

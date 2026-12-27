@@ -87,7 +87,7 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **F5. Alarms go to the place.** A click or one key does it, the small map flashes, and things that repeat are counted on one card. Bad news pushes out good news.
 - **F6. What cannot wait stands above the news, whatever is selected:** the choice for a captured town, and the conquest countdown for both sides.
 - **F7. The lessons are done by doing.** Each step ends when the world shows that it happened, in whatever order the player got there. They point at one button or one place at a time, and can be skipped. When a road, a town or the army is lost, the lesson for it comes back. `tests/guide.test.ts` plays them to the letter and must win, and `npm run learn` clicks through them in the real game.
-- **F8. The first match starts with a fuller store** (160 timber, 120 clay) on fixed land, which cuts the first wait for clay from four minutes to two. Someone who does what the lessons say, and little else, wins in 21 or 22 minutes. An easy rival keeps two towns and three companies for now and only defends itself. Area G's new opponent will replace that.
+- **F8. The first match starts with a fuller store** (160 timber, 120 clay) on fixed land, which cuts the first wait for clay from four minutes to two. Someone who does what the lessons say, and little else, wins in 20 to 22 minutes. An easy rival keeps two towns and two companies (see G2).
 - **F9. The match ends with its story:** the turning points in order, and what each side left underground. The player may close it and look at the land.
 - **F10. Seven Ruins is not offered yet,** because its ruins do nothing before stage 2.
 - **F11. Everyone in a network match shares one clock,** so its speed cannot be changed there.
@@ -100,9 +100,18 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **M3. Lines become columns in narrow places** and on fast roads, and form again after them. Attackers draw up 50 metres from the target and then close in, each at its own speed. Archers stop where they can shoot.
 - **M4. The ground has a pace.** Forest takes 30% longer to cross, rock 25%, fords and sand 10%. Riders climb the side of a mound at about a quarter of their speed. Paths are chosen by time, with the same numbers.
 - **M5. From the Road Age, roads are 1.4 times faster** for carts and for the companies of their owner and allies. The owner's capital must have reached that age. Enemies get nothing from your roads.
-- **M6. Walls are solid.** Friends go in and out by the gates, which stand due south and wherever a road comes in, exactly where the picture shows them. Enemies get in where a section has fallen, or by the gates during a Turning.
+- **M6. Walls are solid.** Friends go in and out by the gates, which stand wherever a road comes in and due south, exactly where the picture shows them. Enemies get in where a section has fallen, or by the gates during a Turning. Where rock bars all of these, one more gate opens at the nearest place with a way out.
 - **M7. Searches for a way have a share of each tick,** counted in cells and not in time, so every machine does the same work. In a mass order the last companies set off a moment after the first.
 - **M8. A march into an enemy town with shut gates ends at the foot of the wall.** To break in, order an attack. A company remembers 16 orders after the one it is carrying out.
+
+## Computer opponents
+
+- **G1. No level cheats.** They see only through `sim/view.ts`, and know of a town out of sight only what the news tells everyone: its owner, its Turnings and so its age. They pay the same prices and give the same commands. They remember nothing: every thought starts from the world and from the orders companies already have, so a loaded match goes on exactly as it would have.
+- **G2. The levels differ in what they know how to do,** not in what they get. Easy stays small, keeps one house a town and two companies, sends nobody out before minute 18, never raids and does not come back for a lost capital. Fair saves for a plan, raids roads and besieges in a body. Hard also gathers at a camp, waits for rams or a Turning, calls up counters, goes round the flank and founds a third town early. All numbers are in `src/ai/levels.ts`.
+- **G3. Four characters** (the Hammer, the Wolf, the Mason, the Merchant) lean towards other gifts, armies and numbers of towns. The match seed chooses one. Burials are drawn by lot from what the character likes and what the nation needs, never from a fixed list.
+- **G4. An army goes in a body.** It gathers 135 metres from the target, storms when it has the strength for whoever it saw inside, and goes home when it is hungry or outnumbered.
+- **G5. One company looks for hidden capitals.** A town counts as found as soon as any side of its mound is in sight, for players too. Before, a mound could hide its own town from an army at its foot.
+- **G6. Measured over 100 matches of 40 minutes each:** hard beats fair in 89% of the matches that end and fair beats easy in 100%. 93% of hard against fair matches end, in 26 minutes in the middle, and 80% of fair against fair, in 29. Open: matches between equals can still take longer than the 25 minutes we aim for. Area C tunes that next. With three or four rivals most matches are still open after 45 minutes. A company can also be cut off where the only way past a walled town leads through its wall ring and no gate faces it (seen in one of 48 matches). It then waits instead of asking again and again.
 
 ## Sound
 
