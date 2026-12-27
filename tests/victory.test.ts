@@ -83,6 +83,9 @@ test('with four sides a small loss of land does not start the Long view over', (
   expect(K4).toBeLessThan(V4);
   expect(V.longViewKeeps[2]).toBe(V.longViewShare[2]);
   const b = sides(4), w = b.world;
+  // With more than two sides it opens with the last age, even in a short match.
+  expect(waysOf(w, 0).view.waits).toBe(2);
+  w.towns[0].age = 2;
   /** Gives the first side this share of the land, and lets the referee look. */
   const own = (share: number): number | undefined => {
     for (let i = 0; i < w.land.length; i++) w.land[i] = i < share * w.land.length ? 1 : 0;

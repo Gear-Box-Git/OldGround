@@ -128,9 +128,11 @@ function turn(m: Mind, t: Town, buy: (w: Want | null, keep?: boolean) => boolean
     if (gifts < 3) return;
   }
   const a = AGES[t.age + 1], short = a.people - t.people;
-  // Soldiers who stand idle go home first when hands are missing.
-  if (short > 0 && m.level.tidy && t.capital && !m.foes.length && GOODS.every(g => world.players[m.player].goods[g] >= (a.cost[g] ?? 0) * 0.9)) {
-    const idle = m.army.filter(c => c.homeId === t.id && c.order.type === 'hold' && dist(c.x, c.z, t.x, t.z) < 120).sort((x, y) => power(x) - power(y))[0];
+  // Soldiers who stand idle go home first when hands are missing. In a long match they may wait far out, before a town that will not fall
+  // for years, and with everyone under arms the nation would never leave its age.
+  const calm = isLong(m) ? !near(m.foes, t, 170).length : !m.foes.length;
+  if (short > 0 && m.level.tidy && t.capital && calm && GOODS.every(g => world.players[m.player].goods[g] >= (a.cost[g] ?? 0) * 0.9)) {
+    const idle = m.army.filter(c => c.homeId === t.id && c.order.type === 'hold' && (isLong(m) || dist(c.x, c.z, t.x, t.z) < 120)).sort((x, y) => power(x) - power(y))[0];
     if (idle) m.say({ type: 'send-home', companyIds: [idle.id], queue: false });
   }
   // What the plan needs is still going up.
@@ -206,7 +208,7 @@ function muster(m: Mind, t: Town, urgent: boolean, only?: UnitKind[]): Want | nu
   if (only) kinds.push(...only);
   // One crew for each 300 of wall they may meet, so a siege is over before help comes.
   const wall = Math.max(0, ...m.marks.map(t => AGES[t.age].wall)), rams = Math.min(3, Math.max(1, Math.round(wall / 300), Math.floor(mine.length / 6)));
-  if (!only && !urgent && mine.length >= 3 && count('siege') < rams) kinds.push('siege');
+  if (!only && !urgent && mine.length >= Math.min(3, m.level.companies - 1) && count('siege') < rams) kinds.push('siege');
   if (!only) kinds.push(...(Object.keys(mix) as FieldKind[]).sort((a, b) => count(a) / mix[a] - count(b) / mix[b]));
   // Only an enemy in the streets comes before the next age. Help comes from the other towns.
   const stay = urgent && gatesOpen(t) ? 0 : forTurning(m, t);

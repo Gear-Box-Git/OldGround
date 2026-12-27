@@ -62,10 +62,13 @@ export function landShare(world: World, team: number): number {
 }
 /**
  * The age that opens the Long view: the Signal Age, or the last one of a match that ends before it. A match of three
- * ages is short, so there it is open from the start. Otherwise one good quarter of an hour would settle a match of seven.
+ * ages between two sides is short, so there it is open from the start. With more sides the share is smaller, and somebody
+ * would have it before the first army had marched. Otherwise one good quarter of an hour would settle a match of seven.
  */
-export const viewOpens = (world: World): Age => (world.config.maxAge <= 2 ? 0 : world.config.maxAge < BALANCE.victory.longViewAge ? world.config.maxAge : BALANCE.victory.longViewAge);
-const bySides = (world: World, shares: readonly number[]): number => shares[Math.min(new Set(world.players.map(p => p.team)).size, shares.length - 1)];
+export const viewOpens = (world: World): Age => (world.config.maxAge <= 2 && sidesOf(world) <= 2 ? 0 : world.config.maxAge < BALANCE.victory.longViewAge ? world.config.maxAge : BALANCE.victory.longViewAge);
+/** Sides that began the match. */
+function sidesOf(world: World): number { return new Set(world.players.map(p => p.team)).size; }
+const bySides = (world: World, shares: readonly number[]): number => shares[Math.min(sidesOf(world), shares.length - 1)];
 /** The share of the map that starts the Long view. It goes by the sides that began, so that nobody's fall moves the goal. */
 export const viewShare = (world: World): number => bySides(world, BALANCE.victory.longViewShare);
 /** The share that keeps it going once it runs. */
