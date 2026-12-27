@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Match } from '../src/app/match.ts';
 import { deedOf, LESSONS, lessonText, PACE, Teacher } from '../src/ui/lessons.ts';
 import { configFor, type Choice } from '../src/ui/setup.ts';
+import { sally } from '../src/ui/tunnels.ts';
 import { Bench } from './helpers.ts';
 import type { World } from '../src/sim/index.ts';
 
@@ -48,6 +49,16 @@ describe('lessons', () => {
     const { b, t } = read(), { world } = b, tunnel = { id: 900, owner: 1, companyId: 901, townId: b.town.id, mouthX: b.town.x + 50, mouthZ: b.town.z, layer: 0, slot: 0, progress: 0.2, counter: false, spotted: false };
     world.tunnels.push(tunnel); t.update(look(world), true); expect(t.now?.id).not.toBe('tunnel');
     tunnel.spotted = true; world.tick += PACE.asks; t.update(look(world), true); expect(t.now?.id).toBe('tunnel');
+  });
+  it('about miners always say what to do, even to a town with nobody to send', () => {
+    const { b } = read(), { world } = b, lesson = LESSONS.find(l => l.id === 'tunnel')!, at = (menu: string) => lesson.point!({ ...look(world), did: new Set<string>(), menu, placing: null, cutTown: null } as never);
+    b.town.plots.fill(null); world.companies = []; b.town.age = 2;
+    world.tunnels.push({ id: 900, owner: 1, companyId: 901, townId: b.town.id, mouthX: b.town.x + 50, mouthZ: b.town.z, layer: 0, slot: 0, progress: 0.2, counter: false, spotted: true });
+    expect(at('none')).toBe('[data-act=build]'); expect(at('build')).toBe('[data-build=workshop]'); expect(sally(world, 0)).toMatch(/^Build a workshop/);
+    b.town.plots[0] = { kind: 'barracks', progress: 1, health: 400 };
+    expect(at('muster')).toBe('[data-muster=spears]'); expect(sally(world, 0)).toMatch(/^Call up soldiers/);
+    b.town.plots[0].progress = 0.5; expect(at('none'), 'one on its way is enough').toBeNull();
+    world.companies.push({ id: 902, owner: 0, kind: 'spears', state: 'ready', order: { type: 'hold' }, men: 20, x: b.town.x, z: b.town.z } as never); expect(at('none')).toBeNull(); expect(sally(world, 0)).toMatch(/^Send soldiers/);
   });
   it('teach the Tamsi to move to fresh grass and the Keth to cut a step, and speak of guns only where they do harm', () => {
     const start = (people: Choice['people'], foe: Choice['rivals'][number]['people']) => { const m = new Match(configFor({ map: 'two-rivers', length: 'whole', people, team: 0, rivals: [{ people: foe, difficulty: 'easy', team: 1 }] }, 5)); m.tick(); return { world: m.world, town: m.world.towns.find(t => t.owner === 0)!, foe: m.world.towns.find(t => t.owner === 1)! }; };
