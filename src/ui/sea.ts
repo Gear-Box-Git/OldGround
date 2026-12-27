@@ -54,12 +54,12 @@ export const seaOffers: Offers = (game, on) => {
     if (a && b && a.body === b.body && [town, home].some(t => piersOf(world.map, t).length)) out.push({ id: 'open-sea-road', label: 'Open a sea road', about: `Ships carry this town's goods to the capital, out of reach of anyone on foot. Each takes ${WAYS.sea.load}. Costs ${price(SEA.roadCost)}`, does: { type: 'open-sea-road', fromId: town.id, toId: home.id } });
   }
   if (!town.capital || !canBuyGifts(world, me)) return out;
-  out.push({ id: 'gifts', label: 'Buy a gift', about: `Buy what others buried out of a ruin, and ship it home. ${town.layers.length ? `The next one costs ${price(giftCost(world, me))}` : 'It has to lie in a buried layer, so you can start after your first Turning'}`, does: () => {
-    if (!town.layers.length) { game.tell('A gift has to lie in a buried layer. You can buy one after your first Turning', { bad: true }); return; }
+  const ruins = world.ruins.filter(r => knowsRuin(world, me, r) && r.layers.some(l => l.buried.some(b => !b.broken))).sort((a, b) => dist(a.x, a.z, town.x, town.z) - dist(b.x, b.z, town.x, town.z)).slice(0, SELLERS);
+  const never = !town.layers.length ? 'A gift has to lie in a buried layer. You can buy one after your first Turning' : ruins.length ? undefined : 'You know of no ruin that still has a gift in it. Send scouts to look at old mounds';
+  out.push({ id: 'gifts', label: 'Buy a gift', never, about: `Buy what others buried out of a ruin, and ship it home. The next one costs ${price(giftCost(world, me))}`, does: () => {
+    if (never) { game.tell(never, { bad: true }); return; }
     game.menu = game.menu === 'gifts' ? 'none' : 'gifts'; } });
   if (game.menu !== 'gifts' || !town.layers.length) return out;
-  const ruins = world.ruins.filter(r => knowsRuin(world, me, r) && r.layers.some(l => l.buried.some(b => !b.broken))).sort((a, b) => dist(a.x, a.z, town.x, town.z) - dist(b.x, b.z, town.x, town.z)).slice(0, SELLERS);
-  if (!ruins.length) out.push({ id: 'no-gifts', label: 'No ruins with gifts', about: 'Nobody knows of a ruin that still has something in it', does: () => { game.menu = 'none'; }, card: true });
   for (const r of ruins) {
     const read = readsRuin(world, me, r), seen = new Set<string>();
     r.layers.forEach((l, layer) => l.buried.forEach((b, slot) => {

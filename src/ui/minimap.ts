@@ -1,11 +1,14 @@
 /** The small map: land, borders, towns, armies and what the camera sees. */
-import { CELL, mapWidth } from '../sim/geometry.ts';
+import { dist } from '../sim/core/dmath.ts';
+import { allied, atPeace, CELL, mapWidth } from '../sim/geometry.ts';
+import type { CommandBody } from '../sim/index.ts';
 import { Ground, RARES, type MapState } from '../sim/types.ts';
 import { knownLookouts, knownTowns, landFor, knowsDeposit, knowsRuin, visibleCompanies } from '../sim/view.ts';
 import { TEAMS } from '../render/palette.ts';
+import { picked } from './actions.ts';
 import { el } from './dom.ts';
 import type { NewsPanel } from './news.ts';
-import type { Game, Panel } from './panel.ts';
+import type { Game, Panel, Spot } from './panel.ts';
 
 const PAINT: Record<Ground, readonly [number, number, number]> = { [Ground.Grass]: [150, 160, 84], [Ground.Sand]: [150, 160, 84], [Ground.Water]: [76, 166, 178], [Ground.Forest]: [118, 138, 66], [Ground.Rock]: [160, 150, 122] };
 /** A land from above before anyone lives there, one pixel to a cell. Slopes that face north are lit, so that hills can be read. */
@@ -25,6 +28,8 @@ export class MinimapPanel implements Panel {
   private readonly canvas = el('canvas');
   private readonly small = document.createElement('canvas');
   private at = 0;
+  /** Where the last order from here went. */
+  private sent: (Spot & { since: number }) | null = null;
   private readonly pings: NewsPanel['pings'];
 
   constructor(game: Game, news: NewsPanel) {
@@ -32,12 +37,25 @@ export class MinimapPanel implements Panel {
     this.root = el('div', 'card map', this.canvas);
     this.canvas.width = 480; this.canvas.height = 376;
     this.small.width = this.small.height = game.world.map.size;
-    const go = (e: PointerEvent): void => {
-      const r = this.canvas.getBoundingClientRect(), w = mapWidth(game.world.map), f = this.fit(w);
-      game.renderer.look(((e.clientX - r.left) / r.width * 480 - f.x) / f.k, ((e.clientY - r.top) / r.height * 376 - f.y) / f.k);
+    const at = (e: PointerEvent): Spot => {
+      const r = this.canvas.getBoundingClientRect(), w = mapWidth(game.world.map), f = this.fit(w), keep = (n: number): number => Math.max(0, Math.min(w, n));
+      return { x: keep(((e.clientX - r.left) / r.width * 480 - f.x) / f.k), z: keep(((e.clientY - r.top) / r.height * 376 - f.y) / f.k) };
     };
-    this.canvas.addEventListener('pointerdown', e => { this.canvas.setPointerCapture(e.pointerId); go(e); });
+    const go = (e: PointerEvent): void => { const { x, z } = at(e); game.renderer.look(x, z); };
+    this.canvas.addEventListener('pointerdown', e => { if (e.button === 2) { this.order(game, at(e), e.shiftKey); return; } this.canvas.setPointerCapture(e.pointerId); go(e); });
     this.canvas.addEventListener('pointermove', e => { if (e.buttons & 1) go(e); });
+  }
+
+  /** A right click sends the picked companies there, or at the enemy town under it. */
+  private order(game: Game, to: Spot, queue: boolean): void {
+    const { world, me } = game, group = picked(game), companyIds = group.map(c => c.id);
+    if (!companyIds.length || game.placing) return;
+    const reach = 12 / this.fit(mapWidth(world.map)).k, foe = knownTowns(world, me).filter(t => !atPeace(world, t.owner, me) && dist(t.x, t.z, to.x, to.z) < reach).sort((a, b) => dist(a.x, a.z, to.x, to.z) - dist(b.x, b.z, to.x, to.z))[0];
+    const x = group.reduce((n, c) => n + c.x, 0) / group.length, z = group.reduce((n, c) => n + c.z, 0) / group.length, fx = to.x - x, fz = to.z - z;
+    const body: CommandBody = foe ? { type: 'attack', companyIds, targetId: foe.id, queue } : { type: 'move', companyIds, x: to.x, z: to.z, fx, fz: fx === 0 && fz === 0 ? 1 : fz, queue }, why = game.why(body);
+    if (why) { game.tell(why, { bad: true }); return; }
+    game.send(body);
+    this.sent = { ...(foe ?? to), since: performance.now() / 1000 };
   }
 
   private fit(w: number): { k: number; x: number; y: number } { const k = 376 / w; return { k, x: (480 - 376) / 2, y: 0 }; }
@@ -64,8 +82,15 @@ export class MinimapPanel implements Panel {
     for (const t of knownTowns(world, me)) { c.fillStyle = '#f7edd6'; c.fillRect(f.x + t.x * f.k - 9, t.z * f.k - 9, 18, 18); c.fillStyle = hex(TEAMS[t.owner].cloth); c.fillRect(f.x + t.x * f.k - 6, t.z * f.k - 6, 12, 12); }
     // Landmarks are three-cornered, hollow while they rise.
     for (const l of world.landmarks) { const x = f.x + l.x * f.k, y = l.z * f.k; c.beginPath(); c.moveTo(x, y - 11); c.lineTo(x + 10, y + 8); c.lineTo(x - 10, y + 8); c.closePath(); c.fillStyle = l.progress < 1 ? '#f7edd6' : hex(TEAMS[l.owner].cloth); c.fill(); c.strokeStyle = l.progress < 1 ? hex(TEAMS[l.owner].cloth) : '#f7edd6'; c.lineWidth = 3; c.stroke(); }
-    for (const p of world.map.finds ?? []) { c.fillStyle = '#4a4340'; c.beginPath(); c.arc(f.x + p.x * f.k, p.z * f.k, 6.5, 0, 7); c.fill(); c.fillStyle = '#fff6df'; c.beginPath(); c.arc(f.x + p.x * f.k, p.z * f.k, 4.5, 0, 7); c.fill(); }
-    for (const a of visibleCompanies(world, me)) { c.fillStyle = hex(TEAMS[a.owner].glow); c.beginPath(); c.arc(f.x + a.x * f.k, a.z * f.k, 5, 0, 7); c.fill(); }
+    // On the land of eight players there are so many that full-sized dots would hide the armies.
+    const dot = n > 200 ? 3 : 4.5;
+    for (const p of world.map.finds ?? []) { c.fillStyle = '#4a4340'; c.beginPath(); c.arc(f.x + p.x * f.k, p.z * f.k, dot + 2, 0, 7); c.fill(); c.fillStyle = '#fff6df'; c.beginPath(); c.arc(f.x + p.x * f.k, p.z * f.k, dot, 0, 7); c.fill(); }
+    // Friends are round and enemies are square, so that nobody has to go by the colour alone.
+    for (const a of visibleCompanies(world, me)) {
+      const x = f.x + a.x * f.k, y = a.z * f.k, foe = !allied(world, a.owner, me);
+      for (const [r, paint] of [[6, '#2b1a12'], [4.5, hex(TEAMS[a.owner].glow)]] as const) { c.fillStyle = paint; c.beginPath(); if (foe) c.rect(x - r, y - r, r * 2, r * 2); else c.arc(x, y, r, 0, 7); c.fill(); }
+    }
+    if (this.sent) { const age = performance.now() / 1000 - this.sent.since; if (age > 1.5) this.sent = null; else { c.strokeStyle = '#fff6df'; c.lineWidth = 4; c.beginPath(); c.arc(f.x + this.sent.x * f.k, this.sent.z * f.k, 6 + age * 10, 0, 7); c.stroke(); } }
     for (const p of this.pings) { const age = performance.now() / 1000 - p.since; if (age > 6) continue; c.strokeStyle = '#b8281c'; c.lineWidth = 5; c.beginPath(); c.arc(f.x + p.x * f.k, p.z * f.k, 8 + (age % 1) * 34, 0, 7); c.stroke(); }
     const corners = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([x, y]) => game.renderer.overPlane(x, y));
     { c.strokeStyle = '#fff6df'; c.lineWidth = 3; c.beginPath(); corners.forEach((p, i) => (i ? c.lineTo(f.x + p.x * f.k, p.z * f.k) : c.moveTo(f.x + p.x * f.k, p.z * f.k))); c.closePath(); c.stroke(); }

@@ -1,8 +1,10 @@
 /** Everything a button or a key can do, in one place, so that both always agree. */
 import { BALANCE } from '../sim/data/balance.ts';
+import { GIFTS } from '../sim/data/buildings.ts';
 import { unitOf, walks } from '../sim/data/units.ts';
 import { dist } from '../sim/core/dmath.ts';
 import { laneCost, roadCapacity } from '../sim/systems/roads.ts';
+import { handsShort } from '../sim/town.ts';
 import { sparePlot } from '../sim/systems/plans.ts';
 import { foundCost, turningNeeds } from '../sim/systems/towns.ts';
 import { GOODS, type Company, type Goods, type Road, type Town, type Work } from '../sim/types.ts';
@@ -31,7 +33,8 @@ export function arrange(game: Game, work: Work, later = false): boolean {
   const now = later ? null : game.why(work), plan: CommandBody = { type: 'plan', work, now: !later }, why = game.why(plan);
   if (why) { game.tell(why, { bad: true }); return false; }
   game.send(plan);
-  if (now) game.tell(`Planned. ${now}`);
+  // What it waits for stands beside it on the list, which counts what the plans before it need as well.
+  if (now) game.tell('Planned. It starts by itself');
   return true;
 }
 /** Why there is no plot for another building, or null. */
@@ -61,8 +64,10 @@ export function setShape(game: Game, companies: readonly Company[], shape: numbe
   for (const [frontage, companyIds] of wide) game.send({ type: 'set-frontage', companyIds, frontage });
 }
 
-export function startTurning(game: Game, t: Town): void { game.menu = 'none'; game.placing = null; game.burying = { townId: t.id, plots: [] }; game.cutTown = t.id; }
-export function stopTurning(game: Game): void { game.burying = null; game.cutTown = null; }
+export function startTurning(game: Game, t: Town): void { game.menu = 'none'; game.placing = null; game.burying = { townId: t.id, plots: (put.get(t) ?? []).filter(i => { const b = t.plots[i]; return b !== null && b.progress >= 1 && b.kind in GIFTS; }) }; game.cutTown = t.id; }
+/** What was chosen to be buried before the player went away again. */
+const put = new WeakMap<Town, number[]>();
+export function stopTurning(game: Game, keep = true): void { const b = game.burying, t = b && game.world.towns.find(t => t.id === b.townId); if (t) put.set(t, keep ? [...b!.plots] : []); game.burying = null; game.cutTown = null; }
 
 /** What an action would do now, or with `later` after everything else, or null when it means nothing for what is selected. */
 export function deed(game: Game, action: Action, later = false): Deed | null {
@@ -75,10 +80,11 @@ export function deed(game: Game, action: Action, later = false): Deed | null {
     case 'build': return town && !town.turning ? { label: 'Build', about: `Raise a building. ${town.plots.filter(p => p === null).length} of ${town.plots.length} plots are free`, why: null, run() { const open = game.menu === 'build' && game.selected.has(town.id); pickTown(town); game.menu = open ? 'none' : 'build'; } } : null;
     case 'muster': return town && !town.turning ? { label: 'Call up', about: 'Take people from the fields and make them soldiers', why: null, run() { const open = game.menu === 'muster' && game.selected.has(town.id); pickTown(town); game.menu = open ? 'none' : 'muster'; } } : null;
     case 'turn': return town && !town.turning && town.age < world.config.maxAge ? { label: 'Turn', about: turningNeeds(world, town).reason ?? `Choose three buildings to ${town.wagons ? 'load onto wagons' : 'bury'}, and rise to the next age`, why: null, run() { if (game.burying) stopTurning(game); else { pickTown(town); startTurning(game, town); } } } : null;
+    case 'towns': return { label: 'Your towns', about: 'How each of your towns is doing', why: null, run() { const open = game.menu === 'towns'; game.select([]); game.placing = null; game.menu = open ? 'none' : 'towns'; } };
     case 'found': {
       const home = myCapital(game); if (!home) return null;
       const f = foundCost(world, me), short = GOODS.filter(g => world.players[me].goods[g] < (f[g] ?? 0)), many = BALANCE.town.settlers + 6;
-      return { label: 'Found a town', about: `Costs ${price(f)}, and ${BALANCE.town.settlers} people move there${short.length ? `. Needs ${price(Object.fromEntries(short.map(g => [g, f[g]])))}. You can plan it now` : home.people < many ? `. Needs ${many} people at home. You can plan it now` : ''}`, why: null, run() { game.menu = 'none'; if (game.burying) stopTurning(game); game.placing = 'town'; game.renderer.zoomTo(300); } };
+      return { label: 'Found a town', about: `Costs ${price(f)}, and ${BALANCE.town.settlers} people move there${short.length ? `. Needs ${price(Object.fromEntries(short.map(g => [g, f[g]])))}. You can plan it now` : home.people < many ? `. ${handsShort(world, home, BALANCE.town.settlers, 6)}. You can plan it now` : ''}`, why: null, run() { game.menu = 'none'; if (game.burying) stopTurning(game); game.placing = 'town'; game.renderer.zoomTo(300); } };
     }
     case 'lane': {
       const road = pickedRoad(game) ?? world.roads.find(r => r.a === town?.id && r.owner === me && r.way !== 'sea'); if (!road || road.way === 'sea') return null;

@@ -122,15 +122,3 @@ jobs:
         run: 15, 1 | ForEach-Object { ./tools/close.ps1 (Get-Item release/OldGround-*.exe).FullName -open $_ -limit 10 }
       - uses: actions/upload-artifact@v7
         with: { name: downloads, path: "release/OldGround-*", retention-days: 14 }
-  # The only test machines with a graphics card. It tells us the speed; it does not fail the build.
-  speed:
-    runs-on: macos-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 24, cache: npm }
-      - run: npm ci
-      - run: npm run build
-      - run: npx playwright install chromium
-      - run: npm run frames -- 40 --gpu

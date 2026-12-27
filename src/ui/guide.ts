@@ -10,6 +10,7 @@ import { UNITS } from '../sim/data/units.ts';
 import { cellOf, TOWN_SPACING } from '../sim/geometry.ts';
 import { groundAt } from '../render/ground.ts';
 import { laneCost, roadLoad } from '../sim/systems/roads.ts';
+import { keysOf, seatOf } from '../sim/systems/victory.ts';
 import { homesIn, peopleOf } from '../sim/town.ts';
 import { knowsTown } from '../sim/view.ts';
 import { GIFT_KINDS, GOODS, type BuildingKind, type Company, type Goods, type Town, type UnitKind, type Work, type World } from '../sim/types.ts';
@@ -35,6 +36,8 @@ export interface Step {
   done(l: Lesson): boolean;
   /** What the player is waiting for, as "Clay 120 of 200". */
   wait?(l: Lesson): string;
+  /** What keeps the step from being done when there is nothing to wait for. */
+  hint?(l: Lesson): string;
   /** Selector of the button to press next. */
   point?(s: Screen): string | null;
   /** Place on the land to click next. */
@@ -43,11 +46,15 @@ export interface Step {
 
 const home = (w: World, me: number): Town | undefined => w.towns.find(t => t.owner === me && t.capital);
 const mine = (w: World, me: number): Company[] => w.companies.filter(c => c.owner === me && !c.scouts && c.state !== 'broken');
+const abroad = (w: World, me: number, c: Company): boolean => c.state !== 'mustering' && w.land[cellOf(w.map, c.x, c.z)] !== me + 1;
+/** A rival's capital that you hold while the last countdown runs. */
+const prize = (w: World, me: number): Town | undefined => { const c = w.clocks.find(c => c.how === 'conquest' && c.team === w.players[me].team); return c && keysOf(w, c)[0]; };
 const scouts = (w: World, me: number): Company | undefined => w.companies.find(c => c.owner === me && c.scouts && c.state !== 'broken');
 const has = (t: Town | undefined, k: BuildingKind): boolean => !!t?.plots.some(p => p?.kind === k);
 const buried = (t: Town | undefined, k: BuildingKind): boolean => !!t?.layers.some(l => l.buried.some(b => b.kind === k));
 const short = (w: World, me: number, cost: Partial<Goods>): string => GOODS.filter(g => (cost[g] ?? 0) > w.players[me].goods[g]).map(g => `${capital(g)} ${number(w.players[me].goods[g])} of ${cost[g]}`).join(', ');
-const rival = (w: World, me: number): Town | undefined => w.towns.filter(t => w.players[t.owner].team !== w.players[me].team).sort((a, b) => Number(b.capital) - Number(a.capital))[0];
+/** The town that decides the match: the first capital of a rival, or any town of theirs when that is gone or yours. */
+const rival = (w: World, me: number): Town | undefined => w.players.filter(p => p.team !== w.players[me].team).map(p => seatOf(w, p.id)).find(t => t && w.players[t.owner].team !== w.players[me].team) ?? w.towns.filter(t => w.players[t.owner].team !== w.players[me].team).sort((a, b) => Number(b.capital) - Number(a.capital))[0];
 const atTown = (s: Screen): Spot | null => { const t = home(s.world, s.me); return t && !s.selected.has(t.id) ? t : null; };
 
 /** What to say while too few people are at home. */
@@ -82,7 +89,7 @@ const TO_BURY = GIFT_KINDS.filter(k => k !== 'barracks');
 const ripe = (t: Town): number => t.plots.filter(p => p && p.progress >= 1 && (TO_BURY as readonly string[]).includes(p.kind)).length;
 const turnWait = ({ world, me }: Lesson, to: 1 | 2): string => {
   const t = home(world, me), n = t ? ripe(t) : 0; if (!t) return '';
-  return [short(world, me, AGES[to].cost), hands(world, t, AGES[to].people), n < BURIALS ? `Finished buildings to bury ${n} of ${BURIALS}` : ''].filter(Boolean).join(', ');
+  return [short(world, me, AGES[to].cost), hands(world, t, AGES[to].people), n < BURIALS ? `Finished buildings to bury ${n} of ${BURIALS}, for the barracks should stay` : ''].filter(Boolean).join(', ');
 };
 
 /** Already on the list of planned work, so there is nothing more to do but wait. */
@@ -116,9 +123,9 @@ const towards = (w: World, me: number, to: Spot): string => {
 };
 
 export const STEPS: readonly Step[] = [
-  { id: 'look', title: 'Look around', text: () => `This is your land. Move the view with ${keyOf('up')}, ${keyOf('left')}, ${keyOf('down')} and ${keyOf('right')}, the arrow keys or the edge of the screen. The mouse wheel goes closer and further.`, done: l => l.seen.moved },
+  { id: 'look', title: 'Look around', text: () => `This is your land. Move the view with ${keyOf('up')}, ${keyOf('left')}, ${keyOf('down')} and ${keyOf('right')}, the arrow keys or the edge of the screen. The mouse wheel goes closer and further. No mouse? Press ${keyOf('buttons')}.`, done: l => l.seen.moved },
   { id: 'town', title: 'Click your town', text: 'It is small now. Everything you build from here on will stand on top of it.', done: l => { const t = home(l.world, l.me); return !!t && (l.selected.has(t.id) || t.plots.some(p => p)); }, spot: atTown },
-  { id: 'scouts', title: 'Send out your scouts', text: 'Under each smoke is a family or something to find. Click your scouts, then right-click a smoke. Be quick, because your rival sees it too.',
+  { id: 'scouts', title: 'Send out your scouts', text: 'Under each smoke is a family or something to find. Click your scouts, then right-click a smoke. Be quick, because your rival sees it too. But keep them away from soldiers.',
     done: ({ world, me }) => { const c = scouts(world, me); return !world.map.finds?.length || !c || c.order.type !== 'hold'; },
     spot: s => { const c = scouts(s.world, s.me); return !c ? null : s.selected.has(c.id) ? nearestFind(s.world, c) : c; } },
   build('kiln', 'Build a kiln', 'Choose Build, then the kiln, then a glowing plot. A kiln brings in more clay, and clay pays for the next age.'),
@@ -143,19 +150,21 @@ export const STEPS: readonly Step[] = [
   build('barracks', 'Build a barracks', 'You need one to call up spears and archers.'),
   callUp('spears', 'Call up spears', 'Soldiers are your own farmers. A company takes 20 people from the fields, and you can send them home again at any time.', () => 'spears', ({ world, me }) => mine(world, me).length > 0),
   { id: 'march', first: soldiers, title: 'March out', text: 'Click your spears, then right-click the land beyond your border. Hold the button and drag to choose which way they face.', done: l => l.seen.abroad,
-    spot: s => { const c = mine(s.world, s.me); return c.length && !c.some(x => s.selected.has(x.id)) ? c[0] : null; } },
-  { id: 'feed', first: soldiers, title: 'An army marches on bread', text: 'Outside your land they eat what they carry, which lasts three minutes. Stay out there. Soon a cart sets out with more, by itself. If raiders burn it, your soldiers go hungry and turn for home.', done: l => l.seen.fed },
+    hint: ({ world, me }) => { const c = mine(world, me); return c.every(x => x.state === 'mustering') ? 'They are getting ready. It takes a few seconds' : c.every(x => x.order.type === 'hold') && !c.some(x => abroad(world, me, x)) ? 'They are still inside your border. Send them past the glowing line' : ''; },
+    spot: s => { const c = mine(s.world, s.me).filter(x => x.state !== 'mustering'); return c.length && !c.some(x => s.selected.has(x.id)) ? c[0] : null; } },
+  { id: 'feed', first: soldiers, title: 'An army marches on bread', text: 'Outside your land they eat what they carry, which lasts three minutes. Stay out there. Soon a cart sets out with more, by itself. If raiders burn it, your soldiers go hungry and turn for home.', done: l => l.seen.fed,
+    hint: ({ world, me }) => (mine(world, me).some(c => abroad(world, me, c)) ? '' : 'Nobody is outside your border now. Send them past the glowing line again') },
   build('workshop', 'Build a workshop', 'Your rival has walls. A workshop lets you call up siege crews, who can break them.'),
   { id: 'again', first: ({ world, me }) => ((home(world, me)?.age ?? 0) > 0 || home(world, me)?.turning ? null : 'bury'), title: 'Turn again', text: l => { const t = home(l.world, l.me), n = t ? ripe(t) : 0; return `Raise the ${AGES[2].name} before you march. Its walls are higher and its people work faster. ${n < BURIALS ? 'Build something new to bury for each gift you want: a kiln, a granary, a well, a market or a shrine.' : 'Choose Turn, and bury three more buildings. Keep the barracks, because you need it for the army.'}`; },
     done: ({ world, me }) => { const t = home(world, me); return !!t && (t.age >= 2 || (t.turning?.to ?? 0) >= 2); },
     wait: l => turnWait(l, 2),
     spot: s => (s.burying ? null : atTown(s)),
     point: s => { const t = home(s.world, s.me), house = houseFirst(s, AGES[2].people); if (house) return house; if (t && ripe(t) < BURIALS) return s.menu !== 'build' ? '[data-act=build]' : s.placing ? null : (TO_BURY.filter(k => !has(t, k)).map(k => `[data-build=${k}]`)[0] ?? null); return !s.burying ? '[data-act=turn]' : s.burying.plots.length < BURIALS ? '.turning .choice:not(.on):not([data-bury=barracks])' : '[data-act=bury]'; } },
-  callUp('army', 'Raise an army', `Get eight companies together, two of them siege crews and the rest spears or archers, and keep them at home until all are there. Build a house whenever your homes are full, and a barracks in your second town to call up its people too.`, (w, me) => (mine(w, me).filter(c => c.kind === 'siege').length >= 2 ? 'spears' : 'siege'), ({ world, me }) => { const c = mine(world, me); const rams = c.filter(x => x.kind === 'siege').length; return rams >= 2 && c.length - rams >= 6; }),
+  callUp('army', 'Raise an army', `Get eight companies together, two of them siege crews and the rest spears or archers, and keep them at home until all are there. Build a house whenever your homes are full, and a barracks in your second town to call up its people too.`, (w, me) => (mine(w, me).filter(c => c.kind === 'siege').length >= 2 ? 'spears' : 'siege'), ({ world, me }) => { const c = mine(world, me).filter(x => x.state !== 'mustering'); const rams = c.filter(x => x.kind === 'siege').length; return rams >= 2 && c.length - rams >= 6; }),
   { id: 'win', first: ({ world, me }) => (mine(world, me).length ? null : 'army'), title: 'Take the rival capital',
-    text: ({ world, me }) => { const t = rival(world, me); return `Go all together. Press ${keyOf('army')} to pick every company, then ${t && !knowsTown(world, me, t) ? `march ${towards(world, me, t)}. Your rival lives there, where the small map flashes. Once you see the town, right-click it` : 'right-click the rival capital'}. Beat whoever comes out to meet you, let the siege crews break a wall, then stay in the square. If it goes badly, bring them home, fill the ranks and go again. The match is yours once you have held the capital for two minutes, or when no rival town is left.`; },
+    text: ({ world, me }) => { const held = prize(world, me), t = rival(world, me); if (held) return `${held.name} is yours. Hold it until the count at the top runs out, and you win. Keep every company there, and close to the square. Other towns of your rival do not matter now.`; return `Go all together. Press ${keyOf('army')} to pick every company, then ${t && !knowsTown(world, me, t) ? `march ${towards(world, me, t)}. Your rival lives there, where the small map flashes. Once you see the town, right-click it` : 'right-click the rival capital'}. Beat whoever comes out to meet you, let the siege crews break a wall, then stay in the square. If it goes badly, bring them home, fill the ranks and go again. The match is yours once you have held the capital for two minutes, or when no rival town is left.`; },
     done: ({ world }) => world.outcome !== null,
-    spot: s => { const t = rival(s.world, s.me); return t && knowsTown(s.world, s.me, t) ? t : null; } },
+    spot: s => { const t = prize(s.world, s.me) ?? rival(s.world, s.me); return t && knowsTown(s.world, s.me, t) ? t : null; } },
 ];
 
 /** Steps that come up only when something was lost. */
@@ -175,13 +184,15 @@ export const newSeen = (): Seen => ({ moved: false, cut: false, road: false, fed
 /** Notes what only happens for a moment. */
 export function watch(l: Lesson): void {
   const { world, me, seen } = l;
-  for (const c of world.companies) if (c.owner === me && !c.scouts && c.state !== 'mustering' && world.land[cellOf(world.map, c.x, c.z)] !== me + 1) seen.abroad = true;
+  for (const c of world.companies) if (c.owner === me && !c.scouts && abroad(world, me, c)) seen.abroad = true;
   if (world.carts.some(c => c.owner === me && c.cargo === 'bread')) seen.fed = true;
   if (world.roads.some(r => r.owner === me && l.selected.has(r.id))) seen.road = true;
 }
 
 /** In the open middle of the screen, between the panels. */
-export function clear(game: Pick<Game, 'renderer' | 'world'>, t: Spot): boolean { const p = game.renderer.project(t.x, groundAt(game.world.map, t.x, t.z), t.z); return !!p && p.x > 0.1 && p.x < 0.75 && p.y > 0.24 && p.y < 0.72; }
+export function clear(game: Pick<Game, 'renderer' | 'world'>, t: Spot): boolean { const p = game.renderer.project(t.x, groundAt(game.world.map, t.x, t.z), t.z); return !!p && p.x > 0.1 && p.x < 0.75 && p.y > 0.24 && p.y < 0.72 && !covered(p); }
+/** Whether a card or a button of the interface lies over this place on the screen, given in 0..1. */
+export const covered = (p: { x: number; y: number }): boolean => typeof document === 'undefined' ? false : document.elementFromPoint(p.x * innerWidth, p.y * innerHeight)?.closest('.card, #ui button:not(.tag)') != null;
 
 export class GuidePanel implements Panel {
   readonly root = el('div');
@@ -191,11 +202,15 @@ export class GuidePanel implements Panel {
   private readonly text = el('p');
   private readonly wait = el('p', 'wait');
   private readonly at = el('span', 'at');
-  private readonly card = el('div', 'card guide', el('div', 'guidehead', this.title, this.at), this.text, this.wait);
+  /** How to do without a mouse. Only seen by those who do. */
+  private readonly keys = el('p', 'keys', `${keyOf('buttons')}, arrows and Enter reach every button. ${keyOf('sight')} looks at the next smoke or enemy. ${keyOf('point')} clicks the middle of the view, and ${keyOf('send')} right-clicks it.`);
+  private readonly card = el('div', 'card guide', el('div', 'guidehead', this.title, this.at), this.text, this.wait, this.keys);
   private readonly pins = new Map<string, HTMLElement>();
   private pointed: Element | null = null;
   private start: { x: number; z: number; zoom: number } | null = null;
   private shown: string | null = '';
+  /** The last lesson whose place on the land was cleared for a click. */
+  private led: string | null = null;
   private rang = -1e9;
   private open = false;
   private readonly ring: (at: Spot) => void;
@@ -237,16 +252,21 @@ export class GuidePanel implements Panel {
       const c = s?.id === 'scouts' ? scouts(l.world, l.me) : undefined, f = c && nearestFind(l.world, c);
       if (c && f) { r.look((c.x + f.x) / 2, (c.z + f.z) / 2); r.zoomTo(170 + dist(c.x, c.z, f.x, f.z)); }
     }
+    // The next click is on the land, so nothing may lie over it: an open list closes, and soldiers behind a panel come into view.
+    // They may still be on their way when the lesson begins.
+    const next = this.led === this.shown ? null : s?.spot?.(game);
+    if (next) { this.led = this.shown; game.menu = 'none'; if (l.world.companies.includes(next as Company) && !clear(game, next)) r.look(next.x, next.z); }
     setClass(this.card, 'hidden', !s || this.quiet);
     if (!s) return;
     if (this.quiet) { this.point(null); return; }
     setText(this.title, s.title); setText(this.text, typeof s.text === 'string' ? s.text : s.text(l)); setText(this.at, `${this.state.step + 1} of ${STEPS.length}`);
     const foe = s.id === 'win' ? rival(l.world, l.me) : undefined, now = performance.now();
     if (foe && !knowsTown(l.world, l.me, foe) && now - this.rang > 6000) { this.rang = now; this.ring({ x: foe.x, z: foe.z }); }
-    const wait = s.wait?.(l) ?? '';
+    const wait = s.wait?.(l) ?? '', hint = s.hint?.(l) ?? '';
     // The next click is on the capital, but the player is looking elsewhere, or a panel lies over it.
     const t = home(game.world, game.me), away = t && s.spot?.(game) === t && game.cutTown === null && !clear(game, t);
-    setText(this.wait, away ? `Your capital is out of view. Press ${keyOf('home')} to go back to it` : wait ? `Waiting for more. ${wait}. Press ${keyOf('faster')} to let time run faster` : ''); setClass(this.wait, 'hidden', !wait && !away);
+    const p = t && r.project(t.x, groundAt(game.world.map, t.x, t.z), t.z), under = away && game.menu !== 'none' && !!p && p.x > 0.1 && p.x < 0.75 && p.y > 0.1 && p.y < 0.8;
+    setText(this.wait, under ? 'Your capital lies behind this list. Press Esc to close it' : away ? `Your capital is out of view. Press ${keyOf('home')} to go back to it` : wait ? `Waiting for more. ${wait}. Press ${keyOf('faster')} to let time run faster` : hint); setClass(this.wait, 'hidden', !wait && !away && !hint);
     const sel = s.spot?.(game) ? null : s.point?.(game);
     this.point(sel ? [...document.querySelectorAll(sel)].find(e => e.getClientRects().length > 0) ?? null : null);
   }
@@ -255,7 +275,7 @@ export class GuidePanel implements Panel {
 
   frame(game: Game): void {
     const used = new Set<string>(), s = current({ world: game.world, me: game.me, selected: game.selected, seen: this.state.seen }, this.state.step), spot = game.cutTown === null && !this.quiet ? s?.spot?.(game) : null;
-    if (s && spot) pinTo(this.root, this.pins, used, game, 'here', s.id === 'win' ? 'Take this' : s.id === 'found' && game.placing ? 'A good place' : s.id === 'scouts' && !game.world.companies.includes(spot as Company) ? 'Right-click here' : 'Click here', spot.x, groundAt(game.world.map, spot.x, spot.z) + (game.world.towns.includes(spot as Town) ? 18 : 6), spot.z, 'here');
+    if (s && spot) pinTo(this.root, this.pins, used, game, 'here', s.id === 'win' ? (prize(game.world, game.me) ? 'Hold this' : 'Take this') : s.id === 'found' && game.placing ? 'A good place' : s.id === 'scouts' && !game.world.companies.includes(spot as Company) ? 'Right-click here' : 'Click here', spot.x, groundAt(game.world.map, spot.x, spot.z) + (game.world.towns.includes(spot as Town) ? 18 : 6), spot.z, game.world.towns.includes(spot as Town) ? 'here high' : 'here');
     for (const [k, e] of this.pins) if (!used.has(k)) { e.remove(); this.pins.delete(k); }
   }
 }

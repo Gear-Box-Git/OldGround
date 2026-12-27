@@ -59,7 +59,10 @@ const SCENES: Record<string, Scene> = {
   'late-army': g => { const w = g.world, t = w.towns[0]; g.menu = 'none';
     for (const [i, kind] of ['spears', 'archers', 'siege', 'planes'].entries()) w.companies.push({ id: w.nextId++, owner: 0, kind, gear: kind === 'spears' ? 0 : 5, name: `Company ${i}`, homeId: t.id, standing: false, men: 6, maxMen: 6, wound: 0, nerve: 100, bread: 100, x: t.x - 20 + i * 13, z: t.z + 45, fx: 0, fz: 1, frontage: 3, order: { type: 'hold' }, queue: [], path: [], state: 'ready', timer: 0, charging: false, rank: 1, record: { fights: 0, felled: 0, since: 0 } }); g.select(w.companies.map((c: any) => c.id)); },
   wings: g => { const c = g.world.companies.at(-1); c.order = { type: 'move', x: c.x + 90, z: c.z, fx: 1, fz: 0 }; g.select([c.id]); },
-  settings: (_g, o) => { o.key('Escape'); [...document.querySelectorAll('button')].find(b => b.textContent === 'Settings')!.click(); },
+  // A nation of many towns, in the colours made for eyes that mix up red and green.
+  towns: g => { const w = g.world, t = w.towns[0]; for (let i = 0; i < 11; i++) w.towns.push({ ...structuredClone(t), id: w.nextId++, name: `Farmarket ${i}`, capital: false, x: t.x + 60 + i * 9, z: t.z - 60, age: i % 4, layers: [], turning: null }); g.select([]); g.menu = 'towns'; },
+  walking: g => { g.menu = 'none'; g.select([g.world.towns[0].id]); dispatchEvent(new KeyboardEvent('keydown', { code: 'Quote' })); },
+  settings: (g, o) => { g.select([]); g.menu = 'none'; o.key('Escape'); if (![...document.querySelectorAll('button')].some(b => b.textContent === 'Settings')) o.key('Escape'); [...document.querySelectorAll('button')].find(b => b.textContent === 'Settings')!.click(); },
   keys: () => { [...document.querySelectorAll('button')].find(b => b.textContent === 'Change keys')!.click(); },
   how: () => { document.querySelectorAll('.how').forEach(e => e.remove()); [...document.querySelectorAll('button')].find(b => b.textContent === 'How to play')!.click(); },
   'how-keys': () => { [...document.querySelectorAll<HTMLElement>('.book .tabs button')].find(b => b.textContent === 'Keys')!.click(); },

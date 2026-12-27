@@ -25,7 +25,8 @@ jobs:
             require("fs").appendFileSync(process.env.GITHUB_OUTPUT, `jobs=${JSON.stringify(jobs)}\nkinds=${JSON.stringify(kinds)}\n`);'
   play:
     needs: plan
-    strategy: { fail-fast: false, max-parallel: 12, matrix: { job: "${{ fromJSON(needs.plan.outputs.jobs) }}" } }
+    # All our workflows share 20 machines. Four here leave room for the checks of pull requests.
+    strategy: { fail-fast: false, max-parallel: 4, matrix: { job: "${{ fromJSON(needs.plan.outputs.jobs) }}" } }
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

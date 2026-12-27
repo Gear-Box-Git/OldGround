@@ -6,9 +6,12 @@ import { BufferAttribute, type BufferGeometry } from 'three';
 import { mulberry } from '../random.ts';
 import { turned } from '../../sim/town.ts';
 import { AGES } from '../../sim/data/ages.ts';
-import { heightAt, moundFoot, plotPosition, PLOTS, WALL_RADIUS, WALL_SECTIONS, stepsOf } from '../../sim/geometry.ts';
+import { CELL, heightAt, moundFoot, plotPosition, PLOTS, WALL_RADIUS, WALL_SECTIONS, stepsOf } from '../../sim/geometry.ts';
 import { gates, WALL_PARTS } from '../../sim/path.ts';
+import { SITE } from '../../sim/data/landmarks.ts';
+import { Ground } from '../../sim/types.ts';
 import type { Age, BuildingKind, PeopleKind, Town, World } from '../../sim/types.ts';
+import { airstrip, STRIP } from '../airstrip.ts';
 import { restAt } from '../ground.ts';
 import { Kit } from '../kit.ts';
 import { STUFF as S } from '../palette.ts';
@@ -72,7 +75,7 @@ function packed(world: World, t: Town): number {
 /** Changes when, and only when, the town must be drawn again. */
 export function townKey(world: World, t: Town, people = t.people): string {
   return [t.owner, t.wagons ? `${t.x} ${t.z} ${packed(world, t)}` : t.steps ?? '', t.age, t.folk, t.layers.length, t.plots.map(p => (p ? p.kind + Math.floor(Math.min(1, p.progress) * STAGES) : '-')).join(''), people, t.walls.map((_, i) => wallState(t, i)).join(''),
-    t.turning ? `${t.turning.to}:${Math.floor(turned(t) * 6)}` : '', gates(world, t).join('.'), t.worksites.length].join('|');
+    t.turning ? `${t.turning.to}:${Math.floor(turned(t) * 6)}` : '', gates(world, t).join('.'), t.worksites.length, world.landmarks.filter(l => Math.hypot(l.x - t.x, l.z - t.z) < 110).map(l => l.id).join('.')].join('|');
 }
 
 type Look = Pick<Town, 'age' | 'folk'>;
@@ -89,8 +92,17 @@ const HOMES = 42;
 const home = (k: Kit, t: Look, v: number): void => part(k, t, `home${v % HOMES}`, (k, s) => s.home(k, v % HOMES));
 const clutter = (k: Kit, t: Look, v: number): void => part(k, t, `clutter${v % 12}`, (k, s) => s.clutter(k, v % 12));
 
+/** From this number on, homes stand out in the fields. */
+const FARMS = 1000;
 interface Site { x: number; z: number; ry: number; v: number; scale: number; order: number }
 
+/** Whether a house can stand in the fields here: on grass, with nothing in its way. */
+const open = (world: World, x: number, z: number): boolean => {
+  const { map, landmarks, towns, ruins } = world, on = (dx: number, dz: number): boolean => { const cx = Math.floor((x + dx) / CELL), cz = Math.floor((z + dz) / CELL); return cx >= 0 && cz >= 0 && cx < map.size && cz < map.size && map.ground[cz * map.size + cx] === Ground.Grass; };
+  const strip = towns.every(t => { const s = airstrip(world, t); if (!s) return true; const dx = x - s.x, dz = z - s.z, out = dx * s.ox + dz * s.oz; return Math.abs(dx * s.dx + dz * s.dz) > STRIP.half + 5 || out < -STRIP.wide / 2 - 14 || out > STRIP.deep + 5; });
+  return strip && on(0, 0) && on(3, 0) && on(-3, 0) && on(0, 3) && on(0, -3) && landmarks.every(l => Math.hypot(l.x - x, l.z - z) > SITE.radius + 5) && map.deposits.every(d => Math.hypot(d.x - x, d.z - z) > 13)
+    && towns.every(o => Math.hypot(o.x - x, o.z - z) > moundFoot(stepsOf(o)) + 5 && o.worksites.every(s => Math.hypot(s.x - x, s.z - z) > 12.5)) && ruins.every(o => Math.hypot(o.x - x, o.z - z) > moundFoot(o.layers.length) + 4);
+};
 /** Where homes stand, the first to be built first. It depends on the land and the roads, never on how many people there are, so homes stay put. */
 function sites(world: World, t: Town, ways: number[]): Site[] {
   const out: Site[] = [], map = world.map, random = mulberry(t.id * 7919 + 13), reedy = t.age === 0 && !t.wagons && !t.steps, late = t.age > 3, foot = moundFoot(stepsOf(t));
@@ -104,6 +116,7 @@ function sites(world: World, t: Town, ways: number[]): Site[] {
       if (!inward && (heightAt(map, t.x + x, t.z + z) < map.waterLevel + 1 || t.worksites.some(s => Math.hypot(s.x - t.x - x, s.z - t.z - z) < 12.5))) continue;
       const h = above > -Infinity ? heightAt(map, t.x + x, t.z + z) : 0;
       if (h < above || (above > -Infinity && Math.abs(heightAt(map, t.x + x * 1.06, t.z + z * 1.06) - h) > 6)) continue;
+      if (above === -1e6 && !(open(world, t.x + x, t.z + z) && h < t.baseHeight + 4)) continue;
       out.push({ x, z, ry: a + (inward ? Math.PI : 0) + bend, v, scale, order: first + (inward ? random() : Math.min(away, 30) * 0.5 + random() * 14) });
     }
   };
@@ -113,6 +126,8 @@ function sites(world: World, t: Town, ways: number[]): Site[] {
   else ring(23.7, 4.75, 1, 0.9, 0, true);
   // Outside the walls homes gather by the roads first, then all along the slope.
   if (!reedy) for (let r = WALL_RADIUS + 5.6, i = 0; r < foot + 6; r += 5.4, i++) ring(r, late ? 5 : 5.6, late ? 0.88 : 0.74, 0.92, 100 + i * 7, false);
+  // From the Bronze Age on, farmsteads scatter over the grass beyond the foot. They keep clear of woods, water, pits and landmarks.
+  if (!reedy && !t.steps) for (let i = 0; i < 3; i++) ring(foot + 11 + i * 6.5, 8, 0.6 - i * 0.12, 0.96, FARMS + i * 5, false, -1e6);
   // Keth build on up the mountain behind the town, in rows that thin out the higher they get.
   if (t.steps) for (let i = 0; i < 9; i++) ring(foot + 9 + i * 5.2, 5.4, 0.84 - i * 0.075, 0.94, 100 + i * 5, false, t.baseHeight + 2.5 + i * 0.8);
   return out.sort((a, b) => a.order - b.order);
@@ -172,8 +187,10 @@ export function townModel(world: World, t: Town, fine = true, people = t.people)
   }
 
   const all = sites(world, t, ways), plainAge = t.age === 0 && !t.steps && !t.wagons, within = plainAge ? 99 : all.filter(s => s.order < 100).length;
-  const homes = t.wagons ? Math.floor(Math.min(all.length, 7 + Math.floor(people / 4)) * (1 - packed(world, t) / 4)) : t.steps ? Math.min(within, 8 + Math.floor(people * 0.7)) + Math.min(110, 18 + Math.floor(people * 0.9)) : t.age === 0 ? Math.min(11, 5 + Math.floor(people / 4)) : Math.min(within, 12 + Math.floor(people * 0.8)) + Math.min(t.age > 3 ? 92 : 56, Math.floor(Math.max(0, people - 12) * (t.age > 3 ? 0.9 : 0.62)));
-  all.slice(0, homes).forEach(s => one(() => k.group({ x: s.x, y: y(s.x, s.z) - 0.2, z: s.z, ry: s.ry }, () => {
+  const homes = t.wagons ? Math.floor(Math.min(all.length, 7 + Math.floor(people / 4)) * (1 - packed(world, t) / 4)) : t.steps ? Math.min(within, 8 + Math.floor(people * 0.7)) + Math.min(110, 18 + Math.floor(people * 0.9)) : t.age === 0 ? Math.min(11, 5 + Math.floor(people / 4)) : Math.min(within, 12 + Math.floor(people * 0.8)) + Math.min(t.age > 3 ? 116 : 84, Math.floor(Math.max(0, people - 12) * (t.age > 3 ? 1.05 : 0.85)));
+  // Some live out in the fields long before the slope is full.
+  const farms = all.filter(s => s.order >= FARMS), near = t.steps || t.wagons ? all : all.filter(s => s.order < FARMS);
+  [...near.slice(0, homes), ...(near === all ? [] : farms.slice(0, Math.floor(Math.max(0, people - 14) * 0.32)))].forEach(s => one(() => k.group({ x: s.x, y: y(s.x, s.z) - 0.2, z: s.z, ry: s.ry }, () => {
     home(k, t, s.v);
     // On the slope a home stands on a footing that reaches down to the ground in front of it.
     if (s.order >= 100 && !t.wagons) k.box(4.4, 3.4, 3.7, style.footing ?? (t.age === 1 ? S.mudDark : S.stoneDark), { y: -3.35 });

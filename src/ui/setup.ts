@@ -143,7 +143,7 @@ export function setupBox(last: Choice, play: (c: Choice, seed: number) => void):
     for (const b of [alone, two, ...all]) setClass(b, 'hidden', choice.rivals.length < 2);
     const no = setupProblem(choice), friends = choice.rivals.filter(r => r.team === choice.team).length;
     start.disabled = no !== null; setClass(note, 'bad', no !== null);
-    setText(note, no ?? `${friends ? `You have ${count(friends)} ${friends > 1 ? 'friends' : 'friend'}, and win or lose together. ` : ''}${(Object.keys(SKILLS) as Skill[]).filter(d => choice.rivals.some(r => r.difficulty === d)).map(d => `${SKILLS[d][0]} ${SKILLS[d][1]}.`).join(' ')}${choice.rivals.length > 1 ? ' More players make a larger land and a longer match.' : ''}`);
+    setText(note, no ?? `${friends ? `You have ${count(friends)} ${friends > 1 ? 'friends' : 'friend'}, and win or lose together. ` : choice.rivals.length > 1 ? 'Players on the same side win or lose together. ' : ''}${(Object.keys(SKILLS) as Skill[]).filter(d => choice.rivals.some(r => r.difficulty === d)).map(d => `${SKILLS[d][0]} ${SKILLS[d][1]}.`).join(' ')}${choice.rivals.length > 1 ? ' More players make a larger land and a longer match.' : ''}`);
   };
   const draw = (): void => { for (const m of marks) m(); seats(); show(); };
 

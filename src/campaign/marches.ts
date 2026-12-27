@@ -79,7 +79,7 @@ export function deal(c: Chronicle, rng: RngState): March[] {
     if (!s) continue;
     shores.push(s);
     const back = c.nations[i].gone;
-    add(rivals.length ? 1.3 : 2.4, { id: `land-${i}`, title: back ? `${name(i)} comes back` : n === 0 ? `Smoke ${quarter(c, s)}` : `Strangers ${quarter(c, s)}`,
+    add(rivals.length ? 1.3 : 2.4, { id: `land-${i}`, title: back ? `${name(i)} comes back` : n === 0 ? `Smoke ${beside(c, s)}` : `Strangers ${beside(c, s)}`,
       text: `${back ? `You thought that they were gone. Now ${name(i)} has settled ${beside(c, s)}` : `${name(i)}, ${n === 0 ? 'your neighbour' : 'a nation'} from ${p.of}, has ${n === 0 ? 'built a first town' : `founded a town of the ${AGES[stage.opens].name}`} ${beside(c, s)}`}. ${n === 0 ? 'The land between you is too small for both.' : 'Meet them before they grow.'}`, x: s.x, z: s.z, against: [i] });
   }
   if (n + 1 >= RULES.betray && n + 1 < STAGES.length) for (const i of ids(c)) if (c.nations[i].stance === 'ally' && stands(c, i)) {

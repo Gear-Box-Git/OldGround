@@ -42,7 +42,7 @@ export class TurningPanel implements Panel {
       const b = game.burying; if (!b) return;
       const body = { type: 'turn' as const, townId: b.townId, bury: [...b.plots] }, why = game.why(body);
       if (why) { game.tell(why, { bad: true }); return; }
-      game.send(body); stopTurning(game);
+      game.send(body); stopTurning(game, false);
     });
     this.root.append(this.pins, el('div', 'turnfoot', el('div', 'card head', this.title, this.text, this.needs), el('div', 'turnrow', this.cards, this.go, back)));
   }
@@ -64,7 +64,7 @@ export class TurningPanel implements Panel {
     setText(this.text, need.reason ? 'You can choose now, and turn when you have everything:' : left > 0 ? `Choose ${count(left)} more to ${t.wagons ? 'load onto the wagons' : 'bury'}. Each one leaves a gift that lasts for the rest of the match` : 'The Turning takes 40 seconds, and your gates stand open while it runs');
     setClass(this.needs, 'hidden', need.reason === null);
     if (need.reason) this.needs.replaceChildren(...turningParts(game, t).map(p => el('span', p.have >= p.need ? 'done' : '', `${p.name} ${number(Math.min(p.have, p.need))}/${p.need}`)));
-    setText(this.go, left > 0 ? `Choose ${count(left)} more` : t.wagons ? 'Load all three' : 'Bury all three');
+    setText(this.go, t.wagons ? 'Load all three' : 'Bury all three');
     setClass(this.go, 'off', why !== null);
     for (const f of this.live) f();
   }
