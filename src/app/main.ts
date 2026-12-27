@@ -73,6 +73,7 @@ class Session implements Game {
   burying: Game['burying'] = null;
   siteProblem: string | null = null;
   siteWaits: string | null = null;
+  standing = false;
   paused = false;
   speed = 1;
   readonly renderer: Renderer;

@@ -1,7 +1,7 @@
 /** Bread. Companies fill up inside their own land, eat what they carry outside it, and carts follow them. Camps keep bread close to the front. */
 import { BALANCE } from '../data/balance.ts';
 import { dist } from '../core/dmath.ts';
-import { walks } from '../data/units.ts';
+import { flies, walks } from '../data/units.ts';
 import { boost, boosts } from '../effects.ts';
 import { allied, atPeace, cellOf, findCompany, inside, seconds, TICKS_PER_SECOND } from '../geometry.ts';
 import { canStand, findPath } from '../path.ts';
@@ -18,7 +18,8 @@ export const atHome = (world: World, c: Company): boolean => {
   const t = nearestTown(world, o - 1, c.x, c.z);
   return !t || !isCutOff(t) || dist(t.x, t.z, c.x, c.z) > BALANCE.siege.reach;
 };
-export const isHungry = (c: Company): boolean => c.bread < B.hungry;
+/** Aircraft burn fuel instead, and turn back in time (air.ts). */
+export const isHungry = (c: Company): boolean => c.bread < B.hungry && !flies(c);
 
 /** Grain that keeps one company going for a second. */
 const GRAIN_A_SECOND = B.cartGrain / B.cartSeconds;
@@ -56,7 +57,7 @@ export const supply: System = {
     'build-depot': {
       check(world, c, ctx) {
         if (!Number.isFinite(c.x) || !Number.isFinite(c.z) || !inside(world.map, c.x, c.z, 8) || !canStand(world, ctx, c.x, c.z)) return 'A camp needs dry, level ground';
-        if (!world.companies.some(k => k.owner === c.player && k.state !== 'broken' && k.state !== 'mustering' && dist(k.x, k.z, c.x, c.z) < D.reach)) return 'A company must be there to pitch the camp';
+        if (!world.companies.some(k => k.owner === c.player && walks(k) && k.state !== 'broken' && k.state !== 'mustering' && dist(k.x, k.z, c.x, c.z) < D.reach)) return 'A company must be there to pitch the camp';
         if (world.towns.some(t => !atPeace(world, t.owner, c.player) && dist(t.x, t.z, c.x, c.z) < D.clear)) return 'Too close to an enemy town';
         if (world.towns.some(t => isCutOff(t) && allied(world, t.owner, c.player) && dist(t.x, t.z, c.x, c.z) < BALANCE.siege.reach)) return 'Nothing gets through to a town that is cut off';
         const mine = world.depots.filter(d => d.owner === c.player);
@@ -74,7 +75,7 @@ export const supply: System = {
   run(world, ctx) {
     const carried = boosts(world, 'bread-carried').map(k => k * B.carried);
     for (const c of world.companies) {
-      if (c.state === 'mustering' || c.scouts || !walks(c)) continue; // crews live off the water
+      if (c.state === 'mustering' || c.scouts || !walks(c)) continue; // crews live off the water, and aircraft carry fuel
       const full = carried[c.owner];
       if (atHome(world, c)) { c.bread = Math.min(full, c.bread + B.refill / TICKS_PER_SECOND); continue; }
       const before = c.bread, camp = campFor(world, c, D.feeds, 1, true);
@@ -128,7 +129,7 @@ function camps(world: World, ctx: SimContext): void {
       if (town && store.grain >= B.cartGrain && sendBread(world, ctx, d.owner, town, d)) store.grain -= B.cartGrain;
     }
     for (const e of world.companies) {
-      if (e.owner === d.owner || e.scouts || e.state === 'broken' || e.state === 'mustering' || e.state === 'fighting' || dist(e.x, e.z, d.x, d.z) > 12 || atPeace(world, e.owner, d.owner)) continue;
+      if (e.owner === d.owner || !walks(e) || e.scouts || e.state === 'broken' || e.state === 'mustering' || e.state === 'fighting' || dist(e.x, e.z, d.x, d.z) > 12 || atPeace(world, e.owner, d.owner)) continue;
       d.health -= (e.men * D.burn) / TICKS_PER_SECOND;
       if (d.health > 0) continue;
       // As with carts, half goes to the raiders and half burns.

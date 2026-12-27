@@ -65,6 +65,15 @@ test('Long view wins once it has been held, and losing a town stops it', () => {
   c.run(10); expect(c.world.clocks.filter(k => k.team === 0)).toEqual([]);
 });
 
+test('in a match of seven ages the Long view opens with the Signal Age', () => {
+  const b = watched(), w = b.world;
+  w.config.maxAge = 6; b.run(10);
+  expect(how(b)).toEqual([]);
+  expect(waysOf(w, 0).view.waits).toBe(6);
+  b.town.age = 6; b.run(10);
+  expect(how(b)).toEqual(['long-view']);
+});
+
 test('a countdown goes on the same after a save', () => {
   const b = rooted(); b.run(500);
   const again = loadWorld(saveWorld(b.world)), ctx = makeContext();

@@ -386,3 +386,54 @@ describe('what the playtest of the sea found', () => {
     expect(body()).toBeNull();
   });
 });
+
+describe('boats and the later armies', () => {
+  const wealth = { grain: 9000, timber: 9000, clay: 9000, metal: 9000 };
+  /** Both towns have a dock and are in the Engine Age. */
+  const late = (): { b: Bench; oru: Town; veyle: Town } => {
+    const b = shores(), [oru, veyle] = b.world.towns;
+    for (const t of [oru, veyle]) { t.age = 4; t.people = 60; t.plots[0] = { kind: 'dock', progress: 1, health: 350 }; }
+    for (const p of b.world.players) p.goods = { ...wealth };
+    return { b, oru, veyle };
+  };
+
+  it('take new gear in the harbour, even where it lies far from the town', () => {
+    const { b, oru } = late(), [boat] = fleet(b, oru); boat.gear = 1;
+    before(b.world, [boat], oru, 14);
+    expect(checkCommand(b.world, { type: 'refit', player: oru.owner, companyIds: [boat.id] }, b.ctx)).toBeNull();
+    before(b.world, [boat], oru, 60);
+    const far = quaysOf(b.world.map, oru).every(q => dist(q.x, q.z, boat.x, boat.z) >= 30) && dist(oru.x, oru.z, boat.x, boat.z) >= 75;
+    if (far) expect(checkCommand(b.world, { type: 'refit', player: oru.owner, companyIds: [boat.id] }, b.ctx)).toMatch(/Bring them/);
+  });
+
+  it('with guns shell the walls from the pier, and still shut the port', () => {
+    const { b, oru, veyle } = late(), boats = fleet(b, oru, 2);
+    for (const c of boats) c.gear = 4;
+    veyle.walls = Array(8).fill(400);
+    before(b.world, boats, veyle, 40);
+    b.run(300, { type: 'attack', player: oru.owner, companyIds: boats.map(c => c.id), targetId: veyle.id, queue: false });
+    expect(isShut(veyle)).toBe(true);
+    expect(Math.min(...veyle.walls)).toBeLessThan(400);
+  });
+
+  it('go their own way when aircraft and soldiers get the same order', () => {
+    const { b, oru, veyle } = late(), [boat] = fleet(b, oru);
+    oru.age = 5; oru.plots[1] = { kind: 'airfield', progress: 1, health: 500 };
+    const make = (kind: 'planes' | 'spears'): Company => Object.assign(addCompany(b.world, b.ctx, oru, kind, false, 0), { state: 'ready', gear: 5, bread: 999 });
+    const wing = make('planes'), foot = make('spears'); before(b.world, [boat], oru, 14);
+    b.run(40, { type: 'move', player: oru.owner, companyIds: [boat.id, wing.id, foot.id], x: (oru.x + veyle.x) / 2, z: (oru.z + veyle.z) / 2, fx: 0, fz: 1, queue: false });
+    expect(b.world.companies).toEqual(expect.arrayContaining([boat, wing, foot]));
+    expect(sails(b.world.map, boat.x, boat.z)).toBe(true);
+    expect(wing.order).toMatchObject({ type: 'move' }); expect(foot.order).toMatchObject({ type: 'move' });
+    expect(wing.order).not.toHaveProperty('march');
+  });
+
+  it('are struck from the air', () => {
+    const { b, oru, veyle } = late(), [boat] = fleet(b, veyle);
+    oru.age = 5; oru.plots[1] = { kind: 'airfield', progress: 1, health: 500 };
+    before(b.world, [boat], oru, 30);
+    const wing = Object.assign(addCompany(b.world, b.ctx, oru, 'planes', false, 0), { state: 'ready', gear: 5, bread: 999 }), men = boat.men;
+    b.run(300, { type: 'attack', player: oru.owner, companyIds: [wing.id], targetId: boat.id, queue: false });
+    expect(boat.men).toBeLessThan(men);
+  });
+});

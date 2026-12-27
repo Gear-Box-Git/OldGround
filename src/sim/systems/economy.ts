@@ -1,6 +1,7 @@
 /** Who works where, what they make and what everyone eats. */
 import { AGES } from '../data/ages.ts';
 import { BALANCE } from '../data/balance.ts';
+import { LATER } from '../data/later.ts';
 import { dist } from '../core/dmath.ts';
 import { walks } from '../data/units.ts';
 import { boost, boosts } from '../effects.ts';
@@ -61,7 +62,7 @@ function mouthsFor(world: World, town: Town): number {
 /** An enemy company stands so near that nobody dares to work there. */
 export function isRaided(world: World, town: Town, s: { x: number; z: number }): boolean {
   for (const c of world.companies) {
-    if (c.owner === town.owner || c.scouts || !walks(c) || c.state === 'broken' || c.state === 'mustering') continue;
+    if (c.owner === town.owner || !walks(c) || c.scouts || c.state === 'broken' || c.state === 'mustering') continue;
     if (dist(c.x, c.z, s.x, s.z) < BALANCE.raidReach && !atPeace(world, c.owner, town.owner)) return true;
   }
   return false;
@@ -80,7 +81,7 @@ function ring(world: World, t: Town): void {
   let friends = 0, enemies = 0;
   for (const c of world.companies) {
     const d = dist(c.x, c.z, t.x, t.z);
-    if (c.scouts || !walks(c) || c.state === 'broken' || c.state === 'mustering' || d > BALANCE.siege.reach) continue;
+    if (!walks(c) || c.scouts || c.state === 'broken' || c.state === 'mustering' || d > BALANCE.siege.reach) continue;
     if (allied(world, c.owner, t.owner)) friends += c.men;
     else if (!atPeace(world, c.owner, t.owner) && !world.towns.some(o => o !== t && dist(o.x, o.z, c.x, c.z) < Math.min(d, BALANCE.siege.home) && allied(world, o.owner, c.owner))) enemies += c.men;
   }
@@ -113,7 +114,7 @@ export const economy: System = {
     for (const t of world.towns) {
       const store = world.players[t.owner].goods;
       if (t.free) { t.hungry = false; relieve(t); continue; }
-      if (every(world, TICKS_PER_SECOND, t.id)) assignWorkers(t, store, s => isRaided(world, t, s), mouthsFor(world, t));
+      if (every(world, TICKS_PER_SECOND, t.id)) assignWorkers(t, store, s => t.sheltering === true || isRaided(world, t, s), mouthsFor(world, t));
       const before = isCutOff(t);
       if (every(world, TICKS_PER_SECOND, t.id)) ring(world, t);
       const cut = isCutOff(t);
@@ -124,12 +125,13 @@ export const economy: System = {
       t.hungry = cut || (store.grain < meal && giftLevel(t, 'well') === 0);
       store.grain = Math.max(0, store.grain - meal);
       if (t.captor !== null || world.tick < t.resistsUntil) continue;
+      const made = countBuildings(t, 'factory') > 0 ? LATER.factory : 1;
       const into = t.capital ? store : t.waiting;
       for (const s of t.worksites) {
         if (!(s.good in BALANCE.workRate)) continue;
         const good = s.good as Good;
         const bonus = (good === 'grain' && countBuildings(t, 'granary') > 0) || (good === 'clay' && countBuildings(t, 'kiln') > 0) ? 1.2 : 1;
-        into[good] += s.workers * BALANCE.workRate[good] * work[good][t.owner] * AGES[t.age].work * bonus * perTick;
+        into[good] += s.workers * BALANCE.workRate[good] * work[good][t.owner] * AGES[t.age].work * bonus * made * perTick;
       }
     }
     for (const p of world.players) if (every(world, TICKS_PER_SECOND, p.id)) {

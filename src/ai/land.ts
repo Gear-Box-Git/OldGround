@@ -5,7 +5,7 @@ import { hash2 } from '../sim/core/rng.ts';
 import { allied, atPeace, cellOf, cellX, cellZ, heightAt, inside, TOWN_SPACING } from '../sim/geometry.ts';
 import { lookoutsAllowed } from '../sim/systems/lookouts.ts';
 import { settleCost } from '../sim/systems/ruins.ts';
-import { landShare } from '../sim/systems/victory.ts';
+import { landShare, watches } from '../sim/systems/victory.ts';
 import { GOODS, type Company, type Ruin } from '../sim/types.ts';
 import { knownLookouts, knowsRuin, visibleCompanies } from '../sim/view.ts';
 import { canGo } from './army.ts';
@@ -99,7 +99,7 @@ const WITHIN_REACH = 0.5;
 const LOOKS = 80, NEW = 0.35;
 function nearLongView(m: Mind): boolean {
   const { world } = m, team = world.players[m.player].team, share = landShare(world, team);
-  return share >= WITHIN_REACH && !world.players.some(p => p.alive && p.team !== team && landShare(world, p.team) >= share);
+  return watches(world, team) && share >= WITHIN_REACH && !world.players.some(p => p.alive && p.team !== team && landShare(world, p.team) >= share);
 }
 /** A lookout where it would add the most land. It tries a few places each time, so it needs no list of them. */
 function reachOut(m: Mind): void {

@@ -28,8 +28,10 @@ const DX = [1, -1, 0, 0, 1, 1, -1, -1], DZ = [0, 0, 1, -1, 1, -1, 1, -1], FAR = 
 export interface Grid {
   /** Time to cross each cell. */
   cost: Float32Array;
-  /** 1 on a road that speeds this player up, or null when there is none. */
+  /** 1 on a road that speeds this player up, 2 on rails, or null when there is none. */
   road: Uint8Array | null;
+  /** Some of it is rails. */
+  rail: boolean;
   fields: Map<number, Field>;
   /** The same for two grids only if they are the same land for the same traveller. */
   key: string;
@@ -194,7 +196,7 @@ export class Finder {
         else if (!(friend && survey)) walls.push({ t, how: 'ring', ways: friend || t.turning ? this.gates.get(t.id)! : [] });
       }
       const key = walls.map(w => `${w.t.id}${w.how === 'shut' ? 's' : `${w.t.walls.map(h => (h > 0 ? 1 : 0)).join('')}g${w.ways.join('.')}`}`).join();
-      this.keys.set(id, k = { shut, walls, roads: fast, key: `${horse ? 'r' : 'f'}|${key}|${fast.map(r => r.id).join()}` });
+      this.keys.set(id, k = { shut, walls, roads: fast, key: `${horse ? 'r' : 'f'}|${key}|${fast.map(r => (r.way === 'rail' ? `${r.id}t` : r.id)).join()}` });
     }
     const into = k.shut.find(t => len(x - t.x, z - t.z) < FOOT_OF_WALL), key = into ? `${k.key}|${into.id}` : k.key;
     let g = land.grids.get(key);
@@ -214,7 +216,7 @@ export class Finder {
     if (!g) {
       const cost = land.sea.slice();
       if (carried) for (let c = 0; c < cost.length; c++) cost[c] = land.sea[c] > 0 ? land.sea[c] : land.foot[c] * 2;
-      land.grids.set(key, g = { cost, road: null, fields: new Map(), key, used: 0 });
+      land.grids.set(key, g = { cost, road: null, rail: false, fields: new Map(), key, used: 0 });
     }
     g.used = this.world.tick;
     return g;
@@ -224,7 +226,7 @@ export class Finder {
     const { world } = this, map = world.map, n = map.size, cost = base.slice(), road = roads.length ? new Uint8Array(n * n) : null;
     for (const r of roads) for (let i = 0; i + 3 < r.line.length; i += 2) {
       const dx = r.line[i + 2] - r.line[i], dz = r.line[i + 3] - r.line[i + 1], steps = Math.ceil(len(dx, dz) / 2);
-      for (let s = 0; s <= steps; s++) { const c = cellOf(map, r.line[i] + (dx * s) / (steps || 1), r.line[i + 1] + (dz * s) / (steps || 1)); if (base[c] > 0) { road![c] = 1; cost[c] = base[c] / MARCH.roadSpeed; } }
+      for (let s = 0; s <= steps; s++) { const c = cellOf(map, r.line[i] + (dx * s) / (steps || 1), r.line[i + 1] + (dz * s) / (steps || 1)); const rail = r.way === 'rail'; if (base[c] > 0 && (rail || road![c] !== 2)) { road![c] = rail ? 2 : 1; cost[c] = base[c] / (rail ? MARCH.railSpeed : MARCH.roadSpeed); } }
     }
     for (const { t, how, ways } of walls) {
       if (t === into) continue;
@@ -235,7 +237,7 @@ export class Finder {
         cost[z * n + x] = 0;
       }
     }
-    return { cost, road, fields: new Map(), key, used: world.tick };
+    return { cost, road, rail: roads.some(r => r.way === 'rail'), fields: new Map(), key, used: world.tick };
   }
 
   /** The enemy town with shut gates that a point lies in, if any. */
@@ -389,7 +391,7 @@ class Field {
 }
 
 function search(land: Land, n: number, grid: Grid, start: number, goal: number): { cells: number[] | null; work: number } {
-  const { g, from, stamp } = land, { cost } = grid, run = ++land.run, heap = new Heap(), least = grid.road ? 1 / MARCH.roadSpeed : 1;
+  const { g, from, stamp } = land, { cost } = grid, run = ++land.run, heap = new Heap(), least = grid.rail ? 1 / MARCH.railSpeed : grid.road ? 1 / MARCH.roadSpeed : 1;
   const gx = goal % n, gz = Math.floor(goal / n);
   const guess = (x: number, z: number): number => {
     const dx = Math.abs(x - gx), dz = Math.abs(z - gz);

@@ -4,11 +4,13 @@
  * the line to it, so hills cast blind spots.
  */
 import { BALANCE } from '../data/balance.ts';
+import { LATER } from '../data/later.ts';
 import { CELL, heightAt, moundFoot, sharesSight, stepsOf, townEyeHeight } from '../geometry.ts';
 import { boost, boosts } from '../effects.ts';
 import { Ground, type Lookout, type MapState, type Town, type World } from '../types.ts';
 import { footing } from '../water.ts';
 import { seesTown } from '../view.ts';
+import { aloft } from './air.ts';
 import { every, type SimContext, type System } from './system.ts';
 
 const S = BALANCE.sight;
@@ -100,8 +102,11 @@ export function viewFrom(map: MapState, ctx: SimContext, id: number, x: number, 
 
 export const townRange = (layers: number): number => S.town + layers * S.perLayer;
 
+/** From this age on towns have radar: no hill hides anything within their range. */
+const RADAR = 6;
+
 /** `further` is the owner's `town-sight`. */
-const ofTown = (map: MapState, ctx: SimContext, t: Town, further: number): View => viewFrom(map, ctx, t.id, t.x, t.z, townEyeHeight(t), townRange(stepsOf(t)) * further, moundFoot(stepsOf(t)) + 6);
+const ofTown = (map: MapState, ctx: SimContext, t: Town, further: number): View => viewFrom(map, ctx, t.id, t.x, t.z, townEyeHeight(t), townRange(stepsOf(t)) * further, t.age >= RADAR ? townRange(stepsOf(t)) * further : moundFoot(stepsOf(t)) + 6);
 const ofLookout = (map: MapState, ctx: SimContext, l: Lookout): View => viewFrom(map, ctx, l.id, l.x, l.z, heightAt(map, l.x, l.z) + BALANCE.lookout.eye, BALANCE.lookout.sight);
 
 export const sight: System = {
@@ -121,7 +126,10 @@ function look(world: World, ctx: SimContext, player: number): void {
   const towns = boosts(world, 'town-sight'), eyes = boosts(world, 'company-sight');
   for (const t of world.towns) if (ours(t.owner)) see(ofTown(map, ctx, t, towns[t.owner]));
   for (const l of world.lookouts) if (ours(l.owner) && l.progress >= 1) see(ofLookout(map, ctx, l));
-  for (const c of world.companies) if (ours(c.owner)) see(viewFrom(map, ctx, c.id, c.x, c.z, footing(map, c) + S.eye, S.company * eyes[c.owner]));
+  for (const c of world.companies) if (ours(c.owner)) {
+    const up = aloft(c);
+    see(viewFrom(map, ctx, c.id, c.x, c.z, footing(map, c) + (up ? LATER.air.height : S.eye), (up ? LATER.air.sight : S.company) * eyes[c.owner]));
+  }
   const known = world.players[player].known;
   for (const t of world.towns) if (!known.includes(t.id) && seesTown(world, player, t)) known.push(t.id);
 }

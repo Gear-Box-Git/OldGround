@@ -43,6 +43,12 @@ const SCENES: Record<string, Scene> = {
   rivals: g => { const w = g.world; w.offers = [{ from: 0, to: 1, kind: 'ally', until: w.tick + 900, refused: true, why: { reason: 'early', third: null } }]; w.pacts = [{ a: 0, b: 1, kind: 'trade', since: w.tick, brokenBy: null }]; w.players[0].known.push(w.towns[1].id); g.select([]); (document.querySelector('[data-act=rivals]') as HTMLElement).click(); },
   breaking: () => { (document.querySelector('.rivals [data-pact=end]') as HTMLElement).click(); },
   nation: g => { g.world.pacts = []; g.world.offers = []; (document.querySelector('.rivals .shut') as HTMLElement).click(); g.world.clocks = []; g.select([]); },
+  // The Flight Age, which no lesson reaches: the bell, standing troops, rails, refits and aircraft.
+  'late-town': g => { [...document.querySelectorAll('button')].find(b => b.textContent === 'Stop the lessons')!.click(); const w = g.world, t = w.towns[0]; w.players[0].plans = []; w.towns[1].free = false; w.companies = []; w.carts = []; w.config.maxAge = 6; rich(g); t.age = 5; t.walls = Array(8).fill(2800); t.people = 90; ['granary', 'barracks', 'workshop', 'stable', 'factory', 'airfield'].forEach((kind, plot) => { t.plots[plot] = { kind, progress: 1, health: 300 }; }); g.menu = 'none'; g.select([t.id]); },
+  standing: g => { g.menu = 'muster'; g.standing = true; },
+  'late-army': g => { const w = g.world, t = w.towns[0]; g.menu = 'none';
+    for (const [i, kind] of ['spears', 'archers', 'siege', 'planes'].entries()) w.companies.push({ id: w.nextId++, owner: 0, kind, gear: kind === 'spears' ? 0 : 5, name: `Company ${i}`, homeId: t.id, standing: false, men: 6, maxMen: 6, wound: 0, nerve: 100, bread: 100, x: t.x - 20 + i * 13, z: t.z + 45, fx: 0, fz: 1, frontage: 3, order: { type: 'hold' }, queue: [], path: [], state: 'ready', timer: 0, charging: false, rank: 1, record: { fights: 0, felled: 0, since: 0 } }); g.select(w.companies.map((c: any) => c.id)); },
+  wings: g => { const c = g.world.companies.at(-1); c.order = { type: 'move', x: c.x + 90, z: c.z, fx: 1, fz: 0 }; g.select([c.id]); },
   settings: (_g, o) => { o.key('Escape'); [...document.querySelectorAll('button')].find(b => b.textContent === 'Settings')!.click(); },
   keys: () => { [...document.querySelectorAll('button')].find(b => b.textContent === 'Change keys')!.click(); },
   how: () => { document.querySelectorAll('.how').forEach(e => e.remove()); [...document.querySelectorAll('button')].find(b => b.textContent === 'How to play')!.click(); },

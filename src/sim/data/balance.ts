@@ -106,5 +106,5 @@ export const BALANCE = {
   },
   sight: { town: 130, perLayer: 22, company: 60, eye: 2 },
   muster: { seconds: 12, /** Companies one nation can keep. */ most: 40 },
-  victory: { deepRootsSeconds: 480, longViewShare: 0.6, longViewSeconds: 240, conquestSeconds: 120 },
+  victory: { deepRootsSeconds: 480, longViewShare: 0.6, longViewSeconds: 240, longViewAge: 6, conquestSeconds: 120 },
 } as const;

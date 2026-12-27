@@ -1,6 +1,6 @@
 /** Everything a button or a key can do, in one place, so that both always agree. */
 import { BALANCE } from '../sim/data/balance.ts';
-import { unitOf } from '../sim/data/units.ts';
+import { unitOf, walks } from '../sim/data/units.ts';
 import { dist } from '../sim/core/dmath.ts';
 import { laneCost, roadCapacity } from '../sim/systems/roads.ts';
 import { sparePlot } from '../sim/systems/plans.ts';
@@ -84,7 +84,7 @@ export function deed(game: Game, action: Action, later = false): Deed | null {
       const road = pickedRoad(game) ?? world.roads.find(r => r.a === town?.id && r.owner === me && r.way !== 'sea'); if (!road || road.way === 'sea') return null;
       return work('Add a lane', `This road carries ${Math.round(roadCapacity(world, road))} goods a minute. For ${price(laneCost(world, road))}, another lane carries ${Math.round(roadCapacity(world, road) / road.lanes)} more`, { type: 'add-lane', roadId: road.id });
     }
-    case 'charge': return companies.length ? order('Charge', 'Run at the enemy and hit hard. It tires them', { type: 'charge', companyIds }) : null;
+    case 'charge': return companies.some(walks) ? order('Charge', 'Run at the enemy and hit hard. It tires them', { type: 'charge', companyIds }) : null;
     case 'halt': return companies.length ? order('Halt', 'Stop and hold this ground', { type: 'halt', companyIds }) : null;
     case 'dismiss': return companies.length ? order('Send home', 'They walk home and go back to the fields', { type: 'send-home', companyIds, queue: later }) : null;
     case 'drop': return companies.some(c => c.queue.length) ? order('Drop last order', 'Takes back the last order that still waits. Hold Shift to give more', { type: 'drop-order', companyIds }) : null;

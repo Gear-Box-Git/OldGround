@@ -13,7 +13,7 @@ export interface Sights {
   /** Own towns that take orders. */
   mine: Town[];
   capital: Town | undefined;
-  /** Own companies on land that can take an order now. Scouts are not soldiers: see scouts.ts. For boats see sea.ts. */
+  /** Own companies on land that can take an order now. Scouts are not soldiers: see scouts.ts. Boats are in sea.ts and aircraft in later.ts. */
   army: Company[];
   /** Enemy companies on land, in sight, that can still fight. Scouts do no harm, so they are left out. */
   foes: Company[];

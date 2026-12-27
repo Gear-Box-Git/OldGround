@@ -7,8 +7,7 @@ concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   check:
     runs-on: ubuntu-latest
-    # The pictures alone take about eleven, drawn without a graphics card.
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -21,6 +20,9 @@ jobs:
       - name: Lose a match and find it again
         run: npm run try
       - run: npm run frames
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: check-pictures, path: shots/, if-no-files-found: ignore }
   # Drawing without a graphics card takes about half a minute a picture, so it has a machine to itself.
   pictures:
     runs-on: ubuntu-latest
