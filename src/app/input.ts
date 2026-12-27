@@ -128,7 +128,7 @@ export class Input {
     }
     const id = this.thingAt(e), company = world.companies.find(c => c.id === id && c.owner === me), twice = e.timeStamp - this.clicked.at < DOUBLE && this.clicked.id === id;
     this.clicked = { at: e.timeStamp, id: id ?? -1 };
-    if (company && twice) game.select(this.inside(0, 0, innerWidth, innerHeight).filter(c => c.kind === company.kind).map(c => c.id));
+    if (company && twice) game.select(this.inside(0, 0, innerWidth, innerHeight).filter(c => c.kind === company.kind && c.scouts === company.scouts).map(c => c.id));
     else if (company && e.shiftKey) { const now = picked(game).map(c => c.id); game.select(now.includes(company.id) ? now.filter(x => x !== company.id) : [...now, company.id]); }
     else { if (game.cutTown !== null && id !== game.cutTown) game.cutTown = null; game.menu = 'none'; game.select(id === null ? [] : [id]); }
   }
@@ -156,8 +156,21 @@ export class Input {
     if (friend) { this.mark('go', friend.x, friend.z); this.give({ type: 'guard', companyIds, targetId: friend.id, queue: e.shiftKey }); return; }
     const cx = group.reduce((n, c) => n + c.x, 0) / group.length, cz = group.reduce((n, c) => n + c.z, 0) / group.length;
     const fx = dragged ? to.x - from.x : from.x - cx, fz = dragged ? to.z - from.z : from.z - cz, l = Math.hypot(fx, fz) || 1;
-    this.mark('go', from.x, from.z, fx / l, fz / l);
-    this.give({ type: 'move', companyIds, x: from.x, z: from.z, fx, fz: fx === 0 && fz === 0 ? 1 : fz, queue: e.shiftKey });
+    const goal = (dragged ? null : this.smokeAt(e, to)) ?? from;
+    this.mark('go', goal.x, goal.z, fx / l, fz / l);
+    this.give({ type: 'move', companyIds, x: goal.x, z: goal.z, fx, fz: fx === 0 && fz === 0 ? 1 : fz, queue: e.shiftKey });
+  }
+  /** The find whose smoke or fire is under the mouse, so that nobody has to hit the exact spot on the ground. */
+  private smokeAt(e: At, g: Spot): Spot | null {
+    const { world, renderer } = this.game;
+    for (const f of world.map.finds ?? []) {
+      if (dist(f.x, f.z, g.x, g.z) < 14) return f;
+      const y = groundAt(world.map, f.x, f.z), a = renderer.project(f.x, y, f.z), b = renderer.project(f.x, y + 18, f.z);
+      if (!a || !b) continue;
+      const ax = a.x * innerWidth, ay = a.y * innerHeight, dx = b.x * innerWidth - ax, dy = b.y * innerHeight - ay, t = Math.max(0, Math.min(1, ((e.clientX - ax) * dx + (e.clientY - ay) * dy) / (dx * dx + dy * dy || 1)));
+      if (Math.hypot(e.clientX - ax - dx * t, e.clientY - ay - dy * t) < 24) return f;
+    }
+    return null;
   }
   private give(body: CommandBody): void { const why = this.game.why(body); if (why) this.game.tell(why, { bad: true }); else this.game.send(body); }
 
@@ -221,7 +234,7 @@ export class Input {
       case 'cut': game.cutTown = shownTown(game)?.id ?? null; break;
       case 'home': { const t = myCapital(game); if (t) { game.renderer.look(t.x, t.z); game.select([t.id]); } break; }
       case 'next': { const all = world.towns.filter(t => t.owner === me), t = all[(all.findIndex(t => game.selected.has(t.id)) + 1) % all.length]; if (t) { game.menu = 'none'; game.placing = null; game.renderer.look(t.x, t.z); game.select([t.id]); } break; }
-      case 'army': game.select(world.companies.filter(c => c.owner === me && c.state !== 'broken' && c.state !== 'mustering').map(c => c.id)); break;
+      case 'army': game.select(world.companies.filter(c => c.owner === me && !c.scouts && c.state !== 'broken' && c.state !== 'mustering').map(c => c.id)); break;
       case 'idle': { const c = world.companies.filter(c => c.owner === me && c.state === 'ready' && c.order.type === 'hold'); game.select(c.map(c => c.id)); if (c.length) game.renderer.look(c[0].x, c[0].z); else game.tell('Every company has something to do'); break; }
       case 'alarm': if (game.burying) stopTurning(game); if (!this.options.goToAlarm()) game.tell('No alarms so far'); break;
       case 'faster': this.options.faster(1); break;

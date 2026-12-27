@@ -1,5 +1,6 @@
 /** Builds a map from a seed. Same seed, same map, on every machine. */
 import { clamp, dcos, dsin, dist, smoothstep, TAU } from '../core/dmath.ts';
+import { BALANCE } from '../data/balance.ts';
 import { fbm, makeRng, noise2, rand, randRange } from '../core/rng.ts';
 import { CELL, shapeMound, TOWN_RADIUS } from '../geometry.ts';
 import { Ground, type Good, type MapKind, type MapState } from '../types.ts';
@@ -26,7 +27,7 @@ interface Hill extends Spot { r: number; h: number; /** Longer along x or z. */ 
  * the players and the second half have exactly the same land. Plans are drawn with
  * the rivers running north to south, then half of all maps are laid on their side.
  */
-export function generateMap(kind: MapKind, players: number, seed: number, takeId: () => number): MapState {
+export function generateMap(kind: MapKind, players: number, seed: number, takeId: () => number, finds = false): MapState {
   const spec = MAPS[kind], size = mapSizeFor(players), w = size + 1, width = size * CELL, mid = width / 2;
   const rng = makeRng(seed ^ 0x51ed27);
   const map: MapState = {
@@ -184,6 +185,25 @@ export function generateMap(kind: MapKind, players: number, seed: number, takeId
   };
   for (const s of plan.map(lay)) { place('clay', s, 50, 66, true); place('metal', s, 56, 76, true); }
   for (let i = 0; i < half * 5; i++) place(i % 2 ? 'metal' : 'clay', { x: mid, z: mid }, 0, width * 0.47, false);
+  if (!finds) return map;
+
+  // Drawn last, so that a match without finds has the very same land.
+  const F = BALANCE.finds, list: NonNullable<MapState['finds']> = map.finds = [];
+  const dry = (s: Spot): boolean => { const c = Math.floor(s.z / CELL) * size + Math.floor(s.x / CELL); return reach[c] === 1 && map.ground[c] === Ground.Grass; };
+  const hide = ([kind, amount]: readonly ['family' | Good, number], o: Spot, near: number, far: number, home: boolean): void => {
+    for (let t = 0; t < 120; t++) {
+      const a = rand(rng) * TAU, d = randRange(rng, near, far), x = Math.round(o.x + dsin(a) * d), z = Math.round(o.z + dcos(a) * d), other = turned({ x, z });
+      if (Math.min(x, z) < 24 || Math.max(x, z) > width - 24 || !dry({ x, z }) || !dry(other)) continue;
+      if (list.some(f => dist(f.x, f.z, x, z) < 50) || dist(x, z, other.x, other.z) < 50 || map.deposits.some(p => dist(p.x, p.z, x, z) < 16)) continue;
+      const gaps = all.map(s => { const l = lay(s); return dist(l.x, l.z, x, z); });
+      // What lies near a start is clearly nearer to it than to any other, and on its own bank.
+      if (gaps.some(g => g < (home ? 80 : half > 1 ? F.near[1] : 115)) || (home && (gaps.some(g => g < d * 1.25 && g !== d && Math.abs(g - d) > 1.5) || (t < 80 && spec.river && wet(map, o, { x, z }))))) continue;
+      list.push({ id: takeId(), kind, amount, x, z, claim: null }, { id: takeId(), kind, amount, ...other, claim: null });
+      return;
+    }
+  };
+  for (const s of plan.map(lay)) for (const f of F.nearby) hide(f, s, F.near[0], F.near[1], true);
+  for (let i = 0; i < half; i++) for (const f of F.middle) hide(f, { x: mid, z: mid }, 26, width * (half > 1 ? 0.36 : 0.26), false);
   return map;
 }
 

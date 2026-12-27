@@ -1,6 +1,6 @@
 /**
  * Real connections, which a web page cannot open for itself. This runs in the
- * desktop program and knows nothing of the game: it moves texts between the page
+ * desktop program and knows next to nothing of the game: it moves texts between the page
  * and other machines, and answers when someone on the local network asks who is
  * hosting. It has no Electron in it, so tests run it too.
  */
@@ -9,6 +9,8 @@ import { networkInterfaces } from 'node:os';
 import { WebSocket, WebSocketServer } from 'ws';
 
 export const PORT = 47624;
+/** The one thing said here in the game's own words (`bye` in src/net/wire.ts). */
+export const BYE = JSON.stringify({ t: 'bye', reason: 'The host has closed the game' });
 const QUESTION = 'oldground: who is hosting?';
 /** A guest never has much to say. The host sends whole saved matches. */
 const FROM_GUEST = 256 * 1024, FROM_HOST = 64 * 1024 * 1024;
@@ -38,7 +40,7 @@ export class Wires {
 
   /** Opens the door to guests, on the usual port or the next free one. */
   async host(beacon: Beacon): Promise<Hosting> {
-    this.stop();
+    void this.stop();
     const { round } = this;
     for (let port = this.first; port < this.first + 10; port++) {
       const server = await listen(port);
@@ -54,14 +56,19 @@ export class Wires {
   }
   describe(beacon: Beacon): void { if (this.server) this.beacon = beacon; }
 
-  /** Shuts the door and hangs up on everyone. What was sent already still arrives. */
-  stop(): void {
+  /**
+   * Shuts the door and hangs up on everyone. What was sent already still arrives, and the promise says when.
+   * Guests still here are told that the match is over. The page does that itself unless it is stuck or dead, and without it they would try to come back for a minute.
+   */
+  stop(): Promise<void> {
     this.round++;
     for (const ws of this.dialling) ws.terminate();
-    for (const ws of this.links.values()) hangUp(ws);
+    for (const ws of this.server?.clients ?? []) if (ws.readyState === WebSocket.OPEN) ws.send(BYE);
+    const gone = [...this.links.values()].map(ws => new Promise<void>(done => { ws.once('close', () => done()); hangUp(ws); }));
     this.server?.close(); this.server = null;
     this.ear?.close(); this.ear = null;
     this.beacon = null;
+    return Promise.all(gone).then(() => {});
   }
 
   join(address: string): Promise<{ id: number } | { error: string }> {

@@ -38,7 +38,7 @@ type Level = 'easy' | 'fair' | 'hard';
 interface Job { seed: number; minutes: number; map: MapKind; levels: Level[]; lots: boolean; ages: Age }
 
 function play({ seed, minutes, map, levels, lots, ages }: Job): Report {
-  const config = quickMatch(seed, { map, maxAge: ages });
+  const config = quickMatch(seed, { map, maxAge: ages, scouts: true });
   config.players.forEach((p, i) => { p.controller = 'computer'; p.difficulty = levels[i]; });
   const match = new Match(config), w = match.world, now = (): number => w.tick / 600;
   const r: Report = { seed, length: minutes, winner: -1, how: 'no winner', bronze: [-1, -1], road: [-1, -1], second: [-1, -1], blood: -1, capitalFell: -1, comeback: null, gifts: [[], []], marks: [], cartsSent: 0, cartsLost: 0, lanes: 0, hungry: 0, full: 0 };

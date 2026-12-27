@@ -44,7 +44,7 @@ export const combat: System = {
         if (countBuildings(t, u.from) === 0) return `Needs a ${u.from}`;
         if (homesIn(t) < u.men + 4) return `Needs ${u.men + 4} people at home. Build a house first`;
         if (t.people < u.men + 4) return `Needs ${u.men + 4} people at home`;
-        if (world.companies.filter(o => o.owner === c.player).length >= BALANCE.muster.most) return `You can keep ${BALANCE.muster.most} companies at most`;
+        if (world.companies.filter(o => o.owner === c.player && !o.scouts).length >= BALANCE.muster.most) return `${BALANCE.muster.most} companies is the most`;
         return lacks(world.players[c.player].goods, musterCost(world, c.player, c.kind, t.age));
       },
       run(world, c, ctx) {

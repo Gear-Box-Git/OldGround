@@ -10,7 +10,7 @@ export const FIRST_CHOICE: Choice = { map: 'two-rivers', difficulty: 'easy', riv
 
 const NAMES = [['Vess', 'veyle'], ['Kethra', 'keth'], ['Tamsin', 'tamsi']] as const;
 export const configFor = (c: Choice, seed: number): MatchConfig => ({
-  seed, map: c.map, maxAge: 2,
+  seed, map: c.map, maxAge: 2, scouts: true,
   players: [{ name: 'You', people: 'oru', team: 0, controller: 'human', difficulty: 'fair' },
     ...NAMES.slice(0, c.rivals).map(([name, people], i) => ({ name, people, team: i + 1, controller: 'computer' as const, difficulty: c.difficulty }))],
 });

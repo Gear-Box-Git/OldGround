@@ -1,6 +1,6 @@
 /** What one player is allowed to know. The screen and computer opponents both look through here. */
 import { cellOf, inside, moundFoot, sharesSight, stepsOf } from './geometry.ts';
-import type { Cart, Company, PlayerId, Town, World } from './types.ts';
+import type { Cart, Company, Find, PlayerId, Town, World } from './types.ts';
 
 /** 0 never seen, 1 seen before, 2 in sight now. */
 export const sightAt = (world: World, player: PlayerId, x: number, z: number): number => world.players[player].sight[cellOf(world.map, x, z)];
@@ -18,3 +18,5 @@ export const knowsTown = (world: World, player: PlayerId, t: Town): boolean => f
 export const visibleCompanies = (world: World, player: PlayerId): Company[] => world.companies.filter(c => canSee(world, player, c));
 export const visibleCarts = (world: World, player: PlayerId): Cart[] => world.carts.filter(c => canSee(world, player, c));
 export const knownTowns = (world: World, player: PlayerId): Town[] => world.towns.filter(t => knowsTown(world, player, t));
+/** Everyone sees the smoke of a find. What it is, only those who have had it in sight. */
+export const knowsFind = (world: World, player: PlayerId, f: Find): boolean => sightAt(world, player, f.x, f.z) > 0;

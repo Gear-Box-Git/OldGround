@@ -73,7 +73,7 @@ export const supply: System = {
   run(world, ctx) {
     const carried = boosts(world, 'bread-carried').map(k => k * B.carried);
     for (const c of world.companies) {
-      if (c.state === 'mustering') continue;
+      if (c.state === 'mustering' || c.scouts) continue;
       const full = carried[c.owner];
       if (atHome(world, c)) { c.bread = Math.min(full, c.bread + B.refill / TICKS_PER_SECOND); continue; }
       const before = c.bread, camp = campFor(world, c, D.feeds, 1, true);
@@ -127,7 +127,7 @@ function camps(world: World, ctx: SimContext): void {
       if (town && store.grain >= B.cartGrain && sendBread(world, ctx, d.owner, town, d)) store.grain -= B.cartGrain;
     }
     for (const e of world.companies) {
-      if (e.owner === d.owner || e.state === 'broken' || e.state === 'mustering' || e.state === 'fighting' || dist(e.x, e.z, d.x, d.z) > 12 || allied(world, e.owner, d.owner)) continue;
+      if (e.owner === d.owner || e.scouts || e.state === 'broken' || e.state === 'mustering' || e.state === 'fighting' || dist(e.x, e.z, d.x, d.z) > 12 || allied(world, e.owner, d.owner)) continue;
       d.health -= (e.men * D.burn) / TICKS_PER_SECOND;
       if (d.health > 0) continue;
       // As with carts, half goes to the raiders and half burns.

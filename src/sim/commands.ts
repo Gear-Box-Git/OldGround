@@ -4,7 +4,7 @@
  */
 import type { IdeaKind } from './data/ideas.ts';
 import type { LandmarkKind } from './data/landmarks.ts';
-import type { Age, BuildingKind, Clock, EntityId, PlayerId, Priority, Rare, Work, World } from './types.ts';
+import type { Age, BuildingKind, Clock, EntityId, Good, PlayerId, Priority, Rare, Work, World } from './types.ts';
 import type { SimContext } from './systems/system.ts';
 
 export type CommandBody =
@@ -136,5 +136,7 @@ export type SimEvent =
   | { type: 'pact-offered'; from: PlayerId; to: PlayerId; kind: 'trade' | 'sight' | 'ally' }
   /** A ringed town has just been cut off: nothing gets in, and its people begin to starve. */
   | { type: 'cut-off'; townId: EntityId }
+  /** Someone has claimed a find. */
+  | { type: 'found'; findId: EntityId; by: PlayerId; kind: 'family' | Good; amount: number; x: number; z: number }
   | { type: 'storming'; townId: EntityId; by: PlayerId }
   | { type: 'match-over'; team: number | null };

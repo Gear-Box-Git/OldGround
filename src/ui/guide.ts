@@ -42,7 +42,8 @@ export interface Step {
 }
 
 const home = (w: World, me: number): Town | undefined => w.towns.find(t => t.owner === me && t.capital);
-const mine = (w: World, me: number): Company[] => w.companies.filter(c => c.owner === me && c.state !== 'broken');
+const mine = (w: World, me: number): Company[] => w.companies.filter(c => c.owner === me && !c.scouts && c.state !== 'broken');
+const scouts = (w: World, me: number): Company | undefined => w.companies.find(c => c.owner === me && c.scouts && c.state !== 'broken');
 const has = (t: Town | undefined, k: BuildingKind): boolean => !!t?.plots.some(p => p?.kind === k);
 const buried = (t: Town | undefined, k: BuildingKind): boolean => !!t?.layers.some(l => l.buried.some(b => b.kind === k));
 const short = (w: World, me: number, cost: Partial<Goods>): string => GOODS.filter(g => (cost[g] ?? 0) > w.players[me].goods[g]).map(g => `${capital(g)} ${number(w.players[me].goods[g])} of ${cost[g]}`).join(', ');
@@ -68,6 +69,7 @@ function goodSite(s: Screen): Spot | null {
   }
   return site.at;
 }
+const nearestFind = (w: World, c: Spot): Spot | null => [...w.map.finds ?? []].sort((a, b) => dist(a.x, a.z, c.x, c.z) - dist(b.x, b.z, c.x, c.z))[0] ?? null;
 /** The buttons that lead to a house, while a full town holds up the lesson. Null when it does not, or when a house is on its way. */
 const houseFirst = (s: Screen, need: number): string | null => {
   const t = home(s.world, s.me);
@@ -116,6 +118,9 @@ const towards = (w: World, me: number, to: Spot): string => {
 export const STEPS: readonly Step[] = [
   { id: 'look', title: 'Look around', text: () => `This is your land. Move the view with ${keyOf('up')}, ${keyOf('left')}, ${keyOf('down')} and ${keyOf('right')}, the arrow keys or the edge of the screen. The mouse wheel goes closer and further.`, done: l => l.seen.moved },
   { id: 'town', title: 'Click your town', text: 'It is small now. Everything you build from here on will stand on top of it.', done: l => { const t = home(l.world, l.me); return !!t && (l.selected.has(t.id) || t.plots.some(p => p)); }, spot: atTown },
+  { id: 'scouts', title: 'Send out your scouts', text: 'Under each smoke is a family or something to find. Click your scouts, then right-click a smoke. Be quick, because your rival sees it too.',
+    done: ({ world, me }) => { const c = scouts(world, me); return !world.map.finds?.length || !c || c.order.type !== 'hold'; },
+    spot: s => { const c = scouts(s.world, s.me); return !c ? null : s.selected.has(c.id) ? nearestFind(s.world, c) : c; } },
   build('kiln', 'Build a kiln', 'Choose Build, then the kiln, then a glowing plot. A kiln brings in more clay, and clay pays for the next age.'),
   build('granary', 'Build a granary', 'Your fields give more grain with one. Your people see to the work themselves, so you only choose what to build.'),
   build('well', 'Build a well', 'People arrive sooner. This is your third building, and you will soon need three.'),
@@ -170,7 +175,7 @@ export const newSeen = (): Seen => ({ moved: false, cut: false, road: false, fed
 /** Notes what only happens for a moment. */
 export function watch(l: Lesson): void {
   const { world, me, seen } = l;
-  for (const c of world.companies) if (c.owner === me && c.state !== 'mustering' && world.land[cellOf(world.map, c.x, c.z)] !== me + 1) seen.abroad = true;
+  for (const c of world.companies) if (c.owner === me && !c.scouts && c.state !== 'mustering' && world.land[cellOf(world.map, c.x, c.z)] !== me + 1) seen.abroad = true;
   if (world.carts.some(c => c.owner === me && c.cargo === 'bread')) seen.fed = true;
   if (world.roads.some(r => r.owner === me && l.selected.has(r.id))) seen.road = true;
 }
@@ -215,9 +220,15 @@ export class GuidePanel implements Panel {
     while (this.state.step < STEPS.length && STEPS[this.state.step].done(l)) this.state.step++;
     const s = current(l, this.state.step);
     if (this.shown !== (s?.id ?? null)) {
+      const t = home(l.world, l.me);
+      // Back from the scouts: the next lessons are all in the town.
+      if (this.shown === 'scouts' && t) r.look(t.x, t.z);
       this.shown = s?.id ?? null;
       this.card.classList.remove('fresh'); void this.card.offsetWidth; this.card.classList.add('fresh');
       if (!s) { this.point(null); this.finished(); }
+      // The nearest smoke may lie off the screen.
+      const c = s?.id === 'scouts' ? scouts(l.world, l.me) : undefined, f = c && nearestFind(l.world, c);
+      if (c && f) { r.look((c.x + f.x) / 2, (c.z + f.z) / 2); r.zoomTo(170 + dist(c.x, c.z, f.x, f.z)); }
     }
     setClass(this.card, 'hidden', !s);
     if (!s) return;
@@ -236,7 +247,7 @@ export class GuidePanel implements Panel {
 
   frame(game: Game): void {
     const used = new Set<string>(), s = current({ world: game.world, me: game.me, selected: game.selected, seen: this.state.seen }, this.state.step), spot = game.cutTown === null ? s?.spot?.(game) : null;
-    if (s && spot) pinTo(this.root, this.pins, used, game, 'here', s.id === 'win' ? 'Take this' : s.id === 'found' && game.placing ? 'A good place' : 'Click here', spot.x, groundAt(game.world.map, spot.x, spot.z) + (game.world.towns.includes(spot as Town) ? 18 : 6), spot.z, 'here');
+    if (s && spot) pinTo(this.root, this.pins, used, game, 'here', s.id === 'win' ? 'Take this' : s.id === 'found' && game.placing ? 'A good place' : s.id === 'scouts' && !game.world.companies.includes(spot as Company) ? 'Right-click here' : 'Click here', spot.x, groundAt(game.world.map, spot.x, spot.z) + (game.world.towns.includes(spot as Town) ? 18 : 6), spot.z, 'here');
     for (const [k, e] of this.pins) if (!used.has(k)) { e.remove(); this.pins.delete(k); }
   }
 }

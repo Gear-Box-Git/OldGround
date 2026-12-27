@@ -5,16 +5,17 @@ import { AGES } from '../sim/data/ages.ts';
 import { GIFTS } from '../sim/data/buildings.ts';
 import { isCutOff } from '../sim/systems/economy.ts';
 import { roadLoad } from '../sim/systems/roads.ts';
+import { CLAIM_TICKS } from '../sim/systems/finds.ts';
 import { sectionAngle, STORM_TICKS } from '../sim/systems/siege.ts';
-import { unitOf } from '../sim/data/units.ts';
 import { turned } from '../sim/town.ts';
-import { canSee, knownTowns } from '../sim/view.ts';
+import { canSee, knownTowns, knowsFind, sightAt } from '../sim/view.ts';
 import type { Company } from '../sim/index.ts';
 import { cutReached, roomHeight, roomPosition } from '../render/layers/cutaway.ts';
 import { el } from './dom.ts';
 import { stops } from './orders.ts';
 import type { Game, Panel } from './panel.ts';
 import { middle, pinTo } from './pins.ts';
+import { kindName } from './actions.ts';
 import { workName } from './plans.ts';
 
 const SIDES = ['South', 'South-east', 'East', 'North-east', 'North', 'North-west', 'West', 'South-west'];
@@ -54,6 +55,10 @@ export class LabelPanel implements Panel {
       }
       for (const d of world.depots) if (canSee(world, me, d)) pin(`d${d.id}`, d.progress < 1 ? `Camp, ${Math.round(d.progress * 100)}%` : d.owner === me ? `Your camp, ${Math.floor(d.grain)} grain` : 'Enemy camp', d.x, groundAt(world.map, d.x, d.z) + 6, d.z, ally(d.owner) ? '' : 'red');
 
+      for (const f of world.map.finds ?? []) {
+        const known = knowsFind(world, me, f), watched = known && f.claim !== null && (ally(f.claim.by) || sightAt(world, me, f.x, f.z) === 2), what = !known ? 'Smoke' : f.kind === 'family' ? `A family of ${f.amount}` : `${f.amount} ${f.kind}`;
+        pin(`f${f.id}`, watched && f.claim ? `${what}, ${Math.round((f.claim.ticks / CLAIM_TICKS) * 100)}%` : what, f.x, groundAt(world.map, f.x, f.z) + 7, f.z, watched && f.claim && !ally(f.claim.by) ? 'red' : '');
+      }
       // Planned work stands where it will be. In towns only while you look at one, or it would hide the houses.
       for (const { id, work } of world.players[me].plans) {
         const t = work.type === 'build' && game.selected.has(work.townId) ? findTown(world, work.townId) : undefined;
@@ -71,7 +76,7 @@ export class LabelPanel implements Panel {
         if (same) { same.n++; same.x += c.x; same.z += c.z; } else said.push({ text, cls, id: c.id, x: c.x, z: c.z, n: 1 });
       };
       for (const c of world.companies) if (canSee(world, me, c)) {
-        if (c.id === game.hovered) pin(`c${c.id}`, `${ally(c.owner) ? c.name : `Enemy ${unitOf(c).name.toLowerCase()}`}, ${c.men}`, c.x, groundAt(world.map, c.x, c.z) + 6.5, c.z, ally(c.owner) ? '' : 'red');
+        if (c.id === game.hovered) pin(`c${c.id}`, `${ally(c.owner) ? c.name : `Enemy ${kindName(c).toLowerCase()}`}, ${c.men}`, c.x, groundAt(world.map, c.x, c.z) + 6.5, c.z, ally(c.owner) ? '' : 'red');
         else if (c.state === 'broken') say(c, 'red', ally(c.owner) ? BROKEN : THEY_BROKE);
         else if (c.owner !== me) continue;
         else if (c.nerve < 35) say(c, 'red', NERVE);

@@ -1,5 +1,6 @@
 /** Everything a button or a key can do, in one place, so that both always agree. */
 import { BALANCE } from '../sim/data/balance.ts';
+import { unitOf } from '../sim/data/units.ts';
 import { dist } from '../sim/core/dmath.ts';
 import { laneCost, roadCapacity } from '../sim/systems/roads.ts';
 import { sparePlot } from '../sim/systems/plans.ts';
@@ -41,6 +42,10 @@ export const shownTown = (game: Game): Town | undefined => game.world.towns.find
 export const myCapital = (game: Game): Town | undefined => game.world.towns.find(t => t.owner === game.me && t.capital);
 export const picked = (game: Game): Company[] => game.world.companies.filter(c => c.owner === game.me && game.selected.has(c.id));
 export const pickedRoad = (game: Game): Road | undefined => game.world.roads.find(r => r.owner === game.me && game.selected.has(r.id));
+
+/** What a company is called, by the gear it carries. */
+export const kindName = (c: Company): string => (c.scouts ? 'Scouts' : unitOf(c).name);
+export const kindDoes = (c: Company): string => (c.scouts ? 'They look round, claim what lies under a smoke, and harm no one but other soldiers.' : unitOf(c).does);
 
 /** How wide a company stands. */
 export const SHAPES = [

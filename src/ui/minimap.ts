@@ -46,6 +46,7 @@ export class MinimapPanel implements Panel {
     c.drawImage(this.small, f.x, f.y, 376, 376);
     const hex = (h: number): string => '#' + h.toString(16).padStart(6, '0');
     for (const t of knownTowns(world, me)) { c.fillStyle = '#f7edd6'; c.fillRect(f.x + t.x * f.k - 9, t.z * f.k - 9, 18, 18); c.fillStyle = hex(TEAMS[t.owner].cloth); c.fillRect(f.x + t.x * f.k - 6, t.z * f.k - 6, 12, 12); }
+    for (const p of world.map.finds ?? []) { c.fillStyle = '#4a4340'; c.beginPath(); c.arc(f.x + p.x * f.k, p.z * f.k, 6.5, 0, 7); c.fill(); c.fillStyle = '#fff6df'; c.beginPath(); c.arc(f.x + p.x * f.k, p.z * f.k, 4.5, 0, 7); c.fill(); }
     for (const a of visibleCompanies(world, me)) { c.fillStyle = hex(TEAMS[a.owner].glow); c.beginPath(); c.arc(f.x + a.x * f.k, a.z * f.k, 5, 0, 7); c.fill(); }
     for (const p of this.pings) { const age = performance.now() / 1000 - p.since; if (age > 6) continue; c.strokeStyle = '#b8281c'; c.lineWidth = 5; c.beginPath(); c.arc(f.x + p.x * f.k, p.z * f.k, 8 + (age % 1) * 34, 0, 7); c.stroke(); }
     const corners = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([x, y]) => game.renderer.overPlane(x, y));

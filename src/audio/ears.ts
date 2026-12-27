@@ -150,6 +150,7 @@ export class Ears {
       case 'landmark-finished': tell('landmark'); break;
       case 'pact': if (this.mine(e.a) || this.mine(e.b)) tell(e.made ? 'pact' : 'broken'); break;
       case 'pact-offered': if (e.to === me) tell('pact'); break;
+      case 'found': if (this.mine(e.by)) tell('idea', e.x, e.z); break;
       case 'player-out': if (e.player === me) this.end(false, tell); break;
       case 'match-over': this.end(e.team !== null && e.team === world.players[me].team, tell); break;
       case 'terrain-changed': case 'land-changed': case 'capture-decided': break;
@@ -177,7 +178,7 @@ export class Ears {
   private watch(tell: (shot: Shot, x?: number, z?: number, town?: number) => void): void {
     const { world, me } = this;
     for (const c of world.companies) {
-      if (c.state === 'broken' || c.state === 'mustering' || this.friend(c.owner) || !canSee(world, me, c)) continue;
+      if (c.scouts || c.state === 'broken' || c.state === 'mustering' || this.friend(c.owner) || !canSee(world, me, c)) continue;
       for (const t of world.towns) {
         if (!this.mine(t.owner)) continue;
         const d = dist(c.x, c.z, t.x, t.z);

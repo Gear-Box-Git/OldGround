@@ -2,8 +2,9 @@
 import type { Command, SimEvent } from './commands.ts';
 import { makeRng } from './core/rng.ts';
 import { BALANCE } from './data/balance.ts';
+import { HOMES } from './mapgen/homes.ts';
 import { generateMap } from './mapgen/index.ts';
-import { addCompany, addTown, fullWalls } from './spawn.ts';
+import { addCompany, addScouts, addTown, fullWalls } from './spawn.ts';
 import { assignWorkers } from './systems/economy.ts';
 import { handlerFor, SYSTEMS } from './systems/index.ts';
 import { makeContext, NOT_YET, type SimContext } from './systems/system.ts';
@@ -21,7 +22,8 @@ export function createWorld(config: MatchConfig): World {
     map: undefined as never, land: new Uint8Array(0), players: [], towns: [], ruins: [], lookouts: [], depots: [],
     landmarks: [], roads: [], carts: [], companies: [], tunnels: [], pathQueue: [], pacts: [], offers: [], clocks: [], outcome: null,
   };
-  world.map = generateMap(config.map, n, config.seed, () => world.nextId++);
+  world.map = generateMap(config.map, n, config.seed, () => world.nextId++, config.scouts);
+  config.players.forEach((p, i) => HOMES[p.people]?.(world.map, world.map.starts[i], config.seed, () => world.nextId++));
   const cells = world.map.size * world.map.size;
   world.land = new Uint8Array(cells);
   world.players = config.players.map(({ setup, ...p }, id) => ({
@@ -42,6 +44,7 @@ export function createWorld(config: MatchConfig): World {
     if (c?.age) { town.age = c.age; town.walls = fullWalls(c.age); }
     assignWorkers(town);
     for (const v of setup?.companies ?? []) Object.assign(addCompany(world, ctx, town, v.kind, v.standing ?? false, v.rank), { name: v.name, record: { ...v.record } });
+    if (config.scouts) addScouts(world, ctx, town);
   });
   return world;
 }

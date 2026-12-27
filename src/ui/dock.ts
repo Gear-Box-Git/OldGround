@@ -2,7 +2,7 @@
 import { AGES } from '../sim/data/ages.ts';
 import { BALANCE } from '../sim/data/balance.ts';
 import { BUILDINGS, GIFTS } from '../sim/data/buildings.ts';
-import { unitAt, unitOf } from '../sim/data/units.ts';
+import { unitAt } from '../sim/data/units.ts';
 import { musterCost } from '../sim/systems/combat.ts';
 import { sparePlot } from '../sim/systems/plans.ts';
 import { roadCapacity, roadLoad } from '../sim/systems/roads.ts';
@@ -10,7 +10,7 @@ import { buildCost, turningNeeds } from '../sim/systems/towns.ts';
 import { giftCount, homesIn, peopleOf, turned } from '../sim/town.ts';
 import { GIFT_KINDS, GOODS, UNIT_KINDS, type BuildingKind, type Company, type GiftKind, type Priority, type Road, type Town, type Work } from '../sim/types.ts';
 import type { CommandBody } from '../sim/index.ts';
-import { act, arrange, deed, isWork, noPlot, NOT_YET, price, prospect, setShape, SHAPES, shapeOf } from './actions.ts';
+import { act, arrange, deed, isWork, kindDoes, kindName, noPlot, NOT_YET, price, prospect, setShape, SHAPES, shapeOf } from './actions.ts';
 import { secondsToChoose } from './decide.ts';
 import { capital, count, el, number, setClass, setText, tip } from './dom.ts';
 import { keyOf, keys, type Action } from './keys.ts';
@@ -253,15 +253,16 @@ export class DockPanel implements Panel {
     const ids = new Set(companies.map(c => c.id)), now = () => game.world.companies.filter(c => ids.has(c.id));
     this.live.push(() => {
       const c = now(); if (!c.length) return;
+      if (c.every(x => x.scouts)) { this.say(c[0].name, game.world.map.finds?.length ? 'Right-click a smoke to send them there. Hold Shift to line up more than one. They live off the land, but take no town' : 'Every smoke has gone out. Send them home, and they join the workers'); return; }
       const nerve = Math.min(...c.map(x => x.nerve)), s = Math.floor(Math.min(...c.map(x => x.bread))), least = c.length > 1 ? ' at least' : '';
       const then = Math.max(...c.map(x => x.queue.length));
       const same = c.every(x => shapeOf(x) === shapeOf(c[0]));
       this.say(c.length === 1 ? c[0].name : `${c.length} companies selected`, `${same ? SHAPES[shapeOf(c[0])].name : 'Mixed formation'}. Nerve is ${nerve > 70 ? 'high' : nerve > 35 ? 'shaken' : 'breaking'}. Bread for ${s >= 60 ? `${Math.floor(s / 60)} min ` : ''}${s % 60} s${least}${then ? `. ${capital(count(then))} more order${then === 1 ? '' : 's'} after this one` : ''}`);
     });
     // A company with old gear counts apart from one with new.
-    for (const name of new Set([...companies].sort((a, b) => UNIT_KINDS.indexOf(a.kind) - UNIT_KINDS.indexOf(b.kind) || a.gear - b.gear).map(c => unitOf(c).name))) {
-      const these = (): Company[] => now().filter(c => unitOf(c).name === name);
-      this.count(() => these().reduce((n, c) => n + c.men, 0), name, `${unitOf(companies.find(c => unitOf(c).name === name)!).does} Click to pick only these`, () => game.select(these().map(c => c.id)));
+    for (const name of new Set([...companies].sort((a, b) => UNIT_KINDS.indexOf(a.kind) - UNIT_KINDS.indexOf(b.kind) || a.gear - b.gear).map(c => kindName(c)))) {
+      const these = (): Company[] => now().filter(c => kindName(c) === name);
+      this.count(() => these().reduce((n, c) => n + c.men, 0), name, `${kindDoes(companies.find(c => kindName(c) === name)!)} Click to pick only these`, () => game.select(these().map(c => c.id)));
     }
     for (const a of ['charge', 'guard'] as const) this.act(game, a);
     SHAPES.forEach((s, i) => {
