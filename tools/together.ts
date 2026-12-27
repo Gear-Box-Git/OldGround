@@ -9,8 +9,11 @@ import { _electron, type ElectronApplication, type Page } from 'playwright';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 mkdirSync('shots', { recursive: true });
-/** `npm run together -- --small`: for machines without a graphics card. */
-const SMALL = process.argv.includes('--small'), patience = SMALL ? 150_000 : 60_000;
+/**
+ * `npm run together -- --small`: for machines without a graphics card. `--blind` leaves the land undrawn as well, for
+ * those where even that starves the mouse: everything else in the window is as always.
+ */
+const BLIND = process.argv.includes('--blind'), SMALL = BLIND || process.argv.includes('--small'), patience = SMALL ? 150_000 : 60_000;
 const errors: string[] = [], began = Date.now(), pages: Page[] = [];
 /** A test that hangs has to say where, before whoever runs it gives up. */
 setTimeout(() => {
@@ -31,11 +34,12 @@ async function copy(): Promise<{ app: ElectronApplication; page: Page }> {
   if (SMALL) {
     // The picture must not take the whole machine from the match: a small window, the lightest picture, and four of them a second.
     await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.unmaximize(); w.setContentSize(1024, 640); });
-    await page.addInitScript(() => {
+    await page.addInitScript(blind => {
+      if (blind) for (const draw of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements'] as const) WebGL2RenderingContext.prototype[draw] = () => {};
       localStorage.setItem('oldground.settings', JSON.stringify({ ...JSON.parse(localStorage.getItem('oldground.settings') ?? '{}'), quality: 'low' }));
       window.requestAnimationFrame = draw => window.setTimeout(() => draw(performance.now()), 250);
       window.cancelAnimationFrame = id => clearTimeout(id);
-    });
+    }, BLIND);
     await page.reload({ waitUntil: 'commit' });
     await page.waitForFunction(() => (window as any).oldground?.session && document.querySelector('.menu'), undefined, { polling: 500 });
     console.log('     it draws lightly', since());

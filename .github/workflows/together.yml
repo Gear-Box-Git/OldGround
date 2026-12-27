@@ -54,7 +54,7 @@ jobs:
           $code = $LASTEXITCODE
           Get-Content Bo.txt, Cy.txt
           exit $code
-  # Two copies of the real game on Linux, on a screen that is not there, through the real screens. Then the same on Windows.
+  # Two copies of the real game on Linux, on a screen that is not there, through the real screens. Then the same on Windows, where the land stays undrawn: without a graphics card two of them take minutes for one picture.
   screens-linux:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -84,7 +84,7 @@ jobs:
         shell: pwsh
         run: |
           mkdir shots -Force | Out-Null
-          $p = Start-Process node -ArgumentList "node_modules/tsx/dist/cli.mjs tools/together.ts --small" -PassThru -NoNewWindow -RedirectStandardOutput shots/said.txt -RedirectStandardError shots/errors.txt
+          $p = Start-Process node -ArgumentList "node_modules/tsx/dist/cli.mjs tools/together.ts --blind" -PassThru -NoNewWindow -RedirectStandardOutput shots/said.txt -RedirectStandardError shots/errors.txt
           $null = $p.Handle
           $done = $p.WaitForExit(12 * 60000)
           Get-Content shots/said.txt, shots/errors.txt
