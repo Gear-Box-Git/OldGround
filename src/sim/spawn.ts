@@ -7,6 +7,7 @@ import { boost } from './effects.ts';
 import { clamp, dcos, dist, dsin, TAU } from './core/dmath.ts';
 import { alongLine, cellOf, cellX, cellZ, heightAt, inside, lineLength, moundFoot, PLOTS, shapeMound, stepsOf, WALL_SECTIONS } from './geometry.ts';
 import { canStand, findPath } from './path.ts';
+import { byLandmark } from './town.ts';
 import { newId, noGoods, type SimContext } from './systems/system.ts';
 import { Ground, type Age, type Company, type Good, type PeopleKind, type Road, type RoadWay, type Ruin, type Town, type UnitKind, type World } from './types.ts';
 
@@ -30,7 +31,7 @@ export function addTown(world: World, owner: number, x: number, z: number, capit
 function addWorksites(world: World, town: Town): void {
   const map = world.map;
   const taken = (x: number, z: number, gap: number): boolean =>
-    world.towns.some(t => dist(t.x, t.z, x, z) < 42 || t.worksites.some(s => dist(s.x, s.z, x, z) < gap));
+    byLandmark(world, x, z, 8) || world.towns.some(t => dist(t.x, t.z, x, z) < 42 || t.worksites.some(s => dist(s.x, s.z, x, z) < gap));
   const add = (good: Town['worksites'][number]['good'], x: number, z: number, maxWorkers: number): void => {
     town.worksites.push({ id: newId(world), good, x, z, workers: 0, maxWorkers });
   };
@@ -69,7 +70,7 @@ function fieldSpot(world: World, town: Town): { x: number; z: number } | null {
   const map = world.map;
   for (const radius of [50, 58, 70, 82]) for (let i = 0; i < 20; i++) {
     const a = (i / 20) * TAU + radius, x = town.x + dsin(a) * radius, z = town.z + dcos(a) * radius;
-    if (!inside(map, x, z, 16) || world.towns.some(t => dist(t.x, t.z, x, z) < 42 || t.worksites.some(s => dist(s.x, s.z, x, z) < 21)) || world.ruins.some(r => dist(r.x, r.z, x, z) < moundFoot(r.layers.length) + 6 && dist(r.x, r.z, town.x, town.z) > 1)) continue;
+    if (!inside(map, x, z, 16) || byLandmark(world, x, z, 9) || world.towns.some(t => dist(t.x, t.z, x, z) < 42 || t.worksites.some(s => dist(s.x, s.z, x, z) < 21)) || world.ruins.some(r => dist(r.x, r.z, x, z) < moundFoot(r.layers.length) + 6 && dist(r.x, r.z, town.x, town.z) > 1)) continue;
     if (world.roads.some(r => toLine(r.line, x, z) < FIELD_CLEAR)) continue;
     let flat = true;
     for (const [ox, oz] of [[-7, -6], [7, -6], [-7, 6], [7, 6], [0, 0]]) {

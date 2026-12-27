@@ -1,5 +1,6 @@
 /** Where aircraft stand and take off: a strip of asphalt on flat ground outside the mound, as near to the town's airfield as the land allows. */
 import { dist } from '../sim/core/dmath.ts';
+import { SITE } from '../sim/data/landmarks.ts';
 import { cellOf, inside, moundFoot, stepsOf } from '../sim/geometry.ts';
 import { Ground, type Town, type World } from '../sim/types.ts';
 import { landAt } from './ground.ts';
@@ -24,7 +25,7 @@ export function airstrip(world: World, t: Town): Airstrip | null {
   if (plot < 0) return null;
   let known = found.get(world);
   if (!known) found.set(world, known = new Map());
-  const key = `${plot}|${stepsOf(t)}|${world.map.version}|${world.roads.length}|${t.worksites.map(s => s.id).join()}`, had = known.get(t.id);
+  const key = `${plot}|${stepsOf(t)}|${world.map.version}|${world.roads.length}|${world.landmarks.map(l => l.id).join()}|${t.worksites.map(s => s.id).join()}`, had = known.get(t.id);
   if (had?.key === key) return had.strip;
   // Ground that is still free stays the runway, so a new road elsewhere never moves it under the aircraft.
   const slope = slopes(world, t), old = had?.strip, strip = old && had.key.startsWith(`${plot}|${stepsOf(t)}|`) && slope(old.x, old.z, old.dx, old.dz, old.ox, old.oz, ROWS) < Infinity ? old : search(t, slope, ((plot + 0.5) / t.plots.length) * Math.PI * 2);
@@ -43,7 +44,7 @@ function slopes(world: World, t: Town): Slope {
     let low = Infinity, high = -Infinity, wood = 0;
     for (const v of rows) for (let i = -5; i <= 5; i++) {
       const px = x + dx * i * STRIP.half * 0.2 + ox * v, pz = z + dz * i * STRIP.half * 0.2 + oz * v;
-      if (!inside(map, px, pz, 8) || (map.ground[cellOf(map, px, pz)] === Ground.Forest && ++wood > rows.length * 1.5) || roads.some(r => toLine(r.line, px, pz) < 5)) return Infinity;
+      if (!inside(map, px, pz, 8) || (map.ground[cellOf(map, px, pz)] === Ground.Forest && ++wood > rows.length * 1.5) || roads.some(r => toLine(r.line, px, pz) < 5) || world.landmarks.some(l => dist(l.x, l.z, px, pz) < SITE.radius + 3)) return Infinity;
       for (const o of world.towns) if (dist(o.x, o.z, px, pz) < moundFoot(stepsOf(o)) + 3 || o.worksites.some(s => dist(s.x, s.z, px, pz) < 11)) return Infinity;
       const y = landAt(map, px, pz); low = Math.min(low, y); high = Math.max(high, y);
     }

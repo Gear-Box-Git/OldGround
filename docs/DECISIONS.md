@@ -178,6 +178,7 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **V9. White smoke belongs to black powder.** Handguns and cannons make round clouds as in the battle picture, rifles make wisps, and from the Flight Age on tracers and rockets show who shoots at whom.
 - **V10. Aircraft keep a runway outside the town.** Six aircraft do not fit on a building plot. The runway is laid on the best ground near the airfield (`render/airstrip.ts`). It is scenery: nothing in the simulation stands on it or is stopped by it.
 - **V11. Rails, paved roads, quays and trade boats follow the age of the town,** and a town with a real dock loses its scenery boats, so nobody takes a picture for a ship.
+- **V12. What the review of the later ages changed.** Guns fire at a wall only from within range, once a second for each company, for before that every gun sent to a town fired from wherever it was. Aircraft roll out along the runway, land on it and taxi to their place: six on each side, and more than twelve wait in the sheds, unseen. A rival's road keeps the look it had when you last saw it, so asphalt or new rails do not betray their age.
 
 ## Below ground
 
@@ -194,3 +195,18 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **L6. Two lookouts for each town,** 45 metres apart. With more, the cheapest way to own the map would be to fill it with towers. Scouts cannot burn one, or the first scouts would end them all.
 - **L7. Everyone has the same first rare good, out of reach of the capital but in reach of a second town.** The others lie further in. Oil is left out where a match ends before the Engine Age, and amber where there are no pacts to buy.
 - **L8. In a match of two, the middle mound lies between two rivers** and has room for only two fields. It has the most gifts and the least bread.
+
+## Study and landmarks
+
+- **K1. A study costs hands and time, not goods.** Two people leave their work for 90 seconds, and at least eight must stay above. The price a player feels is the idea that is lost.
+- **K2. The fork is settled when the scholars come back,** as the first of its kind that the nation has not opened. Nothing about it is stored, so two studies of the same kind can never lead to the same fork.
+- **K3. A choice waits as long as it takes.** The game reminds the player every 45 seconds, but never chooses for them.
+- **K4. A captured town can be read again by its captor,** in every room that is still whole. Old layers are the best prize, so they keep something to give.
+- **K5. What does nothing yet is not offered.** Ideas and landmarks about ships, aircraft, miners and the Deep roots clock name what they need (`needs` and `soon` in the data). They appear by themselves when it is there, and a test fails if one is offered too early.
+- **K6. A landmark stands on open ground near a town,** beyond the foot of any mound the town can still grow, and nobody walks through it. Up on the mound it would be buried by the next Turning. It belongs to its town: it is taken with it, and gone when the town is stripped or left empty.
+- **K7. Several nations can race for one landmark,** each with one rising at a time. The full price is paid at the start. Whoever finishes first keeps it, and the others get half their price back. After a tie it goes to whoever began first.
+- **K8. Enemies burn a landmark by standing near it,** as they do with camps. Work stops while they are there, and what is left mends slowly afterwards. One that burns gives nothing back and is open to everyone again. Nations at peace do it no harm.
+- **K9. Everyone sees every landmark and how far it is, through any fog.** The design wants the race watched, and a race nobody can see is only bad news.
+- **K10. Computers choose ideas by lot, leaning towards their character** in about seven of ten cases. The lot is fixed for the match, so a loaded save goes on alike. They leave a landmark that a rival has a third of, and fair and hard ones send two or three idle companies to burn one that is weakly held.
+- **K11. Measured over 60 matches between fair computers, 40 minutes each:** both ideas of every fork on offer were taken, 11 ideas for each side in a match. Six landmarks are finished in a match, one in ten starts is burnt, and few races are lost, because computers seldom begin what a rival is ahead with. The middle match takes 23 minutes as before, but one in ten is still open after 40 minutes, where it was one in a hundred. Weaker ideas for the defender did not change that. Learned nations simply refill their armies faster. Deep roots and the Long view will end such matches (area 2.4).
+- **K12. What the separate playtest changed.** Good ground for a landmark is marked while you look for a place, for most of what looks open is too close to the town. A landmark can be picked to read what it does, and the Ideas button lists all that a nation has learned. News of a rival's landmark says that it serves them alone. A waiting idea does not stop more people going down. A company of fewer than five men neither stops the work nor burns anything, and a study ends when hunger or war leaves nobody to read. The builders flee from a burning landmark, and one that is lost comes down in its own dust.

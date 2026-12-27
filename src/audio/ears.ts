@@ -180,6 +180,7 @@ export class Ears {
       case 'study-finished': if (e.player === me) tell('idea'); break;
       // Everyone hears of a landmark, because only one nation can have it.
       case 'landmark-finished': tell('landmark'); break;
+      case 'landmark-lost': if (this.mine(e.owner) && e.by !== me) tell('broken', e.x, e.z); break;
       case 'pact': if (this.mine(e.a) || this.mine(e.b)) tell(e.made ? 'pact' : 'broken'); break;
       case 'pact-offered': if (e.to === me) tell('pact'); break;
       case 'found': if (this.mine(e.by)) tell('idea', e.x, e.z); break;
