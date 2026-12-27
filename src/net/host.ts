@@ -112,7 +112,7 @@ export class Host implements TurnSource {
     this.room.seats.forEach((s, i) => {
       const p = players[i], kept = names[i] ?? '';
       if (!p) { s.kind = 'closed'; return; }
-      Object.assign(s, { people: config.players[i].people, team: p.team, difficulty: p.difficulty, kept });
+      Object.assign(s, { people: config.players[i].people, team: p.team, difficulty: p.difficulty, kept: p.alive ? kept : '' });
       // Whoever is out of the match has nothing to come back to.
       if (i > 0) this.empty(i, kept && p.alive ? 'open' : 'computer');
     });
@@ -347,14 +347,17 @@ export class Host implements TurnSource {
     if (m.build !== this.build) { this.refuse(g, otherVersion(m.build, this.build)); return; }
     let seat = m.token ? this.tokens.indexOf(m.token) : -1;
     const name = cleanLine(m.name, 20) || 'Guest', waits = (s: Seat): boolean => s.kept !== '' && s.kept.toLowerCase() === name.toLowerCase();
+    let known = true;
     if (this.phase === 'match') {
       // In a match that goes on, a seat nobody has taken yet knows its owner by name.
-      if (seat < 0) { seat = this.room.seats.findIndex((s, i) => s.away && !this.tokens[i] && waits(s)); if (seat >= 0) this.tokens[seat] = m.token = newToken(); }
+      if (seat < 0) { seat = this.room.seats.findIndex((s, i) => s.away && !this.tokens[i] && waits(s)); known = false; }
       if (seat < 0) { this.refuse(g, 'That match has started already'); return; }
       if (this.world?.outcome) { this.refuse(g, 'That match is over'); return; }
       // Hanging up without a reason makes them try again a little later.
       if (!this.world || this.used[seat].returns < 1) { this.hangUp(g); return; }
       this.used[seat].returns--;
+      // Only now: someone who was hung up on above has to be found by name again.
+      if (!known) m.token = this.tokens[seat] = newToken();
       this.replace(seat);
       g.seat = seat; g.heard = this.clock();
       this.send(g, { t: 'welcome', token: m.token });

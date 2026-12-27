@@ -16,8 +16,9 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm }
       - run: npm ci
-      - run: sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y miniupnpd nftables "linux-modules-extra-$(uname -r)"
-      - run: sudo modprobe sch_netem
+      - run: sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y miniupnpd nftables
+      # It gives the packets their delay. Some kernels keep it in a package of its own.
+      - run: sudo modprobe sch_netem || { sudo apt-get install -y "linux-modules-extra-$(uname -r)" || sudo apt-get install -y linux-modules-extra-azure; sudo modprobe sch_netem; } || true
       - run: sudo env "PATH=$PATH" tools/apart.sh ${{ matrix.match }}
       - uses: actions/upload-artifact@v7
         if: always()
