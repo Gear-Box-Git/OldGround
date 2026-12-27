@@ -145,7 +145,7 @@ export class RivalsPanel implements Panel {
         // A match just opened has said this before.
         if (!this.first) game.tell(text, { then: () => { open = true; } });
       };
-      tell('view', w.view.have >= w.view.need * 0.85, `${name} owns ${Math.floor(w.view.have * 100)}% of the land. At ${Math.round(w.view.need * 100)}% a countdown to victory starts`);
+      tell('view', w.view.waits === null && w.view.have >= w.view.need * 0.85, `${name} owns ${Math.floor(w.view.have * 100)}% of the land. At ${Math.round(w.view.need * 100)}% a countdown to victory starts`);
       const nearly = world.towns.some(t => t.capital && t.age === 5 && world.players[t.owner].team === team && world.players[me].known.includes(t.id) && giftCount(t) >= ALL_GIFTS - 3);
       if (w.roots) tell('roots', nearly, `${name} needs only one more Turning with every gift whole to begin the last countdown`);
     }
