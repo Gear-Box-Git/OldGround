@@ -89,6 +89,15 @@ const SURFACE_CODE = `
     } else if (kind == 6) { // Leaves and standing crops.
       tone = (felt(vLand.xz * 3.1 + vLand.y * 2.3) - 0.5) * 0.42 * (1.0 - smoothstep(0.25, 0.7, size)) + (felt(vLand.xz * 1.1 + vLand.y) - 0.5) * 0.2;
     } else if (kind == 7) glow = 1.0; // Firelight and lamps.
+    else if (kind == 8) { // Brick, in thin courses.
+      float row = vLand.y / 0.3, show = (1.0 - smoothstep(0.07, 0.24, size)) * (1.0 - smoothstep(0.6, 0.9, flatness)), along = at.x / 0.75 + floor(row) * 0.5;
+      tone = -(smoothstep(0.72, 1.0, abs(fract(row) - 0.5) * 2.0) * 0.13 + smoothstep(0.86, 1.0, abs(fract(along) - 0.5) * 2.0) * 0.08) * show + (speck(vec2(floor(along), floor(row))) - 0.5) * 0.14 * show;
+      tone += (felt(vLand.xz * 0.7 + vLand.y * 0.9) - 0.5) * 0.16;
+    } else if (kind == 9 && flatness < 0.6) { // A wall of glass with a pale floor between every two rows of windows.
+      float row = vLand.y / 1.5, edge = abs(fract(row) - 0.5) * 2.0, soft = clamp(size * 1.6, 0.03, 0.8), floors = smoothstep(0.56 - soft, 0.56 + soft, edge);
+      float room = speck(vec2(floor(at.x / 1.1) + 7.0, floor(row))), show = 1.0 - smoothstep(0.12, 0.5, size);
+      diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 + (room - 0.5) * 0.34 * show), vec3(0.80, 0.77, 0.69), floors);
+    } else if (kind == 10) tone = (felt(vLand.xz * 0.8 + vLand.y * 0.7) - 0.5) * 0.13 + (felt(vLand.xz * 3.7 + vLand.y * 2.9) - 0.5) * 0.06; // Concrete and plaster, a little stained.
     diffuseColor.rgb *= 1.0 + tone;
   }`;
 

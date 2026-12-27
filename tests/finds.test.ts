@@ -22,7 +22,7 @@ describe('scouts and finds', () => {
   it('lays the same finds before both sides, on dry land, clear of towns and pits', () => {
     for (const map of ['two-rivers', 'broken-ridge', 'seven-ruins'] as const) for (const players of [2, 3, 4, 8]) for (let seed = 1; seed < 6; seed++) {
       let id = 1;
-      const m = generateMap(map, players, seed, () => id++, true), w = mapWidth(m), finds = m.finds!;
+      const m = generateMap(map, players, seed, () => id++, { finds: true }), w = mapWidth(m), finds = m.finds!;
       expect(finds.length, `${map} ${players} ${seed}`).toBeGreaterThanOrEqual(Math.ceil(players / 2) * 8);
       for (const f of finds) {
         expect(finds.some(o => o.kind === f.kind && o.amount === f.amount && o.x === w - f.x && o.z === w - f.z)).toBe(true);
@@ -33,7 +33,7 @@ describe('scouts and finds', () => {
   });
   it('leaves the land as it was in a match without them', () => {
     let a = 1, b = 1;
-    const plain = generateMap('two-rivers', 2, 5, () => a++), rich = generateMap('two-rivers', 2, 5, () => b++, true);
+    const plain = generateMap('two-rivers', 2, 5, () => a++), rich = generateMap('two-rivers', 2, 5, () => b++, { finds: true });
     expect(plain.finds).toBeUndefined();
     expect(rich.height).toEqual(plain.height); expect(rich.ground).toEqual(plain.ground); expect(rich.deposits).toEqual(plain.deposits);
     expect(new Bench(7).world.companies).toHaveLength(0);
