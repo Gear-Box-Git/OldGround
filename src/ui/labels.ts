@@ -38,7 +38,7 @@ export class LabelPanel implements Panel {
 
   frame(game: Game): void {
     const { world, me, renderer } = game, used = new Set<string>(), ally = (owner: number): boolean => allied(world, owner, me), calm = (owner: number): boolean => atPeace(world, owner, me);
-    const pin = (key: string, text: string, x: number, y: number, z: number, cls = ''): void => { pinTo(this.root, this.tags, used, game, key, text, x, y, z, cls); };
+    const pin = (key: string, text: string, x: number, y: number, z: number, cls = ''): HTMLElement | null => pinTo(this.root, this.tags, used, game, key, text, x, y, z, cls);
     if (game.cutTown !== null) {
       const t = findTown(world, game.cutTown);
       if (t && cutReached(t)) t.layers.slice(0, layersSeen(world.map, t)).forEach((l, i) => l.buried.forEach((_, s) => { const p = roomPosition(t, i, s), tag = roomTag(game, t, i, s); if (tag) pin(`room${i}.${s}`, tag.text, p.x, p.y + roomHeight(t, i) + 0.35, p.z, `room ${tag.cls}`); }));

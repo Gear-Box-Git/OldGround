@@ -12,6 +12,7 @@ import { act, arrange, isWork, myCapital, picked, prospect, shownTown, stopTurni
 import { boxOpen, el } from '../ui/dom.ts';
 import { stops } from '../ui/orders.ts';
 import { pickGroup } from '../ui/groups.ts';
+import { press } from '../ui/press.ts';
 import { actionFor, type Action } from '../ui/keys.ts';
 import type { Game, Spot } from '../ui/panel.ts';
 import { scale } from '../ui/scale.ts';
@@ -260,7 +261,7 @@ export class Input {
       case 'alarm': if (game.burying) stopTurning(game); if (!this.options.goToAlarm()) game.tell('No alarms so far'); break;
       case 'faster': this.options.faster(1); break;
       case 'slower': this.options.faster(-1); break;
-      default: act(game, action, later);
+      default: if (!press(game, action, later)) act(game, action, later);
     }
   }
 

@@ -9,6 +9,7 @@ import { checkCommand, hashWorld, type Command, type CommandBody, type MatchConf
 import { TICKS_PER_SECOND } from '../sim/geometry.ts';
 import { DockPanel } from '../ui/dock.ts';
 import { button, el } from '../ui/dom.ts';
+import { FollowPanel } from '../ui/follow.ts';
 import { GroupPanel } from '../ui/groups.ts';
 import { GuidePanel, STEPS } from '../ui/guide.ts';
 import { actionFor, loadKeys, readLayout } from '../ui/keys.ts';
@@ -108,7 +109,7 @@ class Session implements Game {
       for (const [digit, ids] of screen?.groups ?? []) this.groups.set(digit, ids);
       const pace = { speed: () => this.speed, next: () => this.setSpeed(SPEEDS[(SPEEDS.indexOf(this.speed as 1) + 1) % SPEEDS.length]), stopped: () => match.turns.waiting?.() ?? null };
       if (guided || screen?.guide) this.guide = new GuidePanel(() => { settings.taught = true; writeSettings(settings); }, screen?.guide, at => this.news.ring(at));
-      this.panels = [new LabelPanel(), new LandPanel(), new TurningPanel(this), new TunnelPanel(this), new TopPanel(this, pace), new PlanPanel(), new MinimapPanel(this, this.news), new DockPanel(), new GroupPanel(), this.news, new RivalsPanel(), ...(this.guide ? [this.guide] : []), new TipPanel()];
+      this.panels = [new LabelPanel(), new LandPanel(), new TurningPanel(this), new TunnelPanel(this), new TopPanel(this, pace), new PlanPanel(), new MinimapPanel(this, this.news), new DockPanel(), new GroupPanel(), this.news, new RivalsPanel(), ...(this.guide ? [this.guide] : []), new FollowPanel(), new TipPanel()];
       for (const p of this.panels) ui.append(p.root);
       this.input = new Input(this, this.canvas, ui, { edge: () => settings.edge, goToAlarm: () => goBelow(this) || this.news.goToLast(this), faster: by => this.setSpeed(SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, SPEEDS.indexOf(this.speed as 1) + by))]) });
     }
@@ -314,7 +315,7 @@ async function openSavesBox(): Promise<void> {
 }
 const openSettings = (): void => { if (!document.querySelector('.how')) ui.append(settingsBox(settings, () => { setTextSize(settings.text); fitUi(ui); session?.renderer.setQuality(settings.quality); })); };
 const openSound = (): void => { const card = soundCard(() => card.remove()); ui.append(card); };
-const openSetup = (): void => ui.append(setupBox(settings.choice, play));
+const openSetup = (): void => ui.append(setupBox(settings.choice, (c, seed) => play(c, seed)));
 
 function title(): void {
   const config = quickMatch(7);

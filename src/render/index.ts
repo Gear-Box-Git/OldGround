@@ -73,6 +73,8 @@ export class Renderer {
   jump(x: number, z: number): void { this.look(x, z); this.focus.x = this.aim.x; this.focus.z = this.aim.z; }
   look(x: number, z: number): void { const w = mapWidth(this.world.map); this.aim.x = Math.min(w, Math.max(0, x)); this.aim.z = Math.min(w, Math.max(0, z)); }
   /** Moves by screen directions, in metres. */
+  /** Where the view is or is on its way to. */
+  going(): { x: number; z: number } { return { x: this.aim.x, z: this.aim.z }; }
   pan(right: number, up: number): void { const s = Math.sin(this.spin), c = Math.cos(this.spin); this.look(this.aim.x + right * c - up * s, this.aim.z - up * c - right * s); }
   zoomBy(factor: number): void { this.aim.zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, this.aim.zoom * factor)); }
   zoomTo(zoom: number): void { this.aim.zoom = Math.max(this.aim.zoom, zoom); }
