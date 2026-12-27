@@ -51,11 +51,13 @@ Units are metres, seconds and people. +x is east, +z is south, and models face +
 ## How stage 2 plugs in
 
 - **Changing a number for a nation.** Peoples, ideas, landmarks and rare goods list `effects`: a stat and what it is multiplied by. The system that owns the number asks `boost(world, player, stat)`, or `boosts(world, stat)` once per tick inside a loop over companies. Nobody writes `if (people === 'keth')` in a system. `tests/foundations.test.ts` fails when a stat is promised and nobody reads it. Stats that still wait for their area are on its `WAITING` list: take yours off when you read it.
+- **When a people is itself.** Only in matches with `MatchConfig.peoples`. Without it all four play alike, so the first match, the lessons and the tests stay as they are. `boost` knows about it. A rule that follows from `Town.folk` has to ask.
 - **What a company is.** `kind` is its trade for the whole match and `gear` is the age of its weapons. Ask `unitOf(company)` for its numbers and `unitAt(kind, age)` for what a town would call up. `UNITS[kind]` is only the first form.
 - **What does not work yet.** Units and buildings with `soon: true` are left out of the interface and refused by the rules. A command without a handler answers `NOT_YET`, and the interface hides its button. Finish the rules, take the flag away, and it appears.
 - **How a town stands.** `folk` is the people who built it and never changes. Ask `stepsOf(town)` how high it stands, not `layers.length`: a town on wagons has layers and no height. Ask `plotPosition` where a plot is, because rafts lie on the water.
 - **How goods travel.** A `Road` has a `way`: road, sea or rail. Its load, speed and gaps are in `data/ways.ts`, and `cartLoad`, `roadCapacity` and `laneCost` in `roads.ts` answer for all three.
 - **Victory countdowns.** Each way to win has one function in `victory.ts` that says which teams are close to it now. Starting, stopping, telling everyone and winning are the same for all.
+- **Friend, stranger or enemy.** Any pact is peace, but only an alliance shares gates, land and bread. Ask `atPeace` before anything that does harm: orders to attack, tunnels, fires, bombs. Ask `allied` before anything that friends share.
 - **Ages in a match.** `MatchConfig.maxAge` is 2 in the matches we ship and 6 in the whole game. `npm run match -- 1 60 6` and `npm run balance -- --ages 6` play all seven.
 
 ## Adding things

@@ -1,6 +1,6 @@
 /** Shape of the land and of a town. The simulation and the renderer share it, so they always agree. */
 import { clamp, dcos, dsin, dist, smoothstep, TAU } from './core/dmath.ts';
-import { Ground, type MapState, type Town, type World } from './types.ts';
+import { Ground, type MapState, type Pact, type Town, type World } from './types.ts';
 
 export const TICKS_PER_SECOND = 10;
 export const seconds = (s: number): number => Math.round(s * TICKS_PER_SECOND);
@@ -91,8 +91,14 @@ export const findRoad = (w: World, id: number) => byId(w.roads, id);
 export const findCompany = (w: World, id: number) => byId(w.companies, id);
 export const findCart = (w: World, id: number) => byId(w.carts, id);
 export const capitalOf = (w: World, player: number): Town | undefined => w.towns.find(t => t.owner === player && t.capital);
+/** The pact in force between two players. */
+export const pactOf = (w: World, a: number, b: number): Pact | undefined => w.pacts.find(p => p.brokenBy === null && ((p.a === a && p.b === b) || (p.a === b && p.b === a)));
+/** On one side, for the match or by a pact: they share land, bread, gates and sight. */
 export const allied = (w: World, a: number, b: number): boolean =>
   a === b || w.players[a].team === w.players[b].team || w.pacts.some(p => p.kind === 'ally' && p.brokenBy === null && ((p.a === a && p.b === b) || (p.a === b && p.b === a)));
+
+/** Neither may harm the other. Ask this before anything that hurts, and `allied` before anything that friends share. */
+export const atPeace = (w: World, a: number, b: number): boolean => allied(w, a, b) || pactOf(w, a, b) !== undefined;
 
 /** Whether `b` sees what `a` sees. */
 export const sharesSight = (w: World, a: number, b: number): boolean =>

@@ -33,7 +33,7 @@ export interface Game {
   /** Town being cut open, or null. */
   cutTown: number | null;
   /** The list open above the selected town's buttons. */
-  menu: 'none' | 'build' | 'muster' | 'clear';
+  menu: 'none' | 'build' | 'muster' | 'clear' | 'landmark';
   /** Set while the next click on the land places something. */
   placing: 'town' | Placement | { build: BuildingKind; townId: number } | null;
   /** The Turning being prepared: which town, and the plots chosen for burial so far. */

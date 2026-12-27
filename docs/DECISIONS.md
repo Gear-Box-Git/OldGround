@@ -171,3 +171,7 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **V2. Walls get lower from the Flight Age.** The pictures of the last two ages show none, but the rules keep walls to the end. They are drawn as a low bulwark, then as a barrier with a fence, so that breaches can still be read and the city shows over them.
 - **V3. Halls are drawn far taller than they count,** up to 48 metres for the Broadcast Tower. What a town sees still comes from the rules. The name of a town hangs higher to keep the hall in view.
 - **V4. Rows of windows and floors of glass are drawn by the shader or as single sheets,** so a city of towers costs no more triangles than a Road Age town.
+## Below ground
+
+- **T1. What a town on wagons carries cannot be dug for.** A Tamsi town has no mound, so miners find nothing under it and guns have nothing to crack. Its gifts are lost or taken on the road instead. This goes by the town and not by its owner: a mounded town the Tamsi capture can be dug under, and so can anything else that stands on its layers, the steps of the Keth included. Tamsi miners dig under other towns like anyone's.
+- **T2. A broken room does the same harm whoever breaks it.** Miners and heavy guns both call `breakGift`: the gift is lost, scholars reading there come up, and the two buildings above it crack. A cracked building stands empty until it has put itself up again, more than half from the start. That is felt at once, heals by itself and needs no button.
