@@ -9,6 +9,7 @@ import { boost } from '../effects.ts';
 import { cellOf, findTown, inside, moundFoot, seconds, shapeMound, stepsOf, TICKS_PER_SECOND, TOWN_SPACING } from '../geometry.ts';
 import { findPath } from '../path.ts';
 import { addRoad, addTown, fullWalls } from '../spawn.ts';
+import { dockProblem } from '../water.ts';
 import { byLandmark, countBuildings, giftLevel, homesIn, peopleOf } from '../town.ts';
 import { GIFT_KINDS, Ground, type Age, type BuildingKind, type GiftKind, type Goods, type Rare, type Town, type World } from '../types.ts';
 import { landmarkGap } from './landmarks.ts';
@@ -74,6 +75,7 @@ export const towns: System = {
         if (b.soon) return NOT_YET;
         if (!Number.isInteger(c.plot) || c.plot < 0 || c.plot >= t.plots.length) return 'There is no such plot';
         if (t.plots[c.plot]) return 'That plot is taken';
+        if (c.kind === 'dock') { const dry = dockProblem(world.map, t); if (dry) return dry; }
         if (t.turning) return 'Wait for the Turning to end';
         if (t.age < b.age) return `Needs the ${AGES[b.age].name}`;
         return lacks(world.players[c.player].goods, buildCost(world, c.player, c.kind));

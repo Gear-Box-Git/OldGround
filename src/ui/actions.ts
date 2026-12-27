@@ -72,7 +72,7 @@ export function deed(game: Game, action: Action, later = false): Deed | null {
   const work = (label: string, about: string, body: Work): Deed => { const { never, wait } = prospect(game, body); return { label, about: wait ? `${about}. ${wait}. Click to plan it` : about, why: never, run: () => { arrange(game, body, later); } }; };
   const pickTown = (t: Town): void => { if (!game.selected.has(t.id)) game.select([t.id]); };
   switch (action) {
-    case 'build': return town && !town.turning ? { label: 'Build', about: `Raise a building. ${town.plots.filter(p => p === null).length} of 12 plots are free`, why: null, run() { const open = game.menu === 'build' && game.selected.has(town.id); pickTown(town); game.menu = open ? 'none' : 'build'; } } : null;
+    case 'build': return town && !town.turning ? { label: 'Build', about: `Raise a building. ${town.plots.filter(p => p === null).length} of ${town.plots.length} plots are free`, why: null, run() { const open = game.menu === 'build' && game.selected.has(town.id); pickTown(town); game.menu = open ? 'none' : 'build'; } } : null;
     case 'muster': return town && !town.turning ? { label: 'Call up', about: 'Take people from the fields and make them soldiers', why: null, run() { const open = game.menu === 'muster' && game.selected.has(town.id); pickTown(town); game.menu = open ? 'none' : 'muster'; } } : null;
     case 'turn': return town && !town.turning && town.age < world.config.maxAge ? { label: 'Turn', about: turningNeeds(world, town).reason ?? 'Choose three buildings to bury, and rise to the next age', why: null, run() { if (game.burying) stopTurning(game); else { pickTown(town); startTurning(game, town); } } } : null;
     case 'found': {
@@ -81,7 +81,7 @@ export function deed(game: Game, action: Action, later = false): Deed | null {
       return { label: 'Found a town', about: `Costs ${price(f)}, and ${BALANCE.town.settlers} people move there${short.length ? `. Needs ${price(Object.fromEntries(short.map(g => [g, f[g]])))}. You can plan it now` : home.people < many ? `. Needs ${many} people at home. You can plan it now` : ''}`, why: null, run() { game.menu = 'none'; if (game.burying) stopTurning(game); game.placing = 'town'; game.renderer.zoomTo(300); } };
     }
     case 'lane': {
-      const road = pickedRoad(game) ?? world.roads.find(r => r.a === town?.id && r.owner === me); if (!road) return null;
+      const road = pickedRoad(game) ?? world.roads.find(r => r.a === town?.id && r.owner === me && r.way !== 'sea'); if (!road || road.way === 'sea') return null;
       return work('Add a lane', `This road carries ${Math.round(roadCapacity(world, road))} goods a minute. For ${price(laneCost(world, road))}, another lane carries ${Math.round(roadCapacity(world, road) / road.lanes)} more`, { type: 'add-lane', roadId: road.id });
     }
     case 'charge': return companies.some(walks) ? order('Charge', 'Run at the enemy and hit hard. It tires them', { type: 'charge', companyIds }) : null;

@@ -6,16 +6,18 @@
  * the middle of the group. In a narrow place the lanes close up and the line
  * becomes a column; past it, the line forms again by the same rules.
  */
-import { clamp, len } from '../core/dmath.ts';
+import { clamp, dist, len } from '../core/dmath.ts';
 import { MARCH } from '../data/march.ts';
-import { flies, unitOf } from '../data/units.ts';
+import { SEA } from '../data/sea.ts';
+import { flies, unitOf, walks } from '../data/units.ts';
 import { boosts } from '../effects.ts';
-import { allied, atPeace, cellOf, findCompany, findTown, heightAt, inside, TICKS_PER_SECOND, TOWN_RADIUS, WALL_RADIUS } from '../geometry.ts';
-import { Finder, nearestStand, roomAt, type Grid } from '../path.ts';
+import { allied, atPeace, cellOf, findCompany, findTown, heightAt, inside, lineLength, TICKS_PER_SECOND, TOWN_RADIUS, WALL_RADIUS } from '../geometry.ts';
+import { canStand, Finder, findWater, nearestStand, roomAt, type Grid } from '../path.ts';
 import { nearestTown } from '../town.ts';
 import { canBreakGround, findTunnel } from '../tunnel.ts';
 import { Ground, type Company, type EntityId, type March, type Order, type Town, type World } from '../types.ts';
 import { outOfRange } from './air.ts';
+import { bodyAt, isFord, isShip, nearestWater, portFor, quaysOf, sails, watersOf } from '../water.ts';
 import { gunReach } from './siege.ts';
 import { isHungry } from './supply.ts';
 import { every, newId, type SimContext, type System } from './system.ts';
@@ -33,8 +35,17 @@ export function setOrder(c: Company, order: Order): void {
   c.order = order; c.path = []; c.queue = []; c.charging = false; c.stall = 0;
 }
 
-/** Where a company is trying to get to, or null when it stands. */
-function goal(world: World, c: Company): { x: number; z: number } | null {
+/** Where a company is trying to get to, or null when it stands. Boats go as near as the water lets them, and companies on foot stop at the shore. */
+function goal(world: World, ctx: SimContext, c: Company): { x: number; z: number } | null {
+  const to = isShip(c) && (c.state === 'broken' || c.order.type === 'home') ? portFor(world, c) : aim(world, c);
+  if (!to || c.order.type === 'move') return to;
+  if (!isShip(c)) return c.state !== 'broken' && c.order.type !== 'home' && !canStand(world, ctx, to.x, to.z) ? nearestStand(world, ctx, to.x, to.z) : to;
+  const body = bodyAt(world.map, c.x, c.z), town = world.towns.find(t => t === to), quay = town && quaysOf(world.map, town).find(q => q.body === body);
+  return quay ?? nearestWater(world.map, to.x, to.z, body);
+}
+/** The town that an order to dig is about. */
+const digsAt = (world: World, o: Extract<Order, { type: 'dig' | 'counter-dig' }>): Town | undefined => findTown(world, o.type === 'dig' ? o.townId : findTunnel(world, o.tunnelId)?.townId ?? -1);
+function aim(world: World, c: Company): { x: number; z: number } | null {
   const o = c.order;
   if (c.state === 'broken' || o.type === 'home') {
     const t = findTown(world, c.homeId);
@@ -44,8 +55,7 @@ function goal(world: World, c: Company): { x: number; z: number } | null {
   // A town that has come over to us since is no longer a target.
   if (o.type === 'attack') { const t = findCompany(world, o.targetId) ?? findTown(world, o.targetId); return t && !atPeace(world, t.owner, c.owner) ? t : null; }
   if (o.type === 'guard') return findCompany(world, o.targetId) ?? findTown(world, o.targetId) ?? world.carts.find(k => k.id === o.targetId) ?? null;
-  if (o.type === 'dig') return findTown(world, o.townId) ?? null;
-  if (o.type === 'counter-dig') return findTown(world, findTunnel(world, o.tunnelId)?.townId ?? -1) ?? null;
+  if (o.type === 'dig' || o.type === 'counter-dig') return digsAt(world, o) ?? null;
   return null;
 }
 
@@ -55,35 +65,38 @@ export const movement: System = {
     move: {
       check: (world, c) => some(world, c.companyIds, c.player) ?? (Number.isFinite(c.x + c.z + c.fx + c.fz) && inside(world.map, c.x, c.z) ? outOfRange(world, c.companyIds, c.player, c.x, c.z) ?? full(world, c) : 'That is off the map'),
       run(world, c, ctx) {
-        const all = mine(world, c.companyIds, c.player), group = all.filter(g => !flies(g));
+        const all = mine(world, c.companyIds, c.player);
         for (const g of all) if (flies(g)) give(world, g, { type: 'move', x: c.x, z: c.z, fx: g.fx, fz: g.fz }, c.queue);
-        if (!group.length) return;
-        const from = middle(group, c.queue);
-        const l = len(c.fx, c.fz), fx = l > 0 ? c.fx / l : group[0].fx, fz = l > 0 ? c.fz / l : group[0].fz;
-        const to = nearestStand(world, ctx, c.x, c.z), [rx, rz] = rightOf(to.x - from.x, to.z - from.z, fx, fz), id = group.length > 1 ? newId(world) : 0;
-        for (const p of lineUp(world, ctx, group, to.x, to.z, fx, fz)) {
-          const order: Order = { type: 'move', x: p.x, z: p.z, fx, fz };
-          if (id) order.march = { id, x: to.x, z: to.z, lane: (p.x - to.x) * rx + (p.z - to.z) * rz };
-          give(world, p.company, order, c.queue);
+        for (const group of parts(all)) {
+          const from = middle(group, c.queue), l = len(c.fx, c.fz), fx = l > 0 ? c.fx / l : group[0].fx, fz = l > 0 ? c.fz / l : group[0].fz;
+          const to = standFor(world, ctx, group[0], c.x, c.z), [rx, rz] = rightOf(to.x - from.x, to.z - from.z, fx, fz), id = group.length > 1 ? newId(world) : 0;
+          for (const p of lineUp(world, ctx, group, to.x, to.z, fx, fz)) {
+            const order: Order = { type: 'move', x: p.x, z: p.z, fx, fz };
+            if (id) order.march = { id, x: to.x, z: to.z, lane: (p.x - to.x) * rx + (p.z - to.z) * rz };
+            give(world, p.company, order, c.queue);
+          }
         }
       },
     },
     attack: {
       check(world, c) {
         const t = findCompany(world, c.targetId) ?? findTown(world, c.targetId);
-        return some(world, c.companyIds, c.player) ?? (!t ? 'The target is gone' : allied(world, t.owner, c.player) ? 'That is a friend' : atPeace(world, t.owner, c.player) ? 'You have a pact with them. End it first' : outOfRange(world, c.companyIds, c.player, t.x, t.z) ?? full(world, c));
+        const bad = some(world, c.companyIds, c.player) ?? (!t ? 'The target is gone' : allied(world, t.owner, c.player) ? 'That is a friend' : atPeace(world, t.owner, c.player) ? 'You have a pact with them. End it first' : outOfRange(world, c.companyIds, c.player, t.x, t.z) ?? full(world, c));
+        return bad ?? ('kind' in t! && !mine(world, c.companyIds, c.player).some(g => reaches(world, g, t)) ? 'Only bows and boats can reach a boat' : null);
       },
       run(world, c, ctx) {
-        const all = mine(world, c.companyIds, c.player), group = all.filter(g => !flies(g));
+        const t = (findCompany(world, c.targetId) ?? findTown(world, c.targetId))!;
+        const all = mine(world, c.companyIds, c.player);
         for (const g of all) if (flies(g)) give(world, g, { type: 'attack', targetId: c.targetId }, c.queue);
-        if (!group.length) return;
-        const from = middle(group, c.queue), t = (findCompany(world, c.targetId) ?? findTown(world, c.targetId))!;
-        if (group.length === 1) { give(world, group[0], { type: 'attack', targetId: c.targetId }, c.queue); return; }
-        // They come on in line, facing the target, and close in from there.
-        const [rx, rz] = rightOf(t.x - from.x, t.z - from.z, group[0].fx, group[0].fz), id = newId(world), at = nearestStand(world, ctx, from.x, from.z);
-        for (const p of lineUp(world, ctx, group, at.x, at.z, rz, -rx)) {
-          const march: March = { id, x: t.x, z: t.z, lane: (p.x - at.x) * rx + (p.z - at.z) * rz };
-          give(world, p.company, { type: 'attack', targetId: c.targetId, march }, c.queue);
+        for (const group of parts(all)) {
+          const from = middle(group, c.queue);
+          if (group.length === 1) { give(world, group[0], { type: 'attack', targetId: c.targetId }, c.queue); continue; }
+          // They come on in line, facing the target, and close in from there.
+          const [rx, rz] = rightOf(t.x - from.x, t.z - from.z, group[0].fx, group[0].fz), id = newId(world), at = standFor(world, ctx, group[0], from.x, from.z), to = isShip(group[0]) ? standFor(world, ctx, group[0], t.x, t.z) : t;
+          for (const p of lineUp(world, ctx, group, at.x, at.z, rz, -rx)) {
+            const march: March = { id, x: to.x, z: to.z, lane: (p.x - at.x) * rx + (p.z - at.z) * rz };
+            give(world, p.company, { type: 'attack', targetId: c.targetId, march }, c.queue);
+          }
         }
       },
     },
@@ -109,11 +122,27 @@ export const movement: System = {
 
   run(world, ctx) {
     const finder = new Finder(world, ctx), waiting = new Set(world.pathQueue);
-    for (const c of world.companies) if (free(c)) plan(world, finder, c, waiting);
+    for (const c of world.companies) if (free(c)) plan(world, ctx, finder, c, waiting);
     search(world, ctx, finder);
     advance(world, ctx, finder);
   },
 };
+
+/** Boats and those on foot each go their own way, whoever they were ordered with. Aircraft need no line at all. */
+const parts = (group: Company[]): Company[][] => [group.filter(walks), group.filter(isShip)].filter(p => p.length);
+function standFor(world: World, ctx: SimContext, c: Company, x: number, z: number): { x: number; z: number } {
+  if (!isShip(c)) return nearestStand(world, ctx, x, z);
+  const { map } = world, at = nearestWater(map, x, z, bodyAt(map, c.x, c.z)) ?? { x: c.x, z: c.z }, straight = dist(c.x, c.z, x, z);
+  if (sails(map, x, z)) return at;
+  // Sent onto land, boats keep to their own shore. The nearest water may be another river, a long way round.
+  const way = findWater(world, ctx, c.x, c.z, at.x, at.z);
+  if (way && lineLength([c.x, c.z, ...way]) < straight * 2 + 60) return at;
+  let far = 0;
+  while (far + 2 < straight && sails(map, c.x + ((x - c.x) * (far + 2)) / straight, c.z + ((z - c.z) * (far + 2)) / straight)) far += 2;
+  return { x: c.x + ((x - c.x) * far) / (straight || 1), z: c.z + ((z - c.z) * far) / (straight || 1) };
+}
+/** Whether a company can harm another at all: the water keeps blades apart, except at a ford. */
+export const reaches = (world: World, c: Company, e: Company): boolean => unitOf(c).ranged > 0 || isShip(c) === isShip(e) || isFord(world.map, e.x, e.z) || isFord(world.map, c.x, c.z);
 
 /** Combat holds a fighting company in place. Only the broken leave a fight. Aircraft go their own way (air.ts). */
 const free = (c: Company): boolean => !flies(c) && c.state !== 'mustering' && c.state !== 'digging' && c.state !== 'fighting';
@@ -153,7 +182,7 @@ const RANK = { spears: 0, archers: 1, miners: 2, siege: 2, riders: 0, ships: 0, 
  * wings. Each takes the place nearest to where it is now, so their ways do not cross.
  */
 export function lineUp(world: World, ctx: SimContext, group: Company[], x: number, z: number, fx: number, fz: number): { company: Company; x: number; z: number }[] {
-  const finder = new Finder(world, ctx), grid = finder.grid(group[0].owner, 'spears', x, z), taken: number[] = [], out: { company: Company; x: number; z: number }[] = [];
+  const finder = new Finder(world, ctx), grid = finder.grid(group[0].owner, isShip(group[0]) ? 'ships' : 'spears', x, z), taken: number[] = [], out: { company: Company; x: number; z: number }[] = [];
   const spot = (side: number, back: number): [number, number] => [x - fz * side - fx * back, z + fx * side - fz * back];
   const fits = ([px, pz]: [number, number]): boolean => {
     if (!inside(world.map, px, pz, 6) || finder.line(grid, x, z, px, pz) === Infinity) return false;
@@ -203,21 +232,25 @@ function nearEnough(world: World, finder: Finder, c: Company): number {
     const n = world.companies.filter(g => g.owner === c.owner && g.order.type === 'guard' && g.order.targetId === o.targetId).length;
     return 14 + (n > 4 ? Math.sqrt(n) * 4.5 : 0);
   }
-  if (o.type === 'dig' || o.type === 'counter-dig') { const t = goal(world, c); return t && canBreakGround(world, c, t as Town) ? Infinity : 0; }
+  if (o.type === 'dig' || o.type === 'counter-dig') { const t = digsAt(world, o); return t && canBreakGround(world, c, t) ? Infinity : 0; }
   if (o.type !== 'attack') return 8;
   const town = findTown(world, o.targetId);
   // Archers wait for a wall to fall, out of reach of stones.
+  // Boats come right up to the pier, or they would not shut the port. Their guns reach the wall from there.
+  if (town && isShip(c)) return 10;
   // Guns stay as far off as they shoot, whether the wall still stands or not.
   if (town && gunReach(c) > 0) return gunReach(c) * 0.9;
   if (town) return unitOf(c).shy && finder.shutAt(c.owner, town.x, town.z) ? TOWN_RADIUS + 14 : 12;
   // Archers stop where they can shoot.
-  const u = unitOf(c);
+  const u = unitOf(c), foe = findCompany(world, o.targetId);
+  // Between land and water the shore may be as near as they get, but they need not go so far.
+  if (foe && isShip(foe) !== isShip(c)) return len(foe.x - c.x, foe.z - c.z) <= u.reach * 0.85 ? Infinity : 3;
   return u.ranged > 0 ? u.reach * 0.85 : 5;
 }
 
 /** Sees that a company has a way to where it is going, or stands in line for one. */
-function plan(world: World, finder: Finder, c: Company, waiting: Set<EntityId>): void {
-  const to = goal(world, c);
+function plan(world: World, ctx: SimContext, finder: Finder, c: Company, waiting: Set<EntityId>): void {
+  const to = goal(world, ctx, c);
   if (!to) { if (c.state === 'marching') c.state = 'ready'; next(c); return; }
   if (len(to.x - c.x, to.z - c.z) <= nearEnough(world, finder, c)) { arrive(c); return; }
   // Nobody marches through a shut gate. The foot of the wall is as near as they get.
@@ -258,7 +291,7 @@ function search(world: World, ctx: SimContext, finder: Finder): void {
   interface Want { c: Company; x: number; z: number; gx: number; gz: number; grid: Grid; cell: number }
   const wants: Want[] = [], said = new Set<number>(), byId = new Map(world.companies.map(c => [c.id, c]));
   for (const id of world.pathQueue) {
-    const c = byId.get(id), to = c && free(c) ? goal(world, c) : null;
+    const c = byId.get(id), to = c && free(c) ? goal(world, ctx, c) : null;
     if (!c || !to) continue;
     const o = c.order, m = o.type === 'move' ? o.march ?? to : to;
     wants.push({ c, x: to.x, z: to.z, gx: m.x, gz: m.z, grid: finder.grid(c.owner, c.kind, m.x, m.z), cell: cellOf(world.map, m.x, m.z) });
@@ -326,7 +359,7 @@ const wayLeft = (c: Company): number => {
 const marchOf = (c: Company): March | undefined => (c.state !== 'broken' && c.state !== 'fighting' && !c.charging && c.path.length && (c.stall ?? 0) < 20 && (c.order.type === 'move' || c.order.type === 'attack') ? c.order.march : undefined);
 
 /** Beside water or cliffs, or under a town's walls. */
-const narrow = (world: World, ctx: SimContext, c: Company): boolean => roomAt(world, ctx, c.x, c.z) < 20 || world.towns.some(t => t.walls.length > 0 && Math.abs(len(c.x - t.x, c.z - t.z) - WALL_RADIUS) < 12);
+const narrow = (world: World, ctx: SimContext, c: Company): boolean => isShip(c) ? watersOf(world.map).cost[cellOf(world.map, c.x, c.z)] > 1 : roomAt(world, ctx, c.x, c.z) < 20 || world.towns.some(t => t.walls.length > 0 && Math.abs(len(c.x - t.x, c.z - t.z) - WALL_RADIUS) < 12);
 
 /** Everyone who moves takes one step. All steps are worked out from where everyone stood before any of them. */
 function advance(world: World, ctx: SimContext, finder: Finder): void {
@@ -364,9 +397,9 @@ function advance(world: World, ctx: SimContext, finder: Finder): void {
       if (behind < 0 && (grid.road?.[cell] || narrow(world, ctx, c))) v = g.speed;
     }
     if (c.state === 'broken') v *= 1.25; else if (c.charging) v *= 1.4;
-    const climb = Math.max(0, heightAt(map, c.x + dirX[i] * 2, c.z + dirZ[i] * 2) - heightAt(map, c.x, c.z));
+    const climb = isShip(c) ? 0 : Math.max(0, heightAt(map, c.x + dirX[i] * 2, c.z + dirZ[i] * 2) - heightAt(map, c.x, c.z));
     v /= 1 + climb * MARCH.climb + (c.kind === 'riders' ? Math.max(0, climb - MARCH.steepFrom) * MARCH.steep : 0);
-    if (grid.road?.[cell]) v *= grid.road[cell] === 2 ? MARCH.railSpeed : MARCH.roadSpeed; else v /= MARCH.ground[map.ground[cell] as Ground] || 1;
+    if (isShip(c)) { if (isFord(map, c.x, c.z)) v /= SEA.ford; } else if (grid.road?.[cell]) v *= grid.road[cell] === 2 ? MARCH.railSpeed : MARCH.roadSpeed; else v /= MARCH.ground[map.ground[cell] as Ground] || 1;
     speed[i] = v / TICKS_PER_SECOND;
   });
 
@@ -387,7 +420,7 @@ function advance(world: World, ctx: SimContext, finder: Finder): void {
       if (d < 0.01) { rx = i < j ? 0.01 : -0.01; rz = 0; d = 0.01; }
       if (o.owner !== c.owner && !atPeace(world, c.owner, o.owner)) {
         // An enemy in good order bars the way. The broken slip past.
-        if (moving && !broken && o.state !== 'broken' && o.state !== 'mustering' && d < MARCH.block && rx * dx + rz * dz > 0) blocked = true;
+        if (moving && !broken && isShip(o) === isShip(c) && o.state !== 'broken' && o.state !== 'mustering' && d < MARCH.block && rx * dx + rz * dz > 0) blocked = true;
         continue;
       }
       // The broken push through, and so does whoever has been stuck for long.

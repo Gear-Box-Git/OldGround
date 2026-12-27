@@ -1,17 +1,20 @@
 /** Choosing the next match. */
 import { MAPS } from '../sim/mapgen/index.ts';
-import type { MapKind, MatchConfig } from '../sim/types.ts';
+import type { MapKind, MatchConfig, PeopleKind } from '../sim/types.ts';
+import { PEOPLES } from '../sim/data/peoples.ts';
 import { button, el, setClass } from './dom.ts';
 
-export interface Choice { map: MapKind; difficulty: MatchConfig['players'][number]['difficulty']; rivals: number }
+export interface Choice { map: MapKind; difficulty: MatchConfig['players'][number]['difficulty']; rivals: number; /** Who you are. 'alike': all four peoples play by the same rules. */ people: PeopleKind | 'alike' }
 export const OPEN_MAPS: readonly MapKind[] = ['two-rivers', 'broken-ridge', 'seven-ruins'];
-export const FIRST_CHOICE: Choice = { map: 'two-rivers', difficulty: 'easy', rivals: 1 };
+/** Peoples with a way of their own that a player can choose. */
+export const OPEN_PEOPLES: readonly PeopleKind[] = ['oru', 'veyle'];
+export const FIRST_CHOICE: Choice = { map: 'two-rivers', difficulty: 'easy', rivals: 1, people: 'alike' };
 
-const NAMES = [['Vess', 'veyle'], ['Kethra', 'keth'], ['Tamsin', 'tamsi']] as const;
+const NAMES = [['Orlan', 'oru'], ['Vess', 'veyle'], ['Kethra', 'keth'], ['Tamsin', 'tamsi']] as const;
 export const configFor = (c: Choice, seed: number): MatchConfig => ({
-  seed, map: c.map, maxAge: 2, scouts: true,
-  players: [{ name: 'You', people: 'oru', team: 0, controller: 'human', difficulty: 'fair' },
-    ...NAMES.slice(0, c.rivals).map(([name, people], i) => ({ name, people, team: i + 1, controller: 'computer' as const, difficulty: c.difficulty }))],
+  seed, map: c.map, maxAge: 2, scouts: true, ...(c.people === 'alike' ? {} : { peoples: true }),
+  players: [{ name: 'You', people: c.people === 'alike' ? 'oru' : c.people, team: 0, controller: 'human', difficulty: 'fair' },
+    ...NAMES.filter(([, people]) => people !== (c.people === 'alike' ? 'oru' : c.people)).slice(0, c.rivals).map(([name, people], i) => ({ name, people, team: i + 1, controller: 'computer' as const, difficulty: c.difficulty }))],
 });
 
 /** The first match: a store that skips the slowest minutes, so that there is always something to do next. */
@@ -28,6 +31,7 @@ export function readChoice(raw: unknown): Choice {
     map: OPEN_MAPS.includes(c.map as MapKind) ? c.map! : FIRST_CHOICE.map,
     difficulty: (['easy', 'fair', 'hard'] as const).find(d => d === c.difficulty) ?? FIRST_CHOICE.difficulty,
     rivals: [1, 2, 3].find(n => n === c.rivals) ?? FIRST_CHOICE.rivals,
+    people: OPEN_PEOPLES.find(p => p === c.people) ?? 'alike',
   };
 }
 
@@ -44,6 +48,7 @@ export function setupBox(last: Choice, play: (c: Choice) => void): HTMLElement {
   };
   const box = el('div', 'full how setup', el('div', 'card', el('h2', '', 'A new match'),
     pick('map', 'The land', OPEN_MAPS.map(m => [m, MAPS[m].name, MAPS[m].about] as [MapKind, string, string])),
+    pick('people', 'Your people', [['alike', 'All alike', 'Every nation plays by the same rules. Good for learning'], ...OPEN_PEOPLES.map(p => [p, `${PEOPLES[p].name}, of ${PEOPLES[p].of}`, PEOPLES[p].way] as [PeopleKind, string, string])]),
     pick('difficulty', 'Your rivals are', [['easy', 'Easy', 'Stays small and is in no hurry to attack'], ['fair', 'Fair', 'A steady rival that raids your roads'], ['hard', 'Hard', 'Quick, and waits for your Turnings']]),
     pick('rivals', 'How many', [[1, 'One rival', 'About 20 minutes'], [2, 'Two rivals', 'Everyone against everyone'], [3, 'Three rivals', 'A bigger land, and a longer match']]),
     el('div', 'row', button('Start', () => { box.remove(); play(choice); }), button('Back', () => box.remove(), 'quiet'))));

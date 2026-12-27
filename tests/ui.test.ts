@@ -42,8 +42,8 @@ describe('choosing what to bury', () => {
 describe('match setup', () => {
   it('mends a saved choice', () => { expect(readChoice({ map: 'moon', rivals: 9, difficulty: 'hard' })).toEqual({ ...FIRST_CHOICE, difficulty: 'hard' }); expect(readChoice(null)).toEqual(FIRST_CHOICE); });
   it('makes a match that runs on every map with every number of rivals', () => {
-    for (const map of ['two-rivers', 'broken-ridge'] as const) for (const rivals of [1, 2, 3]) {
-      const m = new Match(configFor({ map, rivals, difficulty: 'fair' }, 5));
+    for (const map of ['two-rivers', 'broken-ridge'] as const) for (const rivals of [1, 2, 3]) for (const people of ['alike', 'oru', 'veyle'] as const) {
+      const m = new Match(configFor({ map, rivals, difficulty: 'fair', people }, 5));
       for (let i = 0; i < 60; i++) m.tick();
       expect(m.world.towns.length).toBe(rivals + 1);
     }

@@ -18,7 +18,9 @@ import { engine } from './ages/engine.ts';
 import { flight } from './ages/flight.ts';
 import { reed } from './ages/reed.ts';
 import { road } from './ages/road.ts';
+import { ORU, oruLater, VEYLE } from './ages/shores.ts';
 import { signal } from './ages/signal.ts';
+import { dome, raft } from './sea.ts';
 
 /** How one age builds. Everything stands on y = 0 and faces +z. */
 export interface AgeStyle {
@@ -45,7 +47,10 @@ export interface AgeStyle {
 
 export const STYLES: Record<Age, AgeStyle> = { 0: reed, 1: bronze, 2: road, 3: bell, 4: engine, 5: flight, 6: signal };
 /** Where a people builds in a way of its own. An age left out looks like everyone else's. */
-export const FOLK_STYLES: Partial<Record<PeopleKind, Partial<Record<Age, AgeStyle>>>> = {};
+export const FOLK_STYLES: Partial<Record<PeopleKind, Partial<Record<Age, AgeStyle>>>> = {
+  oru: { ...ORU, 3: oruLater(bell), 4: oruLater(engine) },
+  veyle: VEYLE,
+};
 /** Towns look like the people who live in them, whoever rules them now. */
 export const styleOf = (folk: PeopleKind, age: Age): AgeStyle => FOLK_STYLES[folk]?.[age] ?? STYLES[age];
 
@@ -79,7 +84,7 @@ interface Site { x: number; z: number; ry: number; v: number; scale: number; ord
 /** Where homes stand, the first to be built first. It depends on the land and the roads, never on how many people there are, so homes stay put. */
 function sites(world: World, t: Town, ways: number[]): Site[] {
   const out: Site[] = [], map = world.map, random = mulberry(t.id * 7919 + 13), reedy = t.age === 0, late = t.age > 3, foot = moundFoot(stepsOf(t));
-  const lines = world.roads.filter(r => r.a === t.id || r.b === t.id).map(r => r.line);
+  const lines = world.roads.filter(r => r.way !== 'sea' && (r.a === t.id || r.b === t.id)).map(r => r.line);
   const ring = (r: number, gap: number, chance: number, scale: number, first: number, inward: boolean): void => {
     const n = Math.floor((r * Math.PI * 2) / gap), start = random();
     for (let i = 0; i < n; i++) {
@@ -130,10 +135,12 @@ export function townModel(world: World, t: Town, fine = true, people = t.people)
   } else part(k, t, 'hall', (k, s) => s.hall(k));
 
   for (let i = 0; i < t.plots.length; i++) {
-    const p = plotPosition(t, i), b = t.plots[i], x = p.x - t.x, z = p.z - t.z, ry = Math.atan2(x, z) + Math.PI, ground = y(x, z);
+    const p = plotPosition(t, i), b = t.plots[i], x = p.x - t.x, z = p.z - t.z, ry = Math.atan2(x, z) + Math.PI, floats = i >= PLOTS, ground = floats ? map.waterLevel + 0.55 - top : y(x, z);
     // Doors face the square.
     k.group({ x, y: ground, z, ry }, () => {
-      if (!b) {
+      if (floats) part(k, t, 'raft', raft);
+      if (floats && (!b || (b.kind === 'house' && b.progress >= 1))) { if (b) part(k, t, `dome${i % 2}`, k => dome(k, i % 2)); else k.group({ x: 2.4, z: 2 }, () => clutter(k, t, i + t.id)); }
+      else if (!b) {
         // From the Bronze Age on, a free plot fills up with ordinary homes until something is built there.
         const homes = t.age > 0 ? Math.min(3 + (i % 2), Math.floor(people / 9)) : 0;
         for (let h = 0; h < homes; h++) { const v = i * 5 + h * 7 + t.id; one(() => k.group({ x: h % 2 ? 2.25 : -2.25, z: h < 2 ? 1.9 : -2.3, ry: ((v * 13) % 7 - 3) * 0.05 + (h < 2 ? 0 : Math.PI) }, () => home(k, t, v), 0.86)); }

@@ -17,6 +17,7 @@ import { middle } from './pins.ts';
 import { LandmarkNews } from './landmarks.ts';
 import type { Game, Panel, Spot, Tell } from './panel.ts';
 import { giftName } from './tunnels.ts';
+import { lostGoods, seaNews } from './sea.ts';
 import { StudyNews } from './study.ts';
 
 interface Item { text: string; key: string; count: number; until: number; card: HTMLElement; words: HTMLElement; more: Tell }
@@ -131,7 +132,7 @@ export class NewsPanel implements Panel {
       case 'depot-built': if (e.owner === me) { const d = world.depots.find(d => d.id === e.depotId); this.say(game, 'The camp is ready. Bread for the army waits there', { at: d && { x: d.x, z: d.z } }); } break;
       case 'depot-lost': if (e.owner === me) this.say(game, 'A bread camp was burned', { bad, at: { x: e.x, z: e.z } }); break;
       case 'mustered': { const c = world.companies.find(c => c.id === e.companyId); if (c?.owner === me) this.say(game, `${unitOf(c).name} are ready at ${name(c.homeId)}`, { at: { x: c.x, z: c.z }, then: () => game.select([e.companyId]) }); break; }
-      case 'cart-lost': if (e.owner === me) this.say(game, 'A cart was lost on the road', { bad, at: { x: e.x, z: e.z } }, n => `${n} carts were lost on the road`); break;
+      case 'cart-lost': if (e.owner === me) { const lost = lostGoods(e.ship === true); this.say(game, lost.one, { bad, at: { x: e.x, z: e.z } }, lost.many); } break;
       case 'hungry': if (e.owner === me) { const c = world.companies.find(c => c.id === e.companyId); this.say(game, 'A company is running out of bread', { bad, at: c && { x: c.x, z: c.z }, then: () => game.select([e.companyId]) }, n => `${n} companies are running out of bread`); } break;
       case 'broke': if (e.owner === me) this.say(game, 'One of your companies broke', { bad, at: { x: e.x, z: e.z } }, n => `${n} of your companies broke`); else if (world.players[me].sight[cellOf(world.map, e.x, e.z)] === 2) this.say(game, 'An enemy company broke', { at: { x: e.x, z: e.z } }, n => `${n} enemy companies broke`); break;
       case 'road-full': this.roadFull(game, e.roadId); break;
@@ -150,6 +151,7 @@ export class NewsPanel implements Panel {
         if (e.owner === me && e.by !== null) this.say(game, `Your tunnel under ${name(e.townId)} has fallen in`, { bad, at: at(e.townId) });
         else if (ours(e.townId) && e.spotted) this.say(game, e.by === null ? `The miners under ${name(e.townId)} are gone` : `The enemy tunnel under ${name(e.townId)} has fallen in`, { at: at(e.townId) });
         break;
+      default: seaNews(this, game, e);
     }
   }
 

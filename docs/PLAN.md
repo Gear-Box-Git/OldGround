@@ -41,11 +41,11 @@ Paths are under `src` unless they start with `tools`, `tests`, `electron` or `.g
 K, L and M of the first plan are now the ten areas below. The [foundations](ARCHITECTURE.md#how-stage-2-plugs-in) are on `main`: the types, commands, events and data that they share. What each still has to fill in:
 
 - **Below ground:** nobody can steal a gift. They can be read, and miners and heavy guns can break them.
-- **On the land:** amber is on the map, but there are no pacts to buy with it yet.
-- **Peoples:** four names with one way to play.
+- **On the land:** done. Ruins, lookouts and rare goods.
+- **Peoples:** the Oru and the Veyle have their own way to play, the Keth and the Tamsi not yet.
 - **Ages:** done. Four to seven have their own units, buildings, rules and looks.
-- **Water:** no docks, ships or sea roads.
-- **Rivals:** no pacts, and conquest is the only way to win.
+- **Water:** done. Docks, trade ships, war boats and blockades.
+- **Rivals:** done. Pacts and three ways to win.
 - **Setting up:** always three ages. People, ages and teams cannot be chosen.
 
 | # | Area | Owns | Starts | Issue |

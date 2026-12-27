@@ -75,7 +75,7 @@ export const supply: System = {
   run(world, ctx) {
     const carried = boosts(world, 'bread-carried').map(k => k * B.carried);
     for (const c of world.companies) {
-      if (c.state === 'mustering' || c.scouts || flies(c)) continue;
+      if (c.state === 'mustering' || c.scouts || !walks(c)) continue; // crews live off the water, and aircraft carry fuel
       const full = carried[c.owner];
       if (atHome(world, c)) { c.bread = Math.min(full, c.bread + B.refill / TICKS_PER_SECOND); continue; }
       const before = c.bread, camp = campFor(world, c, D.feeds, 1, true);

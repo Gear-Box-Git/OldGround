@@ -4,6 +4,7 @@ import { alongLine, lineLength } from '../../sim/geometry.ts';
 import type { Cart } from '../../sim/index.ts';
 import { roadLoad } from '../../sim/systems/roads.ts';
 import { canSee, sightAt } from '../../sim/view.ts';
+import { afloat } from '../../sim/water.ts';
 import { drawnVersion, groundAt, rising } from '../ground.ts';
 import { landMaterial } from '../materials.ts';
 import { cart } from '../models/figures.ts';
@@ -42,7 +43,7 @@ export class RoadLayer implements Layer {
 
   update(view: View): void {
     const { world, me } = view;
-    const roads = world.roads.filter(r => world.players[r.owner].team === world.players[me].team || sightAt(world, me, r.line[0], r.line[1]) > 0);
+    const roads = world.roads.filter(r => r.way !== 'sea' && (world.players[r.owner].team === world.players[me].team || sightAt(world, me, r.line[0], r.line[1]) > 0));
     // A rival's road stays as we last saw it: asphalt or new rails would tell how far they have come.
     const looks = roads.map(r => {
       const mid = Math.floor(r.line.length / 4) * 2, had = this.seen.get(r.id), ends = [r.a, r.b].map(id => world.towns.find(t => t.id === id));
@@ -78,7 +79,7 @@ export class RoadLayer implements Layer {
     for (const p of Object.values(this.pools)) { p.begin(); p.lod(view.zoom > 260); }
     for (const id of this.rolls.keys()) if (!world.carts.some(c => c.id === id)) this.rolls.delete(id);
     for (const c of world.carts) {
-      if (!canSee(world, me, c)) { this.rolls.delete(c.id); continue; }
+      if (!canSee(world, me, c) || afloat(world, c)) { this.rolls.delete(c.id); continue; }
       let roll = this.rolls.get(c.id);
       if (!roll) this.rolls.set(c.id, roll = { tick: world.tick, from: c.at, at: c.at });
       if (roll.tick !== world.tick) { roll.from = Math.abs(c.at - roll.at) < 6 ? roll.at : c.at; roll.at = c.at; roll.tick = world.tick; }

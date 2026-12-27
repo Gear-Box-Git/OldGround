@@ -16,6 +16,7 @@ import { MarkLayer } from './layers/marks.ts';
 import { NatureLayer } from './layers/nature.ts';
 import { RareLayer } from './layers/rares.ts';
 import { RoadLayer } from './layers/roads.ts';
+import { SeaLayer } from './layers/sea.ts';
 import { RuinLayer } from './layers/ruins.ts';
 import { ScholarLayer } from './layers/scholars.ts';
 import { TerrainLayer } from './layers/terrain.ts';
@@ -63,7 +64,7 @@ export class Renderer {
     const nature = new NatureLayer(world);
     this.still = new StillCuller(nature.root);
     const armies = new ArmyLayer();
-    this.layers = [new TerrainLayer(world), nature, new RoadLayer(), new WorkLayer(), new RuinLayer(), new LookoutLayer(), new RareLayer(), new FindLayer(), new TownLayer(), new LandmarkLayer(), armies, new BorderLayer(), new MarkLayer(), new EffectLayer(armies), new CutawayLayer(), new ScholarLayer(), new TunnelLayer()];
+    this.layers = [new TerrainLayer(world), nature, new RoadLayer(), new SeaLayer(), new WorkLayer(), new RuinLayer(), new LookoutLayer(), new RareLayer(), new FindLayer(), new TownLayer(), new LandmarkLayer(), armies, new BorderLayer(), new MarkLayer(), new EffectLayer(armies), new CutawayLayer(), new ScholarLayer(), new TunnelLayer()];
     for (const l of this.layers) this.scene.add(l.root);
     const home = world.towns.find(t => t.owner === me && t.capital) ?? world.towns[0];
     this.jump(home.x, home.z);
@@ -152,7 +153,7 @@ export class Renderer {
       const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
       if (x >= 0 && z >= 0 && x <= w && z <= w && y <= Math.max(this.world.map.waterLevel, groundAt(this.world.map, x, z))) {
         let a = last, b = t;
-        for (let i = 0; i < 8; i++) { const m = (a + b) / 2; if (o.y + d.y * m <= groundAt(this.world.map, o.x + d.x * m, o.z + d.z * m)) b = m; else a = m; }
+        for (let i = 0; i < 8; i++) { const m = (a + b) / 2; if (o.y + d.y * m <= Math.max(this.world.map.waterLevel, groundAt(this.world.map, o.x + d.x * m, o.z + d.z * m))) b = m; else a = m; }
         return { x: o.x + d.x * b, z: o.z + d.z * b };
       }
       last = t;

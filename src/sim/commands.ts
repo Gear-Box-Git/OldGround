@@ -88,7 +88,7 @@ export type SimEvent =
   | { type: 'goods-arrived'; townId: EntityId; amount: number }
   | { type: 'road-full'; roadId: EntityId }
   | { type: 'lane-finished'; roadId: EntityId }
-  | { type: 'cart-lost'; cartId: EntityId; owner: PlayerId; by: PlayerId; x: number; z: number }
+  | { type: 'cart-lost'; cartId: EntityId; owner: PlayerId; by: PlayerId; x: number; z: number; /** It was a trade ship. */ ship?: boolean }
   | { type: 'depot-built'; depotId: EntityId; owner: PlayerId }
   | { type: 'depot-lost'; depotId: EntityId; owner: PlayerId; by: PlayerId; x: number; z: number }
   | { type: 'mustered'; companyId: EntityId }
