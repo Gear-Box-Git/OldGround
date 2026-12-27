@@ -54,7 +54,7 @@ jobs:
           $code = $LASTEXITCODE
           Get-Content Bo.txt, Cy.txt
           exit $code
-  # Two copies of the real game on Linux, on a screen that is not there, through the real screens. Then the same on Windows, where the land stays undrawn: without a graphics card two of them take minutes for one picture.
+  # Two copies of the real game through the real screens, on Linux and on Windows. The land stays undrawn: without a graphics card two of them take up to minutes for one picture.
   screens-linux:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -65,7 +65,7 @@ jobs:
       - run: npm ci
       - run: node node_modules/electron/install.js
       - run: npm run build
-      - run: xvfb-run -a npm run together -- --small
+      - run: xvfb-run -a npm run together -- --blind
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: together-pictures-linux, path: shots/, if-no-files-found: ignore }
