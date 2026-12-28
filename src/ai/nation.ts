@@ -15,9 +15,10 @@ import { buildCost, foundCost, turningNeeds } from '../sim/systems/towns.ts';
 import { countBuildings, gatesOpen, hasMounts, homesIn, peopleOf } from '../sim/town.ts';
 import { GIFT_KINDS, Ground, GOODS, type BuildingKind, type Company, type GiftKind, type Goods, type Town, type UnitKind } from '../sim/types.ts';
 import { sightAt } from '../sim/view.ts';
+import { canCrack } from '../sim/systems/siege.ts';
 import { ruinProblem, settleCost } from '../sim/systems/ruins.ts';
 import { seatOf } from '../sim/systems/victory.ts';
-import { isLong, severalLeft } from './rivals.ts';
+import { isLong, raceAgainst, severalLeft } from './rivals.ts';
 import { armyMix, burialPlan, type FieldKind } from './characters.ts';
 import { occupied, wantedRuin } from './land.ts';
 import { near, nearest, power, powerOf, type Mind, type Spot } from './mind.ts';
@@ -54,6 +55,11 @@ export function runNation(m: Mind): void {
     const danger = powerOf(near(m.foes, t, 110)), guard = powerOf(near(m.army, t, 110));
     // Soldiers now are worth more than anything later.
     if (danger > guard) buy(muster(m, t, true));
+  }
+  if (alarmed(m)) {
+    // What lies under a capital can be broken from outside, but only by heavy guns.
+    const roots = raceAgainst(m)!.clock.how === 'deep-roots' && m.army.filter(canCrack).length < 2;
+    for (const t of mine) if (!t.turning && t.captor === null) buy(roots && t.age >= 4 ? muster(m, t, true, ['siege']) ?? muster(m, t, true) : muster(m, t, true));
   }
   const active = mine.filter(t => !t.turning && t.captor === null && world.tick >= t.resistsUntil).sort((a, b) => Number(b.capital) - Number(a.capital) || b.people - a.people);
   for (const t of active) {
@@ -191,7 +197,9 @@ const armySize = (m: Mind): number => m.world.companies.filter(c => c.owner === 
 const atLast = (m: Mind): boolean => { const since = m.world.tick / 600 - m.level.warFrom; return m.level.warFrom > 0 && since > -2 && (m.world.config.maxAge <= 2 || since < 5); };
 /** What a level may keep beyond its limits because the match has gone on for so long. Two small nations that never grew would stand and look at each other for ever, with thousands in store. */
 const late = (m: Mind): number => (m.level.adds > 0 ? Math.max(0, Math.floor((m.world.tick / 600 - m.level.warFrom) / m.level.adds)) : 0);
-const mostCompanies = (m: Mind): number => m.level.companies + late(m);
+/** Somebody else is about to win a long match. Then nothing is saved for later, and everyone who can carry a spear is called. */
+const alarmed = (m: Mind): boolean => isLong(m) && raceAgainst(m) !== null;
+const mostCompanies = (m: Mind): number => (m.level.companies + late(m)) * (alarmed(m) ? 1.5 : 1);
 const housesIn = (m: Mind): number => m.level.houses + late(m);
 /** How many companies the nation can feed and still work its fields. */
 function wantedArmy(m: Mind): number {
@@ -228,9 +236,9 @@ function muster(m: Mind, t: Town, urgent: boolean, only?: UnitKind[]): Want | nu
   if (!only && !urgent && mine.length >= Math.min(3, mostCompanies(m) - 1) && count('siege') < rams) kinds.push('siege');
   if (!only) kinds.push(...(Object.keys(mix) as FieldKind[]).sort((a, b) => count(a) / mix[a] - count(b) / mix[b]));
   // Only an enemy in the streets comes before the next age. Help comes from the other towns.
-  const stay = urgent && gatesOpen(t) ? 0 : forTurning(m, t);
+  const stay = urgent && (gatesOpen(t) || alarmed(m)) ? 0 : forTurning(m, t);
   // Whoever is away still has a home here, so nobody new comes. Too many away, and the town would never have the people for its next Turning.
-  const spare = m.world.config.maxAge > 2 && !atLast(m) && t.capital && t.age > 0 && t.age < m.world.config.maxAge && !gatesOpen(t) ? homesIn(t) - AGES[t.age + 1].people - 4 : Infinity;
+  const spare = m.world.config.maxAge > 2 && !alarmed(m) && !atLast(m) && t.capital && t.age > 0 && t.age < m.world.config.maxAge && !gatesOpen(t) ? homesIn(t) - AGES[t.age + 1].people - 4 : Infinity;
   // With full stores and no age left to reach, nobody is missed in the fields.
   const idle = isLong(m) && (m.capital?.age ?? 0) >= m.world.config.maxAge && GOODS.every(g => m.world.players[m.player].goods[g] > 400);
   const stands = t.age >= 3 && mine.filter(c => c.standing).length < standingFor(m);
