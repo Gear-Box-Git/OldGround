@@ -24,7 +24,7 @@ export interface PeopleData {
 }
 
 export const PEOPLES: Record<PeopleKind, PeopleData> = {
-  oru: { name: 'Oru', of: 'the river islands', way: 'They live on an island, with extra plots on rafts beside it. Hard to reach, their Turnings take longer, and what runs on fuel costs more.', towns: ['Orumai', 'Hollin', 'Tarn', 'Sedgemoor', 'Ilwey', 'Pellan'], effects: { 'found-cost': 0.9, 'turning-time': 1.1, fuel: 1.25 }, rafts: 4 },
+  oru: { name: 'Oru', of: 'the river islands', way: 'They live on an island, with extra plots on rafts beside it. Hard to reach, their Turnings take longer, and what runs on fuel costs more.', towns: ['Orumai', 'Hollin', 'Tarn', 'Sedgemoor', 'Ilwey', 'Pellan'], effects: { 'found-cost': 0.9, 'turning-time': 1.1, fuel: 1.6 }, rafts: 4 },
   keth: { name: 'Keth', of: 'the high slopes', way: 'They build up a mountainside in steps. They see far from the start, but every sack of grain is carried up.', towns: ['Kethra', 'Dunmarrow', 'Skarn', 'Ossel', 'Vaith', 'Brack'], effects: {}, steps: 2 },
   tamsi: { name: 'Tamsi', of: 'the open plain', way: 'They have no mound. Their gifts travel in wagons, so the town can move, and be robbed on the road.', towns: ['Tamsin', 'Ashfold', 'Korrel', 'Wend', 'Ulmar', 'Sarrow'], effects: { 'found-cost': 0.95, 'wall-damage': 0.85, fuel: 0.7 }, wagons: true, mounts: true },
   veyle: { name: 'Veyle', of: 'the harbours', way: 'Merchants call at their port, and they buy buried gifts out of old ruins. Rich, and helpless when the port is blocked.', towns: ['Vess', 'Merrow', 'Calder', 'Lisk', 'Averne', 'Thole'], effects: { 'work-grain': 0.92, 'work-timber': 0.8, 'work-clay': 0.8, 'work-metal': 0.8 }, merchants: true, buysGifts: true, starts: ['dock'] },
