@@ -8,6 +8,7 @@ import { dist } from '../sim/core/dmath.ts';
 import { hash2 } from '../sim/core/rng.ts';
 import { alongLine, allied, atPeace, cellOf, cellX, cellZ, findCompany, inside, lineLength, moundFoot, TICKS_PER_SECOND, stepsOf } from '../sim/geometry.ts';
 import { canStand, Finder, hasPath } from '../sim/path.ts';
+import { gunReach } from '../sim/systems/siege.ts';
 import { atHome } from '../sim/systems/supply.ts';
 import { conquestClock, seatOf } from '../sim/systems/victory.ts';
 import { gatesOpen } from '../sim/town.ts';
@@ -20,6 +21,8 @@ import { middleOf, near, nearest, power, powerOf, towards, type Mind, type Spot 
 const CAMP = 135;
 /** Seconds before a rival wins at which an army goes as it is, ready or not. */
 const LAST_CHANCE = 240;
+/** Metres a second of an army with rams and guns. */
+const PACE = 2.4;
 /** A garrison that is no garrison: some thirty people and no company. */
 const BARE = 1.4;
 const ids = (list: readonly Company[]): number[] => list.map(c => c.id);
@@ -37,12 +40,14 @@ export function runArmy(m: Mind): void {
   const eyes = explore(m), raiders = raid(m, eyes);
   for (const id of eyes) raiders.add(id);
   const busy = defend(m, m.army.filter(c => !raiders.has(c.id)));
+  underFire(m, m.army.filter(c => !raiders.has(c.id) && !busy.has(c.id))).forEach(id => busy.add(id));
   const main = m.army.filter(c => !raiders.has(c.id) && !busy.has(c.id));
   if (!main.length || holdSeat(m, main) || holdLead(m, main)) return;
   const race = raceAgainst(m), target = chooseTarget(m, middleOf(main), race);
   if (!target) { scout(m, main); return; }
-  watchField(m, main, target);
-  advance(m, main, target, race?.keys.includes(target) ? race : null);
+  const at = race?.keys.includes(target) ? race : null;
+  watchField(m, main, target, isLong(m) && lastChance(m, at, main, target));
+  advance(m, main, target, at);
 }
 
 /** Whether a company at rest can get there. One that is cut off waits, instead of being told the same in every thought. */
@@ -152,10 +157,17 @@ function holdLead(m: Mind, main: Company[]): boolean {
   return true;
 }
 
+/** Enemies close to a town, and guns that can hit it from further off with whoever stands beside them. */
+function besiegers(m: Mind, t: Town): Company[] {
+  const close = near(m.foes, t, m.level.sally), guns = m.foes.filter(c => !close.includes(c) && c.kind === 'siege' && gunReach(c) > 0 && dist(c.x, c.z, t.x, t.z) < gunReach(c) + 8 && !resting(c));
+  return guns.length ? m.foes.filter(c => close.includes(c) || guns.some(g => dist(g.x, g.z, c.x, c.z) < 45)) : close;
+}
+
 /** Sends as many as it takes, and no more, to each town in danger. Returns who is on it. */
 function defend(m: Mind, main: Company[]): Set<number> {
   const busy = new Set<number>(), { world } = m;
-  const alarms = m.mine.map(t => ({ t, enemies: near(m.foes, t, m.level.sally) })).map(a => ({ ...a, danger: powerOf(a.enemies) }))
+  const alarms = m.mine.map(t => ({ t, enemies: besiegers(m, t) })).map(a => ({ ...a, danger: powerOf(a.enemies) }))
+    // Guns batter a town from beyond the reach of a sally. Whoever stands and takes it has lost already.
     .filter(a => a.danger > 0.15).sort((a, b) => b.danger * (b.t.capital ? 1.5 : 1) - a.danger * (a.t.capital ? 1.5 : 1));
   for (const { t, enemies, danger } of alarms) {
     const reach = danger > 1.5 || t.capital ? 400 : 200, help: Company[] = [];
@@ -188,7 +200,7 @@ function defend(m: Mind, main: Company[]): Set<number> {
  * capitals is drawn by lot, so that nobody can set a clock by it. With several
  * rivals the wars have to begin sooner, or the last of them would never be over.
  */
-const peaceUntil = (m: Mind, seat: boolean): number => Math.max(m.level.warFrom, (m.world.config.maxAge - 2) * (seat ? 10.5 + 2.5 * hash2(m.world.config.seed, m.player, 57) : 6) * (severalLeft(m) ? 0.75 : 1));
+const peaceUntil = (m: Mind, seat: boolean): number => Math.max(m.level.warFrom, (m.world.config.maxAge - 2) * (seat ? 10.5 + 2.5 * hash2(m.world.config.seed, m.player, 57) : 6) * (severalLeft(m) ? 0.75 : 1) * m.level.patient);
 
 /** The town worth most for the walk: seats, old layers, weak towns, and above all open gates. */
 function chooseTarget(m: Mind, from: Spot, race: Race | null): Town | undefined {
@@ -197,7 +209,9 @@ function chooseTarget(m: Mind, from: Spot, race: Race | null): Town | undefined 
   // With several rivals there is always someone nearer. An army that crosses the whole map arrives hungry and in pieces.
   const far = severalLeft(m) ? 30 : 60;
   const seats = world.players.filter(p => p.alive && !atPeace(world, p.id, player)).map(p => seatOf(world, p.id));
-  for (const t of m.marks) {
+  // However far it is, only the towns that a countdown stands on can still stop it. Any other siege would be won too late.
+  const keys = race && isLong(m) ? m.marks.filter(t => race.keys.includes(t)) : [];
+  for (const t of keys.length ? keys : m.marks) {
     const seen = canSeeTown(m, t);
     let score = -dist(t.x, t.z, from.x, from.z) / far + (seats.includes(t) ? world.config.maxAge > 2 && world.tick < peaceUntil(m, true) * 600 ? -6 : 4 : 0) + t.layers.length * 0.4 + (race?.keys.includes(t) ? 8 : 0);
     if (seen) score += (t.turning ? 2 : 0) - powerOf(near(m.foes, t, 80)) * 0.4;
@@ -252,8 +266,24 @@ function reachable(m: Mind, at: Spot): boolean {
   return way;
 }
 
+/** Companies at rest that are shot at from where they cannot hit back go for whoever shoots, or out of its reach. Returns who is on it. */
+function underFire(m: Mind, list: readonly Company[]): number[] {
+  const out: number[] = [];
+  if (!m.level.tidy) return out;
+  for (const c of list) {
+    if (!resting(c) || c.kind === 'siege') continue;
+    const by = nearest(m.foes.filter(f => { const d = dist(f.x, f.z, c.x, c.z), reach = unitOf(f).reach; return reach > unitOf(c).reach && d < reach + 4 && d > Math.max(12, unitOf(c).reach); }), c);
+    if (!by) continue;
+    const about = near(m.foes, by, 45), friends = near(m.army, c, 60);
+    if (powerOf(friends) >= powerOf(about) * m.level.flee) strike(m, [c], by, about);
+    else { const away = towards(c, by, -40); if (m.can({ type: 'move', companyIds: [c.id], x: away.x, z: away.z, fx: 0, fz: 1, queue: false })) move(m, [c], away, by); else continue; }
+    out.push(c.id);
+  }
+  return out;
+}
+
 /** Turns back whoever is outnumbered or out of bread, and answers enemies met on the way. */
-function watchField(m: Mind, main: Company[], target: Town): void {
+function watchField(m: Mind, main: Company[], target: Town, desperate: boolean): void {
   const { world } = m, retreat: Company[] = [];
   for (const c of main) {
     if (isHome(m, c) && !attacks(c, target.id)) continue;
@@ -261,7 +291,7 @@ function watchField(m: Mind, main: Company[], target: Town): void {
     if (target.storm && allied(world, target.storm.by, m.player) && dist(c.x, c.z, target.x, target.z) < 45) continue;
     const beside = near(main, c, 60), enemies = near(m.foes, c, 65), danger = powerOf(enemies), friends = powerOf(near(m.army, c, 75));
     const cart = world.carts.some(k => k.cargo === 'bread' && k.toId === c.id && dist(k.x, k.z, c.x, c.z) < 120);
-    if ((c.bread < BALANCE.bread.hungry && !cart) || (danger > 0.8 && friends < danger * m.level.flee)) { retreat.push(c); continue; }
+    if ((c.bread < BALANCE.bread.hungry && !cart) || (!desperate && danger > 0.8 && friends < danger * m.level.flee)) { retreat.push(c); continue; }
     if (!enemies.length || c.state === 'fighting' || c.kind === 'siege' || hunting(m, c) || (c.order.type === 'move' && c.queue.length)) continue;
     const prey = nearest(enemies, c)!;
     // Friends in a fight are joined at once. Those behind a shut wall are for later.
@@ -273,6 +303,13 @@ function watchField(m: Mind, main: Company[], target: Town): void {
   if (retreat.length) goHome(m, retreat);
 }
 
+/** Whether an army has to go now or come too late. A long way counts, so that it arrives with minutes left to do something. */
+function lastChance(m: Mind, race: Race | null, main: readonly Company[], target: Town): boolean {
+  if (!race) return false;
+  const from = middleOf(main), walk = isLong(m) ? dist(from.x, from.z, target.x, target.z) / PACE : 0;
+  return race.clock.ticksLeft < (LAST_CHANCE + walk) * TICKS_PER_SECOND;
+}
+
 /** Gathers, marches out in a body, draws up near the enemy and storms. */
 function advance(m: Mind, main: Company[], target: Town, race: Race | null): void {
   const { level } = m, seen = canSeeTown(m, target), open = target.walls.length === 0 || (seen && gatesOpen(target));
@@ -281,7 +318,9 @@ function advance(m: Mind, main: Company[], target: Town, race: Race | null): voi
   const garrison = Math.max(seen ? 0.5 : 2, powerOf(near(m.foes, target, 85))) * 1.25 + (seen ? target.people / 45 : 1);
   // With a countdown running against us, waiting for rams or better odds is in the end the same as losing.
   // Everyone who would lose by it marches at the same time, so nobody needs to be strong enough alone.
-  const now = race !== null && race.clock.ticksLeft < LAST_CHANCE * TICKS_PER_SECOND, need = Math.max(level.least * m.who.waits, garrison * level.odds) * (now ? 0.5 : 1) / (race && isLong(m) ? Math.min(3, race.hunters) : 1);
+  const now = lastChance(m, race, main, target), asks = Math.max(level.least * m.who.waits, garrison * level.odds) * (now ? 0.5 : 1) / (race && isLong(m) ? Math.min(3, race.hunters) : 1);
+  // Against twice their number most of them will fall. But staying at home has never stopped a countdown, and whoever comes may find a gate open or a gift to break.
+  const need = now && isLong(m) ? Math.min(asks, powerOf(main) * 0.7) : asks;
   // Nobody waits in front of a capital with open gates and next to nobody in it, once the first towns have had their time.
   const bare = isLong(m) && seen && open && garrison < BARE && m.world.tick > peaceUntil(m, true) * 0.75 * 60 * TICKS_PER_SECOND;
   const early = !race && !bare && m.world.tick < peaceUntil(m, seatOf(m.world, target.owner) === target || target.capital) * 60 * TICKS_PER_SECOND && !(m.world.config.maxAge > 2 && seen && target.storm);

@@ -1,7 +1,7 @@
 /** Who the opponent is this time. A character leans the same skills towards a different plan. */
 import { hash2 } from '../sim/core/rng.ts';
 import type { IdeaKind } from '../sim/data/ideas.ts';
-import { GIFT_KINDS, type GiftKind, type PlayerId, type Town, type UnitKind, type World } from '../sim/types.ts';
+import { GIFT_KINDS, type Difficulty, type GiftKind, type PlayerId, type Town, type UnitKind, type World } from '../sim/types.ts';
 
 export type FieldKind = 'spears' | 'archers' | 'riders';
 
@@ -40,9 +40,18 @@ export const CHARACTERS: readonly Character[] = [
   { name: 'the Merchant', about: 'settles more towns than anyone, and trades with whoever asks', gifts: { granary: 1, barracks: 0.8, kiln: 0.8, market: 2, well: 1.0, shrine: 1 }, mix: { spears: 2, archers: 2, riders: 1.5 }, towns: 4, armed: 0.95, warFirst: false, waits: 1, raiders: 0, trades: true, talks: 0.9, faithless: false, leans: ['thrift', 'open-door', 'deep-carts', 'toll-books', 'laid-stone', 'shared-tools', 'road-gangs', 'long-memory', 'quick-mortar'] },
 ];
 
+/**
+ * Who the lower levels are never like. They are said to be in no hurry, so nobody there comes early with everything, and
+ * easy does not live off a player's roads either.
+ */
+const NEVER: Partial<Record<Difficulty, readonly string[]>> = { easy: ['the Hammer', 'the Wolf'], calm: ['the Hammer'] };
 /** Fixed for the match, so a loaded save meets the same opponent. */
-export const characterOf = (world: World, player: PlayerId): Character =>
-  CHARACTERS[Math.floor(hash2(world.config.seed, player, 91) * CHARACTERS.length)];
+export function characterOf(world: World, player: PlayerId): Character {
+  const never = NEVER[world.players[player].difficulty] ?? [], lot = hash2(world.config.seed, player, 91), first = CHARACTERS[Math.floor(lot * CHARACTERS.length)];
+  if (!never.includes(first.name)) return first;
+  const rest = CHARACTERS.filter(c => !never.includes(c.name));
+  return rest[Math.floor(hash2(world.config.seed, player, 92) * rest.length)];
+}
 
 /**
  * The three buildings a town means to bury next, best first. Drawn by lot from

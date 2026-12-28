@@ -10,7 +10,7 @@ import { TICKS_PER_SECOND } from '../sim/geometry.ts';
 import { noGoods } from '../sim/systems/system.ts';
 import { checkCommand, type Command, type CommandBody, type PlayerId, type SimContext, type World } from '../sim/index.ts';
 import { characterOf } from './characters.ts';
-import { LEVELS, type Difficulty } from './levels.ts';
+import { LEVELS, type Difficulty, type Level } from './levels.ts';
 import { runLearning } from './learning.ts';
 import { look, type Mind } from './mind.ts';
 import { runLand } from './land.ts';
@@ -37,6 +37,12 @@ export interface Bot {
 /** Everything that a search for a way depends on. Ways found before are good for as long as this stays the same. */
 const lieOfTheLand = (w: World): string => [w.map.version, ...w.towns.map(t => `${t.id} ${t.owner}${t.wagons ? ` ${Math.round(t.x)} ${Math.round(t.z)}` : ''} ${t.free} ${t.age} ${t.turning ? 1 : 0} ${t.walls.map(h => (h > 0 ? 1 : 0)).join('')}`), ...w.roads.map(r => `r${r.id}${r.way}`)].join();
 
+/** A war of a Chronicle that begins with armies in the field. Nobody there needs time to grow up first, and what stood ready comes on top of what a level calls up. */
+function atWar(level: Level, world: World, player: PlayerId): Level {
+  const ready = world.config.players[player].setup?.companies?.length ?? 0;
+  return ready ? { ...level, companies: level.companies + ready, warFrom: level.warFrom * 0.5, patient: level.patient * 0.5 } : level;
+}
+
 export function createBot(player: PlayerId, difficulty: Difficulty): Bot {
   const level = LEVELS[difficulty], pause = Math.round(level.every * TICKS_PER_SECOND), spots: Mind['spots'] = new Map();
   let lie = '';
@@ -48,7 +54,7 @@ export function createBot(player: PlayerId, difficulty: Difficulty): Bot {
       const out: CommandBody[] = [], now = lieOfTheLand(world);
       if (now !== lie) { spots.clear(); lie = now; }
       const mind: Mind = {
-        world, ctx, spots, sent: new Set(), player, level, spent: noGoods(), who: characterOf(world, player), ...look(world, player),
+        world, ctx, spots, sent: new Set(), player, level: atWar(level, world, player), spent: noGoods(), who: characterOf(world, player), ...look(world, player),
         can: body => checkCommand(world, { ...body, player } as Command, ctx) === null,
         say(body) { if (!this.can(body)) return false; out.push(body); return true; },
       };

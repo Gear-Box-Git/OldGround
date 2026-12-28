@@ -26,6 +26,8 @@ export const PACT_REASONS = {
   broke: 'You broke your word to us before',
   spoils: 'Our army is winning this war',
   enough: 'We are at peace with enough nations already',
+  'last-foe': 'Then nobody would be left for us to fight',
+  near: 'You are the only rival near enough for us to fight',
   prey: 'Your land is worth more to us than your trade',
   early: 'We do not know you well enough for that',
   calm: 'We see no danger that calls for it',

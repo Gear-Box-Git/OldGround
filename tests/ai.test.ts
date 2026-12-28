@@ -5,7 +5,7 @@ import type { Difficulty } from '../src/ai/levels.ts';
 import { Match, quickMatch } from '../src/app/match.ts';
 import { AGES } from '../src/sim/data/ages.ts';
 import { addCompany } from '../src/sim/spawn.ts';
-import { hashWorld, loadWorld, saveWorld, step, type SimEvent, type World } from '../src/sim/index.ts';
+import { hashWorld, loadWorld, makeContext, saveWorld, step, type CommandBody, type SimEvent, type World } from '../src/sim/index.ts';
 import { cellOf, moundFoot, WALL_SECTIONS } from '../src/sim/geometry.ts';
 import { seesTown } from '../src/sim/view.ts';
 import { GIFT_KINDS } from '../src/sim/types.ts';
@@ -120,6 +120,57 @@ describe('computer opponents', () => {
       }
     });
   }, 60_000);
+
+  it('are never in a hurry on the lower levels', () => {
+    for (let seed = 0; seed < 40; seed++) {
+      const w = versus(seed, ['easy', 'calm']).world;
+      expect(['the Hammer', 'the Wolf']).not.toContain(characterOf(w, 0).name); expect(characterOf(w, 1).name).not.toBe('the Hammer');
+    }
+  });
+
+  /** Everything that a fair computer in seat 1 orders within half a minute, with a rival who counts down in seat 0. */
+  function answers(change: (w: World, ctx: ReturnType<typeof makeContext>) => void): CommandBody[] {
+    const { world, ctx } = versus(3, ['fair', 'fair']), seat = world.towns[0], home = world.towns[1];
+    world.config.maxAge = 6; world.tick = 45 * 600;
+    // Six Turnings with every gift whole.
+    Object.assign(seat, { age: 6, walls: Array(WALL_SECTIONS).fill(AGES[6].wall), layers: [0, 1, 2, 3, 4, 5].map(age => ({ age, buried: ['kiln', 'granary', 'well'].map(kind => ({ kind, broken: false, studied: false })) })) });
+    world.players[1].known.push(seat.id);
+    for (let i = 0; i < 6; i++) Object.assign(addCompany(world, ctx, home, i % 2 ? 'archers' : 'spears', false, 0), { state: 'ready' });
+    change(world, ctx);
+    for (let i = 0; i < 20; i++) step(world, [], ctx);
+    const bot = createBot(1, 'fair'), said: CommandBody[] = [];
+    for (let i = 0; i < 300; i++) { world.tick++; said.push(...bot.think(world, ctx)); }
+    return said;
+  }
+
+  it('march on the very town that a countdown stands on, however near another is', () => {
+    let near = 0, seat = 0;
+    const said = answers(w => {
+      const home = w.towns[1], t = structuredClone(w.towns[0]);
+      seat = w.towns[0].id; near = w.nextId++;
+      Object.assign(t, { id: near, name: 'Near', capital: false, age: 0, layers: [], walls: [], x: home.x + 130, z: home.z, seat: undefined });
+      w.towns.push(t); w.players[1].known.push(near);
+      w.clocks = [{ how: 'deep-roots', team: 0, townId: seat, since: w.tick - 250 * 10 }];
+    });
+    const aims = said.flatMap(c => (c.type === 'attack' ? [c.targetId] : []));
+    expect(aims).toContain(seat); expect(aims).not.toContain(near);
+  });
+
+  it('end a pact with whoever counts down to victory, also when only the two of them are left', () => {
+    const said = answers(w => { w.pacts.push({ a: 0, b: 1, kind: 'trade', since: w.tick - 10, brokenBy: null }); });
+    expect(said).toContainEqual(expect.objectContaining({ type: 'break-pact', to: 0, why: expect.objectContaining({ reason: 'winning' }) }));
+  });
+
+  it('come out against guns that batter the town from afar', () => {
+    let gun = 0;
+    const said = answers((w, ctx) => {
+      const home = w.towns[1], g = addCompany(w, ctx, w.towns[0], 'siege', false, 0);
+      Object.assign(w.towns[0], { layers: [] }); Object.assign(home, { age: 1, walls: Array(WALL_SECTIONS).fill(AGES[1].wall) });
+      Object.assign(g, { state: 'ready', gear: 4, x: home.x + 115, z: home.z, order: { type: 'attack', targetId: home.id } });
+      gun = g.id;
+    });
+    expect(said).toContainEqual(expect.objectContaining({ type: 'attack', targetId: gun }));
+  });
 
   it('do not think for a player who is out', () => {
     const { world, ctx } = versus(3, ['hard', 'hard']);

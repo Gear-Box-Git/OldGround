@@ -66,18 +66,19 @@ const friendsWanted = (rivals: readonly Player[]): number => Math.floor(rivals.l
 function opinion(m: Mind, rivals: readonly Player[], p: Player, kind: PactKind | null): Opinion {
   const { world, player } = m, keep = kind === null, clocks = clocksOf(world), pact = pactOf(world, player, p.id), amber = p.rares.includes('amber');
   const mine = sideOf(m, world.players[player].team), theirs = sideOf(m, p.team);
-  if (new Set(rivals.map(r => r.team)).size < 2) return say(false, 'last-two');
+  // This comes first: a friend who counts down to victory is left at once, also when only two sides are left.
   if (clocks.some(c => c.team === p.team)) return say(false, 'winning');
+  if (new Set(rivals.map(r => r.team)).size < 2) return say(false, 'last-two');
   // Somebody has to be left to fight, or the match would never end. The weakest friend goes first.
   const enemies = rivals.filter(r => !atPeace(world, player, r.id) && r !== p);
-  if (!enemies.length && (!keep || !rivals.some(r => r !== p && weigh(m, r.id) < weigh(m, p.id)))) return say(false, 'enough');
+  if (!enemies.length && (!keep || !rivals.some(r => r !== p && weigh(m, r.id) < weigh(m, p.id)))) return say(false, 'last-foe');
   const race = clocks.find(c => c.team !== world.players[player].team), leader = enemies.map(r => ({ r, by: sideOf(m, r.team) })).sort((a, b) => b.by - a.by || a.r.id - b.r.id)[0];
   if (race) return say(true, 'clock', world.players.find(q => q.alive && q.team === race.team)?.id ?? null);
   // Peace with the neighbour and war with someone across the map is no war at all: an army gets there hungry, in twos and threes.
   // A pact that is running out counts as over, or two neighbours would get notice at once.
-  if (inReach(m, p) && !rivals.some(r => r !== p && (enemies.includes(r) || pactOf(world, player, r.id)?.ending) && inReach(m, r))) return say(false, 'enough');
+  if (!amber && inReach(m, p) && !rivals.some(r => r !== p && (enemies.includes(r) || pactOf(world, player, r.id)?.ending) && inReach(m, r))) return say(false, 'near');
   if (!keep && world.pacts.some(k => k.brokenBy === p.id && (k.a === player || k.b === player))) return amber ? say(true, 'amber') : say(false, 'broke');
-  if (!keep && !pact && peaces(world, player) >= friendsWanted(rivals)) return say(false, 'enough');
+  if (!keep && !pact && !amber && peaces(world, player) >= friendsWanted(rivals)) return say(false, 'enough');
   const danger = leader && leader.by > mine * STRONG && leader.by > theirs * 0.9 ? leader.r.id : null;
   if (!keep && kind === 'trade') {
     const foes = m.foes.filter(c => c.owner === p.id), here = m.mine.some(t => powerOf(near(foes, t, 150)) > Math.max(1, powerOf(near(m.army, t, 150))));
