@@ -11,7 +11,11 @@ import { standsAt } from '../render/airstrip.ts';
 import { groundAt } from '../render/ground.ts';
 import type { Mark } from '../render/view.ts';
 import type { CommandBody, Company, Town } from '../sim/index.ts';
-import { act, arrange, isWork, myCapital, picked, prospect, shownTown, stopTurning } from '../ui/actions.ts';
+import { aimAt, sitesFor } from '../ui/sites.ts';
+import { mound } from '../ui/land.ts';
+import { flies } from '../sim/data/units.ts';
+import { outOfRange } from '../sim/systems/air.ts';
+import { act, arrange, isWork, landArmy, myCapital, noArmy, picked, prospect, shownTown, stopTurning } from '../ui/actions.ts';
 import { boxOpen, el } from '../ui/dom.ts';
 import { stops } from '../ui/orders.ts';
 import { pickGroup } from '../ui/groups.ts';
@@ -73,7 +77,8 @@ export class Input {
     // Tags and news lie over the land. A right click goes through both, and any click through a tag that only explains something.
     const through = (e: PointerEvent): boolean => { const t = e.target as Element; return !!t.closest('.tag.tells') || (e.button === 2 && !!t.closest('.news .card')); };
     ui.addEventListener('contextmenu', e => e.preventDefault(), o);
-    ui.addEventListener('pointerdown', e => { if (!through(e)) return; if (e.button === 0) this.down = { x: e.clientX, y: e.clientY }; if (e.button === 2) { this.aim = this.ground(e); if (this.back()) this.aim = null; } }, o);
+    // On a panel the right button only puts away what was to be placed.
+    ui.addEventListener('pointerdown', e => { if (e.button === 2 && !through(e) && game.placing) { this.back(); return; } if (!through(e)) return; if (e.button === 0) this.down = { x: e.clientX, y: e.clientY }; if (e.button === 2) { this.aim = this.ground(e); if (this.back()) this.aim = null; } }, o);
     ui.addEventListener('pointermove', e => { if (through(e)) this.mouse = { x: e.clientX, y: e.clientY }; }, o);
     ui.addEventListener('pointerup', e => { if (!through(e)) return; if (e.button === 0 && this.down) this.pick(e); if (e.button === 2 && this.aim) this.order(e); }, o);
     canvas.addEventListener('pointercancel', () => { this.down = this.aim = null; this.band.classList.add('hidden'); }, o);
@@ -92,6 +97,8 @@ export class Input {
     if (this.walk.walking) this.walk.stop();
     else if (game.placing) game.placing = null;
     else if (game.burying) stopTurning(game);
+    // The list of what can be read belongs to the open ground, so both close at once.
+    else if (game.menu === 'read') { game.menu = 'none'; game.cutTown = null; }
     else if (game.menu !== 'none') game.menu = 'none';
     // The Study button leaves the ground open.
     else if (game.cutTown !== null) game.cutTown = null;
@@ -142,7 +149,7 @@ export class Input {
   private site(e: At): CommandBody | null {
     const { game } = this, p = game.placing, g = this.ground(e);
     if (!p || !g) return null;
-    if (p === 'town') { const from = myCapital(game); return from ? { type: 'found-town', fromId: from.id, x: Math.round(g.x), z: Math.round(g.z) } : null; }
+    if (p === 'town') { const from = myCapital(game), old = mound(g, game); return old ?? (from ? { type: 'found-town', fromId: from.id, x: Math.round(g.x), z: Math.round(g.z) } : null); }
     if ('body' in p) return p.body(g, game);
     const town = game.world.towns.find(t => t.id === p.townId), plot = town ? this.plotAt(town, g, 9) : null;
     return plot === null ? null : { type: 'build', townId: p.townId, plot, kind: p.build };
@@ -218,7 +225,14 @@ export class Input {
     }
     return null;
   }
-  private give(body: CommandBody): void { const why = this.game.why(body); if (why) this.game.tell(why, { bad: true }); else this.game.send(body); }
+  private give(body: Extract<CommandBody, { companyIds: number[] }>): void {
+    const { game } = this, why = game.why(body);
+    if (why) { game.tell(why, { bad: true }); return; }
+    game.send(body);
+    // The rest go, so nobody would hear of those that stay on their field.
+    const at = body.type === 'move' ? body : body.type === 'attack' ? [...game.world.companies, ...game.world.towns].find(t => t.id === body.targetId) : undefined, wings = picked(game).filter(flies).map(c => c.id);
+    if (at && wings.length && wings.length < body.companyIds.length && outOfRange(game.world, wings, game.me, at.x, at.z)) game.tell('Your aircraft stay behind. It is too far from their airfield');
+  }
 
   private mark(kind: Mark['kind'], x: number, z: number, fx = 0, fz = 0): void { this.orders.push({ kind, x, z, fx, fz, age: 0, size: 5 }); }
 
@@ -230,16 +244,18 @@ export class Input {
     const p = game.placing;
     if (p && (p === 'town' || 'body' in p)) {
       const g = over ? this.ground(at) : null, body = g && this.site(at);
-      if (g && p !== 'town') p.over?.(g);
+      if (g && p !== 'town') p.over?.(g); else if (p === 'town') aimAt(game.world, body);
       const seen = body && isWork(body) ? prospect(game, body) : null;
       game.siteProblem = !body ? (p !== 'town' && p.none) || 'Point at your land' : seen ? seen.never : game.why(body);
       game.siteWaits = seen?.wait ?? null;
       // A town may not cover what is rare, so the ground to keep off shows.
       if (p === 'town') for (const d of game.world.map.deposits) if (d.good in RARES_DATA && knowsDeposit(game.world, game.me, d) && g && dist(d.x, d.z, g.x, g.z) < 90) out.push({ kind: 'bad', x: d.x, z: d.z, fx: 0, fz: 0, age: 0, size: BALANCE.rares.clear });
-      if (p !== 'town') for (const s of p.spots ?? []) out.push({ kind: 'plot', x: s.x, z: s.z, fx: 0, fz: 0, age: 0, size: 2.2 });
+      if (p !== 'town' && p.town === undefined) for (const s of p.spots ?? []) out.push({ kind: 'plot', x: s.x, z: s.z, fx: 0, fz: 0, age: 0, size: 2.2 });
       // An old mound is taken whole, so the ring lies round it.
       const ruin = body?.type === 'settle-ruin' ? game.world.ruins.find(r => r.id === body.ruinId) : undefined, spot = ruin ?? g;
       if (spot) out.push({ kind: game.siteProblem ? 'bad' : 'good', x: spot.x, z: spot.z, fx: 0, fz: 0, age: 0, size: p === 'town' ? TOWN_RADIUS + 4 : p.size });
+      // Good places to begin with. The land itself shows all the others.
+      for (const s of sitesFor(game)?.best ?? []) out.push({ kind: 'plot', x: s.x, z: s.z, fx: 0, fz: 0, age: 0, size: 6 });
     } else if (p) {
       const town = game.world.towns.find(t => t.id === p.townId), near = town && over ? this.plotAt(town, this.ground(at), 9) : null;
       const planned = town ? plannedPlots(game.world, town) : [];
@@ -321,12 +337,12 @@ export class Input {
     if (game.burying && !['turn', 'alarm', 'faster', 'slower'].includes(action)) return;
     switch (action) {
       case 'cut': game.cutTown = shownTown(game)?.id ?? null; break;
-      case 'home': { const t = myCapital(game); if (t) { game.renderer.look(t.x, t.z); game.select([t.id]); } break; }
-      case 'next': { const all = world.towns.filter(t => t.owner === me), t = all[(all.findIndex(t => game.selected.has(t.id)) + 1) % all.length]; if (t) { game.menu = 'none'; game.placing = null; game.renderer.look(t.x, t.z); game.select([t.id]); } break; }
+      case 'home': { const t = myCapital(game); if (t) { game.cutTown = null; game.renderer.look(t.x, t.z); game.select([t.id]); } break; }
+      case 'next': { const all = world.towns.filter(t => t.owner === me), t = all[(all.findIndex(t => game.selected.has(t.id)) + 1) % all.length]; if (t) { game.menu = 'none'; game.placing = null; game.cutTown = null; game.renderer.look(t.x, t.z); game.select([t.id]); } break; }
       case 'closer': game.renderer.zoomBy(0.8); break;
       case 'further': game.renderer.zoomBy(1.25); break;
       case 'sight': this.sight(); break;
-      case 'army': if (!world.companies.some(c => c.owner === me && !c.scouts && c.state !== 'broken' && c.state !== 'mustering')) { game.tell('You have no soldiers yet'); break; } game.select(world.companies.filter(c => c.owner === me && !c.scouts && c.state !== 'broken' && c.state !== 'mustering').map(c => c.id)); break;
+      case 'army': { const all = landArmy(game); if (all.length) game.select(all.map(c => c.id)); else game.tell(noArmy(game)); break; }
       case 'idle': {
         const free = world.companies.filter(c => c.owner === me && c.state === 'ready' && c.order.type === 'hold').sort((a, b) => a.id - b.id);
         if (!free.length) { game.tell('Every company has something to do'); break; }

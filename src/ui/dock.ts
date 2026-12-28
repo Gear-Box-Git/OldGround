@@ -23,24 +23,29 @@ import { allied } from '../sim/geometry.ts';
 import { landmarkAbout } from './landmarks.ts';
 import { isPlacement, offersFor, type Offer, type Picked } from './offers.ts';
 import { groundText, trekText } from './trek.ts';
+import { aimOf, pitText } from './sites.ts';
+import { ruinHolds } from './land.ts';
 import { dockText, merchantText, seaRoadText } from './sea.ts';
 import { myTowns, stateOf } from './towns.ts';
 import type { Game, Panel } from './panel.ts';
 
+/** "granaries", "barracks", "kilns". */
+const plural = (s: string): string => (s.endsWith('s') ? s : s.endsWith('y') ? `${s.slice(0, -1)}ies` : `${s}s`);
 /** "One buried layer, three gifts". */
 const under = (t: Town): string => { const l = t.layers.length, g = giftCount(t); if (t.wagons) return l ? `${capital(count(g))} gift${g === 1 ? '' : 's'} on its wagons` : 'No gifts on its wagons yet'; return `${capital(count(l))} buried layer${l === 1 ? '' : 's'}, ${count(g)} gift${g === 1 ? '' : 's'}`; };
 export const BURIALS = 3;
+const AT_HOME = 'People at home';
 
 /** How far a town is on its way to the next age, one part for each thing it needs. */
 export function turningParts(game: Game, t: Town): { name: string; have: number; need: number }[] {
   const next = AGES[turningNeeds(game.world, t).to], goods = game.world.players[t.owner].goods;
   return [...GOODS.filter(g => next.cost[g]).map(g => ({ name: capital(g), have: goods[g], need: next.cost[g]! })),
-    { name: 'People at home', have: t.people, need: next.people },
+    { name: AT_HOME, have: t.people, need: next.people },
     { name: t.wagons ? 'Buildings to load' : 'Buildings to bury', have: t.plots.filter(p => p && p.progress >= 1 && isGift(p.kind)).length, need: BURIALS }];
 }
 
 /** What stands in the way, on a line of its own, so that the card still says what it is about. */
-function missing(e: HTMLElement, never: string | null, wait: string | null | undefined): void { setText(e, never ?? (wait ? `${wait.replace(/^Needs (.*?) more (\w+)$/, 'Lacks $1 $2')}. Click to plan` : '')); setClass(e, 'hidden', !never && !wait); }
+function missing(e: HTMLElement, never: string | null, wait: string | null | undefined): void { setText(e, never ?? (wait ? `${/^Needs \d+ more (grain|timber|clay|metal)/.test(wait) ? wait.replace(/^Needs/, 'Lacks').replace(/ more /g, ' ') : wait}. Click to plan` : '')); setClass(e, 'hidden', !never && !wait); }
 
 export class DockPanel implements Panel {
   readonly root = el('div', 'foot');
@@ -90,7 +95,9 @@ export class DockPanel implements Panel {
     else this.nation(game);
     for (const o of this.offers(game, on)) this.offer(game, on, o);
     // A long list shows only names and prices on a small screen. The rest is in the tips.
-    setClass(this.choices, 'many', this.choices.children.length > 7);
+    setClass(this.choices, 'many', this.choices.children.length > 5);
+    const { choices } = this;
+    this.live.push(() => setClass(choices, 'scrolls', choices.scrollHeight > choices.clientHeight + 2));
   }
 
   /** What the areas offer for what is picked, without whatever has no rules yet. */
@@ -162,7 +169,11 @@ export class DockPanel implements Panel {
 
   private placing(game: Game): void {
     const p = game.placing!;
-    if (p === 'town') this.live.push(() => this.say('Choose where the new town will stand', `${game.siteProblem ?? (game.siteWaits ? `You can plan a town here. ${game.siteWaits}. Click to plan it` : 'This is a good place. Click to found the town')}. Costs ${price(foundCost(game.world, game.me))}. Right-click to stop`));
+    if (p === 'town') this.live.push(() => {
+      const { world, me, siteProblem: no, siteWaits: wait } = game, at = aimOf(world), ruin = at?.type === 'settle-ruin' ? world.ruins.find(r => r.id === at.ruinId) : undefined;
+      if (ruin) { this.say(`Settle ${ruin.name}, an old mound`, `${no ?? `${ruinHolds(game, ruin)}. ${wait ? `${wait}. Click to plan it` : 'Click to move in'}`}. Costs ${price(settleCost(world, me))}. Right-click to stop`); return; }
+      this.say('Choose where the new town will stand', `${no ? `${no}. The bright ground will do` : `${at?.type === 'found-town' ? `${pitText(world, me, at)}. ` : ''}${wait ? `${wait}. Click to plan the town here` : 'Click to found the town'}`}. Costs ${price(foundCost(world, me))}. Right-click to stop`);
+    });
     else if ('body' in p) this.live.push(() => this.say(p.ask, `${game.siteProblem ?? (game.siteWaits ? `You can plan it here. ${game.siteWaits}. Click to do so` : typeof p.ready === 'string' ? p.ready : p.ready())}.${p.name === 'ruin' ? ` Costs ${price(settleCost(game.world, game.me))}.` : ''} Right-click to stop`));
     else this.live.push(() => this.say(`Choose a plot for the ${BUILDINGS[p.build].name.toLowerCase()}`, 'Click a plot marked +, or press Enter for the nearest one. Hold Shift to plan several. Right-click to stop'));
   }
@@ -212,11 +223,11 @@ export class DockPanel implements Panel {
       if (t.age >= world.config.maxAge) { this.say(`${t.name}, ${AGES[t.age].name}`, `${people}. ${capital(count(giftCount(t)))} gifts ${t.wagons ? 'on the wagons' : 'below'}. ${game.world.config.maxAge === 6 && giftCount(t) >= ALL_GIFTS ? 'Keep them whole, and you win by Deep roots' : 'The button Rivals shows every way to win'}`); this.progress(1); return; }
       const need = turningNeeds(world, t), all = turningParts(game, t);
       const crowded = t.people < AGES[need.to].people && peopleOf(world, t) >= homesIn(t);
-      this.say(`${t.name}, ${AGES[t.age].name}`, need.reason ? `${people}. ${crowded ? 'Every home is full, so build a house or send soldiers home. ' : ''}The ${AGES[need.to].name} needs:` : `${people}. Everything is ready for the ${AGES[need.to].name}. Choose Turn`);
+      this.say(`${t.name}, ${AGES[t.age].name}`, need.reason ? `${people}. ${crowded ? `Every home is full, so ${t.plots.includes(null) ? 'build a house' : 'pull something down for a house'} or send soldiers home. ` : ''}The ${AGES[need.to].name} needs:` : `${people}. Everything is ready for the ${AGES[need.to].name}. Choose Turn`);
       setClass(this.needs, 'hidden', need.reason === null);
       for (const p of all) {
         let e = parts.get(p.name);
-        if (!e) { e = el('span'); parts.set(p.name, e); }
+        if (!e) { e = el('span'); if (p.name === AT_HOME) tip(e, () => 'Everyone who lives in this town and is not a soldier, at work or not. Send companies home, or wait for newcomers'); parts.set(p.name, e); }
         if (e.parentElement !== this.needs) { if (!all.some(o => parts.get(o.name)?.parentElement === this.needs)) this.needs.replaceChildren(); this.needs.append(e); }
         setText(e, `${p.name} ${number(Math.min(p.have, p.need))}/${p.need}`); setClass(e, 'done', p.have >= p.need);
       }
@@ -246,7 +257,7 @@ export class DockPanel implements Panel {
     if (game.menu === 'clear') for (const [kind, b] of Object.entries(BUILDINGS) as [BuildingKind, (typeof BUILDINGS)[BuildingKind]][]) {
       // The newest goes first.
       const plot = t.plots.findLastIndex(p => p?.kind === kind), many = t.plots.filter(p => p?.kind === kind).length, body: CommandBody = { type: 'clear-plot', townId: t.id, plot };
-      if (plot >= 0) this.choice(game, `Pull down ${many > 1 ? `one of ${count(many)} ` : 'the '}${b.name.toLowerCase()}${many > 1 ? 's' : ''}`, kind === 'dock' ? `${b.does}.${dockText(world, t)}` : b.does, body, () => { game.send(body); game.menu = 'build'; }, ['clear', kind]);
+      if (plot >= 0) this.choice(game, `Pull down ${many > 1 ? `one of ${count(many)} ` : 'the '}${many > 1 ? plural(b.name.toLowerCase()) : b.name.toLowerCase()}`, kind === 'dock' ? `${b.does}.${dockText(world, t)}` : b.does, body, () => { game.send(body); game.menu = 'build'; }, ['clear', kind]);
     }
     const standing = game.standing && t.age >= 3;
     if (game.menu === 'muster') for (const kind of UNIT_KINDS) {

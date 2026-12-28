@@ -48,6 +48,10 @@ export const RULES = {
   choices: 2,
   /** Towns that a nation which fell behind founds between two matches, at most. */
   settles: 2,
+  /** Plots that stay free in every town when a match begins, so that there is something to decide. */
+  free: 2,
+  /** Of a town's homes, the share that stays at home even when too many companies live there too. */
+  stay: 0.5,
   /** How likely all three gifts stay whole when a rival's capital goes through an age outside a match. Always would hand every rival Deep roots in the last match, and never would keep it from them. */
   care: 0.25,
   /** Gifts that one layer keeps between two matches. One more than a Turning buries, so that a robbed gift can stand in for a lost one. */

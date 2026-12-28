@@ -5,7 +5,8 @@ import type { PlayerId, Ruin, RoadSetup, Setup, Town, TownSetup, World } from '.
 import { waysOf } from '../sim/water.ts';
 
 export interface Remains {
-  towns: (TownSetup & { owner: PlayerId; capital: boolean })[];
+  /** `was`: whom it was taken from in this match. */
+  towns: (TownSetup & { owner: PlayerId; capital: boolean; was?: PlayerId })[];
   /** `a` and `b` count along `towns`, and so does the `home` of a company. */
   roads: (RoadSetup & { owner: PlayerId })[];
   ruins: Pick<Ruin, 'name' | 'x' | 'z' | 'baseHeight' | 'layers' | 'was'>[];
@@ -16,7 +17,7 @@ export interface Remains {
 export function remains(world: World): Remains {
   const at = new Map(world.towns.map((t, i) => [t.id, i]));
   return structuredClone({
-    towns: world.towns.map(t => ({ ...asSetup(world, t), owner: t.owner, capital: t.capital })),
+    towns: world.towns.map(t => ({ ...asSetup(world, t), owner: t.owner, capital: t.capital, was: t.was })),
     // Wagons on the move have taken up their roads, to lay them again on arrival.
     roads: [...world.roads, ...world.towns.flatMap(t => (t.trek?.roads ?? []).map(r => ({ ...r, owner: t.owner })))]
       .filter(r => at.has(r.a) && at.has(r.b)).map(r => ({ a: at.get(r.a)!, b: at.get(r.b)!, way: r.way, lanes: r.lanes, owner: r.owner })),

@@ -1,12 +1,13 @@
 /** What cannot wait: a captured town or an offer that needs an answer, and every countdown to a victory. It stands above the news, whatever is selected. */
+import { STAGES } from '../campaign/stages.ts';
 import { dist } from '../sim/core/dmath.ts';
 import { BALANCE } from '../sim/data/balance.ts';
 import { BATTLE } from '../sim/data/battle.ts';
 import { seconds } from '../sim/geometry.ts';
 import { choiceEnds } from '../sim/systems/siege.ts';
-import { clocksOf, keysOf, seatOf, viewKeeps } from '../sim/systems/victory.ts';
+import { clocksOf, keysOf, landShare, seatOf, viewFallsFrom, viewKeeps } from '../sim/systems/victory.ts';
 import { giftCount } from '../sim/town.ts';
-import type { Clock, Offer, Town, World } from '../sim/types.ts';
+import type { Clock, Offer, Pact, Town, World } from '../sim/types.ts';
 import { button, clock, count, el, setClass, setText, tip } from './dom.ts';
 import { pactAbout, pactName, reasonIn, sideName } from './pacts.ts';
 import type { Game } from './panel.ts';
@@ -27,6 +28,8 @@ export class DecidePanel {
   readonly root = el('div', 'decide');
   /** One line for each countdown, by way and side. */
   private readonly races = new Map<string, HTMLElement>();
+  /** One line for each pact that runs out, by the other nation. */
+  private readonly ending = new Map<number, HTMLElement>();
   /** One card for each offer that waits for an answer. */
   private readonly offers = new Map<string, { card: HTMLElement; left: HTMLElement }>();
   private readonly game: () => Game | null;
@@ -39,6 +42,7 @@ export class DecidePanel {
   update(game: Game): void {
     const { world, me } = game, t = world.outcome ? undefined : world.towns.find(t => t.captor === me);
     this.count(game);
+    this.ends(game);
     this.pacts(game);
     if ((t?.id ?? -1) !== this.town) this.ask(game, t);
     if (t) setText(this.left!, `${secondsToChoose(world, t)} seconds to decide, or you keep it`);
@@ -57,6 +61,17 @@ export class DecidePanel {
       }
       const ours = c.team === world.players[me].team;
       setText(e, raceText(world, me, c)); setClass(e, 'bad', !ours);
+    }
+  }
+
+  /** A pact that is about to end stays in sight until it has, because then they may attack. */
+  private ends({ world, me }: Game): void {
+    const now = world.outcome ? [] : world.pacts.filter(p => p.ending && (p.a === me || p.b === me)), other = (p: Pact): number => (p.a === me ? p.b : p.a);
+    for (const [k, e] of this.ending) if (!now.some(p => other(p) === k)) { e.remove(); this.ending.delete(k); }
+    for (const p of now) {
+      let e = this.ending.get(other(p));
+      if (!e) { const b = e = el('button', 'card race bad'); b.dataset.race = 'pact'; b.addEventListener('click', () => { const g = this.game(), t = g && (g.world.towns.find(t => t.owner === g.me && t.capital)); if (g && t) g.renderer.look(t.x, t.z); b.blur(); }); this.ending.set(other(p), b); this.root.append(b); }
+      setText(e, `Your pact with ${world.players[other(p)].name} ends in ${Math.max(0, Math.ceil((p.ending!.at - world.tick) / seconds(1)))} seconds. After that ${p.ending!.by === me ? 'you are at war' : 'they can attack you'}`);
     }
   }
 
@@ -87,18 +102,25 @@ export class DecidePanel {
       b.addEventListener('click', () => { const why = game.why(body); if (why) game.tell(why, { bad: true }); else game.send(body); b.blur(); });
       row.append(b);
     }
-    this.card = el('div', 'card ask', el('h3', '', `${t.name} is yours. What becomes of it?`), this.left, row);
+    // In a Chronicle a kept town may stand by itself next time, and nobody would guess that.
+    const { chronicle } = game.world.config, next = chronicle && STAGES[chronicle.match];
+    this.card = el('div', 'card ask', el('h3', '', `${t.name} is yours. What becomes of it?`), this.left, row, next ? el('p', '', `In the next match you lead ${count(next.towns)} ${next.towns === 1 ? 'town' : 'towns'} at most. Any others you keep look after themselves.`) : null);
     this.root.append(this.card);
   }
 }
 
 /** What a countdown says: how long is left, and what keeps or stops it. */
 export function raceText(world: World, me: number, c: Clock & { ticksLeft: number }): string {
-  const ours = c.team === world.players[me].team, left = clock(c.ticksLeft), share = `${Math.round(viewKeeps(world) * 100)}%`, name = prizeOf(world, me, c)?.name ?? 'the capital', them = sideName(world, c.team);
+  const ours = c.team === world.players[me].team, left = clock(c.ticksLeft), keeps = viewKeeps(world), share = `${Math.round(keeps * 100)}%`, name = prizeOf(world, me, c)?.name ?? 'the capital', them = sideName(world, c.team);
   switch (c.how) {
     case 'conquest': return ours ? `Hold ${name} for ${left} more and you win` : `${them} will win in ${left}. Take ${name} back`;
     case 'deep-roots': return ours ? `Keep all eighteen gifts ${prizeOf(world, me, c)?.wagons ? 'on the wagons of' : 'under'} ${name} whole for ${left} more and you win` : `${them} will win in ${left}. Take ${name}, or ${prizeOf(world, me, c)?.wagons ? 'rob its wagons on the road' : 'break one gift below it'}`;
-    case 'long-view': return ours ? `Keep ${share} of the land for ${left} more and you win` : `${them} will win in ${left}, unless they fall below ${share} of the land. Take a town or burn their lookouts`;
+    case 'long-view': {
+      if (ours) return `Keep ${share} of the land for ${left} more and you win`;
+      // Late in a match it also stops when somebody else owns more, which may come sooner than cutting them down to the share.
+      const have = landShare(world, c.team), next = Math.max(...world.players.filter(p => p.alive && p.team !== c.team).map(p => landShare(world, p.team)), 0) - BALANCE.victory.longViewSlack, late = world.config.chronicle !== undefined || world.tick >= seconds(viewFallsFrom(world) * 60), below = late ? Math.max(keeps, next) : keeps;
+      return `${them} will win in ${left} with ${Math.floor(have * 100)}% of the land. Bring them below ${Math.round(below * 100)}%: ${have - below > 0.12 ? 'it takes several of their towns' : 'take a town or burn their lookouts'}`;
+    }
   }
 }
 

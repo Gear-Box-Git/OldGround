@@ -39,16 +39,22 @@ export const townList: Offers = (game, on) => {
   if (on.type !== 'nation' || game.menu !== 'towns') return [];
   return myTowns(game).map(t => {
     const { text, bad } = stateOf(game.world, t);
-    return { id: `town-${t.id}`, label: t.name, about: `${AGES[t.age].name}, ${number(peopleOf(game.world, t))} people`, more: 'Click to go there', ...(bad ? { alert: text } : { note: text }), card: true, does: () => { game.menu = 'none'; game.select([t.id]); game.renderer.look(t.x, t.z); } };
+    return { id: `town-${t.id}`, label: t.name, about: `${AGES[t.age].name}, ${number(peopleOf(game.world, t))} people`, more: 'Click to go there', ...(bad ? { alert: text } : { note: text }), card: true, does: () => { game.menu = 'none'; game.cutTown = null; game.select([t.id]); game.renderer.look(t.x, t.z); } };
   });
 };
 
+/** Ticks without a road before it is news. The roads of a capital on wagons are laid again in the moment it makes camp. */
+const LOOSE = 30;
 /** Says once that a town you took has no road, when its people have stopped resisting and could work for you. */
 export class TownNews {
   private readonly told = new Set<number>();
+  private readonly since = new Map<number, number>();
   update({ world, me, select }: Pick<Game, 'world' | 'me' | 'select'>, say: (text: string, more?: Tell) => void): void {
+    const rolls = world.towns.some(t => t.owner === me && t.capital && t.trek);
     for (const t of world.towns) if (t.owner === me) {
-      if (!isCutLoose(world, t)) { this.told.delete(t.id); continue; }
+      if (rolls || !isCutLoose(world, t)) { this.since.delete(t.id); if (!rolls) this.told.delete(t.id); continue; }
+      if (!this.since.has(t.id)) this.since.set(t.id, world.tick);
+      if (world.tick - this.since.get(t.id)! < LOOSE) continue;
       // A town just founded gets its road in the same moment, and one with nothing to send can wait.
       if (this.told.has(t.id) || held(t) < 1) continue;
       this.told.add(t.id);

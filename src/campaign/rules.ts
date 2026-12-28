@@ -12,13 +12,14 @@ import { PEOPLES } from '../sim/data/peoples.ts';
 import { unitAt } from '../sim/data/units.ts';
 import type { Age, MatchConfig, PeopleKind, Setup, TownSetup, UnitKind, World } from '../sim/types.ts';
 import { heightAt, TOWN_SPACING } from '../sim/geometry.ts';
-import { learn, raise, settle, sort, wholeGifts } from './growth.ts';
+import { homesOf, learn, raise, settle, sort, wholeGifts } from './growth.ts';
 import { homeOf, landOf, placeOf, siteFor } from './land.ts';
 import { deal, kindOf, partsOf, seatOf, stands, townsOf, weight } from './marches.ts';
 import { remains } from './remains.ts';
 import { RULES, STAGES, type Stage } from './stages.ts';
 import { CHRONICLE_VERSION, MATCHES, type Chronicle, type ChronicleRules, type ChronicleTown, type March, type NationId, type Veteran } from './types.ts';
-import { inside, listed } from './words.ts';
+import { inside, listed, number } from './words.ts';
+import { GIFTS } from '../sim/data/buildings.ts';
 
 const SEATS = 8;
 const PEOPLE: readonly PeopleKind[] = ['oru', 'keth', 'tamsi', 'veyle'];
@@ -133,6 +134,9 @@ function fresh(town: ChronicleTown, count: number, rank: number, had: readonly {
 
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
 
+/** How many people a company takes from its town. */
+const menOf = (k: { kind: UnitKind; gear?: Age }): number => unitAt(k.kind, k.gear ?? 0).men;
+
 function matchFor(chronicle: Chronicle, marchId: string): MatchConfig {
   const choice = chronicle.marches.findIndex(m => m.id === marchId), march = chronicle.marches[choice];
   if (!march) throw new Error('That march is not on offer');
@@ -162,6 +166,10 @@ function matchFor(chronicle: Chronicle, marchId: string): MatchConfig {
     if (n === 0 && kindOf(march) === 'ruin') { s.goods.grain! += 80; s.goods.timber! += 90; }
     const old = n === 0 ? mine.map(({ since: _, ...v }) => ({ ...v, home: Math.max(0, Math.min(led.length - 1, at(v.home ?? -1))) })) : [];
     s.companies = [...old, ...fresh(led[0], armies.get(n)! - old.length, n === 0 ? 0 : clamp(Math.round(rank), 0, 2), old)];
+    // Soldiers have a home too. If all of them lived in the capital it would begin overfull, and could not grow or call anybody up. So whoever is new lives where there is most room.
+    const room = led.map((t, i) => homesOf(t) - t.people! - old.reduce((n, k) => n + (k.home === i ? menOf(k) : 0), 0));
+    for (const k of s.companies.slice(old.length)) { k.home = room.indexOf(Math.max(...room)); room[k.home] -= menOf(k); }
+    [s.capital!, ...s.towns!.slice(0, led.length - 1)].forEach((t, i) => { if (room[i] < 0) t.people = Math.max(Math.round(homesOf(led[i]) * RULES.stay), t.people! + room[i]); });
     return s;
   };
 
@@ -194,18 +202,21 @@ function after(chronicle: Chronicle, world: World, now: number): Chronicle {
   const { c, allies, rivals } = marched(chronicle, march), won = world.outcome?.team === world.players[0].team, how = world.outcome?.how ?? 'conquest';
   const seatId = seatOf(c, 0)!.id, lines: { text: string; weight: number }[] = [], tell = (weight: number, text: string): void => { lines.push({ text, weight }); };
   const name = (n: NationId): string => (n === 0 ? 'you' : c.nations[n].name), left = remains(world);
-  const founded: string[] = [], fallen: string[] = [], taken = new Map<string, string[]>();
+  const founded: string[] = [], fallen = new Map<NationId, string[]>(), taken = new Map<string, string[]>();
   const oldTown = new Map(c.towns.map(t => [t.name, t])), oldRuin = new Map(c.ruins.map(r => [r.name, r])), stage = stageOf(chronicle), next = STAGES[no];
 
   // Towns.
   const led = new Set([0, ...allies, ...rivals].flatMap(n => active(c, n, march, limit(stage, n, allies, rivals)).map(t => t.id)));
-  const towns = left.towns.map(({ owner, capital, free, ...t }): ChronicleTown => {
+  const towns = left.towns.map(({ owner, capital, free, was: from, ...t }): ChronicleTown => {
     const was = oldTown.get(t.name), ruin = was ? undefined : oldRuin.get(t.name), id = was?.id ?? ruin?.id ?? c.nextId++;
     const moved = was && was.nation !== owner, out: ChronicleTown = { ...t, id, nation: owner, capital, since: was?.since ?? no };
-    if (moved) out.taken = { from: was.nation, match: no }; else if (was?.taken) out.taken = was.taken;
+    // One that was founded and taken in the same match was somebody else's work.
+    const won = !was && !ruin && from !== undefined && from !== owner;
+    if (moved) out.taken = { from: was.nation, match: no }; else if (won) out.taken = { from, match: no }; else if (was?.taken) out.taken = was.taken;
     // A town that only stood by because its nation had too many is no less theirs.
     if (free && (!was || moved || was.free || led.has(was.id))) out.free = true;
-    if (owner === 0 && !was && !ruin) founded.push(t.name);
+    if (won && !free) taken.set(`${owner} ${from}`, [...taken.get(`${owner} ${from}`) ?? [], t.name]);
+    if (owner === 0 && !was && !ruin && !won) founded.push(t.name);
     if (owner === 0 && ruin) tell(6, `You settled the ruin of ${t.name}${wholeGifts(ruin.layers) ? `, and ${inside(ruin.layers)} ${wholeGifts(ruin.layers) === 1 ? 'is' : 'are'} yours` : ''}.`);
     // The seat of the player comes back, and has a line of its own.
     if (moved && !free && was.id !== seatId) {
@@ -216,11 +227,17 @@ function after(chronicle: Chronicle, world: World, now: number): Chronicle {
   });
   const ruins = left.ruins.map(r => {
     const was = oldRuin.get(r.name), town = was ? undefined : oldTown.get(r.name);
-    if (town && town.id !== seatId) fallen.push(r.name);
+    if (town && town.id !== seatId) fallen.set(town.nation, [...fallen.get(town.nation) ?? [], r.name]);
     return { ...r, id: was?.id ?? town?.id ?? c.nextId++, was: was ? was.was : r.was, fell: was ? was.fell : no };
   });
   if (founded.length) tell(3, `You founded ${listed(founded)}.`);
-  if (fallen.length) tell(8, `${listed(fallen)} fell and ${fallen.length > 1 ? 'were' : 'was'} left empty.`);
+  // Wagons leave no ruin, so a town of them that was burned is simply gone.
+  for (const t of c.towns) if (t.id !== seatId && ![...towns, ...ruins].some(o => o.id === t.id)) fallen.set(t.nation, [...fallen.get(t.nation) ?? [], t.name]);
+  for (const [n, list] of fallen) {
+    const them = list.length > 1 ? 'them' : 'it', end = list.every(l => ruins.some(r => r.name === l)) ? `left ${list.length > 1 ? 'ruins' : 'a ruin'}` : 'left nothing standing', foe = rivals.length === 1 ? name(rivals[0]) : 'your rivals';
+    tell(n === 0 ? 9 : 8, n === 0 ? `You lost ${listed(list)}. ${foe[0].toUpperCase()}${foe.slice(1)} emptied ${them} and ${end}.`
+      : rivals.includes(n) && !allies.length ? `You emptied ${listed(list)}${list.length === 1 && list[0] === name(n) ? '' : `, ${list.length > 1 ? 'towns' : 'a town'} of ${name(n)}`}, and ${end}.` : `${listed(list)} fell and ${list.length > 1 ? 'were' : 'was'} left empty.`);
+  }
   for (const [key, list] of taken) {
     const [by, from] = key.split(' ').map(Number);
     tell(by === 0 || from === 0 ? 9 : 5, `${by === 0 ? 'You' : name(by)} took ${listed(list)}${list.length === 1 && list[0] === name(from) ? '' : ` from ${name(from)}`}.`);
@@ -271,19 +288,23 @@ function after(chronicle: Chronicle, world: World, now: number): Chronicle {
   const rng = lots(chronicle, 31);
   if (won) {
     if (kindOf(march) === 'aid') { const n = nations[allies[0]]; if (stands(c2, allies[0]) && n.stance !== 'ally') { n.stance = 'ally'; tell(7, `${n.name} became your ally.`); } }
-    if (how !== 'conquest') for (const r of rivals) if (stands(c2, r) && rand(rng) < RULES.peace) { nations[r].stance = 'neutral'; tell(6, `${nations[r].name} asked for peace.`); }
+    if (how !== 'conquest') for (const r of rivals) if (stands(c2, r) && rand(rng) < RULES.peace) { nations[r].stance = 'neutral'; tell(6, `When it was over, ${nations[r].name} asked for peace.`); }
   } else for (const a of allies) if (nations[a].stance === 'ally' && stands(c2, a) && rand(rng) < RULES.leaves) { nations[a].stance = 'neutral'; tell(6, `${nations[a].name} no longer marches with you.`); }
 
   // Veterans: the best of those who are left. When everything was lost, some find their way back all the same.
   const known = new Map(c.veterans.map(v => [v.name, v]));
   let army: Veteran[] = left.companies.filter(k => k.owner === 0 && k.kind !== 'ships' && k.kind !== 'planes').map(({ owner: _, ...k }) => ({ ...k, gear: k.gear ?? 0, since: known.get(k.name)?.since ?? no, home: k.home === undefined ? seatId : towns[k.home].id }));
   if (!world.players[0].alive) army = c.veterans.slice(0, Math.ceil(c.veterans.length * RULES.survivors));
-  const merit = (v: Veteran): number => v.rank * 1000 + v.record.felled * 5 + v.record.fights;
+  // Whoever was only drilled well goes behind those who have fought.
+  const merit = (v: Veteran): number => (v.record.fights ? 10_000 : 0) + v.rank * 1000 + v.record.felled * 5 + v.record.fights;
   army.sort((a, b) => merit(b) - merit(a) || (a.name < b.name ? -1 : 1));
   const names = new Set<string>();
   c2.veterans = army.filter(v => !names.has(v.name) && names.add(v.name)).slice(0, next?.companies ?? STAGES[MATCHES - 1].companies);
-  const hero = c2.veterans[0];
-  if (hero && hero.record.felled >= 40) tell(2, `The ${hero.name} felled ${hero.record.felled} and lived to march again.`);
+  const hero = c2.veterans[0], before = hero ? known.get(hero.name)?.record.felled ?? 0 : 0;
+  if (hero && hero.record.felled >= 40 && hero.record.felled > before) tell(2, `The ${hero.name.replace(/^The /, '')} have felled ${hero.record.felled} by now, and lived to march again.`);
+  // Those who marched and are not there any more, if anybody would know their name.
+  const missed = c.veterans.slice(0, stage.companies).filter(v => v.record.fights > 0 && !army.some(a => a.name === v.name)).map(v => v.name.replace(/^The /, ''));
+  if (missed.length) tell(4, missed.length > 3 ? `${number(missed.length)[0].toUpperCase()}${number(missed.length).slice(1)} of your old companies did not come through it.` : `The ${listed(missed)} did not come through it.`);
 
   if (next) quietYears(c2, next, lots(chronicle, 32), tell);
   lines.sort((a, b) => b.weight - a.weight);
@@ -320,11 +341,13 @@ function quietYears(c: Chronicle, next: Stage, rng: RngState, tell: (weight: num
     if (news.length) tell(i > 0 ? 3 : 7, i > 0 ? `${n.name} founded ${listed(news)}.` : `In the quiet years your people founded ${listed(news)}.`);
     for (const t of townsOf(c, i)) {
       const to = (t === seat ? next.opens : Math.max(0, next.opens - 1)) as Age, was = t.age;
-      sort(t);
+      const lost = sort(t);
+      // Only of the capital, where the gifts of stripped towns go. Elsewhere it is no news.
+      if (i === 0 && t === seat && lost.length) tell(4, `Under ${t.name} ${lost.length > 1 ? `${number(lost.length)} gifts` : `a ${GIFTS[lost[0]].name.toLowerCase()}`} lay too close to others and did not last. A layer keeps ${number(RULES.room)}.`);
       if (t.age < to) raise(t, to, rng, i > 0 && t === seat ? RULES.care : 0);
       if (t.baseHeight === undefined) t.baseHeight = Math.max(map.waterLevel + 2, heightAt(map, t.x, t.z));
       settle(t, t.folk ?? n.people);
-      if (i === 0 && t === seat && t.age > was) tell(4, `In the quiet years ${t.name} came into the ${AGES[t.age].name}.`);
+      if (i === 0 && t === seat && t.age > was) { const broken = t.layers.filter(l => l.age >= was).flatMap(l => l.buried.filter(b => b.broken)); tell(4, `In the quiet years ${t.name} came into the ${AGES[t.age].name}.${broken.length === 1 ? ` Of the three gifts it buried, the ${GIFTS[broken[0].kind].name.toLowerCase()} broke.` : ''}`); }
     }
   });
   const knows = c.nations[0].ideas.length;
@@ -333,6 +356,14 @@ function quietYears(c: Chronicle, next: Stage, rng: RngState, tell: (weight: num
   for (const v of c.veterans) if (v.gear < next.opens) v.gear = next.opens;
 }
 
-export const chronicleRules: ChronicleRules = { begin, matchFor, after };
+/** The player's towns by name in the match that a march leads to: those that take orders, and those that look after themselves. */
+function leads(c: Chronicle, marchId: string): { led: string[]; alone: string[] } {
+  const march = c.marches.find(m => m.id === marchId), { towns } = c, own = towns.filter(t => t.nation === 0);
+  if (!march) return { led: [], alone: [] };
+  const now = marched(c, march), led = active(now.c, 0, march, limit(stageOf(c), 0, now.allies, now.rivals)).map(t => t.name);
+  return { led, alone: own.map(t => t.name).filter(n => !led.includes(n)) };
+}
+
+export const chronicleRules: ChronicleRules = { begin, matchFor, after, leads };
 /** For the tool that plays Chronicles, and for tests. */
 export const sidesOf = (c: Chronicle, marchId: string): { allies: NationId[]; rivals: NationId[] } => { const { allies, rivals } = marched(c, c.marches.find(m => m.id === marchId)!); return { allies, rivals }; };

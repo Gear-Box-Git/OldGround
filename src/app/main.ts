@@ -28,6 +28,7 @@ import { fitUi, setTextSize } from '../ui/scale.ts';
 import { configFor, firstConfig, setupBox, type Choice } from '../ui/setup.ts';
 import { soundCard } from '../ui/sound.ts';
 import { endBox, Story } from '../ui/story.ts';
+import { sitesFor } from '../ui/sites.ts';
 import { TipPanel } from '../ui/tips.ts';
 import { cardsByKey, inCard } from '../ui/walk.ts';
 import { TopPanel } from '../ui/top.ts';
@@ -200,7 +201,7 @@ class Session implements Game {
   }
 
   private view(dt: number, blend: number) {
-    return { world: this.world, tick: this.match.shown, me: this.me, dt, blend, selected: this.selected, hovered: this.hovered, cutTown: this.cutTown, burying: this.burying, marks: dt > 0 ? this.input?.marks(dt) ?? [] : [], camera: this.renderer.camera, focus: this.renderer.focus, zoom: this.renderer.zoom, time: 0 };
+    return { world: this.world, tick: this.match.shown, me: this.me, dt, blend, selected: this.selected, hovered: this.hovered, cutTown: this.cutTown, burying: this.burying, area: this.placing ? sitesFor(this)?.area : null, marks: dt > 0 ? this.input?.marks(dt) ?? [] : [], camera: this.renderer.camera, focus: this.renderer.focus, zoom: this.renderer.zoom, time: 0 };
   }
 
   private readonly frame = (now: number): void => {
@@ -382,15 +383,15 @@ function title(): void {
   const next = settings.taught ? nextStop(settings.done) : null;
   if (next) more.before(nextCard(next, follow));
   // Only when there is something to open.
-  void Promise.all([shelf.then(({ saves }) => saves.list()), chronicles.current().catch(() => null)]).then(([list, story]) => {
-    const last = list.find(a => !problem(a)), tale = story && (!last || story.played > last.at) ? story : null;
+  void Promise.all([shelf.then(({ saves }) => saves.list()), chronicles.current().catch(() => null), chronicles.past().catch(() => () => false)]).then(([list, story, past]) => {
+    const last = list.find(a => !problem(a) && !past(a)), tale = story && (!last || story.played > last.at) ? story : null;
     if (last || tale) { for (const b of first) b.classList.add('quiet'); row.prepend(button('Go on', () => void (tale ? chronicles.show(tale) : resume(last!)))); }
     if (list.length) more.prepend(button('Open a save', () => void openSavesBox(), 'quiet'));
   }).catch(e => report(e, 'opening a save'));
 }
 
 /** Escape does what the way out of a card does, so that nothing it still has to do is skipped. */
-function closeBox(box: Element): void { const b = [...box.querySelectorAll('button')].find(b => ['Close', 'Back', 'Stay'].includes(b.textContent ?? '')); if (b) b.click(); else box.remove(); }
+function closeBox(box: Element): void { const b = [...box.querySelectorAll('button')].find(b => ['Close', 'Back', 'Stay', 'See the land', 'How it all ended', 'Look at the land'].includes(b.textContent ?? '')); if (b) b.click(); else box.remove(); }
 
 let pauseCard: HTMLElement | null = null;
 addEventListener('keydown', e => {

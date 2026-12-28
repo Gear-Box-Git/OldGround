@@ -15,7 +15,7 @@ const when = (at: number): string => new Date(at).toLocaleString(undefined, { we
 
 function row(a: About, open: () => void, remove: (() => void) | null): HTMLElement {
   const friends = a.screen?.together?.slice(1).filter(n => n) ?? [], bad = problem(a), b = button('', open, 'choice');
-  b.append(el('b', '', `${a.town}, ${AGES[a.age]?.name ?? 'unknown age'}`), `${minutes(a.tick)} into the match against ${a.rivals.join(', ')}. ${friends.length ? `Played together with ${friends.join(', ')}. ` : ''}${a.kind === 'auto' ? 'Kept by itself' : 'Saved by you'}, ${when(a.at)}`);
+  b.append(el('b', '', `${a.town}, ${AGES[a.age]?.name ?? 'unknown age'}`), `${a.chronicle ? `Match ${a.chronicle.match} of a Chronicle. ` : ''}${minutes(a.tick)} into the match against ${a.rivals.join(', ')}. ${friends.length ? `Played together with ${friends.join(', ')}. ` : ''}${a.kind === 'auto' ? 'Kept by itself' : 'Saved by you'}, ${when(a.at)}`);
   if (bad) { b.disabled = true; b.append(el('br'), bad); }
   return el('div', 'save', b, remove && button('Remove', remove));
 }

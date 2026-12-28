@@ -4,7 +4,7 @@ import { TEAMS } from '../render/palette.ts';
 import { AGES } from '../sim/data/ages.ts';
 import { BALANCE } from '../sim/data/balance.ts';
 import { PACT_REASONS, PACTS } from '../sim/data/pacts.ts';
-import { pactOf, TICKS_PER_SECOND } from '../sim/geometry.ts';
+import { capitalOf, pactOf, TICKS_PER_SECOND } from '../sim/geometry.ts';
 import type { CommandBody, SimEvent, World } from '../sim/index.ts';
 import { hasMet, isEarly, PACT_KINDS, promisedUntil, tradeLost, type PactKind } from '../sim/systems/pacts.ts';
 import { ALL_GIFTS, keysOf, viewKeeps, viewOpens, waysOf, type Ways } from '../sim/systems/victory.ts';
@@ -28,6 +28,8 @@ const characterLine = (world: World, player: number): string => { const { name, 
 export const reasonIn = (world: World, why: Why | null): string | null => why && PACT_REASONS[why.reason].replace('{them}', why.third === null ? 'Someone else' : world.players[why.third]?.name ?? 'Someone else');
 /** The names of everyone on a side. */
 export const sideName = (world: World, team: number): string => listed(world.players.filter(p => p.team === team).map(p => p.name));
+/** Whose fault it is that two nations never trade again. */
+export const blame = (world: World, me: number, other: number): string => { const by = world.pacts.find(k => k.brokenBy !== null && ((k.a === me && k.b === other) || (k.a === other && k.b === me)))?.brokenBy; return `No pact. ${by === me ? 'You broke your' : `${world.players[other].name} broke their`} word, so there is no more trade between you`; };
 const secondsTo = (world: World, tick: number): number => Math.max(0, Math.ceil((tick - world.tick) / TICKS_PER_SECOND));
 const hex = (h: number): string => '#' + h.toString(16).padStart(6, '0');
 
@@ -44,12 +46,15 @@ export const talk: Offers = (game, on) => {
 
 interface Row { root: HTMLElement; update(game: Game, ways: Ways): void }
 
-/** A name and how far along it is, as one line. */
-const progress = (world: World, w: Ways, seen: boolean): string => {
-  const parts = [`holds ${w.conquest.have} of ${w.conquest.need} rival ${w.conquest.need > 1 ? 'capitals' : 'capital'}`, `owns ${Math.floor(w.view.have * 100)}% of the land`];
-  if (w.roots) parts.splice(1, 0, seen ? `${w.roots.have} of ${w.roots.need} gifts` : 'gifts unknown');
-  return world.outcome ? '' : parts.join(', ');
+/** How far one rival is, as one line. The gifts are those of this rival's own capital. Capitals and land count for a whole side, and it says so. */
+export const progress = (world: World, p: Player, w: Ways, seen: boolean): string => {
+  if (world.outcome) return '';
+  const many = world.players.filter(o => o.team === p.team && !o.role).length > 1, capitals = `${w.conquest.have} of ${w.conquest.need} rival ${w.conquest.need > 1 ? 'capitals' : 'capital'}`, land = `${Math.floor(w.view.have * 100)}% of the land`;
+  const home = capitalOf(world, p.id), gifts = !w.roots ? null : !home ? 'no capital' : !seen ? 'gifts unknown' : `${Math.min(ALL_GIFTS, giftCount(home))} of ${ALL_GIFTS} gifts${giftCount(home) >= ALL_GIFTS && home.age < 6 ? `, and counts from the ${AGES[6].name}` : ''}`;
+  return many ? `${gifts ? `${gifts}. ` : ''}Their side holds ${capitals} and owns ${land}` : [`holds ${capitals}`, gifts, `owns ${land}`].filter(Boolean).join(', ');
 };
+/** One name or several in front of a verb: "owns", "own". */
+const does = (world: World, team: number, one: string, more: string): string => (world.players.filter(p => p.team === team).length > 1 ? more : one);
 
 export class RivalsPanel implements Panel {
   readonly root = el('div', 'card rivals hidden');
@@ -120,8 +125,8 @@ export class RivalsPanel implements Panel {
         const { world, me } = now, pact = pactOf(world, me, p.id), met = pact !== undefined || hasMet(world, me, p.id), banned = tradeLost(world, me, p.id);
         const home = world.towns.find(t => t.owner === p.id && t.capital), known = home !== undefined && world.players[me].known.includes(home.id);
         setText(state, !p.alive ? 'Out of the match' : pact?.ending ? `Your pact ends in ${secondsTo(world, pact.ending.at)} seconds${pact.ending.by === me ? '' : `. ${p.name} gave notice`}`
-          : pact ? `${KINDS[pact.kind].name.replace(/^an? /, '').replace(/^./, c => c.toUpperCase())}${isEarly(world, pact) ? `, promised for ${clock(promisedUntil(pact) - world.tick)} more` : ', and either side may end it'}` : met ? banned ? 'No pact, and no trade ever again' : 'No pact' : 'You have not found them yet');
-        setText(about, p.alive ? `${known ? `${AGES[home!.age].name}, ` : ''}${progress(world, ways, known)}${met && p.controller === 'computer' ? characterLine(world, p.id) : ''}` : '');
+          : pact ? `${KINDS[pact.kind].name.replace(/^an? /, '').replace(/^./, c => c.toUpperCase())}${isEarly(world, pact) ? `, promised for ${clock(promisedUntil(pact) - world.tick)} more` : ', and either side may end it'}` : met ? banned ? blame(world, me, p.id) : 'No pact' : 'You have not found them yet');
+        setText(about, p.alive ? `${known ? `${AGES[home!.age].name}, ` : ''}${progress(world, p, ways, known)}${met && p.controller === 'computer' ? characterLine(world, p.id) : ''}` : '');
         const asked = world.offers.filter(o => o.from === me && o.to === p.id), no = asked.find(o => !o.refused) ?? asked[asked.length - 1], words = no?.refused ? reasonIn(world, no.why) ?? 'They did not take your offer' : no ? 'They are thinking about your offer' : pact?.ending ? reasonIn(world, pact.ending.why) : null;
         setText(said, words ? (no?.refused || pact?.ending ? `“${words}”` : words) : ''); setClass(said, 'hidden', !words);
         // Without trade to lose, breaking a word costs nothing more.
@@ -162,10 +167,12 @@ export class RivalsPanel implements Panel {
       };
       // The next age starts the countdown at once, so there has to be word of it before.
       const waits = w.view.waits, soon = waits !== null && w.view.have >= w.view.need && world.towns.some(t => t.capital && t.age === waits - 1 && world.players[t.owner].team === team && world.players[me].known.includes(t.id));
-      tell('land', soon, `${name} owns ${Math.floor(w.view.have * 100)}% of the land. When they reach the ${AGES[waits ?? 6].name}, that starts a countdown to victory`);
-      tell('view', w.view.waits === null && w.view.have >= w.view.need * 0.85, `${name} owns ${Math.floor(w.view.have * 100)}% of the land. At ${Math.round(w.view.need * 100)}% a countdown to victory starts`);
+      tell('land', soon, `${name} ${does(world, team, 'owns', 'own')} ${Math.floor(w.view.have * 100)}% of the land. When they reach the ${AGES[waits ?? 6].name}, that starts a countdown to victory`);
+      // Nothing is about to start once it runs, and with more than enough they only have to lead.
+      const runs = world.clocks.some(c => c.how === 'long-view' && c.team === team), enough = w.view.have >= w.view.need;
+      tell('view', w.view.waits === null && !runs && w.view.have >= w.view.need * 0.85, `${name} ${does(world, team, 'owns', 'own')} ${Math.floor(w.view.have * 100)}% of the land. ${enough ? 'That is enough to start a countdown to victory' : `At ${Math.round(w.view.need * 100)}% a countdown to victory starts`}`);
       const nearly = world.towns.some(t => t.capital && t.age === 5 && world.players[t.owner].team === team && world.players[me].known.includes(t.id) && giftCount(t) >= ALL_GIFTS - 3);
-      if (w.roots) tell('roots', nearly, `${name} needs only one more Turning with every gift whole to begin the last countdown`);
+      if (w.roots) tell('roots', nearly, `${name} ${does(world, team, 'needs', 'need')} only one more Turning with every gift whole to begin the last countdown`);
     }
     this.first = false;
   }
@@ -176,7 +183,7 @@ export class RivalsPanel implements Panel {
       case 'pact': {
         const mine = e.a === me || e.b === me, other = e.a === me ? e.b : e.a;
         if (e.made) game.tell(!mine ? `${name(e.a)} and ${name(e.b)} have agreed on ${pactName(e.kind)}` : e.by === me ? `You and ${name(other)} have agreed on ${pactName(e.kind)}` : `${name(other)} agrees to ${pactName(e.kind)}${quote(e.why)}`, { then });
-        else if (mine && e.by !== null) game.tell(`Your pact with ${name(other)} is over${e.early ? '. You will never trade again' : ''}`, { bad: true, then });
+        else if (mine && e.by !== null) game.tell(`Your pact with ${name(other)} is over. ${e.early ? `${e.by === me ? 'You broke your' : 'They broke their'} word, so you never trade again` : 'They can attack you now'}`, { bad: true, then, stays: 25 });
         else if (!mine && e.by !== null) game.tell(`${name(e.a)} and ${name(e.b)} are at peace no longer`, { then });
         break;
       }

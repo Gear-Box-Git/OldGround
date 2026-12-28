@@ -7,7 +7,7 @@ import { IDEAS } from '../sim/data/ideas.ts';
 import { PEOPLES } from '../sim/data/peoples.ts';
 import { mapWidth } from '../sim/geometry.ts';
 import { DIFFICULTIES, type Age, type Difficulty, type Layer, type MapState, type PeopleKind } from '../sim/types.ts';
-import { aboutRuin, aboutTown, aboutVeteran, against, beginning, bestFirst, ending, home, nextMatch, nextTitle, opening, over, result, ruinName, townName, VISIT, type Name } from './chronicle-words.ts';
+import { aboutRuin, aboutTown, aboutVeteran, against, beginning, bestFirst, ending, home, nextMatch, nextTitle, opening, over, result, ruinName, townName, VISIT, whoObeys, type Name } from './chronicle-words.ts';
 import { button, el, listed, setClass } from './dom.ts';
 import { paintLand } from './minimap.ts';
 import { scale } from './scale.ts';
@@ -41,12 +41,19 @@ export interface MapDoes {
   again(): void;
   /** The last age of the match that a march leads to. */
   until(id: string): Age | null;
+  /** Your towns that take orders in it, and those that look after themselves. */
+  leads(id: string): { led: string[]; alone: string[] };
   taught(): boolean;
   learned(): void;
 }
 
 interface Box { l: number; r: number; t: number; b: number }
-interface Pin { name: Name; x: number; z: number; up: number; of: string; tag: HTMLButtonElement; wide: number; high: number; about: () => HTMLElement }
+interface Pin { name: Name; /** Always to be read: a town of yours, or where a march leads. */ must: boolean; x: number; z: number; up: number; of: string; tag: HTMLButtonElement; wide: number; high: number; about: () => HTMLElement }
+/** Where a name may hang, the best place first. */
+export function spots(must: boolean, x: number, over: number, under: number, wide: number, high: number): { x: number; y: number }[] {
+  const row = high + 15, side = wide / 2 + 30, near = [{ x, y: over }, { x, y: under }];
+  return must ? [...near, { x, y: over - row }, { x: x + side, y: over + row * 0.8 }, { x: x - side, y: over + row * 0.8 }, { x: x + side, y: over - row * 0.4 }, { x: x - side, y: over - row * 0.4 }, { x, y: under + row }, { x, y: over - row * 2 }] : near;
+}
 /** How high above its mound the name of a town hangs, by age. */
 const HANG = [10, 15, 16, 27, 20, 34, 38];
 
@@ -68,7 +75,10 @@ export class ChronicleMap {
 
   constructor(c: Chronicle, eye: Eye, canvas: HTMLCanvasElement, waiting: Waiting | null, does: MapDoes) {
     this.c = c; this.eye = eye; this.does = does;
+    const aims = (at: { x: number; z: number }): boolean => c.marches.some(m => Math.hypot(m.x - at.x, m.z - at.z) < 5);
     this.pins = [...c.towns.map(t => this.pin(townName(c, t), t, HANG[t.age], cloth(t.nation), () => this.town(t))), ...c.ruins.map(r => this.pin(ruinName(r), r, 7, 'var(--ink)', () => this.ruin(r)))].sort((a, b) => b.name.weight - a.name.weight);
+    for (const p of this.pins) p.must = p.name.tone === 'mine' || aims(p);
+    this.pins.sort((a, b) => Number(b.must) - Number(a.must));
     const done = over(c), sofar = button(done ? 'Your story' : 'Your story so far', () => this.root.parentElement!.append(storyBox(c)), 'sofar');
     this.root.append(this.tags,
       el('div', 'card where', el('em', '', 'The Chronicle'), done ? `All ${MATCHES} matches told` : `Match ${nextMatch(c)} of ${MATCHES}`),
@@ -80,7 +90,7 @@ export class ChronicleMap {
   }
 
   private pin(name: Name, at: { x: number; z: number }, up: number, of: string, about: () => HTMLElement): Pin {
-    const tag = button(name.text, () => this.show(this.open === p ? null : p), `tag ${name.tone === 'rival' ? 'foe' : name.tone}`), p: Pin = { name, x: at.x, z: at.z, up, of, tag, wide: 0, high: 0, about };
+    const tag = button(name.text, () => this.show(this.open === p ? null : p), `tag ${name.tone === 'rival' ? 'foe' : name.tone}`), p: Pin = { name, must: false, x: at.x, z: at.z, up, of, tag, wide: 0, high: 0, about };
     tag.style.setProperty('--of', of); this.tags.append(tag);
     return p;
   }
@@ -92,8 +102,8 @@ export class ChronicleMap {
     const pick = (m: March): void => {
       this.picked = m.id;
       row.replaceChildren(...marches.map(o => {
-        const on = o.id === m.id, until = this.does.until(o.id), facts = [against(this.c, o.against), until !== null && `up to the ${AGES[until].name}`].filter(Boolean).join(', ');
-        const inside = [el('b', '', on ? nextTitle(o) : o.title), o.text, facts ? el('small', '', facts) : null];
+        const on = o.id === m.id, until = this.does.until(o.id), facts = [against(this.c, o.against), until !== null && `up to the ${AGES[until].name}`].filter(Boolean).join(', '), obey = whoObeys(this.does.leads(o.id));
+        const inside = [el('b', '', on ? nextTitle(o) : o.title), o.text, facts ? el('small', '', facts) : null, on && obey ? el('small', 'obey', obey) : null];
         if (one) return el('div', 'card choice', ...inside);
         const b = el('button', `choice${on ? ' on' : ''}`, ...inside);
         b.setAttribute('aria-pressed', String(on));
@@ -140,7 +150,7 @@ export class ChronicleMap {
         return li;
       })) : null);
   }
-  private town(t: ChronicleTown): HTMLElement { return this.card(t.name, aboutTown(this.c, t), t.layers, t.layers.length === 1 ? 'Under its streets' : 'Under its streets, the oldest at the bottom'); }
+  private town(t: ChronicleTown): HTMLElement { return this.card(t.name, aboutTown(this.c, t, this.picked ? this.does.leads(this.picked).led : undefined), t.layers, t.layers.length === 1 ? 'Under its streets' : 'Under its streets, the oldest at the bottom'); }
   private ruin(r: ChronicleRuin): HTMLElement { return this.card(r.name, aboutRuin(this.c, r), r.layers, 'Under the grass'); }
 
   // ---- the first visit
@@ -197,13 +207,14 @@ export class ChronicleMap {
     const taken = [...this.cards], free = (b: Box): boolean => taken.every(o => b.r < o.l || b.l > o.r || b.b < o.t || b.t > o.b);
     for (const p of this.pins) {
       if (!p.wide) { p.wide = p.tag.offsetWidth; p.high = p.tag.offsetHeight; }
-      const at = this.eye.project(p.x, p.z, p.up), x = at.x * wide, over = at.y * high, under = this.eye.project(p.x, p.z + 48, 0).y * high + p.high + 12, box = (y: number): Box => ({ l: x - p.wide / 2 - 3, r: x + p.wide / 2 + 3, t: y - p.high - 12, b: y + 2 });
-      // Over the town if there is room, else at its foot.
-      const low = !free(box(over)) && free(box(under)), y = low ? under : over, room = low || free(box(over)); setClass(p.tag, 'low', low);
-      const out = x < -40 || x > wide + 40 || y < 0 || y > high + 40; setClass(p.tag, 'hidden', out);
+      const at = this.eye.project(p.x, p.z, p.up), x = at.x * wide, over = at.y * high, under = this.eye.project(p.x, p.z + 48, 0).y * high + p.high + 12, box = (x: number, y: number): Box => ({ l: x - p.wide / 2 - 3, r: x + p.wide / 2 + 3, t: y - p.high - 12, b: y + 2 });
+      // Over the town if there is room, else at its foot. What must be read may also hang higher or beside it.
+      const out = x < -40 || x > wide + 40 || over < 0 || over > high + 40; setClass(p.tag, 'hidden', out);
       if (out) continue;
-      p.tag.style.left = `${x.toFixed(1)}px`; p.tag.style.top = `${y.toFixed(1)}px`;
-      setClass(p.tag, 'bare', !room); if (room) taken.push(box(y));
+      const spot = spots(p.must, x, over, under, p.wide, p.high).find(s => free(box(s.x, s.y))), at2 = spot ?? { x, y: over };
+      setClass(p.tag, 'low', at2.y !== over || at2.x !== x);
+      p.tag.style.left = `${at2.x.toFixed(1)}px`; p.tag.style.top = `${at2.y.toFixed(1)}px`;
+      setClass(p.tag, 'bare', !spot); if (spot) taken.push(box(at2.x, at2.y));
     }
   }
   /** The names change their size with the window. */
@@ -222,7 +233,7 @@ export function openingBox(c: Chronicle, go: () => void): HTMLElement {
   return box;
 }
 
-const chapterParts = (ch: Chapter): HTMLElement[] => [el('p', '', beginning(ch.match)), el('p', 'how', result(ch))];
+const chapterParts = (ch: Chapter): HTMLElement[] => [el('p', '', beginning(ch.match)), el('p', 'result', result(ch))];
 /** The chapter that has just been written. */
 export function chapterBox(ch: Chapter, closed: () => void): HTMLElement {
   const last = ch.match >= MATCHES, box = page(ch.won ? '' : 'lost', el('p', 'num', `Match ${ch.match} of ${MATCHES}`), el('h2', '', ch.title), ...chapterParts(ch), ch.lines.length ? el('ul', '', ...ch.lines.map(l => el('li', '', l))) : null,
@@ -243,7 +254,7 @@ export function storyBox(c: Chronicle): HTMLElement {
   const told = c.chapters.map(ch => el('div', `chapter${ch.won ? '' : ' lost'}`, el('p', 'num', `Match ${ch.match}`), el('h3', '', ch.title), ...chapterParts(ch), ...ch.lines.map(l => el('p', '', l))));
   const left = el('div', '', el('div', 'chapter', el('h3', '', 'Before the first match'), ...opening(c).map(t => el('p', '', t))), ...told);
   const box = el('div', 'full how sofar-box', el('div', 'card', el('h2', '', over(c) ? 'Your story' : 'Your story so far'), el('div', 'halfs', left,
-    el('div', 'side', el('h3', '', 'Who marches with you'), ...(vets.length ? vets.map(v => el('div', 'vet', el('b', '', v.name), aboutVeteran(v))) : [el('p', '', 'Nobody yet. Companies that come through a match alive go with you to the next.')]),
+    el('div', 'side', el('h3', '', 'Who marches with you'), ...(vets.length ? vets.map(v => el('div', 'vet', el('b', '', v.name), aboutVeteran(v))) : [el('p', '', 'Nobody yet. The best companies that still stand when a match ends go with you to the next.')]),
       el('h3', '', 'What your scholars know'), ...(ideas.length ? ideas.map(i => el('div', 'vet', el('b', '', IDEAS[i].name), IDEAS[i].does)) : [el('p', '', 'Nothing yet. They learn by reading what lies buried.')])))
   , el('div', 'row', button('Close', () => box.remove()))));
   // The newest chapter is the one that people come for.
@@ -278,7 +289,7 @@ export function beginBox(last: { people: PeopleKind; difficulty: Difficulty }, l
       for (const [r, paint] of [[10, '#f7edd6'], [7, cloth(0)]] as const) { g.fillStyle = paint; g.fillRect(at.x * k - r, at.z * k - r, r * 2, r * 2); }
     }, 30);
   };
-  const box = el('div', 'full how begin', el('div', 'card', el('h2', '', 'A new Chronicle'), el('p', 'note', 'Seven matches on one land, from reeds to radio. Towns you build stay standing, towns that fall become ruins, and your best companies come with you. It keeps itself, so take as many evenings as you like.'),
+  const box = el('div', 'full how begin', el('div', 'card', el('h2', '', 'A new Chronicle'), el('p', 'note', 'Seven matches on one land, from reeds to radio. Towns you build stay standing, towns that fall become ruins, and your best companies come with you. Landmarks are raised anew in each match. It keeps itself, so take as many evenings as you like.'),
     el('div', 'cols', el('div', '', el('h3', '', 'The land'), picture),
       el('div', '', el('h3', '', 'Your people'), pick('people', 'picks two', OPEN_PEOPLES.map(p => [p, `${PEOPLES[p].name}, of ${PEOPLES[p].of}`, PEOPLES[p].way] as const)),
         el('h3', '', 'Your rivals'), pick('difficulty', 'picks three', DIFFICULTIES.map(d => [d, SKILLS[d][0], `A rival ${SKILLS[d][1]}`] as const)))),

@@ -45,7 +45,7 @@ export function handsShort(world: World, town: Town, go: number, stay: number): 
   const need = go + stay;
   if (town.people >= need) return null;
   const full = peopleOf(world, town) >= homesIn(town);
-  return `${go ? `Needs ${go} people and ${stay} to stay behind` : `Needs ${stay} people at home`}. ${Math.floor(town.people)} are at home${full ? ', and every home is full. Build a house, or send soldiers home' : ''}`;
+  return `${go ? `Needs ${go} people and ${stay} to stay behind` : `Needs ${stay} people at home`}. ${Math.floor(town.people)} are at home${full ? `, and every home is full. ${town.plots.includes(null) ? 'Build a house' : 'Pull something down for a house'}, or send soldiers home` : ''}`;
 }
 export function nearestTown(world: World, owner: number, x: number, z: number): Town | undefined {
   let best: Town | undefined, bd = Infinity;

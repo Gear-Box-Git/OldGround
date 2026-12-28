@@ -135,6 +135,9 @@ export class Chronicles {
     try { return (await (await this.table.saves()).list()).find(a => a.chronicle?.id === c.id && a.chronicle.match === nextMatch(c) && !problem(a)) ?? null; } catch (e) { report(e, 'opening a save'); return null; }
   }
 
+  /** Whether a save is of a match that its story has already told, or of a story that is gone. It can be looked at, but nobody goes on with it. */
+  async past(): Promise<(a: About) => boolean> { const all = await this.list(); return a => a.chronicle !== undefined && !all.some(c => c.id === a.chronicle!.id && c.chapters.length < a.chronicle!.match); }
+
   /** Puts the map of a story on the screen in place of anything else. */
   async show(c: Chronicle): Promise<void> {
     if (this.opening) return;
@@ -147,6 +150,7 @@ export class Chronicles {
         goOn: () => { if (waiting) table.resume(waiting); },
         stories: () => void this.stories().catch(e => this.failed(e)), settings: table.openSettings, sound: table.openSound, title: table.title, again: () => this.begin(),
         until: id => { try { return rules.matchFor(c, id).maxAge; } catch { return null; } },
+        leads: id => rules.leads(c, id),
         taught: () => table.settings.learned.includes(TAUGHT),
         learned: () => { table.settings.learned = [...new Set([...table.settings.learned, TAUGHT])]; writeSettings(table.settings); },
       };
@@ -194,7 +198,10 @@ export class Chronicles {
   /** What the pause menu has for a match of a Chronicle. `whole` finishes the tick under way and gives the world, and `end` stops the match and forgets its saves. */
   giveUp(whole: () => World, end: () => void): HTMLElement {
     return button('Give up this match', () => {
-      const box = el('div', 'full how', el('div', 'card', el('h2', '', 'Give up this match?'), el('p', '', 'It is written down as lost. Everything stays as it stands now, and the story goes on with the next match.'),
+      const words = el('p', '', 'It is written down as lost. Everything stays as it stands now, and the story goes on with the next match.');
+      const { chronicle } = whole().config;
+      void this.list().then(all => { if (!all.some(c => c.id === chronicle?.id && c.chapters.length < chronicle.match)) words.textContent = 'This match is already part of your story, or its story is gone, so nothing is written down.'; }).catch(() => {});
+      const box = el('div', 'full how', el('div', 'card', el('h2', '', 'Give up this match?'), words,
         el('div', 'row', button('Stay', () => box.remove()), button('Give it up', () => { box.remove(); const world = whole(); void this.told(world).then(kept => { if (kept) end(); return this.back(world); }); }, 'quiet'))));
       this.table.ui.append(box);
     }, 'quiet');

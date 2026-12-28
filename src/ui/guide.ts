@@ -59,7 +59,7 @@ const rival = (w: World, me: number): Town | undefined => w.players.filter(p => 
 const atTown = (s: Screen): Spot | null => { const t = home(s.world, s.me); return t && !s.selected.has(t.id) ? t : null; };
 
 /** What to say while too few people are at home. */
-const hands = (w: World, t: Town | undefined, need: number): string => (t && t.people < need ? `People at home ${Math.floor(t.people)} of ${need}${peopleOf(w, t) >= homesIn(t) ? ', and every home is full, so build a house' : ''}` : '');
+const hands = (w: World, t: Town | undefined, need: number): string => (t && t.people < need ? `People at home ${Math.floor(t.people)} of ${need}${peopleOf(w, t) >= homesIn(t) ? `, and every home is full, so ${t.plots.includes(null) ? 'build a house' : 'pull something down for a house'}` : ''}` : '');
 let site: { tick: number; at: Spot | null } = { tick: -1e9, at: null };
 /** A good place for the second town, near the first and in the open middle of the screen when there is one there. Looked for once a second, because it asks about many places. */
 function goodSite(s: Screen): Spot | null {
@@ -265,9 +265,9 @@ export class GuidePanel implements Panel {
     if (foe && !knowsTown(l.world, l.me, foe) && now - this.rang > 6000) { this.rang = now; this.ring({ x: foe.x, z: foe.z }); }
     const wait = s.wait?.(l) ?? '', hint = s.hint?.(l) ?? '';
     // The next click is on the capital, but the player is looking elsewhere, or a panel lies over it.
-    const t = home(game.world, game.me), away = t && s.spot?.(game) === t && game.cutTown === null && !clear(game, t);
+    const t = home(game.world, game.me), away = t && s.spot?.(game) === t && game.cutTown === null && !clear(game, t), at = away && r.project(t.x, groundAt(game.world.map, t.x, t.z), t.z), gone = away && !(at && at.x > 0.03 && at.x < 0.97 && at.y > 0.08 && at.y < 0.92);
     const p = t && r.project(t.x, groundAt(game.world.map, t.x, t.z), t.z), under = away && game.menu !== 'none' && !!p && p.x > 0.1 && p.x < 0.75 && p.y > 0.1 && p.y < 0.8;
-    setText(this.wait, under ? 'Your capital lies behind this list. Press Esc to close it' : away ? `Your capital is out of view. Press ${keyOf('home')} to go back to it` : wait ? `Waiting for more. ${wait}. Press ${keyOf('faster')} to let time run faster` : hint); setClass(this.wait, 'hidden', !wait && !away && !hint);
+    setText(this.wait, under ? 'Your capital lies behind this list. Press Esc to close it' : gone ? `Your capital is out of view. Press ${keyOf('home')} to go back to it` : wait ? `Waiting for more. ${wait}. Press ${keyOf('faster')} to let time run faster` : hint); setClass(this.wait, 'hidden', !wait && !gone && !under && !hint);
     const sel = s.spot?.(game) ? null : s.point?.(game);
     this.point(sel ? [...document.querySelectorAll(sel)].find(e => e.getClientRects().length > 0) ?? null : null);
   }

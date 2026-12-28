@@ -126,7 +126,8 @@ export const belowOffers: Offers = (game, on) => {
   for (const tn of threats(game).slice(0, 2)) {
     const t = findTown(world, tn.townId)!, sent = answered(game, tn), k = counterTo(world, tn);
     const now = haveMet(tn, k) ? `Your miners fight them below ${t.name}` : k ? `Your miners meet them in ${secs(secondsToMeet(world, tn, k))}` : `Miners reach the ${giftName(world, tn)} of ${t.name} in ${secs(secondsToRoom(world, tn))}`;
-    out.push({ id: `meet${tn.id}`, card: true, alarm: true, label: sent ? 'Look below' : 'Dig to meet them', about: now, does: () => { if (!sent) answer(game, tn); lookBelow(game, t); } });
+    const why = sent ? null : plan(game, tn).why;
+    out.push({ id: `meet${tn.id}`, card: true, alarm: true, label: sent ? 'Look below' : 'Dig to meet them', about: now, never: why ?? undefined, does: () => { if (!sent) answer(game, tn); lookBelow(game, t); } });
   }
   const m = on.type === 'army' ? on.companies.find(ready) : undefined;
   if (m) {

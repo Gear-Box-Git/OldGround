@@ -69,7 +69,7 @@ export const landmarks: Offers = (game, on) => {
 };
 
 /** What it does, told of somebody else: "their companies lose a fifth less nerve". */
-const theirs = (kind: LandmarkKind): string => { const s = LANDMARKS[kind].does.replace(/\byour\b/gi, 'their'); return s.charAt(0).toLowerCase() + s.slice(1); };
+const theirs = (kind: LandmarkKind): string => { const s = LANDMARKS[kind].does.replace(/\byour\b/gi, 'their').replace(/\byou\b/g, 'they'); return s.charAt(0).toLowerCase() + s.slice(1); };
 /** All there is to say about one that is picked. */
 export function landmarkAbout({ world, me }: Game, l: Landmark): string {
   const mine = l.owner === me, left = Math.ceil((l.health / LANDMARKS[l.kind].health) * 100), who = world.players[l.owner].name;

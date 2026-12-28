@@ -6,7 +6,7 @@ import { MATCHES, type Chapter, type Chronicle } from '../src/campaign/types.ts'
 import { cellOf, mapWidth } from '../src/sim/geometry.ts';
 import { Ground } from '../src/sim/types.ts';
 import { resample } from '../src/render/ribbon.ts';
-import { aboutRuin, aboutTown, beginning, ending, nextTitle, opening, result, ruinName, townName } from '../src/ui/chronicle-words.ts';
+import { aboutRuin, aboutTown, aboutVeteran, beginning, bestFirst, ending, nextTitle, opening, result, ruinName, townName, whoObeys } from '../src/ui/chronicle-words.ts';
 
 const near = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z);
 const chapter = (match: number, won: boolean): Chapter => ({ match, title: 'The ford', against: [2], won, how: 'conquest', ticks: 22800, age: 2, lines: [] });
@@ -61,8 +61,14 @@ describe('the words of the Chronicle', () => {
   });
   it('tell what lies where', () => {
     expect(aboutTown(c, c.towns[1]).join(' ')).toBe('Your town, in the Bronze Age. Veyle built it. You took it from Vess in match 3.');
+    expect(aboutTown(c, c.towns[1], ['Orumai']).join(' ')).toContain('It looks after itself in the next match'); expect(aboutTown(c, c.towns[0], ['Orumai']).join(' ')).toContain('takes your orders');
+    expect(whoObeys({ led: ['Orumai'], alone: ['Tarn', 'Vess'] })).toBe('You lead Orumai. Tarn and Vess look after themselves'); expect(whoObeys({ led: ['Orumai'], alone: [] })).toBe('');
     expect(aboutTown(c, { ...c.towns[0], id: 9 }).join(' ')).not.toMatch(/live/);
     expect(aboutRuin(c, c.ruins[0]).join(' ')).toBe('Your town until it fell in match 2. Still buried here: a well, a granary and a kiln. Whoever settles on it has them.');
+  });
+  it('do not call a company famous that has never fought', () => {
+    const v = { ...c.veterans[0], name: 'First Orumai Spears', rank: 3, record: { fights: 0, felled: 0, since: 0 as const } };
+    expect(aboutVeteran(v)).not.toMatch(/Famous/); expect(bestFirst([v, c.veterans[0]])[0]).toBe(c.veterans[0]);
   });
   it('have an opening for each people, a beginning for each match, and a result for each chapter', () => {
     const all = (['oru', 'keth', 'tamsi', 'veyle'] as const).map(people => opening({ ...c, nations: [{ ...c.nations[0], people }] })[0]); expect(new Set(all).size).toBe(4);

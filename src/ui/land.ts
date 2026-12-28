@@ -10,6 +10,8 @@ import { RARES, type Rare, type Ruin, type Town } from '../sim/types.ts';
 import { canSee, knownLookouts, knowsDeposit, knowsRuin, readsRuin } from '../sim/view.ts';
 import { groundAt } from '../render/ground.ts';
 import { myCapital, price } from './actions.ts';
+import type { CommandBody } from '../sim/index.ts';
+import { signOf, sitesFor } from './sites.ts';
 import { count, el, listed, tip } from './dom.ts';
 import type { Offers } from './offers.ts';
 import type { Game, Panel, Placement, Spot } from './panel.ts';
@@ -36,9 +38,11 @@ const nearestRuin = (game: Game, at: Spot, most = Infinity): Ruin | null => {
   return best;
 };
 
+/** The order to settle the old mound under a point, or null when there is none there. */
+export const mound = (at: Spot, game: Game, reach = 34): CommandBody | null => { const r = nearestRuin(game, at, reach), from = sender(game); return r && from ? { type: 'settle-ruin', fromId: from.id, ruinId: r.id } : null; };
 const RUIN: Placement = {
   name: 'ruin', size: 34, ask: 'Choose an old mound', ready: 'Your people can move in. Click to settle it', none: 'Point at an old mound',
-  body: (at, game) => { const r = nearestRuin(game, at, 45), from = sender(game); return r && from ? { type: 'settle-ruin', fromId: from.id, ruinId: r.id } : null; },
+  body: (at, game) => mound(at, game, 45),
 };
 const TOWER: Placement = {
   name: 'lookout', size: 6, ask: 'Choose where the lookout will stand. High ground sees furthest', ready: 'This is a good place. Click to build it',
@@ -101,6 +105,7 @@ export class LandPanel implements Panel {
           `${RARES_DATA[d.good].does}. ${by?.owner === me ? 'Your people work it' : `Found a town near by, but not on top of it, and your people work it, once ${BALANCE.rares.least} live there and a road leads to your capital`}`);
       }
     }
+    for (const s of (game.placing && sitesFor(game)?.best) || []) pin(`b${s.x},${s.z}`, signOf(s), s.x, 2, s.z, 'dark');
     for (const [k, t] of this.tags) if (!used.has(k)) { t.remove(); this.tags.delete(k); }
   }
 }

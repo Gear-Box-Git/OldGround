@@ -7,7 +7,7 @@ import { buildings, wholeGifts } from './growth.ts';
 import { homeOf, landOf, siteFor, type Spot } from './land.ts';
 import { RULES, STAGES } from './stages.ts';
 import type { Chronicle, ChronicleTown, March, NationId } from './types.ts';
-import { beside, capital, inside, listed, number, quarter, towered } from './words.ts';
+import { beside, capital, inside, listed, number, towered } from './words.ts';
 
 /**
  * What a march is about. It is the first word of its id, and the rest are numbers of
@@ -63,11 +63,11 @@ export function deal(c: Chronicle, rng: RngState): March[] {
   }
   if (stage.rivals > 1) for (const a of rivals) for (const b of rivals) if (a < b) {
     const seat = seatOf(c, weight(c, a) >= weight(c, b) ? a : b)!;
-    add(2 - far(seat), { id: `both-${a}-${b}`, title: `${name(a)} and ${name(b)} together`, text: `They have sworn to stand by each other. Beat both, and nobody ${quarter(c, seat)} can threaten you.`, x: seat.x, z: seat.z, against: [a, b] });
+    add(2 - far(seat), { id: `both-${a}-${b}`, title: `${name(a)} and ${name(b)} together`, text: `They have sworn to stand by each other. Beat both in one war, or meet them one at a time.`, x: seat.x, z: seat.z, against: [a, b] });
   }
   for (const i of ids(c)) if (c.nations[i].stance === 'neutral' && stands(c, i)) {
     const s = seatOf(c, i)!, r = rivals.map(r => ({ r, d: dist(seatOf(c, r)!.x, seatOf(c, r)!.z, s.x, s.z) })).sort((a, b) => a.d - b.d)[0];
-    if (r && n > 0) add(2.6 - far(s) * 0.5, { id: `aid-${r.r}-${i}`, title: `${name(i)} asks for help`, text: `${name(r.r)} is at their gates. Stand by them now, and you will have an ally.`, x: s.x, z: s.z, against: [r.r] });
+    if (r && n > 0) add(2.6 - far(s) * 0.5, { id: `aid-${r.r}-${i}`, title: `${name(i)} asks for help`, text: `They fear ${name(r.r)}. Stand by them now, and you will have an ally.`, x: s.x, z: s.z, against: [r.r] });
   }
   // Strangers come where there are too few rivals to choose from, and now and then all the same.
   const strangers = ids(c).filter(i => i > 0 && !stands(c, i)), wanted = n === 0 ? 2 : Math.max(1, RULES.choices - rivals.length);
@@ -80,7 +80,7 @@ export function deal(c: Chronicle, rng: RngState): March[] {
     shores.push(s);
     const back = c.nations[i].gone;
     add(rivals.length ? 1.3 : 2.4, { id: `land-${i}`, title: back ? `${name(i)} comes back` : n === 0 ? `Smoke ${beside(c, s)}` : `Strangers ${beside(c, s)}`,
-      text: `${back ? `You thought that they were gone. Now ${name(i)} has settled ${beside(c, s)}` : `${name(i)}, ${n === 0 ? 'your neighbour' : 'a nation'} from ${p.of}, has ${n === 0 ? 'built a first town' : `founded a town of the ${AGES[stage.opens].name}`} ${beside(c, s)}`}. ${n === 0 ? 'The land between you is too small for both.' : 'Meet them before they grow.'}`, x: s.x, z: s.z, against: [i] });
+      text: `${back ? `You thought that they were gone. Now ${name(i)} has settled ${beside(c, s)}` : `${name(i)}, ${n === 0 ? 'your neighbour' : 'a nation'} from ${p.of}, has ${n === 0 ? 'built a first town' : stage.landed > 1 ? `founded towns, the first of the ${AGES[stage.opens].name},` : `founded a town of the ${AGES[stage.opens].name}`} ${beside(c, s)}`}. ${n === 0 ? 'The land between you is too small for both.' : 'Meet them before they grow.'}`, x: s.x, z: s.z, against: [i] });
   }
   if (n + 1 >= RULES.betray && n + 1 < STAGES.length) for (const i of ids(c)) if (c.nations[i].stance === 'ally' && stands(c, i)) {
     const s = seatOf(c, i)!;
@@ -89,8 +89,10 @@ export function deal(c: Chronicle, rng: RngState): March[] {
   if (n === STAGES.length - 1 && rivals.length) {
     // The last match is about everything, so no smaller reason stands beside it. Against one strong rival or against all of them, and never against somebody small.
     const by = [...rivals].sort((a, b) => weight(c, b) - weight(c, a)).slice(0, stage.rivals), top = seatOf(c, by[0])!;
-    if (by.length > 1) add(20, { id: `last-${by.join('-')}`, title: 'One land', text: `${capital(listed(by.map(name)))} ${by.length > 2 ? 'have all' : 'have'} joined against you. Whoever wins this war keeps everything that lies under it.`, x: top.x, z: top.z, against: by });
-    add(19, { id: `last-${by[0]}`, title: `The last war with ${name(by[0])}`, text: `${towered(top)}. No other rival is as strong, and one of you will write the end of this story.`, x: top.x, z: top.z, against: [by[0]] });
+    // Eighteen whole gifts win a war, and by now it is plain whether Turnings alone can still bring that many together.
+    const own = wholeGifts(seatOf(c, 0)!.layers), short = own + 3 * (stage.ends - stage.opens) < 18 ? ` Your capital has ${number(own)} whole ${own === 1 ? 'gift' : 'gifts'}, too few to reach eighteen by Turnings alone. Strip the towns you take, and their gifts come home.` : '';
+    if (by.length > 1) add(20, { id: `last-${by.join('-')}`, title: 'One land', text: `${capital(listed(by.map(name)))} ${by.length > 2 ? 'have all' : 'have'} joined against you. Whoever wins this war keeps everything that lies under it.${short}`, x: top.x, z: top.z, against: by });
+    add(19, { id: `last-${by[0]}`, title: `The last war with ${name(by[0])}`, text: `${towered(top)}. No other rival is as strong, and one of you will write the end of this story.${short}`, x: top.x, z: top.z, against: [by[0]] });
     if (by.length > 1) return cards.filter(k => kindOf(k) === 'last').sort((a, b) => b.score - a.score).map(({ score: _, ...m }) => m);
   }
 

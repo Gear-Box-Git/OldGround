@@ -7,6 +7,7 @@ import { knownLookouts, knownTowns, landFor, knowsDeposit, knowsRuin, visibleCom
 import { TEAMS } from '../render/palette.ts';
 import { picked } from './actions.ts';
 import { el } from './dom.ts';
+import { sitesFor } from './sites.ts';
 import type { NewsPanel } from './news.ts';
 import type { Game, Panel, Spot } from './panel.ts';
 
@@ -74,6 +75,13 @@ export class MinimapPanel implements Panel {
     const c = this.canvas.getContext('2d')!, f = this.fit(n * CELL);
     c.fillStyle = '#5e6239'; c.fillRect(0, 0, 480, 376);
     c.drawImage(this.small, f.x, f.y, 376, 376);
+    // Where a town may stand, while the player looks for a place.
+    const sites = game.placing ? sitesFor(game) : null;
+    if (sites) {
+      const { n: s, step, free } = sites.area; c.fillStyle = '#d6fff4b0';
+      for (let i = 0; i < free.length; i++) if (free[i]) c.fillRect(f.x + (i % s) * step * f.k, Math.floor(i / s) * step * f.k, step * f.k + 0.5, step * f.k + 0.5);
+      for (const b of sites.best) { c.beginPath(); c.arc(f.x + b.x * f.k, b.z * f.k, 8, 0, 7); c.lineWidth = 4; c.strokeStyle = '#0b6f73'; c.stroke(); }
+    }
     const hex = (h: number): string => '#' + h.toString(16).padStart(6, '0');
     // Old mounds are hollow rings, rare goods gold diamonds, lookouts small towers.
     for (const r of world.ruins) if (knowsRuin(world, me, r)) { c.beginPath(); c.arc(f.x + r.x * f.k, r.z * f.k, 9, 0, 7); c.fillStyle = '#cbb894'; c.fill(); c.lineWidth = 4; c.strokeStyle = '#2b1a12'; c.stroke(); }

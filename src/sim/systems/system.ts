@@ -51,9 +51,7 @@ export function priced(cost: Partial<Goods>, times: number): Partial<Goods> {
 export const NOT_YET = 'Not in this version yet';
 /** Null when affordable, else "Needs 40 more timber". */
 export function lacks(have: Goods, cost: Partial<Goods>): string | null {
-  for (const k of ['grain', 'timber', 'clay', 'metal'] as const) {
-    const short = (cost[k] ?? 0) - have[k];
-    if (short > 0) return `Needs ${Math.ceil(short)} more ${k}`;
-  }
-  return null;
+  const short: string[] = [];
+  for (const k of ['grain', 'timber', 'clay', 'metal'] as const) if ((cost[k] ?? 0) > have[k]) short.push(`${Math.ceil(cost[k]! - have[k])} more ${k}`);
+  return short.length ? `Needs ${short.length > 1 ? `${short.slice(0, -1).join(', ')} and ` : ''}${short.at(-1)}` : null;
 }

@@ -17,6 +17,7 @@ import { MomentLayer } from './layers/moments.ts';
 import { NatureLayer } from './layers/nature.ts';
 import { RareLayer } from './layers/rares.ts';
 import { RoadLayer } from './layers/roads.ts';
+import { SiteLayer } from './layers/sites.ts';
 import { SeaLayer } from './layers/sea.ts';
 import { RuinLayer } from './layers/ruins.ts';
 import { ScholarLayer } from './layers/scholars.ts';
@@ -72,7 +73,7 @@ export class Renderer {
     this.still = new StillCuller(nature.root);
     const armies = new ArmyLayer();
     this.land = new TerrainLayer(world);
-    this.layers = [this.land, nature, new RoadLayer(), new SeaLayer(), new WorkLayer(), new RuinLayer(), new LookoutLayer(), new RareLayer(), new FindLayer(), new TownLayer(), new TrekLayer(), new LandmarkLayer(), armies, new BorderLayer(), new MarkLayer(), new EffectLayer(armies), new MomentLayer(world), new CutawayLayer(), new ScholarLayer(), new TunnelLayer()];
+    this.layers = [this.land, nature, new RoadLayer(), new SeaLayer(), new WorkLayer(), new RuinLayer(), new LookoutLayer(), new RareLayer(), new FindLayer(), new TownLayer(), new TrekLayer(), new LandmarkLayer(), armies, new BorderLayer(), new SiteLayer(), new MarkLayer(), new EffectLayer(armies), new MomentLayer(world), new CutawayLayer(), new ScholarLayer(), new TunnelLayer()];
     for (const l of this.layers) this.scene.add(l.root);
     const home = world.towns.find(t => t.owner === me && t.capital) ?? world.towns[0];
     this.jump(home.x, home.z);

@@ -14,7 +14,7 @@ const isGift = (k: BuildingKind | null): k is GiftKind => (GIFT_KINDS as readonl
 
 /** What every town has by the time a match opens, however the last one treated it. In the order in which it is missed most. */
 const STANDING: Record<'capital' | 'other', readonly { kind: BuildingKind; from: Age }[]> = {
-  capital: [{ kind: 'house', from: 1 }, { kind: 'granary', from: 1 }, { kind: 'barracks', from: 1 }, { kind: 'house', from: 1 }, { kind: 'workshop', from: 2 }, { kind: 'market', from: 2 }, { kind: 'well', from: 2 }, { kind: 'house', from: 3 }, { kind: 'stable', from: 3 }, { kind: 'kiln', from: 3 }, { kind: 'factory', from: 5 }],
+  capital: [{ kind: 'house', from: 1 }, { kind: 'granary', from: 1 }, { kind: 'barracks', from: 1 }, { kind: 'house', from: 1 }, { kind: 'workshop', from: 2 }, { kind: 'market', from: 2 }, { kind: 'well', from: 2 }, { kind: 'house', from: 3 }, { kind: 'stable', from: 3 }, { kind: 'house', from: 3 }, { kind: 'factory', from: 5 }],
   other: [{ kind: 'house', from: 1 }, { kind: 'granary', from: 2 }, { kind: 'house', from: 3 }, { kind: 'market', from: 3 }],
 };
 export const PLOTS = 12;
@@ -48,18 +48,30 @@ export function raise(town: ChronicleTown, to: Age, rng: RngState, care = 0): vo
   }
 }
 
-/** Gifts that were carried off and stacked under a capital do not all keep: each layer has room for so many. The broken ones go first. */
-export function sort(town: ChronicleTown): void {
-  for (const l of town.layers) while (l.buried.length > RULES.room) { const bad = l.buried.findIndex(b => b.broken); l.buried.splice(bad >= 0 ? bad : l.buried.length - 1, 1); }
+/** Gifts that were carried off and stacked under a capital do not all keep: each layer has room for so many. The broken ones go first. Returns the whole ones that are lost. */
+export function sort(town: ChronicleTown): GiftKind[] {
+  const lost: GiftKind[] = [];
+  for (const l of town.layers) while (l.buried.length > RULES.room) { const bad = l.buried.findIndex(b => b.broken), [out] = l.buried.splice(bad >= 0 ? bad : l.buried.length - 1, 1); if (!out.broken) lost.push(out.kind); }
+  return lost;
 }
+
+const many = (list: readonly (BuildingKind | null)[], k: BuildingKind): number => list.filter(o => o === k).length;
+/** Whether the building on a plot is one of those that every town should have. */
+const takes = (wanted: readonly BuildingKind[], have: readonly (BuildingKind | null)[], at: number): boolean => many(have.slice(0, at), have[at]!) < many(wanted, have[at]!);
+const missing = (wanted: readonly BuildingKind[], have: readonly (BuildingKind | null)[]): number => [...new Set(wanted)].reduce((n, k) => n + Math.max(0, many(wanted, k) - many(have, k)), 0);
+export const homesOf = (town: Pick<ChronicleTown, 'age' | 'plots'>): number => AGES[town.age].homes + (town.plots ?? []).filter(p => kindOf(p) === 'house').length * BALANCE.houseHomes;
 
 /** Puts up what is missing, and fills the houses. */
 export function settle(town: ChronicleTown, people: PeopleKind): void {
   const plots = town.plots = [...town.plots ?? []];
   while (plots.length < PLOTS) plots.push(null);
   const wanted = STANDING[town.capital ? 'capital' : 'other'].filter(s => s.from <= town.age && !(s.kind === 'stable' && PEOPLES[people].mounts)).map(s => s.kind);
-  if (town.capital && PEOPLES[people].starts) wanted.push(...PEOPLES[people].starts);
+  const starts = town.capital ? PEOPLES[people].starts ?? [] : [];
+  wanted.length = Math.min(wanted.length, PLOTS - RULES.free - starts.length); wanted.push(...starts);
   const have = plots.map(kindOf);
+  // A town without a free plot gives its player nothing to decide. What it has too many of makes room, the newest first and houses last.
+  const spare = plots.map((_, i) => i).filter(i => i < PLOTS && have[i] !== null && !takes(wanted, have, i)).sort((a, b) => Number(have[b] === 'house') - Number(have[a] === 'house') || a - b);
+  while (spare.length && plots.filter((p, i) => p === null && i < PLOTS).length < RULES.free + missing(wanted, have)) { const i = spare.pop()!; plots[i] = null; have[i] = null; }
   for (const k of wanted) {
     const at = have.indexOf(k);
     if (at >= 0) { have[at] = null; continue; }
@@ -69,7 +81,7 @@ export function settle(town: ChronicleTown, people: PeopleKind): void {
   }
   // What was half built is done by now.
   plots.forEach((p, i) => { if (p !== null) plots[i] = kindOf(p); });
-  const homes = AGES[town.age].homes + plots.filter(p => kindOf(p) === 'house').length * BALANCE.houseHomes;
+  const homes = homesOf(town);
   town.people = Math.min(homes, Math.max(Math.floor(town.people), Math.round(homes * RULES.filled[town.capital ? 'capital' : 'other'])));
 }
 

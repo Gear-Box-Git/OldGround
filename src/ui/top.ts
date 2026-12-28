@@ -68,7 +68,7 @@ export class TopPanel implements Panel {
     const speed = this.pace.speed();
     setText(this.clock, this.pace.stopped() ? 'Waiting' : `${clock(world.tick)}${speed !== 1 ? `, ${speed < 1 ? 'slow' : 'fast'}` : ''}`);
     const t = shownTown(game), cells = this.soil.children, dug = threats(game).filter(tn => tn.townId === t?.id);
-    this.soil.setAttribute('aria-label', `${count(t?.layers.length ?? 0)} buried layers`);
+    this.soil.setAttribute('aria-label', `${count(t?.layers.length ?? 0)} buried layer${t?.layers.length === 1 ? '' : 's'}`);
     for (let i = 0; i < cells.length; i++) {
       const layer = t?.layers[i], c = cells[i] as HTMLElement, colour = layer ? '#' + LAYER_COLOURS[layer.age].toString(16).padStart(6, '0') : '';
       if (c.dataset.colour !== colour) { c.dataset.colour = colour; c.style.background = colour; }

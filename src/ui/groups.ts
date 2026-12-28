@@ -2,13 +2,21 @@
 import { UNIT_KINDS } from '../sim/types.ts';
 import { kindName } from './actions.ts';
 import { el, listed, setClass, setText, tip } from './dom.ts';
-import type { Game, Panel } from './panel.ts';
+import { dist } from '../sim/core/dmath.ts';
+import type { Game, Panel, Spot } from './panel.ts';
+
+/** The middle of the most companies that stand together. The middle of them all may be empty land. */
+export function thickest(all: readonly Spot[]): Spot {
+  const near = all.map(a => all.filter(b => dist(a.x, a.z, b.x, b.z) < TOGETHER)).reduce((a, b) => (b.length > a.length ? b : a));
+  return { x: near.reduce((n, s) => n + s.x, 0) / near.length, z: near.reduce((n, s) => n + s.z, 0) / near.length };
+}
+const TOGETHER = 70;
 
 /** Picks a group. Picking the group you already have goes to it. */
 export function pickGroup(game: Game, digit: number): void {
   const ids = game.groups.get(digit) ?? [], c = game.world.companies.filter(c => ids.includes(c.id) && c.owner === game.me);
   if (!c.length) return;
-  if (game.selected.size === c.length && c.every(x => game.selected.has(x.id))) game.renderer.look(c.reduce((n, x) => n + x.x, 0) / c.length, c.reduce((n, x) => n + x.z, 0) / c.length);
+  if (game.selected.size === c.length && c.every(x => game.selected.has(x.id))) { const at = thickest(c); if (!game.burying) game.cutTown = null; game.renderer.look(at.x, at.z); }
   else game.select(c.map(x => x.id));
 }
 
