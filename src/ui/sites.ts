@@ -60,8 +60,9 @@ function survey(game: Pick<Game, 'world' | 'ctx' | 'me'>, self?: Town): Sites {
   }
   const best: Best[] = [];
   // Where there is nothing to dig anywhere, open ground is the best there is.
-  const rich = found.filter(f => f.what);
-  for (const { score: _, ...s } of (rich.length ? rich : found).sort((a, b) => b.score - a.score)) { if (best.length >= MOST) break; if (best.every(b => dist(b.x, b.z, s.x, s.z) >= APART)) best.push(s); }
+  // Its middle has to have room round it, or a click beside it would be refused.
+  const roomy = found.filter(f => { const c = Math.floor(f.z / step) * n + Math.floor(f.x / step); return [1, -1, n, -n].every(d => free[c + d]); }), rich = roomy.filter(f => f.what);
+  for (const { score: _, ...s } of (rich.length ? rich : roomy.length ? roomy : found).sort((a, b) => b.score - a.score)) { if (best.length >= MOST) break; if (best.every(b => dist(b.x, b.z, s.x, s.z) >= APART)) best.push(s); }
   return { area: { n, step, free }, best };
 }
 

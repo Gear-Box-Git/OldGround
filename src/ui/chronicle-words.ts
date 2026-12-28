@@ -43,7 +43,7 @@ export function aboutTown(c: Chronicle, t: ChronicleTown, /** The towns that tak
   if (t.taken) out.push(`${capital(who)} took it from ${t.taken.from === 0 ? 'you' : c.nations[t.taken.from]?.name ?? 'someone'} in match ${t.taken.match}.`);
   else if (t.since > c.chapters.length && c.chapters.length) out.push('It was founded after the last match.');
   else if (t.since > 1) out.push(`It has stood here since match ${t.since}.`);
-  if (t.nation === 0 && led?.length && !over(c)) out.push(led.includes(t.name) ? 'It takes your orders in the next match.' : `It looks after itself in the next match: it is a friend with open eyes, and sends no goods. You can lead only ${count(led.length)} ${led.length === 1 ? 'town' : 'towns'} this time.`);
+  if (t.nation === 0 && led?.length && !over(c)) out.push(t.free ? 'You set it free. It is a friend with open eyes, and takes no orders.' : led.includes(t.name) ? 'It takes your orders in the next match.' : `It looks after itself in the next match: it is a friend with open eyes, and sends no goods. You can lead only ${count(led.length)} ${led.length === 1 ? 'town' : 'towns'} this time: your seat, and those with the most gifts.`);
   if (n.stance === 'ally' && t.nation !== 0) out.push('They fight beside you.');
   const old = c.veterans.filter(v => v.home === t.id);
   if (t.nation === 0 && old.length) out.push(`${listed(old.map(v => v.name))} ${old.length > 1 ? 'live' : 'lives'} here between the wars.`);

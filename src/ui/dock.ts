@@ -244,16 +244,20 @@ export class DockPanel implements Panel {
       const b = el('button', `choice small${t.priority === p ? ' on' : ''}`, el('b', '', name)); b.dataset.first = p; tip(b, () => about);
       b.addEventListener('click', () => { game.send({ type: 'set-priority', townId: t.id, priority: p }); b.blur(); }); this.strip.append(b);
     }
+    // With every plot taken it is the first card, because the others all ask for it.
+    const pull = (): void => {
+      if (!t.plots.some(p => p)) return;
+      const b = el('button', 'choice', el('b', '', 'Pull down'), el('span', '', 'Clears a plot for something else. You get nothing back'));
+      b.dataset.build = 'clear'; b.addEventListener('click', () => { game.menu = 'clear'; }); this.choices.append(b);
+    };
+    if (game.menu === 'build' && sparePlot(world, t) < 0) pull();
     if (game.menu === 'build') for (const [kind, b] of Object.entries(BUILDINGS) as [BuildingKind, (typeof BUILDINGS)[BuildingKind]][]) {
       if (b.soon || b.age > t.age + 1 || b.age > world.config.maxAge) continue;
       const gift = isGift(kind) ? ` ${t.wagons ? 'On a wagon' : 'Buried'}: ${GIFTS[kind].gives.toLowerCase()}` : '';
       this.work(game, `${b.name}, ${price(buildCost(world, t.owner, kind))}`, `${b.does}.${kind === 'dock' ? dockText(world, t) : gift}`, buildingHint(kind), () => ({ type: 'build', townId: t.id, plot: sparePlot(world, t), kind }),
         () => { game.placing = { build: kind, townId: t.id }; game.renderer.look(t.x, t.z); }, ['build', kind], () => noPlot(game, t));
     }
-    if (game.menu === 'build' && t.plots.some(p => p)) {
-      const b = el('button', 'choice', el('b', '', 'Pull down'), el('span', '', 'Clears a plot for something else. You get nothing back'));
-      b.dataset.build = 'clear'; b.addEventListener('click', () => { game.menu = 'clear'; }); this.choices.append(b);
-    }
+    if (game.menu === 'build' && sparePlot(world, t) >= 0) pull();
     if (game.menu === 'clear') for (const [kind, b] of Object.entries(BUILDINGS) as [BuildingKind, (typeof BUILDINGS)[BuildingKind]][]) {
       // The newest goes first.
       const plot = t.plots.findLastIndex(p => p?.kind === kind), many = t.plots.filter(p => p?.kind === kind).length, body: CommandBody = { type: 'clear-plot', townId: t.id, plot };

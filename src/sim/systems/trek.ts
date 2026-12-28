@@ -66,13 +66,14 @@ function wet(world: World, x: number, z: number): boolean {
 export function campGround(world: World, t: Town, x: number, z: number, lands = landFor(world, t.owner)): string | null {
   const bad = groundProblem(world, t.owner, x, z, t, true);
   if (bad) return bad;
-  if (wet(world, x, z)) return 'Too near the water for a ring of wagons';
   if (world.players[t.owner].sight[cellOf(world.map, x, z)] === 0) return 'Nobody has been there yet';
   // Only the land of towns they know of. A border seen nowhere else would give a town away.
   const land = lands[cellOf(world.map, x, z)] - 1;
   if (land >= 0 && !allied(world, land, t.owner)) return `That is the land of ${world.players[land].name}`;
   const from = t.trek?.from ?? t;
-  return dist(x, z, from.x, from.z) < TREK.least ? 'That is the same grass. Go further' : null;
+  if (dist(x, z, from.x, from.z) < TREK.least) return 'That is the same grass. Go further';
+  // Last, because it looks at the most ground.
+  return wet(world, x, z) ? 'Too near the water for a ring of wagons' : null;
 }
 /** Why the town cannot make camp there, or null. */
 function campProblem(world: World, ctx: SimContext, t: Town, x: number, z: number): string | null {

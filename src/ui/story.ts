@@ -57,6 +57,8 @@ export class Story {
         if (e.type === 'destroyed' && this.was.has(e.companyId)) break;
         this.was.set(e.companyId, { homeId: 0 });
         totals[e.owner].broken++;
+        // What breaks at the other end of the land is another fight.
+        if (this.tale.fight && dist(this.tale.fight.x, this.tale.fight.z, e.x, e.z) > IN_FIGHT * 2) this.closeFight(w);
         let f = this.tale.fight;
         if (!f) { const near = [...w.towns].sort((a, b) => dist(a.x, a.z, e.x, e.z) - dist(b.x, b.z, e.x, e.z))[0]; f = this.tale.fight = { from: w.tick, to: w.tick, x: e.x, z: e.z, near: near?.name ?? '', lost: w.players.map(() => 0), there: [] }; }
         f.to = w.tick; f.lost[e.owner]++;
@@ -95,7 +97,9 @@ export class Story {
     const all = f?.lost.reduce((a, b) => a + b, 0) ?? 0;
     if (!f || all < 2) return;
     // Whoever lost fewer had the better of it. Those who lost nobody were there too.
-    const sides = f.lost.map((n, i) => ({ n, i })).filter(s => s.n > 0 || w.players.length === 2 || f.there?.includes(s.i)).sort((a, b) => a.n - b.n), best = sides[0], worst = sides.at(-1)!, even = best.n === worst.n;
+    // Friends fight as one side. It goes by the player, or else by the one of them who gave most.
+    const there = f.lost.map((n, i) => ({ n, i })).filter(s => s.n > 0 || w.players.length === 2 || f.there?.includes(s.i)), team = (i: number): number => w.players[i].team;
+    const sides = [...new Set(there.map(s => team(s.i)))].map(t => { const of = there.filter(s => team(s.i) === t).sort((a, b) => Number(w.players[b.i].name === 'You') - Number(w.players[a.i].name === 'You') || b.n - a.n); return { n: of.reduce((n, s) => n + s.n, 0), i: of[0].i }; }).sort((a, b) => a.n - b.n), best = sides[0], worst = sides.at(-1)!, even = best.n === worst.n;
     const text = sides.length < 2 ? `${capital(count(all))} of ${whose(w, best.i)} companies broke near ${f.near}` : even ? `${capital(count(all))} companies broke near ${f.near}, as many on one side as on the other` : `${w.players[best.i].name} won a fight near ${f.near}. ${capital(count(worst.n))} of ${whose(w, worst.i)} companies broke, and ${best.n ? count(best.n) : 'none'} of ${w.players[best.i].name === 'You' ? 'yours' : whose(w, best.i)}`;
     this.tale.lines.push({ tick: f.from, text, who: even ? null : best.i, weight: Math.min(8, 2 + all), ...(!even && { to: worst.i }) });
   }

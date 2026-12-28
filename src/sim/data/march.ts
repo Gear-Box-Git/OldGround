@@ -26,7 +26,12 @@ export const MARCH = {
   /** Who marches together keeps pace. A company this many metres of way behind the one before it is on its own, so that nobody crawls for the sake of recruits two rivers back. */
   apart: 60,
   /** Sent against a town, the first wait this far from it for those still coming, if they are no more than `latest` metres of way behind. */
-  gather: 110, latest: 320,
+  gather: 110, latest: 200,
+  /** Seconds that anyone waits so in all, and the nerve below which nobody does: they are being shot at. */
+  patience: 25, shaken: 85,
+
+  /** Within this many metres of the walls of a shut enemy town, the way of whoever passes by counts this many times. */
+  berth: 32, shun: 3,
 
   /** A company remembers this many orders after the one it is carrying out. */
   queue: 16,

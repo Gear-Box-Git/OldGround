@@ -13,7 +13,7 @@ describe('computers that learn', () => {
   it('take both ideas of every fork, and lean towards their character', () => {
     const taken = new Set<IdeaKind>(), leant = { yes: 0, no: 0 };
     for (let seed = 0; seed < 60; seed++) for (const player of [0, 1]) {
-      const world = { config: { seed } } as World, who = characterOf(world, player), m = { world, player, who } as Mind;
+      const world = { config: { seed }, players: [{ difficulty: 'hard' }, { difficulty: 'hard' }] } as unknown as World, who = characterOf(world, player), m = { world, player, who } as Mind;
       for (const fork of Object.values(FORKS).flat()) { const i = pickIdea(m, fork); expect(pickIdea(m, fork)).toBe(i); taken.add(i); if (who.leans.includes(fork[0]) !== who.leans.includes(fork[1])) leant[who.leans.includes(i) ? 'yes' : 'no']++; }
     }
     expect([...taken].sort()).toEqual(Object.keys(IDEAS).sort());

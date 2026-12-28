@@ -3,7 +3,7 @@ import { dist } from '../sim/core/dmath.ts';
 import { BALANCE } from '../sim/data/balance.ts';
 import { RARES_DATA } from '../sim/data/rares.ts';
 import { SITE } from '../sim/data/landmarks.ts';
-import { atPeace, plotPosition, TOWN_RADIUS } from '../sim/geometry.ts';
+import { atPeace, plotPosition, TOWN_RADIUS, WALL_RADIUS } from '../sim/geometry.ts';
 import { plannedPlots } from '../sim/systems/plans.ts';
 import { nothingToDig } from '../sim/systems/tunnels.ts';
 import { canSee, knowsDeposit, knowsTown, visibleCompanies } from '../sim/view.ts';
@@ -201,7 +201,9 @@ export class Input {
     const group = picked(game), companyIds = group.map(c => c.id);
     if (!from || !to || !companyIds.length) return;
     const dragged = dist(from.x, from.z, to.x, to.z) > 6, id = dragged ? null : this.thingAt(e);
-    const foe = [...world.companies, ...world.towns].find(t => t.id === id && !atPeace(world, t.owner, me));
+    const hit = [...world.companies, ...world.towns].find(t => t.id === id && !atPeace(world, t.owner, me));
+    // Whoever is sent at soldiers inside a town is sent at the town. Or they would stop when those have run, with the walls still up.
+    const foe = hit && !('walls' in hit) ? world.towns.find(t => t.owner === hit.owner && knowsTown(world, me, t) && dist(t.x, t.z, hit.x, hit.z) < WALL_RADIUS) ?? hit : hit;
     // Miners sent at a town dig, if there is anything to dig for.
     if (foe && 'walls' in foe && group.every(c => c.kind === 'miners') && !nothingToDig(foe)) { chooseUnder(game, foe); return; }
     if (foe) { this.mark('attack', foe.x, foe.z); this.give({ type: 'attack', companyIds, targetId: foe.id, queue: e.shiftKey }); return; }

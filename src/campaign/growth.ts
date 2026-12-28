@@ -61,8 +61,8 @@ const takes = (wanted: readonly BuildingKind[], have: readonly (BuildingKind | n
 const missing = (wanted: readonly BuildingKind[], have: readonly (BuildingKind | null)[]): number => [...new Set(wanted)].reduce((n, k) => n + Math.max(0, many(wanted, k) - many(have, k)), 0);
 export const homesOf = (town: Pick<ChronicleTown, 'age' | 'plots'>): number => AGES[town.age].homes + (town.plots ?? []).filter(p => kindOf(p) === 'house').length * BALANCE.houseHomes;
 
-/** Puts up what is missing, and fills the houses. */
-export function settle(town: ChronicleTown, people: PeopleKind): void {
+/** Puts up what is missing, and fills the houses. With `keeps`, everything that stands stays: the player put it there. */
+export function settle(town: ChronicleTown, people: PeopleKind, keeps = false): void {
   const plots = town.plots = [...town.plots ?? []];
   while (plots.length < PLOTS) plots.push(null);
   const wanted = STANDING[town.capital ? 'capital' : 'other'].filter(s => s.from <= town.age && !(s.kind === 'stable' && PEOPLES[people].mounts)).map(s => s.kind);
@@ -70,14 +70,14 @@ export function settle(town: ChronicleTown, people: PeopleKind): void {
   wanted.length = Math.min(wanted.length, PLOTS - RULES.free - starts.length); wanted.push(...starts);
   const have = plots.map(kindOf);
   // A town without a free plot gives its player nothing to decide. What it has too many of makes room, the newest first and houses last.
-  const spare = plots.map((_, i) => i).filter(i => i < PLOTS && have[i] !== null && !takes(wanted, have, i)).sort((a, b) => Number(have[b] === 'house') - Number(have[a] === 'house') || a - b);
-  while (spare.length && plots.filter((p, i) => p === null && i < PLOTS).length < RULES.free + missing(wanted, have)) { const i = spare.pop()!; plots[i] = null; have[i] = null; }
+  const spare = plots.map((_, i) => i).filter(i => i < PLOTS && have[i] !== null && have[i] !== 'dock' && !takes(wanted, have, i)).sort((a, b) => Number(have[b] === 'house') - Number(have[a] === 'house') || a - b);
+  while (!keeps && spare.length && plots.filter((p, i) => p === null && i < PLOTS).length < RULES.free + missing(wanted, have)) { const i = spare.pop()!; plots[i] = null; have[i] = null; }
   for (const k of wanted) {
     const at = have.indexOf(k);
     if (at >= 0) { have[at] = null; continue; }
     // The first twelve stand on dry ground. What comes after floats.
     const free = plots.findIndex((p, i) => p === null && i < PLOTS);
-    if (free >= 0) plots[free] = k;
+    if (free >= 0 && !(keeps && !starts.includes(k) && plots.filter((p, i) => p === null && i < PLOTS).length <= RULES.free)) plots[free] = k;
   }
   // What was half built is done by now.
   plots.forEach((p, i) => { if (p !== null) plots[i] = kindOf(p); });

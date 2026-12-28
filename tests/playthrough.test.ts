@@ -48,8 +48,8 @@ test('when the people hold the square, it says how many men it takes', () => {
   const { t, world, attack, go } = siege(3, i => [45, i * 8 - 8]);
   Object.assign(t, { people: 120, sheltering: true }); t.walls[2] = 0;
   attack();
-  expect(go(40, () => (standoff(world, t)?.men ?? 0) >= 40)).toBe(true);
-  expect(standoff(world, t)).toMatchObject({ by: 0, need: 121 });
+  expect(go(40, () => (standoff(world, t, 0)?.men ?? 0) >= 40)).toBe(true);
+  expect(standoff(world, t, 0)).toMatchObject({ by: 0, need: 121 });
   expect(t.storm).toBeNull();
 });
 

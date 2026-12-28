@@ -103,7 +103,8 @@ function marched(c: Chronicle, march: March): { c: Chronicle; allies: NationId[]
 /** The towns of a nation that take orders in this match, the capital first. The others stand there and look after themselves. */
 function active(c: Chronicle, n: NationId, march: March, most: number): ChronicleTown[] {
   const own = townsOf(c, n).filter(t => !t.free), seat = own.find(t => t.capital)!, aim = kindOf(march) === 'retake' ? partsOf(march)[1] : -1;
-  const far = (t: ChronicleTown): number => (t.id === aim ? -1 : dist(t.x, t.z, seat.x, seat.z) + dist(t.x, t.z, march.x, march.z) * 0.5);
+  // The player leads the towns that most work went into, so that it can be foreseen which. Rivals lead those near the front.
+  const far = (t: ChronicleTown): number => (t.id === aim ? -1e9 : n === 0 ? -(wholeGifts(t.layers) * 1000 + t.age * 100) + dist(t.x, t.z, seat.x, seat.z) * 0.01 : dist(t.x, t.z, seat.x, seat.z) + dist(t.x, t.z, march.x, march.z) * 0.5);
   return [seat, ...own.filter(t => t !== seat).sort((a, b) => far(a) - far(b)).slice(0, most - 1)];
 }
 
@@ -234,8 +235,8 @@ function after(chronicle: Chronicle, world: World, now: number): Chronicle {
   // Wagons leave no ruin, so a town of them that was burned is simply gone.
   for (const t of c.towns) if (t.id !== seatId && ![...towns, ...ruins].some(o => o.id === t.id)) fallen.set(t.nation, [...fallen.get(t.nation) ?? [], t.name]);
   for (const [n, list] of fallen) {
-    const them = list.length > 1 ? 'them' : 'it', end = list.every(l => ruins.some(r => r.name === l)) ? `left ${list.length > 1 ? 'ruins' : 'a ruin'}` : 'left nothing standing', foe = rivals.length === 1 ? name(rivals[0]) : 'your rivals';
-    tell(n === 0 ? 9 : 8, n === 0 ? `You lost ${listed(list)}. ${foe[0].toUpperCase()}${foe.slice(1)} emptied ${them} and ${end}.`
+    const end = list.every(l => ruins.some(r => r.name === l)) ? `left ${list.length > 1 ? 'ruins' : 'a ruin'}` : 'left nothing standing';
+    tell(n === 0 ? 9 : 8, n === 0 ? `You lost ${listed(list)}. ${list.length > 1 ? 'They were' : 'It was'} emptied, and ${end}.`
       : rivals.includes(n) && !allies.length ? `You emptied ${listed(list)}${list.length === 1 && list[0] === name(n) ? '' : `, ${list.length > 1 ? 'towns' : 'a town'} of ${name(n)}`}, and ${end}.` : `${listed(list)} fell and ${list.length > 1 ? 'were' : 'was'} left empty.`);
   }
   for (const [key, list] of taken) {
@@ -346,7 +347,7 @@ function quietYears(c: Chronicle, next: Stage, rng: RngState, tell: (weight: num
       if (i === 0 && t === seat && lost.length) tell(4, `Under ${t.name} ${lost.length > 1 ? `${number(lost.length)} gifts` : `a ${GIFTS[lost[0]].name.toLowerCase()}`} lay too close to others and did not last. A layer keeps ${number(RULES.room)}.`);
       if (t.age < to) raise(t, to, rng, i > 0 && t === seat ? RULES.care : 0);
       if (t.baseHeight === undefined) t.baseHeight = Math.max(map.waterLevel + 2, heightAt(map, t.x, t.z));
-      settle(t, t.folk ?? n.people);
+      settle(t, t.folk ?? n.people, i === 0 && !!t.plots?.some(p => p));
       if (i === 0 && t === seat && t.age > was) { const broken = t.layers.filter(l => l.age >= was).flatMap(l => l.buried.filter(b => b.broken)); tell(4, `In the quiet years ${t.name} came into the ${AGES[t.age].name}.${broken.length === 1 ? ` Of the three gifts it buried, the ${GIFTS[broken[0].kind].name.toLowerCase()} broke.` : ''}`); }
     }
   });

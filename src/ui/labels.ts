@@ -50,11 +50,11 @@ export class LabelPanel implements Panel {
     } else {
       for (const t of knownTowns(world, me)) {
         const rival = !ally(t.owner), y = groundAt(world.map, t.x, t.z) + [8, 13, 13, 28, 18, 34, 40][t.age], seen = canSee(world, me, t);
-        const trek = seen ? trekTag(world, me, t) : null, stands = seen ? standoff(world, t) : null;
+        const trek = seen ? trekTag(world, me, t) : null, stands = seen ? standoff(world, t, me) : null;
         if (trek) pin(`t${t.id}`, trek.text, t.x, groundAt(world.map, t.x, t.z) + 9, t.z, trek.bad ? 'red' : 'dark');
         else if (t.turning && seen) pin(`t${t.id}`, `${t.name}, new ${AGES[t.turning.to].hall}, ${Math.round(turned(t) * 100)}%`, t.x, y, t.z, rival ? 'red' : 'dark');
         else if (t.storm && seen) pin(`t${t.id}`, `${t.name} is falling, ${Math.round((t.storm.ticks / STORM_TICKS) * 100)}%`, t.x, y, t.z, rival ? 'dark' : 'red');
-        else if (seen && stands && stands.need > stands.men) pin(`t${t.id}`, rival ? `${t.name}: ${t.sheltering ? 'everyone in it holds' : 'its people hold'} the square. ${stands.need} men needed, ${stands.men} there` : `${t.name}: your people hold the square`, t.x, y, t.z, rival ? 'dark' : 'red');
+        else if (seen && stands && stands.need > stands.men) pin(`t${t.id}`, rival ? `${t.name}: ${t.sheltering ? 'everyone in it holds' : 'its people hold'} the square. At least ${stands.need} men needed, ${stands.men} there` : `${t.name}: your people hold the square`, t.x, y, t.z, rival ? 'dark' : 'red');
         else if (isCutOff(t) && seen) pin(`t${t.id}`, `${t.name}, cut off and starving`, t.x, y, t.z, rival ? 'dark' : 'red');
         else pin(`t${t.id}`, t.name + (rival || t.owner !== me && !t.free ? `, ${rival ? calm(t.owner) ? `${world.players[t.owner].name}, at peace` : seatOf(world, t.owner) === t ? `capital of ${world.players[t.owner].name}` : world.players[t.owner].name : `${world.players[t.owner].name}, ally`}` : t.free ? ', free town' : t.capital ? ', capital' : ''), t.x, y, t.z, rival && !calm(t.owner) ? 'red' : '');
         // The two weakest sections say enough. All eight would hide the town.

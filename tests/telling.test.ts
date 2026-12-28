@@ -99,3 +99,17 @@ test('a landmark of somebody else is spoken of as theirs', () => {
 });
 
 test('nobody who has won a bigger match is sent back to the first', () => { expect(nextStop(['own', 'whole'])?.id).toBe('fair'); });
+
+test('a fight belongs to the side of the player who fought it, and one at the other end of the land is another fight', () => {
+  const b = named([0, 1, 0]), w = b.world, s = new Story(3), [home, theirs] = w.towns;
+  const broke = (owner: number, x: number, z: number): SimEvent => ({ type: 'broke', companyId: w.nextId++, owner, x, z });
+  const put = (town: typeof home, x: number, z: number): void => { Object.assign(addCompany(w, b.ctx, town, 'spears', false, 0), { x, z }); };
+  put(home, theirs.x + 20, theirs.z); put(w.towns[2], theirs.x + 25, theirs.z);
+  w.tick = 100; s.events([broke(1, theirs.x, theirs.z), broke(1, theirs.x, theirs.z), broke(0, theirs.x, theirs.z)], w);
+  w.tick = 150; s.events([broke(0, home.x, home.z), broke(0, home.x, home.z)], w);
+  w.tick = 9000; s.events([], w);
+  const fights = s.tale.lines.map(l => l.text).filter(t => /companies broke/.test(t));
+  expect(fights).toHaveLength(2);
+  expect(fights[0]).toContain(`You won a fight near ${theirs.name}. Two of `);
+  expect(fights[1]).toContain(home.name);
+});

@@ -11,7 +11,7 @@ import { MARCH } from '../data/march.ts';
 import { SEA } from '../data/sea.ts';
 import { flies, unitOf, walks } from '../data/units.ts';
 import { boosts } from '../effects.ts';
-import { allied, atPeace, cellOf, findCompany, findTown, heightAt, inside, lineLength, TICKS_PER_SECOND, TOWN_RADIUS, WALL_RADIUS } from '../geometry.ts';
+import { allied, atPeace, cellOf, findCompany, findTown, heightAt, inside, lineLength, seconds, TICKS_PER_SECOND, TOWN_RADIUS, WALL_RADIUS } from '../geometry.ts';
 import { canStand, Finder, findWater, nearestStand, roomAt, type Grid } from '../path.ts';
 import { nearestTown } from '../town.ts';
 import { canBreakGround, findTunnel } from '../tunnel.ts';
@@ -363,20 +363,19 @@ const marchOf = (c: Company): March | undefined => (c.state !== 'broken' && c.st
 
 /**
  * Companies of the same attack on a town that the first ones wait for before they go in, so that an army from
- * several towns does not arrive one company at a time. Nobody waits once there is a fight or a way behind is too long.
+ * several towns does not arrive one company at a time. Nobody waits once there is a fight beside them, once they are shot at, or longer than `MARCH.patience`.
  */
 export function awaited(world: World, c: Company): Company[] {
   const o = c.order, m = o.type === 'attack' && c.state !== 'fighting' && !isShip(c) ? marchOf(c) : undefined, t = m && o.type === 'attack' ? findTown(world, o.targetId) : undefined;
-  if (!t) return [];
+  if (!t || (m!.waited ?? 0) >= seconds(MARCH.patience) || c.nerve < MARCH.shaken) return [];
   const d = dist(c.x, c.z, t.x, t.z);
   if (d > MARCH.gather || d < MARCH.gather - 20) return [];
   const mates = world.companies.filter(o => o !== c && o.owner === c.owner && o.order.type === 'attack' && o.order.march?.id === m!.id);
   // Most have gone in already, so whoever comes now goes after them.
-  if (mates.some(o => o.state === 'fighting') || mates.filter(o => dist(o.x, o.z, t.x, t.z) < MARCH.gather - 20).length * 2 > mates.length) return [];
+  if (mates.some(o => (o.state === 'fighting' || o.nerve < MARCH.shaken) && dist(o.x, o.z, c.x, c.z) < 90) || mates.filter(o => dist(o.x, o.z, t.x, t.z) < MARCH.gather - 20).length * 2 > mates.length) return [];
   const mine = wayLeft(c);
   return mates.filter(o => { const l = marchOf(o) ? wayLeft(o) : 0; return l > mine + 40 && l < mine + MARCH.latest; });
 }
-const gathers = (world: World, c: Company): boolean => awaited(world, c).length > 0;
 
 /** Beside water or cliffs, or under a town's walls. */
 const narrow = (world: World, ctx: SimContext, c: Company): boolean => isShip(c) ? watersOf(world.map).cost[cellOf(world.map, c.x, c.z)] > 1 : roomAt(world, ctx, c.x, c.z) < 20 || world.towns.some(t => t.walls.length > 0 && Math.abs(len(c.x - t.x, c.z - t.z) - WALL_RADIUS) < 12);
@@ -410,7 +409,7 @@ function advance(world: World, ctx: SimContext, finder: Finder): void {
     }
     const dx = p[0] - c.x, dz = p[1] - c.z, d = len(dx, dz) || 1e-6, cell = cellOf(map, c.x, c.z);
     dirX[i] = dx / d; dirZ[i] = dz / d;
-    if (gathers(world, c)) return;
+    if (awaited(world, c).length) { const { march } = c.order as Extract<Order, { type: 'attack' }>; march!.waited = (march!.waited ?? 0) + 1; return; }
     const g = paces[i], own = unitOf(c).speed * march[c.owner] * (isHungry(c) && c.state !== 'broken' ? 0.6 : 1);
     let v = own;
     if (g && !(c.order.type === 'attack' && left[i] < MARCH.closeIn)) {

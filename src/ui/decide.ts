@@ -105,6 +105,7 @@ export class DecidePanel {
     // In a Chronicle a kept town may stand by itself next time, and nobody would guess that.
     const { chronicle } = game.world.config, next = chronicle && STAGES[chronicle.match];
     this.card = el('div', 'card ask', el('h3', '', `${t.name} is yours. What becomes of it?`), this.left, row, next ? el('p', '', `In the next match you lead ${count(next.towns)} ${next.towns === 1 ? 'town' : 'towns'} at most. Any others you keep look after themselves.`) : null);
+    if (game.world.players.some(p => p.id !== game.me && p.alive && seatOf(game.world, p.id) === t)) this.card.append(el('p', '', 'Whatever you choose, it goes on counting as a capital you hold.'));
     this.root.append(this.card);
   }
 }

@@ -158,13 +158,14 @@ function besieges(world: World, c: Company, t: Town): boolean {
   return e !== undefined && dist(e.x, e.z, t.x, t.z) < TOWN_RADIUS && allied(world, e.owner, t.owner);
 }
 
-/** An attack on the square that does not come through: how many men stand there, and how many it takes against the people and soldiers of the town. Null when there is none, or when the town is falling. */
-export function standoff(world: World, t: Town): { by: number; men: number; need: number } | null {
+/** An attack on the square that does not come through: how many men stand there, and how many it takes against the people and soldiers of the town. Only those that this player sees are counted. Null when there is none, or when the town is falling. */
+export function standoff(world: World, t: Town, viewer: number): { by: number; men: number; need: number } | null {
   if (t.storm || !gatesOpen(world, t)) return null;
   let men = 0, by = -1, defenders = Math.floor(t.people / (t.sheltering ? LATER.bell.townsfolk : S.townsfolk));
   for (const c of world.companies) {
     if (c.state === 'mustering' || c.state === 'broken' || !walks(c)) continue;
     const d = dist(c.x, c.z, t.x, t.z);
+    if (d > TOWN_RADIUS + 14 || !canSee(world, viewer, c)) continue;
     if (allied(world, c.owner, t.owner)) { if (d <= TOWN_RADIUS + 14) defenders += c.men; } else if (d < TOWN_RADIUS - 6 && c.order.type === 'attack' && c.order.targetId === t.id && !atPeace(world, c.owner, t.owner)) { men += c.men; by = c.owner; }
   }
   return men > 0 ? { by, men, need: Math.floor(defenders * S.odds) + 1 } : null;
