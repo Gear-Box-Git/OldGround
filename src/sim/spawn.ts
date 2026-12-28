@@ -26,11 +26,10 @@ function freshName(world: World, names: string[]): string | undefined {
  * With `as`, it stood before the match: on what ground, and whether on an old mound.
  */
 export function addTown(world: World, owner: number, x: number, z: number, capital: boolean, people: number, folk: PeopleKind = world.players[owner].people, on?: Ruin, as?: { baseHeight?: number; mound?: boolean; steps?: number }): Town {
-  const used = world.towns.filter(t => t.folk === folk).length, names = PEOPLES[folk].towns;
-  // On a land with a past, a name that still stands on the map is not given twice.
-  const fresh = world.config.land && freshName(world, names);
+  // A name that still stands on the map is not given twice, or an alarm could mean either town.
+  const names = PEOPLES[folk].towns;
   const town: Town = {
-    id: newId(world), owner, folk, name: on?.name ?? fresh ?? names[used % names.length], x, z, baseHeight: on?.baseHeight ?? as?.baseHeight ?? heightAt(world.map, x, z), capital, age: 0,
+    id: newId(world), owner, folk, name: on?.name ?? freshName(world, names) ?? names[0], x, z, baseHeight: on?.baseHeight ?? as?.baseHeight ?? heightAt(world.map, x, z), capital, age: 0,
     layers: on?.layers ?? [], plots: Array(PLOTS).fill(null), worksites: [], people, priority: 'building',
     waiting: noGoods(), walls: [], repairs: 0, free: false, turning: null, resistsUntil: 0, storm: null, hungry: false, studies: [], captor: null,
   };

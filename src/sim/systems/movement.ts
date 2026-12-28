@@ -361,6 +361,23 @@ const wayLeft = (c: Company): number => {
 /** The march a company keeps pace with. Whoever is stuck must not hold up the rest. */
 const marchOf = (c: Company): March | undefined => (c.state !== 'broken' && c.state !== 'fighting' && !c.charging && c.path.length && (c.stall ?? 0) < 20 && (c.order.type === 'move' || c.order.type === 'attack') ? c.order.march : undefined);
 
+/**
+ * Companies of the same attack on a town that the first ones wait for before they go in, so that an army from
+ * several towns does not arrive one company at a time. Nobody waits once there is a fight or a way behind is too long.
+ */
+export function awaited(world: World, c: Company): Company[] {
+  const o = c.order, m = o.type === 'attack' && c.state !== 'fighting' && !isShip(c) ? marchOf(c) : undefined, t = m && o.type === 'attack' ? findTown(world, o.targetId) : undefined;
+  if (!t) return [];
+  const d = dist(c.x, c.z, t.x, t.z);
+  if (d > MARCH.gather || d < MARCH.gather - 20) return [];
+  const mates = world.companies.filter(o => o !== c && o.owner === c.owner && o.order.type === 'attack' && o.order.march?.id === m!.id);
+  // Most have gone in already, so whoever comes now goes after them.
+  if (mates.some(o => o.state === 'fighting') || mates.filter(o => dist(o.x, o.z, t.x, t.z) < MARCH.gather - 20).length * 2 > mates.length) return [];
+  const mine = wayLeft(c);
+  return mates.filter(o => { const l = marchOf(o) ? wayLeft(o) : 0; return l > mine + 40 && l < mine + MARCH.latest; });
+}
+const gathers = (world: World, c: Company): boolean => awaited(world, c).length > 0;
+
 /** Beside water or cliffs, or under a town's walls. */
 const narrow = (world: World, ctx: SimContext, c: Company): boolean => isShip(c) ? watersOf(world.map).cost[cellOf(world.map, c.x, c.z)] > 1 : roomAt(world, ctx, c.x, c.z) < 20 || world.towns.some(t => t.walls.length > 0 && Math.abs(len(c.x - t.x, c.z - t.z) - WALL_RADIUS) < 12);
 
@@ -368,15 +385,17 @@ const narrow = (world: World, ctx: SimContext, c: Company): boolean => isShip(c)
 function advance(world: World, ctx: SimContext, finder: Finder): void {
   const all = world.companies, map = world.map, n = all.length, march = boosts(world, 'march');
   // The middle of each group sets its pace, and nobody in it walks faster than its slowest can.
-  const groups = new Map<number, { left: number[]; speed: number; middle: number }>(), left = all.map(c => (c.path.length ? wayLeft(c) : 0));
-  all.forEach((c, i) => {
-    const m = marchOf(c);
-    if (!m) return;
-    let g = groups.get(m.id);
-    if (!g) groups.set(m.id, g = { left: [], speed: Infinity, middle: 0 });
-    g.left.push(left[i]); g.speed = Math.min(g.speed, unitOf(c).speed * march[c.owner] * (isHungry(c) ? 0.6 : 1));
-  });
-  for (const g of groups.values()) { g.left.sort((a, b) => a - b); g.middle = g.left[Math.floor(g.left.length / 2)]; }
+  // Those far behind are a group of their own, with a pace of their own.
+  const marches = new Map<number, number[]>(), paces: ({ speed: number; middle: number } | undefined)[] = [], left = all.map(c => (c.path.length ? wayLeft(c) : 0));
+  all.forEach((c, i) => { const m = marchOf(c); if (m) { const g = marches.get(m.id); if (g) g.push(i); else marches.set(m.id, [i]); } });
+  for (const of of marches.values()) {
+    of.sort((a, b) => left[a] - left[b] || a - b);
+    for (let from = 0, to = 1; from < of.length; from = to++) {
+      while (to < of.length && left[of[to]] - left[of[to - 1]] < MARCH.apart) to++;
+      const near = of.slice(from, to), speed = Math.min(...near.map(i => unitOf(all[i]).speed * march[all[i].owner] * (isHungry(all[i]) ? 0.6 : 1))), pace = { speed, middle: left[near[near.length >> 1]] };
+      for (const i of near) paces[i] = pace;
+    }
+  }
 
   const dirX = new Float64Array(n), dirZ = new Float64Array(n), speed = new Float64Array(n), grids: (Grid | null)[] = [];
   all.forEach((c, i) => {
@@ -391,7 +410,8 @@ function advance(world: World, ctx: SimContext, finder: Finder): void {
     }
     const dx = p[0] - c.x, dz = p[1] - c.z, d = len(dx, dz) || 1e-6, cell = cellOf(map, c.x, c.z);
     dirX[i] = dx / d; dirZ[i] = dz / d;
-    const m = marchOf(c), g = m && groups.get(m.id), own = unitOf(c).speed * march[c.owner] * (isHungry(c) && c.state !== 'broken' ? 0.6 : 1);
+    if (gathers(world, c)) return;
+    const g = paces[i], own = unitOf(c).speed * march[c.owner] * (isHungry(c) && c.state !== 'broken' ? 0.6 : 1);
     let v = own;
     if (g && !(c.order.type === 'attack' && left[i] < MARCH.closeIn)) {
       const behind = left[i] - g.middle;

@@ -1,4 +1,5 @@
 /** Questions about towns that several systems, the interface and computer opponents ask. */
+import { leadsIn } from './breach.ts';
 import { BALANCE } from './data/balance.ts';
 import { PEOPLES } from './data/peoples.ts';
 import { CLIMB, TREK } from './data/trek.ts';
@@ -74,8 +75,8 @@ export function grainShare(world: World, town: Town): number {
 }
 /** How far a Turning has come, from 0 to 1. */
 export const turned = (town: Town): number => (town.turning ? 1 - Math.min(1, town.turning.ticksLeft / town.turning.ticks) : 0);
-/** Gates stand open during a Turning; a town without walls is always open. */
-export const gatesOpen = (town: Town): boolean => town.turning !== null || town.walls.length === 0 || town.walls.some(h => h <= 0);
+/** Gates stand open during a Turning; a town without walls is always open. A section that fell above a river lets nobody in. */
+export const gatesOpen = (world: World, town: Town): boolean => town.turning !== null || town.walls.length === 0 || town.walls.some((h, i) => h <= 0 && leadsIn(world, town, i));
 /** People who are down below reading, and so work nowhere else. */
 export const scholarsOf = (town: Town): number => town.studies.length * STUDY.scholars;
 /** Whether a landmark, risen or rising, stands within `gap` metres of a point. */

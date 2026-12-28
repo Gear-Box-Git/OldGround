@@ -7,6 +7,7 @@ import { LATER } from '../data/later.ts';
 import { flies, unitOf, walks } from '../data/units.ts';
 import { boost } from '../effects.ts';
 import { allied, atPeace, capitalOf, findCompany, findTown, moundFoot, moundHeight, shapeMound, seconds, stepsOf, TICKS_PER_SECOND, TOWN_RADIUS, WALL_RADIUS, WALL_SECTIONS } from '../geometry.ts';
+import { leadsIn } from '../breach.ts';
 import { gatesOpen, nearestTown } from '../town.ts';
 import { canSee } from '../view.ts';
 import type { Company, Goods, Town, World } from '../types.ts';
@@ -98,7 +99,7 @@ export const siege: System = {
   run(world, ctx) {
     for (const t of [...world.towns]) {
       if (t.captor !== null && world.tick >= choiceEnds(t)) decide(world, ctx, t, 'keep');
-      const shut = !gatesOpen(t), below: Company[] = [];
+      const shut = !gatesOpen(world, t), below: Company[] = [];
       const inside: Company[] = [];
       let defenders = Math.floor(t.people / (t.sheltering ? LATER.bell.townsfolk : S.townsfolk)), throwers = Math.min(t.sheltering ? LATER.bell.throwers : S.throwers, Math.floor(t.people)), shelled = false;
       for (const c of world.companies) {
@@ -157,6 +158,18 @@ function besieges(world: World, c: Company, t: Town): boolean {
   return e !== undefined && dist(e.x, e.z, t.x, t.z) < TOWN_RADIUS && allied(world, e.owner, t.owner);
 }
 
+/** An attack on the square that does not come through: how many men stand there, and how many it takes against the people and soldiers of the town. Null when there is none, or when the town is falling. */
+export function standoff(world: World, t: Town): { by: number; men: number; need: number } | null {
+  if (t.storm || !gatesOpen(world, t)) return null;
+  let men = 0, by = -1, defenders = Math.floor(t.people / (t.sheltering ? LATER.bell.townsfolk : S.townsfolk));
+  for (const c of world.companies) {
+    if (c.state === 'mustering' || c.state === 'broken' || !walks(c)) continue;
+    const d = dist(c.x, c.z, t.x, t.z);
+    if (allied(world, c.owner, t.owner)) { if (d <= TOWN_RADIUS + 14) defenders += c.men; } else if (d < TOWN_RADIUS - 6 && c.order.type === 'attack' && c.order.targetId === t.id && !atPeace(world, c.owner, t.owner)) { men += c.men; by = c.owner; }
+  }
+  return men > 0 ? { by, men, need: Math.floor(defenders * S.odds) + 1 } : null;
+}
+
 /** Who holds the square: the side with enough men against the defenders and every other enemy in it, or null. */
 function strongest(world: World, t: Town, inside: Company[], defenders: number): number | null {
   const men = world.players.map(() => 0);
@@ -190,13 +203,13 @@ function shell(world: World, ctx: SimContext, t: Town, c: Company): void {
   t.crack = 0;
 }
 
-/** Strikes the wall in front, or the section beside it when that is weaker. */
+/** Strikes the wall in front, or the section beside it when that is weaker. Where neither leads anywhere, the nearest that does. */
 function batter(world: World, ctx: SimContext, t: Town, c: Company): void {
   const at = sectionFacing(t, c.x, c.z);
-  let s = at;
+  // Sections by how far round they are, the near ones first.
+  const round = [0, 1, -1, 2, -2, 3, -3, 4].map(k => (at + k + WALL_SECTIONS) % WALL_SECTIONS), use = round.filter(i => leadsIn(world, t, i)), least = (of: number[]): number => of.reduce((a, b) => (t.walls[b] < t.walls[a] ? b : a));
   // Whoever circles above sees where the wall is weakest.
-  if (flies(c)) { for (let i = 0; i < WALL_SECTIONS; i++) if (t.walls[i] < t.walls[s]) s = i; }
-  else for (const side of [(at + 1) % WALL_SECTIONS, (at + WALL_SECTIONS - 1) % WALL_SECTIONS]) if (t.walls[side] < t.walls[s]) s = side;
+  const beside = round.slice(0, 3).filter(i => use.includes(i)), s = flies(c) ? least(use) : beside.length ? least(beside) : use[0];
   if (t.walls[s] <= 0) return;
   t.walls[s] = Math.max(0, t.walls[s] - (c.men * unitOf(c).siege * boost(world, c.owner, 'siege') * boost(world, t.owner, 'wall-damage')) / TICKS_PER_SECOND);
   if (every(world, 10, c.id)) ctx.events.push({ type: 'wall-hit', townId: t.id, section: s, health: t.walls[s] });
@@ -220,7 +233,7 @@ function stopAtWalls(world: World, c: Company): void {
     if (dx > WAIT || dx < -WAIT || dz > WAIT || dz < -WAIT || t.walls.length === 0 || t.turning) continue;
     const d = Math.sqrt(dx * dx + dz * dz);
     if (d >= WAIT || d < 0.01 || allied(world, c.owner, t.owner)) continue;
-    const open = gatesOpen(t);
+    const open = gatesOpen(world, t);
     if (!open && unitOf(c).shy && besieges(world, c, t)) {
       // Twice the step they took forwards, so they walk back rather than jump.
       const back = Math.min(WAIT - d, (unitOf(c).speed * 2) / TICKS_PER_SECOND);
@@ -235,8 +248,9 @@ function stopAtWalls(world: World, c: Company): void {
     if (open && c.state !== 'fighting' && besieges(world, c, t)) {
       let way = 0;
       for (let k = 1; k <= WALL_SECTIONS / 2 && way === 0; k++) {
-        if (t.walls[(at + k) % WALL_SECTIONS] <= 0) way = 1;
-        else if (t.walls[(at + WALL_SECTIONS - k) % WALL_SECTIONS] <= 0) way = -1;
+        const falls = (i: number): boolean => t.walls[i] <= 0 && leadsIn(world, t, i);
+        if (falls((at + k) % WALL_SECTIONS)) way = 1;
+        else if (falls((at + WALL_SECTIONS - k) % WALL_SECTIONS)) way = -1;
       }
       // Sections count from south towards east: at the south, the next one lies towards +x.
       const step = (unitOf(c).speed * way) / TICKS_PER_SECOND / FOOT, nx = x + z * step, nz = z - x * step, l = Math.sqrt(nx * nx + nz * nz);

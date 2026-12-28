@@ -228,9 +228,9 @@ function muster(m: Mind, t: Town, urgent: boolean, only?: UnitKind[]): Want | nu
   if (!only && !urgent && mine.length >= Math.min(3, mostCompanies(m) - 1) && count('siege') < rams) kinds.push('siege');
   if (!only) kinds.push(...(Object.keys(mix) as FieldKind[]).sort((a, b) => count(a) / mix[a] - count(b) / mix[b]));
   // Only an enemy in the streets comes before the next age. Help comes from the other towns.
-  const stay = urgent && gatesOpen(t) ? 0 : forTurning(m, t);
+  const stay = urgent && gatesOpen(m.world, t) ? 0 : forTurning(m, t);
   // Whoever is away still has a home here, so nobody new comes. Too many away, and the town would never have the people for its next Turning.
-  const spare = m.world.config.maxAge > 2 && !atLast(m) && t.capital && t.age > 0 && t.age < m.world.config.maxAge && !gatesOpen(t) ? homesIn(t) - AGES[t.age + 1].people - 4 : Infinity;
+  const spare = m.world.config.maxAge > 2 && !atLast(m) && t.capital && t.age > 0 && t.age < m.world.config.maxAge && !gatesOpen(m.world, t) ? homesIn(t) - AGES[t.age + 1].people - 4 : Infinity;
   // With full stores and no age left to reach, nobody is missed in the fields.
   const idle = isLong(m) && (m.capital?.age ?? 0) >= m.world.config.maxAge && GOODS.every(g => m.world.players[m.player].goods[g] > 400);
   const stands = t.age >= 3 && mine.filter(c => c.standing).length < standingFor(m);

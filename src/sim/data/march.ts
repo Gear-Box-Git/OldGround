@@ -23,6 +23,10 @@ export const MARCH = {
   block: 7,
   /** Attackers stay in line until they are this near. */
   closeIn: 50,
+  /** Who marches together keeps pace. A company this many metres of way behind the one before it is on its own, so that nobody crawls for the sake of recruits two rivers back. */
+  apart: 60,
+  /** Sent against a town, the first wait this far from it for those still coming, if they are no more than `latest` metres of way behind. */
+  gather: 110, latest: 320,
 
   /** A company remembers this many orders after the one it is carrying out. */
   queue: 16,

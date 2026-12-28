@@ -11,7 +11,8 @@ import { WAYS } from '../sim/data/ways.ts';
 import { roadLoad } from '../sim/systems/roads.ts';
 import { findRuin } from '../sim/systems/ruins.ts';
 import { CLAIM_TICKS } from '../sim/systems/finds.ts';
-import { sectionAngle, STORM_TICKS } from '../sim/systems/siege.ts';
+import { awaited } from '../sim/systems/movement.ts';
+import { sectionAngle, standoff, STORM_TICKS } from '../sim/systems/siege.ts';
 import { turned } from '../sim/town.ts';
 import { canSee, knownTowns, knowsFind, sightAt } from '../sim/view.ts';
 import type { Company } from '../sim/index.ts';
@@ -49,10 +50,11 @@ export class LabelPanel implements Panel {
     } else {
       for (const t of knownTowns(world, me)) {
         const rival = !ally(t.owner), y = groundAt(world.map, t.x, t.z) + [8, 13, 13, 28, 18, 34, 40][t.age], seen = canSee(world, me, t);
-        const trek = seen ? trekTag(world, me, t) : null;
+        const trek = seen ? trekTag(world, me, t) : null, stands = seen ? standoff(world, t) : null;
         if (trek) pin(`t${t.id}`, trek.text, t.x, groundAt(world.map, t.x, t.z) + 9, t.z, trek.bad ? 'red' : 'dark');
         else if (t.turning && seen) pin(`t${t.id}`, `${t.name}, new ${AGES[t.turning.to].hall}, ${Math.round(turned(t) * 100)}%`, t.x, y, t.z, rival ? 'red' : 'dark');
         else if (t.storm && seen) pin(`t${t.id}`, `${t.name} is falling, ${Math.round((t.storm.ticks / STORM_TICKS) * 100)}%`, t.x, y, t.z, rival ? 'dark' : 'red');
+        else if (seen && stands && stands.need > stands.men) pin(`t${t.id}`, rival ? `${t.name}: ${t.sheltering ? 'everyone in it holds' : 'its people hold'} the square. ${stands.need} men needed, ${stands.men} there` : `${t.name}: your people hold the square`, t.x, y, t.z, rival ? 'dark' : 'red');
         else if (isCutOff(t) && seen) pin(`t${t.id}`, `${t.name}, cut off and starving`, t.x, y, t.z, rival ? 'dark' : 'red');
         else pin(`t${t.id}`, t.name + (rival || t.owner !== me && !t.free ? `, ${rival ? calm(t.owner) ? `${world.players[t.owner].name}, at peace` : seatOf(world, t.owner) === t ? `capital of ${world.players[t.owner].name}` : world.players[t.owner].name : `${world.players[t.owner].name}, ally`}` : t.free ? ', free town' : t.capital ? ', capital' : ''), t.x, y, t.z, rival && !calm(t.owner) ? 'red' : '');
         // The two weakest sections say enough. All eight would hide the town.
@@ -101,6 +103,7 @@ export class LabelPanel implements Panel {
         const same = said.find(s => s.text === text && Math.abs(s.x / s.n - c.x) < near && Math.abs(s.z / s.n - c.z) < near);
         if (same) { same.n++; same.x += c.x; same.z += c.z; } else said.push({ text, cls, id: c.id, x: c.x, z: c.z, n: 1 });
       };
+      let late = 0;
       for (const c of world.companies) if (canSee(world, me, c)) {
         if (c.id === game.hovered) pin(`c${c.id}`, `${ally(c.owner) ? c.name : `${calm(c.owner) ? `${world.players[c.owner].name},` : 'Enemy'} ${kindName(c).toLowerCase()}`}, ${c.men}`, c.x, groundAt(world.map, c.x, c.z) + 6.5, c.z, calm(c.owner) ? '' : 'red');
         else if (c.state === 'broken') say(c, 'red', ally(c.owner) ? BROKEN : THEY_BROKE);
@@ -109,6 +112,7 @@ export class LabelPanel implements Panel {
         else if (c.nerve < 35) say(c, 'red', NERVE);
         else if (c.bread <= 0) say(c, 'red', NO_BREAD);
         else if (c.bread < 40) say(c, 'dark', HUNGRY);
+        else if ((late = awaited(world, c).length)) say(c, 'dark', WAITS[Math.min(late, WAITS.length) - 1]);
         else if (c.bread < 100 && world.land[cellOf(world.map, c.x, c.z)] !== me + 1) { if (game.selected.has(c.id)) pin(`c${c.id}`, `Bread for ${c.bread >= 60 ? '1 min ' : ''}${Math.floor(c.bread % 60)} s`, c.x, groundAt(world.map, c.x, c.z) + 6.5, c.z, 'dark'); }
       }
       for (const s of said) { const x = s.x / s.n, z = s.z / s.n; pin(`s${s.id}`, s.text(s.n), x, groundAt(world.map, x, z) + 5.5, z, s.cls); }
@@ -121,4 +125,6 @@ export class LabelPanel implements Panel {
   }
 }
 const word = (one: string, many: string) => (n: number): string => (n === 1 ? one : `${n} ${many}`);
+/** One for each number, because companies share a sign only when it is the same one. */
+const WAITS = Array.from({ length: 12 }, (_, i) => () => `Wait for ${i + 1} more to come up`);
 const BROKEN = word('Broken', 'broken'), THEY_BROKE = word('They run', 'on the run'), NERVE = word('Nerve breaking', 'losing nerve'), NO_BREAD = word('No bread', 'without bread'), HUNGRY = word('Hungry', 'hungry');

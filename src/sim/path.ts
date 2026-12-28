@@ -119,7 +119,7 @@ export function nearestStand(world: World, ctx: SimContext, x: number, z: number
 // ---------------------------------------------------------------- one player's view of the land
 
 /** Shut to this player: an enemy town whose walls all stand. */
-const shutTo = (world: World, t: Town, player: number): boolean => !gatesOpen(t) && !allied(world, t.owner, player);
+const shutTo = (world: World, t: Town, player: number): boolean => !gatesOpen(world, t) && !allied(world, t.owner, player);
 
 /** The wall ring is built of this many straight parts. Part 0 faces south, and they count towards the east. */
 export const WALL_PARTS = 24;
