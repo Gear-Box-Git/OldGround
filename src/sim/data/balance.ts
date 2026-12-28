@@ -113,7 +113,11 @@ export const BALANCE = {
     /** Share that keeps the countdown going. With many borders somebody always gains or loses a field, and that alone should not start it over. */
     longViewKeeps: [1, 0.6, 0.6, 0.43, 0.33, 0.29, 0.26, 0.24, 0.22],
     /** A war of a Chronicle begins with old borders, so there the share starts higher by this much. It falls with every minute, down to the least, and after so many minutes no age is asked for. */
-    longViewWar: { more: 0.2, perMinute: 0.01, least: 0.15, anyAge: 45 },
+    longViewWar: { more: 0.2, perMinute: 0.01, least: 0.05, anyAge: 45 },
+    /** In any other match the shares fall too once it has gone on for long: from this minute, by so much a minute, down to the least. Four equal nations would sit on a quarter of the map each for ever. */
+    longViewLate: { from: { short: 30, long: 60 }, perMinute: 0.01, least: 0.15 },
+    /** Whoever counts down may fall behind the largest nation by this share before it stops. Two that are nearly equal would take the count from each other for ever. */
+    longViewSlack: 0.04,
     longViewSeconds: 240, longViewAge: 6, conquestSeconds: 120,
   },
 } as const;

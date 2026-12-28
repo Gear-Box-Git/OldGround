@@ -299,7 +299,9 @@ function apart(c: Chronicle, towns: ChronicleTown[], ruins: readonly { x: number
   const close = (a: ChronicleTown): boolean => [...towns.filter(t => t !== a), ...ruins].some(o => dist(a.x, a.z, o.x, o.z) < TOWN_SPACING - 1);
   for (const t of [...towns].sort((a, b) => Number(a.capital) - Number(b.capital) || b.id - a.id)) {
     if (!close(t)) continue;
-    const s = siteFor(landOf(c.land).map, t, 150, [...towns.filter(o => o !== t), ...ruins], null, false);
+    // Late in a story the land near by may be full, and then they go further.
+    const { map } = landOf(c.land), taken = [...towns.filter(o => o !== t), ...ruins];
+    const s = [150, 330, 510].reduce<{ x: number; z: number } | null>((found, aim) => found ?? siteFor(map, t, aim, taken, null, false), null);
     if (s) { t.x = s.x; t.z = s.z; delete t.baseHeight; }
   }
 }

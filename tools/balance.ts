@@ -1,12 +1,12 @@
 /**
  * Plays many computer matches at once and says how the game is balanced.
- * npm run balance -- [matches] [minutes] [--from seed] [--map two-rivers] [--players 2] [--teams] [--levels hard,fair] [--ages 2] [--gifts] [--favour 0] [--peoples oru,veyle] [--json file]
+ * npm run balance -- [matches] [minutes] [--from seed] [--map two-rivers] [--players 2] [--teams] [--levels fierce,hard] [--ages 2] [--gifts] [--favour 0] [--peoples oru,veyle] [--json file]
  *
  * --players seats up to eight, each for themselves, or in two teams with --teams. --map all takes the three maps in turn.
  * --set plays one of the sets below, the ones we judge the game by: npm run balance -- --set long
  * --part 2/3 plays every third match from the second on, and --read adds up the --json files in a folder. GitHub Actions uses both.
  *
- * --levels sets how good each seat is. The seats swap every other match, and the report says how often the first level wins.
+ * --levels sets how good each seat is. The seats swap every other match, and once more when every pair of peoples has had its turn, and the report says how often the first level wins.
  * --ages is the last age of the match: 2 for the short one, 6 for all seven.
  * --peoples plays each people by its own rules, and says how often each wins. They take turns on the seats. `all` lets every people meet every other. 'plain' in place of a people is one without rules of its own.
  * --gifts puts three gifts drawn by lot into each side's first Turning, whatever the computer buried. That measures what the
@@ -24,7 +24,7 @@ import { Match, quickMatch } from '../src/app/match.ts';
 import { PEOPLES } from '../src/sim/data/peoples.ts';
 import { FORKS, openForks } from '../src/sim/data/ideas.ts';
 import { hash2 } from '../src/sim/core/rng.ts';
-import { GIFT_KINDS, GOODS, type Age, type GiftKind, type Goods, type MapKind, type PeopleKind } from '../src/sim/types.ts';
+import { GIFT_KINDS, GOODS, type Age, type Difficulty, type GiftKind, type Goods, type MapKind, type PeopleKind } from '../src/sim/types.ts';
 import { LANDMARKS, openLandmarks, type LandmarkKind } from '../src/sim/data/landmarks.ts';
 import { peopleOf } from '../src/sim/town.ts';
 import { landShare } from '../src/sim/systems/victory.ts';
@@ -35,6 +35,8 @@ import { isShut } from '../src/sim/systems/sea.ts';
 /** What one match came to. Times are in minutes, and -1 means it never happened. */
 interface Report {
   seed: number; length: number; winner: number; how: string;
+  /** How good each seat was. */
+  levels: Level[];
   /** Each player's first Turning, second Turning and second town. */
   bronze: number[]; road: number[]; second: number[];
   /** First fight that broke a company, and first time a capital fell. */
@@ -66,7 +68,7 @@ interface Report {
   /** Every idea that was chosen, and what became of landmarks: finished, lost to a faster rival, burnt. */
   ideas: { idea: string; owner: number }[]; landmarks: { kind: string; end: 'done' | 'late' | 'burnt'; owner: number; at: number }[];
 }
-type Level = 'easy' | 'fair' | 'hard';
+type Level = Difficulty;
 interface Job { seed: number; minutes: number; map: MapKind; levels: Level[]; lots: boolean; ages: Age; peoples: PeopleKind[] | null; players: number; teams: boolean; favour: { kind: LandmarkKind; seat: number } | null }
 
 /** What `plain` stands for: a people that is not in the match, on its own land and without its rules. */
@@ -82,7 +84,7 @@ function play({ seed, minutes, map, levels, lots, ages, peoples, players, teams,
   const [a, b] = config.players;
   config.players = Array.from({ length: players }, (_, i) => ({ ...(i % 2 ? b : a), name: `Seat ${i + 1}`, team: teams ? i % 2 : i, controller: 'computer', difficulty: levels[i % levels.length], ...(peoples && { people: (peoples[i] as string) === 'plain' ? plainFor(peoples) : peoples[i] }) }));
   const match = new Match(config), w = match.world, seats = config.players, none = (): number[] => seats.map(() => -1), now = (): number => w.tick / 600;
-  const r: Report = { seed, length: minutes, winner: -1, how: 'no winner', bronze: none(), road: none(), second: none(), folk: peoples ?? seats.map(p => p.people), ages: seats.map(() => []), clocks: [], teams, outs: [], broken: 0, tunnels: 0, pacts: 0, taken: 0, land: [], blood: -1, capitalFell: -1, comeback: null, gifts: seats.map(() => []), marks: [], cartsSent: 0, cartsLost: 0, lanes: 0, hungry: 0, full: 0, ideas: [], landmarks: [], favour: favour && { ...favour, had: false }, treks: seats.map(() => ({ moves: 0, robbed: 0 })), sea: seats.map(() => ({ docks: 0, boats: 0, gifts: 0, shut: 0, sunk: 0 })) };
+  const r: Report = { seed, levels: seats.map(p => p.difficulty), length: minutes, winner: -1, how: 'no winner', bronze: none(), road: none(), second: none(), folk: peoples ?? seats.map(p => p.people), ages: seats.map(() => []), clocks: [], teams, outs: [], broken: 0, tunnels: 0, pacts: 0, taken: 0, land: [], blood: -1, capitalFell: -1, comeback: null, gifts: seats.map(() => []), marks: [], cartsSent: 0, cartsLost: 0, lanes: 0, hungry: 0, full: 0, ideas: [], landmarks: [], favour: favour && { ...favour, had: false }, treks: seats.map(() => ({ moves: 0, robbed: 0 })), sea: seats.map(() => ({ docks: 0, boats: 0, gifts: 0, shut: 0, sunk: 0 })) };
   let capitals = w.towns.map(t => t.id), firstLoser = -1, roadSeconds = 0, fullSeconds = 0;
   const first = [...capitals], turnings = seats.map(() => 0);
   while (w.tick < minutes * 600 && !w.outcome) {
@@ -144,6 +146,19 @@ const SETS: Record<string, string> = {
   ruins: '96 40 --map seven-ruins',
   landmarks: '800 80 --ages 6 --map all --favour 0',
   'late-landmarks': '320 80 --ages 6 --map all --favour 4',
+  // Each level against the one below it, in both lengths of match.
+  'calm-easy': '120 60 --peoples all --map all --levels calm,easy',
+  'steady-calm': '120 60 --peoples all --map all --levels steady,calm',
+  'fair-steady': '120 60 --peoples all --map all --levels fair,steady',
+  'hard-fair': '120 60 --peoples all --map all --levels hard,fair',
+  'fierce-hard': '120 60 --peoples all --map all --levels fierce,hard',
+  'long-calm-easy': '72 90 --ages 6 --peoples all --map all --levels calm,easy',
+  'long-steady-calm': '72 90 --ages 6 --peoples all --map all --levels steady,calm',
+  'long-fair-steady': '72 90 --ages 6 --peoples all --map all --levels fair,steady',
+  'long-hard-fair': '72 90 --ages 6 --peoples all --map all --levels hard,fair',
+  'long-fierce-hard': '72 90 --ages 6 --peoples all --map all --levels fierce,hard',
+  'short-eight': '24 90 --players 8 --map all',
+  eight: '24 100 --ages 6 --players 8 --map all',
   gifts: '200 40 --gifts',
   wagons: '120 80 --ages 6 --map all --peoples tamsi,plain',
   peoples: '216 80 --ages 6 --peoples all --map all',
@@ -203,7 +218,7 @@ else {
   const given = process.argv.slice(2), set = given.includes('--set') ? SETS[given[given.indexOf('--set') + 1]] : '';
   if (set === undefined) throw new Error(`The sets are ${Object.keys(SETS).join(', ')}`);
   // What is typed comes after the set, so it wins.
-  const { values: o, positionals } = parseArgs({ args: [...set.split(' ').filter(Boolean), ...given], allowPositionals: true, options: { set: { type: 'string' }, part: { type: 'string', default: '1/1' }, read: { type: 'string' }, from: { type: 'string', default: '1' }, map: { type: 'string', default: 'two-rivers' }, levels: { type: 'string', default: 'fair,fair' }, ages: { type: 'string', default: '2' }, gifts: { type: 'boolean', default: false }, favour: { type: 'string' }, peoples: { type: 'string' }, players: { type: 'string', default: '2' }, teams: { type: 'boolean', default: false }, json: { type: 'string' } } });
+  const { values: o, positionals } = parseArgs({ args: [...set.split(' ').filter(Boolean), ...given], allowPositionals: true, options: { set: { type: 'string' }, part: { type: 'string', default: '1/1' }, read: { type: 'string' }, from: { type: 'string', default: '1' }, map: { type: 'string', default: 'two-rivers' }, levels: { type: 'string', default: 'hard,hard' }, ages: { type: 'string', default: '2' }, gifts: { type: 'boolean', default: false }, favour: { type: 'string' }, peoples: { type: 'string' }, players: { type: 'string', default: '2' }, teams: { type: 'boolean', default: false }, json: { type: 'string' } } });
   const [part, parts] = o.part.split('/').map(Number), count = Number(positionals[0] ?? 200), minutes = Number(positionals[1] ?? 40), pair = o.levels.split(',') as Level[];
   const seats = Number(o.players), folk = o.peoples ? (o.peoples === 'all' ? (['oru', 'keth', 'tamsi', 'veyle'] as PeopleKind[]) : (o.peoples.split(',') as PeopleKind[])) : null;
   const maps: MapKind[] = o.map === 'all' ? ['two-rivers', 'broken-ridge', 'seven-ruins'] : [o.map as MapKind];
@@ -211,7 +226,7 @@ else {
   const pairs = folk && seats === 2 ? (folk.length === 2 ? [[folk[0], folk[1]], [folk[1], folk[0]]] : folk.flatMap(a => folk.filter(b => b !== a).map(b => [a, b]))) : null;
   const seated = (i: number): PeopleKind[] | null => (pairs ? pairs[i % pairs.length] : folk && Array.from({ length: seats }, (_, s) => folk[(s + i) % folk.length]));
   const tried = o.favour === undefined ? [] : openLandmarks().filter(k => LANDMARKS[k].age >= Number(o.favour));
-  const jobs: Job[] = Array.from({ length: count }, (_, i) => ({ seed: Number(o.from) + i, minutes, map: maps[Math.floor(i / (pairs?.length ?? 1)) % maps.length], players: seats, teams: o.teams, levels: i % 2 ? [pair[1], pair[0]] : pair, lots: o.gifts, ages: Number(o.ages) as Age, peoples: seated(i), favour: tried.length ? { kind: tried[(i >> 1) % tried.length], seat: i % 2 } : null })).filter((_, i) => i % parts === part - 1);
+  const jobs: Job[] = Array.from({ length: count }, (_, i) => ({ seed: Number(o.from) + i, minutes, map: maps[Math.floor(i / (pairs?.length ?? 1)) % maps.length], players: seats, teams: o.teams, levels: (i + Math.floor(i / (pairs?.length ?? count))) % 2 ? [pair[1], pair[0]] : pair, lots: o.gifts, ages: Number(o.ages) as Age, peoples: seated(i), favour: tried.length ? { kind: tried[(i >> 1) % tried.length], seat: i % 2 } : null })).filter((_, i) => i % parts === part - 1);
   const done: Report[] = [], began = performance.now();
   if (o.read) for (const f of readdirSync(o.read).filter(f => f.endsWith('.json'))) done.push(...(JSON.parse(readFileSync(join(o.read, f), 'utf8')) as Report[]));
   else await Promise.all(Array.from({ length: Math.min(jobs.length, availableParallelism()) }, () => new Promise<void>((resolve, reject) => {
@@ -225,7 +240,7 @@ else {
   console.log(summary(done));
   if (pair[0] !== pair[1]) {
     const won = done.filter(r => r.winner >= 0);
-    console.log(`${pair[0]} beats ${pair[1]}`.padEnd(26), percent(won.filter(r => r.winner === (r.seed - Number(o.from)) % 2).length, won.length));
+    console.log(`${pair[0]} beats ${pair[1]}`.padEnd(26), percent(won.filter(r => r.levels[r.winner] === pair[0]).length, won.length), `of ${won.length}. ${done.length - won.length} never ended`);
   }
   // Whoever comes to a late age is ahead already, so the wins of everyone who got there stand beside it.
   const reached = (age: number): string => { const there = done.filter(r => r.winner >= 0).flatMap(r => r.ages.flatMap((a, seat) => (a.length >= age ? [seat === r.winner] : []))); return percent(there.filter(Boolean).length, there.length); };

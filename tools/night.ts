@@ -11,7 +11,7 @@ import { isMainThread, parentPort, Worker } from 'node:worker_threads';
 import { loadMatch, Match, quickMatch, saveMatch } from '../src/app/match.ts';
 import { hash2 } from '../src/sim/core/rng.ts';
 import { hashWorld } from '../src/sim/index.ts';
-import type { Age, MatchConfig, PeopleKind } from '../src/sim/types.ts';
+import { DIFFICULTIES, type Age, type MatchConfig, type PeopleKind } from '../src/sim/types.ts';
 import { look } from './look.ts';
 
 interface Result { seed: number; kind: string; minutes: string; how: string; copies: number; slowest: number; heap: number; save: number; trouble: string[] }
@@ -26,7 +26,7 @@ function configOf(seed: number): MatchConfig {
   const players = pick([2, 2, 2, 3, 4, 4, 5, 6, 7, 8]), maxAge = pick<Age>([2, 6, 6]), peoples = pick([true, true, false]), teams = players > 3 ? pick([0, 0, 2, 3]) : 0;
   const base = quickMatch(seed, { map: pick(['two-rivers', 'broken-ridge', 'seven-ruins'] as const), maxAge, scouts: pick([true, true, false]) });
   if (peoples) base.peoples = true;
-  base.players = Array.from({ length: players }, (_, i) => ({ name: `Seat ${i + 1}`, people: pick<PeopleKind>(['oru', 'keth', 'tamsi', 'veyle']), team: teams ? i % teams : i, controller: 'computer', difficulty: pick(['easy', 'fair', 'hard'] as const) }));
+  base.players = Array.from({ length: players }, (_, i) => ({ name: `Seat ${i + 1}`, people: pick<PeopleKind>(['oru', 'keth', 'tamsi', 'veyle']), team: teams ? i % teams : i, controller: 'computer', difficulty: pick(DIFFICULTIES) }));
   // Now and then somebody sits there and does nothing.
   if (pick([1, 0, 0, 0, 0, 0])) base.players[0].controller = 'human';
   return base;

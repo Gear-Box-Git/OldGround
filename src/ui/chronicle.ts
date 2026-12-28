@@ -281,7 +281,7 @@ export function beginBox(last: { people: PeopleKind; difficulty: Difficulty }, l
   const box = el('div', 'full how begin', el('div', 'card', el('h2', '', 'A new Chronicle'), el('p', 'note', 'Seven matches on one land, from reeds to radio. Towns you build stay standing, towns that fall become ruins, and your best companies come with you. It keeps itself, so take as many evenings as you like.'),
     el('div', 'cols', el('div', '', el('h3', '', 'The land'), picture),
       el('div', '', el('h3', '', 'Your people'), pick('people', 'picks two', OPEN_PEOPLES.map(p => [p, `${PEOPLES[p].name}, of ${PEOPLES[p].of}`, PEOPLES[p].way] as const)),
-        el('h3', '', 'Your rivals'), pick('difficulty', `picks ${DIFFICULTIES.length === 3 ? 'three' : DIFFICULTIES.length === 4 ? 'four' : 'two'}`, DIFFICULTIES.map(d => [d, SKILLS[d][0], `A rival ${SKILLS[d][1]}`] as const)))),
+        el('h3', '', 'Your rivals'), pick('difficulty', 'picks three', DIFFICULTIES.map(d => [d, SKILLS[d][0], `A rival ${SKILLS[d][1]}`] as const)))),
     el('div', 'row', button('Begin', () => { box.remove(); start(now); }), button('Back', () => { box.remove(); back(); }, 'quiet'))));
   draw();
   return box;

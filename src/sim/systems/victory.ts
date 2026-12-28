@@ -61,27 +61,31 @@ export function landShare(world: World, team: number): number {
   return n / world.land.length;
 }
 /**
- * The age that opens the Long view: the Signal Age, or the last one of a match that ends before it. A match of three
- * ages between two sides is short, so there it is open from the start. With more sides the share is smaller, and somebody
- * would have it before the first army had marched. Otherwise one good quarter of an hour would settle a match of seven.
- * A long war of a Chronicle opens it to everyone.
+ * The age that opens the Long view: the Signal Age, or the last one of a match that ends before it.
+ * Open from the start, it went to whoever settled the most land before the first army had marched: a newcomer on Seven Ruins
+ * had won after nine minutes without a fight. A long war of a Chronicle opens it to everyone.
  */
 export function viewOpens(world: World): Age {
   const { chronicle, maxAge } = world.config, V = BALANCE.victory;
   if (chronicle && world.tick >= seconds(V.longViewWar.anyAge * 60)) return 0;
-  if (maxAge <= 2 && sidesOf(world) <= 2) return 0;
   return maxAge < V.longViewAge ? maxAge : V.longViewAge;
 }
 /** Sides that began the match. */
 function sidesOf(world: World): number { return new Set(world.players.filter(p => !p.role).map(p => p.team)).size; }
+const isStory = (world: World): boolean => world.config.chronicle !== undefined;
+/** The minute from which the Long view asks for less land with every minute. A war of a Chronicle begins with old borders, so there it does so from the start. */
+export const viewFallsFrom = (world: World): number => { const { short, long } = BALANCE.victory.longViewLate.from; return isStory(world) ? 0 : world.config.maxAge > 2 ? long : short; };
+/** How fast it falls, and how far. */
+export const viewFalls = (world: World): { perMinute: number; least: number } => (isStory(world) ? BALANCE.victory.longViewWar : BALANCE.victory.longViewLate);
 function bySides(world: World, shares: readonly number[]): number {
-  const share = shares[Math.min(sidesOf(world), shares.length - 1)], W = BALANCE.victory.longViewWar;
+  const share = shares[Math.min(sidesOf(world), shares.length - 1)], { perMinute, least } = viewFalls(world);
   // Between nations that own half the land already nothing may be settled in the first minutes, and no war may go on for ever.
-  return world.config.chronicle ? Math.max(Math.min(share, W.least), share + W.more - Math.floor(world.tick / seconds(60)) * W.perMinute) : share;
+  const more = isStory(world) ? BALANCE.victory.longViewWar.more : 0, late = Math.max(0, Math.floor(world.tick / seconds(60)) - viewFallsFrom(world));
+  return Math.max(Math.min(share, least), share + more - late * perMinute);
 }
-/** In a Chronicle less than half the land can be enough, so there it also has to be more than anyone else's. */
-const leads = (world: World, team: number): boolean => !world.config.chronicle || teamsLeft(world).every(t => t === team || landShare(world, t) < landShare(world, team));
-/** The share of the map that starts the Long view. It goes by the sides that began, so that nobody's fall moves the goal. In a Chronicle it falls with time. */
+/** Once less than half the land can be enough because it took so long, it also has to be more than anyone else's. */
+const leads = (world: World, team: number, slack: number): boolean => (!isStory(world) && world.tick < seconds(viewFallsFrom(world) * 60)) || teamsLeft(world).every(t => t === team || landShare(world, t) < landShare(world, team) + slack);
+/** The share of the map that starts the Long view. It goes by the sides that began, so that nobody's fall moves the goal. It falls with time: see `viewFallsFrom`. */
 export const viewShare = (world: World): number => bySides(world, BALANCE.victory.longViewShare);
 /** The share that keeps it going once it runs. */
 export const viewKeeps = (world: World): number => bySides(world, BALANCE.victory.longViewKeeps);
@@ -95,7 +99,10 @@ const CLOSE: Record<Clock['how'], (world: World) => Close[]> = {
   conquest: world => { const team = conqueror(world); return team < 0 ? [] : [{ team }]; },
   // Each capital has a clock of its own, because the same eighteen gifts have to last the whole time.
   'deep-roots': world => world.players.filter(p => p.alive).map(p => capitalOf(world, p.id)).filter(isRooted).map(t => ({ team: world.players[t.owner].team, townId: t.id })),
-  'long-view': world => teamsLeft(world).filter(team => watches(world, team) && landShare(world, team) >= (world.clocks.some(c => c.how === 'long-view' && c.team === team) ? viewKeeps(world) : viewShare(world)) && leads(world, team)).map(team => ({ team })),
+  'long-view': world => teamsLeft(world).filter(team => {
+    const runs = world.clocks.some(c => c.how === 'long-view' && c.team === team);
+    return watches(world, team) && landShare(world, team) >= (runs ? viewKeeps(world) : viewShare(world)) && leads(world, team, runs ? BALANCE.victory.longViewSlack : 0);
+  }).map(team => ({ team })),
 };
 
 function runClocks(world: World, ctx: SimContext): void {

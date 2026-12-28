@@ -1,4 +1,5 @@
 /** Everyone else in the match: what they are to you, what you can agree on, and how near each side is to winning. */
+import { characterOf } from '../ai/characters.ts';
 import { TEAMS } from '../render/palette.ts';
 import { AGES } from '../sim/data/ages.ts';
 import { BALANCE } from '../sim/data/balance.ts';
@@ -21,6 +22,8 @@ const KINDS: Record<PactKind, { ask: string; name: string; about: string }> = {
 /** "trade", "shared sight" or "an alliance". */
 export const pactName = (kind: PactKind): string => KINDS[kind].name;
 export const pactAbout = (kind: PactKind): string => KINDS[kind].about;
+/** Whom a computer plays, so that its plans can be seen coming. */
+const characterLine = (world: World, player: number): string => { const { name, about } = characterOf(world, player); return `. ${name.replace(/^t/, 'T')}: ${about}`; };
 /** What a computer says about it, or null when a person decided. */
 export const reasonIn = (world: World, why: Why | null): string | null => why && PACT_REASONS[why.reason].replace('{them}', why.third === null ? 'Someone else' : world.players[why.third]?.name ?? 'Someone else');
 /** The names of everyone on a side. */
@@ -118,7 +121,7 @@ export class RivalsPanel implements Panel {
         const home = world.towns.find(t => t.owner === p.id && t.capital), known = home !== undefined && world.players[me].known.includes(home.id);
         setText(state, !p.alive ? 'Out of the match' : pact?.ending ? `Your pact ends in ${secondsTo(world, pact.ending.at)} seconds${pact.ending.by === me ? '' : `. ${p.name} gave notice`}`
           : pact ? `${KINDS[pact.kind].name.replace(/^an? /, '').replace(/^./, c => c.toUpperCase())}${isEarly(world, pact) ? `, promised for ${clock(promisedUntil(pact) - world.tick)} more` : ', and either side may end it'}` : met ? banned ? 'No pact, and no trade ever again' : 'No pact' : 'You have not found them yet');
-        setText(about, p.alive ? `${known ? `${AGES[home!.age].name}, ` : ''}${progress(world, ways, known)}` : '');
+        setText(about, p.alive ? `${known ? `${AGES[home!.age].name}, ` : ''}${progress(world, ways, known)}${met && p.controller === 'computer' ? characterLine(world, p.id) : ''}` : '');
         const asked = world.offers.filter(o => o.from === me && o.to === p.id), no = asked.find(o => !o.refused) ?? asked[asked.length - 1], words = no?.refused ? reasonIn(world, no.why) ?? 'They did not take your offer' : no ? 'They are thinking about your offer' : pact?.ending ? reasonIn(world, pact.ending.why) : null;
         setText(said, words ? (no?.refused || pact?.ending ? `“${words}”` : words) : ''); setClass(said, 'hidden', !words);
         // Without trade to lose, breaking a word costs nothing more.

@@ -120,8 +120,8 @@ export function quickMatch(seed: number, options: Partial<MatchConfig> = {}): Ma
   return {
     seed, map: 'two-rivers', maxAge: 2,
     players: [
-      { name: 'You', people: 'oru', team: 0, controller: 'human', difficulty: 'fair' },
-      { name: 'Vess', people: 'veyle', team: 1, controller: 'computer', difficulty: 'fair' },
+      { name: 'You', people: 'oru', team: 0, controller: 'human', difficulty: 'hard' },
+      { name: 'Vess', people: 'veyle', team: 1, controller: 'computer', difficulty: 'hard' },
     ],
     ...options,
   };
