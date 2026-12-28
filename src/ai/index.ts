@@ -6,7 +6,7 @@
  * A bot remembers nothing between thoughts. What it is up to can be read from the
  * orders its companies carry, so a loaded save plays on exactly as before.
  */
-import { TICKS_PER_SECOND } from '../sim/geometry.ts';
+import { allied, TICKS_PER_SECOND } from '../sim/geometry.ts';
 import { noGoods } from '../sim/systems/system.ts';
 import { checkCommand, type Command, type CommandBody, type PlayerId, type SimContext, type World } from '../sim/index.ts';
 import { characterOf } from './characters.ts';
@@ -34,8 +34,12 @@ export interface Bot {
   thoughts(world: World, ctx: SimContext): Generator<void, CommandBody[], void>;
 }
 
-/** Everything that a search for a way depends on. Ways found before are good for as long as this stays the same. */
-const lieOfTheLand = (w: World): string => [w.map.version, ...w.towns.map(t => `${t.id} ${t.owner}${t.wagons ? ` ${Math.round(t.x)} ${Math.round(t.z)}` : ''} ${t.free} ${t.age} ${t.turning ? 1 : 0} ${t.walls.map(h => (h > 0 ? 1 : 0)).join('')}`), ...w.roads.map(r => `r${r.id}${r.way}`)].join();
+/** Everything that a search for a way of this player depends on. Ways found before are good for as long as this stays the same. It has to be complete: a match opened from a save starts with no ways found, and must still decide the same. */
+export const lieOfTheLand = (w: World, player: PlayerId): string => [
+  w.map.version, w.players.map(p => (allied(w, p.id, player) ? 1 : 0)).join(''),
+  ...w.towns.map(t => `${t.id} ${t.owner} ${t.x} ${t.z} ${t.capital} ${t.free} ${t.age} ${t.turning ? 1 : 0} ${t.walls.map(h => (h > 0 ? 1 : 0)).join('')}`),
+  ...w.roads.map(r => `r${r.id} ${r.owner} ${r.way}`),
+].join();
 
 /** A war of a Chronicle that begins with armies in the field. Nobody there needs time to grow up first, and what stood ready comes on top of what a level calls up. */
 function atWar(level: Level, world: World, player: PlayerId): Level {
@@ -51,7 +55,7 @@ export function createBot(player: PlayerId, difficulty: Difficulty): Bot {
     think(world, ctx) { const t = this.thoughts(world, ctx); for (;;) { const p = t.next(); if (p.done) return p.value; } },
     *thoughts(world, ctx) {
       if ((world.tick + player * 7) % pause !== 0 || world.outcome || !world.players[player].alive) return [];
-      const out: CommandBody[] = [], now = lieOfTheLand(world);
+      const out: CommandBody[] = [], now = lieOfTheLand(world, player);
       if (now !== lie) { spots.clear(); lie = now; }
       const mind: Mind = {
         world, ctx, spots, sent: new Set(), player, level: atWar(level, world, player), spent: noGoods(), who: characterOf(world, player), ...look(world, player),
