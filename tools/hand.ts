@@ -10,11 +10,11 @@
  *   key w (names as Playwright has them, Shift+B too), hold Space, release Space, pan w 1.5, wait 10,
  *   until 60 (waits, but stops at the first alarm or question), choose x y 2 (the third entry of a list), type words,
  *   read (adds every word on the screen to the answer, and where each button is), save name (the match as a file),
- *   reopen (closes the game and opens it again)
+ *   load /path/to/name.save.json (goes on with such a file), reopen (closes the game and opens it again)
  *
  * Saves and settings stay in <folder>/profile, so a story can be gone on with another day.
  */
-import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright';
@@ -88,6 +88,15 @@ const move = async (line: string): Promise<void> => {
     case 'choose': await page.evaluate(([x, y, i]) => { const s = document.elementFromPoint(x, y)?.closest('select'); if (!s) throw new Error('No list there'); s.selectedIndex = i; s.dispatchEvent(new Event('change', { bubbles: true })); }, [a, b, c]); break;
     case 'type': await keyboard.type(rest.join(' ')); break;
     case 'read': told.push(await read()); break;
+    case 'load': {
+      const text = readFileSync(rest[0], 'utf8');
+      await page.evaluate(async text => {
+        const o = (window as any).oldground, { saves } = await o.shelf, w = JSON.parse(JSON.parse(text).world), id = `hand-file-${Date.now()}`;
+        const about = { id, kind: 'hand', match: id, root: id, at: Date.now(), tick: w.tick, age: 0, town: 'A file', rivals: [], view: { x: 100, z: 100, zoom: 150 }, game: '', world: w.version };
+        await saves.shelf.change({ about, text }, []); await o.resume(about);
+      }, text);
+      await page.waitForFunction(() => (window as any).oldground.session?.input); await keyboard.press('h'); break;
+    }
     case 'reopen': await page.evaluate(() => (window as any).oldground.closing()); await arrive(); break;
     case 'save': {
       const text = await page.evaluate(async () => { const o = (window as any).oldground; await o.session.save('auto'); const { saves } = await o.shelf, [newest] = await saves.list(); return saves.shelf.read(newest.id) as Promise<string>; });
