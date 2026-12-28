@@ -80,7 +80,8 @@ export const viewFalls = (world: World): { perMinute: number; least: number } =>
 function bySides(world: World, shares: readonly number[]): number {
   const share = shares[Math.min(sidesOf(world), shares.length - 1)], { perMinute, least } = viewFalls(world);
   // Between nations that own half the land already nothing may be settled in the first minutes, and no war may go on for ever.
-  const more = isStory(world) ? BALANCE.victory.longViewWar.more : 0, late = Math.max(0, Math.floor(world.tick / seconds(60)) - viewFallsFrom(world));
+  const more = isStory(world) ? BALANCE.victory.longViewWar.more : 0, minute = Math.floor(world.tick / seconds(60));
+  const late = Math.max(0, minute - viewFallsFrom(world)) + (isStory(world) ? Math.max(0, minute - BALANCE.victory.longViewWar.anyAge) : 0);
   return Math.max(Math.min(share, least), share + more - late * perMinute);
 }
 /** Once less than half the land can be enough because it took so long, it also has to be more than anyone else's. */

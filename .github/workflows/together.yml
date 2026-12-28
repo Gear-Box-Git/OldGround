@@ -37,7 +37,8 @@ jobs:
         shell: pwsh
         run: |
           $env:WSL_UTF8 = 1
-          wsl --install Ubuntu-24.04 --no-launch --web-download
+          # The list of systems comes from a server that is sometimes too busy to answer. Four tries, a little further apart each time.
+          foreach ($wait in 15, 45, 90, 0) { wsl --install Ubuntu-24.04 --no-launch --web-download; if (-not $LASTEXITCODE) { break }; Start-Sleep -Seconds $wait }
           curl.exe -sSfLo node.tar.gz "https://nodejs.org/dist/$(node -v)/node-$(node -v)-linux-x64.tar.gz"
           wsl -d Ubuntu-24.04 -u root -- bash -c "mkdir -p /opt/node && tar xzf node.tar.gz -C /opt/node --strip-components=1 && cp apart.mjs /root/ && uname -a && ip -4 addr show eth0 && /opt/node/bin/node -v"
           if ($LASTEXITCODE) { exit 1 }

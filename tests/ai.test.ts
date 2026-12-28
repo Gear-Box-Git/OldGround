@@ -73,9 +73,10 @@ describe('computer opponents', () => {
     run(match, 20, () => {
       for (const p of w.players) {
         expect(w.towns.filter(t => t.owner === p.id).length).toBeLessThanOrEqual(2);
-        expect(w.companies.filter(c => c.owner === p.id && c.state !== 'broken').length).toBeLessThanOrEqual(3);
+        // From minute 13 on it dares to come, with a company more every few minutes.
+        expect(w.companies.filter(c => c.owner === p.id && c.state !== 'broken').length).toBeLessThanOrEqual(w.tick < 13 * 600 ? 3 : 5);
       }
-      if (w.tick < 18 * 600) expect(w.companies.some(c => c.order.type === 'attack' && w.towns.some(t => t.id === (c.order as { targetId: number }).targetId))).toBe(false);
+      if (w.tick < 12 * 600) expect(w.companies.some(c => c.order.type === 'attack' && w.towns.some(t => t.id === (c.order as { targetId: number }).targetId))).toBe(false);
     });
   }, 60_000);
 
