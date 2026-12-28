@@ -49,7 +49,7 @@ export const RULES = {
   /** Towns that a nation which fell behind founds between two matches, at most. */
   settles: 2,
   /** How likely all three gifts stay whole when a rival's capital goes through an age outside a match. Always would hand every rival Deep roots in the last match, and never would keep it from them. */
-  care: 0.5,
+  care: 0.25,
   /** Gifts that one layer keeps between two matches. One more than a Turning buries, so that a robbed gift can stand in for a lost one. */
   room: 4,
   /** Metres from a ruin within which a rival is after it too. */
