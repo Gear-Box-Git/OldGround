@@ -136,7 +136,7 @@ test('the longer a war of a Chronicle lasts, the less land settles it', () => {
   expect(need(0)).toBe(0.6); expect(need(L.from.short)).toBe(0.6); expect(need(L.from.short + 20)).toBeCloseTo(0.6 - 20 * L.perMinute); expect(need(300)).toBe(L.least);
   w.config.maxAge = 6; expect(need(L.from.long)).toBe(0.6); expect(need(L.from.long + 20)).toBeCloseTo(0.6 - 20 * L.perMinute); w.config.maxAge = 2;
   w.config.chronicle = { id: 'a', match: 4 };
-  expect(need(0)).toBeCloseTo(0.6 + W.more); expect(need(20)).toBeCloseTo(0.6 + W.more - 20 * W.perMinute); expect(need(200)).toBe(W.least);
+  expect(need(0)).toBeCloseTo(0.6 + W.more); expect(need(20)).toBeCloseTo(0.6 + W.more - 20 * W.perMinute); expect(need(W.anyAge + 10)).toBeCloseTo(0.6 + W.more - (W.anyAge + 20) * W.perMinute); expect(need(200)).toBe(W.least);
   // And at last the age no longer matters.
   w.tick = 0; expect(waysOf(w, 0).view.waits).toBe(2); w.config.maxAge = 6;
   expect(waysOf(w, 0).view.waits).toBe(6); w.tick = W.anyAge * 600; expect(waysOf(w, 0).view.waits).toBeNull();
