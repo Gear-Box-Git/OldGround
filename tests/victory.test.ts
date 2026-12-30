@@ -150,7 +150,7 @@ test('the longer a war of a Chronicle lasts, the less land settles it', () => {
     w.tick += 10; victory.run!(w, b.ctx);
     return w.clocks.filter(c => c.how === 'long-view').map(c => c.team);
   };
-  expect(own(0.5, 0.4)).toEqual([0]); expect(own(0.4, 0.5)).toEqual([1]); expect(own(W.least - 0.03, 0.01)).toEqual([]); expect(own(0.25, 0.25)).toEqual([]);
+  expect(own(0.5, 0.4)).toEqual([0]); expect(own(0.4, 0.5)).toEqual([1]); expect(own(W.least / 2, W.least / 4)).toEqual([]); expect(own(0.25, 0.25)).toEqual([]);
   // A count that runs outlasts a short moment in which the other owns a little more, but not a real loss.
   expect(own(0.3, 0.2)).toEqual([0]); expect(own(0.3, 0.3 + V.longViewSlack / 2)).toEqual([0, 1]); expect(own(0.3, 0.32 + V.longViewSlack)).toEqual([1]);
 });

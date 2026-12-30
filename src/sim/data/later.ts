@@ -6,6 +6,8 @@ export const LATER = {
     calm: 20, near: 150,
     /** With everyone behind the wall, this many throw stones, and this many count as one defender of the square. */
     throwers: 80, townsfolk: 2,
+    /** Seconds that people hold out behind a broken wall with the enemy in the square. Then the bell falls silent, and stays so until the square is free. */
+    holds: 180,
   },
   standing: {
     /** They cost this much more, and start this many ranks higher. */

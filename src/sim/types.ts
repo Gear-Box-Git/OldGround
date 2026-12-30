@@ -236,6 +236,8 @@ export interface Town {
   sheltering?: boolean;
   /** Ticks since an enemy was last near while the bell rings. It stops by itself after a while. */
   calm?: number;
+  /** Ticks that an enemy has stood in the square while the bell rang. Too many, and it falls silent. */
+  held?: number;
   /** Damage that guns have done to the mound above the newest unbroken gift (systems/siege.ts). It heals when they stop. */
   crack?: number;
   /** Who held it before it was last captured. */

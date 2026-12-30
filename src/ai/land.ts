@@ -5,7 +5,7 @@ import { hash2 } from '../sim/core/rng.ts';
 import { allied, atPeace, cellOf, cellX, cellZ, heightAt, inside, TOWN_SPACING } from '../sim/geometry.ts';
 import { lookoutsAllowed } from '../sim/systems/lookouts.ts';
 import { settleCost } from '../sim/systems/ruins.ts';
-import { landShare, viewShare, watches } from '../sim/systems/victory.ts';
+import { conquestClock, landShare, ownSeat, viewShare, watches } from '../sim/systems/victory.ts';
 import { GOODS, type Company, type Ruin } from '../sim/types.ts';
 import { knownLookouts, knowsRuin, visibleCompanies } from '../sim/view.ts';
 import { canGo } from './army.ts';
@@ -18,9 +18,16 @@ export const holds = (c: Company, r: Ruin): boolean => (c.order.type === 'move' 
 /** Someone of ours is near enough to settle it. */
 export const occupied = (m: Mind, r: Ruin): boolean => m.world.land[cellOf(m.world.map, r.x, r.z)] === m.player + 1 || m.world.companies.some(c => c.owner === m.player && c.state !== 'broken' && dist(c.x, c.z, r.x, r.z) < BALANCE.ruin.reach);
 
+/** The mound of our own emptied capital, or of a partner's, while a conquest runs out because of it. Settled again, it stops the countdown, so it comes before any other. */
+export function lostSeat(m: Mind): Ruin | undefined {
+  const { world, player } = m, clock = m.level.returns && m.capital ? conquestClock(world) : null;
+  return clock && clock.team !== world.players[player].team ? world.ruins.find(r => ownSeat(world, player, r)) : undefined;
+}
+
 /** The old mound worth the most for the walk, among those that nobody else can take from us first. */
 export function wantedRuin(m: Mind): Ruin | undefined {
-  const { world, player, capital, mine, level } = m;
+  const { world, player, capital, mine, level } = m, seat = lostSeat(m);
+  if (seat) return seat;
   if (!capital || !world.ruins.length || mine.length >= Math.min(BALANCE.town.max, townsWanted(m) + level.mounds)) return undefined;
   const others = visibleCompanies(world, player).filter(c => c.owner !== player && c.state !== 'broken' && c.state !== 'mustering');
   let best: Ruin | undefined, most = -Infinity;
@@ -43,7 +50,8 @@ export function wantedRuin(m: Mind): Ruin | undefined {
 export function runLand(m: Mind): void {
   if (!m.capital) return;
   claim(m);
-  if (m.level.lookouts > 0) { watch(m); burn(m); }
+  if (m.level.lookouts > 0) watch(m);
+  if (m.level.lookouts > 0 || (m.level.returns && isLong(m))) burn(m);
 }
 
 /** Sends the scouts, or a company when they are gone or somebody has to be driven off, as soon as settlers could follow. */
@@ -58,13 +66,13 @@ function claim(m: Mind): void {
   if (there.length) {
     // Two bands of scouts could look at each other for ever, so a company sees them off.
     const enemy = nearest(there, ruin)!, on = m.army.filter(c => c.order.type === 'attack' && c.order.targetId === enemy.id);
-    const send = [...party.filter(c => !c.scouts), ...spare].filter((c, i, list) => list.indexOf(c) === i).sort((a, b) => dist(a.x, a.z, ruin.x, ruin.z) - dist(b.x, b.z, ruin.x, ruin.z)).slice(0, 2);
+    const send = [...party.filter(c => !c.scouts), ...spare].filter((c, i, list) => list.indexOf(c) === i).sort((a, b) => dist(a.x, a.z, ruin.x, ruin.z) - dist(b.x, b.z, ruin.x, ruin.z)).slice(0, ruin === lostSeat(m) ? 8 : 2);
     if (!on.length && powerOf(send) > powerOf(there) * 1.1 && m.say({ type: 'attack', companyIds: send.map(c => c.id), targetId: enemy.id, queue: false })) on.push(...send);
     keep(m, [...party, ...on]);
     return;
   }
   keep(m, party);
-  if (party.length || !ready(m)) return;
+  if (party.length || (!ready(m) && ruin !== lostSeat(m))) return;
   const goer = nearest(all.filter(c => c.scouts && c.state !== 'fighting'), ruin) ?? nearest(spare, ruin);
   if (goer && m.say({ type: 'move', companyIds: [goer.id], x: ruin.x, z: ruin.z, fx: ruin.x - goer.x || 1, fz: ruin.z - goer.z, queue: false })) keep(m, [goer]);
 }
@@ -122,12 +130,17 @@ function reachOut(m: Mind): void {
 
 /** Companies sent across the map at once to burn what somebody is winning by. */
 const TORCHES = 3;
-/** The nearest company at rest puts out an enemy's eyes close to home, and anywhere once they are winning by the Long view: a tower is quicker to burn than a town is to take. */
+/** From this part of the winning share on, a rival's lookouts are burned wherever they stand. A dozen of them in empty land bring a side from far behind to a countdown in two minutes. */
+const NEARLY = 0.8;
+/** The nearest company at rest puts out an enemy's eyes close to home, and anywhere once they are winning by the Long view or soon will be: a tower is quicker to burn than a town is to take. */
 function burn(m: Mind): void {
   const { world, player } = m, race = m.level.returns ? raceAgainst(m) : null, home = m.capital!;
+  const soon = new Set(m.level.returns && isLong(m) ? world.players.filter(p => p.alive && watches(world, p.team) && landShare(world, p.team) >= viewShare(world) * NEARLY).map(p => p.team) : []);
   let sent = 0;
   for (const l of [...knownLookouts(world, player)].sort((a, b) => dist(a.x, a.z, home.x, home.z) - dist(b.x, b.z, home.x, home.z))) {
-    const wins = race?.clock.how === 'long-view' && world.players[l.owner].team === race.clock.team;
+    const wins = (race?.clock.how === 'long-view' && world.players[l.owner].team === race.clock.team) || soon.has(world.players[l.owner].team);
+    // Whoever keeps no lookouts does not mind those of others until it loses by them.
+    if (!wins && !m.level.lookouts) continue;
     if (atPeace(world, l.owner, player) || powerOf(near(m.foes, l, 70)) > (wins ? 1.5 : 0.5)) continue;
     const at = { x: Math.round(l.x), z: Math.round(l.z) }, on = m.army.find(c => (c.order.type === 'move' || c.order.type === 'hold') && dist(c.order.type === 'move' ? c.order.x : c.x, c.order.type === 'move' ? c.order.z : c.z, l.x, l.z) < 10);
     if (on) { keep(m, [on]); sent++; continue; }
