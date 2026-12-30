@@ -7,7 +7,7 @@ import { BALANCE } from '../data/balance.ts';
 import { BUILDINGS } from '../data/buildings.ts';
 import { dist } from '../core/dmath.ts';
 import { boost } from '../effects.ts';
-import { cellOf, findTown, inside, moundFoot, seconds, shapeMound, stepsOf, TICKS_PER_SECOND, TOWN_RADIUS, TOWN_SPACING } from '../geometry.ts';
+import { allied, atPeace, cellOf, findTown, inside, moundFoot, seconds, shapeMound, stepsOf, TICKS_PER_SECOND, TOWN_RADIUS, TOWN_SPACING } from '../geometry.ts';
 import { hasPath } from '../path.ts';
 import { addTown, joinRoad, fullWalls } from '../spawn.ts';
 import { dockProblem } from '../water.ts';
@@ -46,9 +46,16 @@ export function turningNeeds(world: World, town: Town): { to: Age; reason: strin
   return { to, reason };
 }
 
+/** A nation whose capital went up with its wagons. The next town it founds is its seat, and a countdown may hang on that. */
+export const seatless = (world: World, player: PlayerId): boolean => world.players[player].burned !== undefined && !seatOf(world, player);
+/** Whether this nation may found a town in this cell, as far as borders go. Those who look for a new seat may cross the land of friends and of nobody. */
+export const mayFound = (world: World, player: PlayerId, cell: number): boolean => {
+  const o = world.land[cell] - 1;
+  return o === player || (seatless(world, player) && world.players[player].sight[cell] > 0 && (o < 0 || allied(world, o, player) || atPeace(world, o, player)));
+};
 /** Why no town can stand here, or null. Goods and people are another matter. */
 export function siteProblem(world: World, ctx: SimContext, player: number, x: number, z: number, short: string | null = null): string | null {
-  if (Number.isFinite(x) && Number.isFinite(z) && inside(world.map, x, z, 44) && world.land[cellOf(world.map, x, z)] !== player + 1) return 'You can only settle land your towns can see';
+  if (Number.isFinite(x) && Number.isFinite(z) && inside(world.map, x, z, 44) && !mayFound(world, player, cellOf(world.map, x, z))) return seatless(world, player) ? 'Only where you have been, and not in the land of an enemy' : 'You can only settle land your towns can see';
   const bad = groundProblem(world, player, x, z);
   // The place looked free to them, so they are told why it is not.
   if (bad) return groundProblem(world, player, x, z, undefined, true) ?? 'Somebody you have not found yet lives too near';
@@ -73,7 +80,7 @@ export function groundProblem(world: World, player: number, x: number, z: number
 
 /** Why this nation may found no town anywhere, or null. Whoever lost the wagons of the capital may always make new ones. */
 export const townsFull = (world: World, player: PlayerId): string | null =>
-  world.towns.filter(t => t.owner === player && !t.free).length >= BALANCE.town.max && (!world.players[player].burned || seatOf(world, player)) ? 'A nation holds six towns at most' : null;
+  world.towns.filter(t => t.owner === player && !t.free).length >= BALANCE.town.max && !seatless(world, player) ? 'A nation holds six towns at most' : null;
 
 export const towns: System = {
   name: 'towns',

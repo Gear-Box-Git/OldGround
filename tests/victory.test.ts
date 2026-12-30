@@ -184,10 +184,12 @@ test('a nation on wagons that lost its capital has a seat again in the next town
   b.run(1, { type: 'capture-choice', player: 1, townId: seat.id, choice: 'strip' }); b.run(20);
   const clock = clocksOf(w).find(c => c.how === 'conquest')!;
   expect(seatOf(w, 0)).toBeUndefined(); expect(w.players[0].burned?.name).toBe(seat.name);
-  expect(raceText(w, 0, clock)).toContain(`Found a new town in place of ${seat.name}`);
+  expect(raceText(w, 0, clock)).toContain(`Found a new town anywhere to replace ${seat.name}`);
   const found: Command = { type: 'found-town', player: 0, fromId: other.id, x, z };
   w.companies = []; w.players[0].sight.fill(2); w.players[0].goods = { grain: 900, timber: 900, clay: 900, metal: 900 };
-  expect(checkCommand(w, found, b.ctx)).toBeNull();
-  b.run(1, found); b.run(20);
+  // The land there may be nobody's by now, but not an enemy's.
+  w.land.fill(0); expect(checkCommand(w, found, b.ctx)).toBeNull();
+  w.land.fill(2); expect(checkCommand(w, found, b.ctx)).toContain('not in the land of an enemy');
+  w.land.fill(0); b.run(1, found); b.run(20);
   expect(seatOf(w, 0)?.owner).toBe(0); expect(clocksOf(w)).toEqual([]);
 });

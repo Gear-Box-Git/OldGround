@@ -125,7 +125,7 @@ export function ending(c: Chronicle): Ending {
   if (lost.length) out.push(`${listed(lost.map(t => t.name))} ${lost.length > 1 ? 'were' : 'was'} yours once. The street names there still are.`);
   if (taken.length) out.push(`${listed(taken.map(t => t.name))} once had other masters. The grandchildren of both sides share the wells there.`);
   if (best && best.record.fights > 0) out.push(`The ${best.name.replace(/^The /, '')} marched with you from match ${best.since}. ${best.record.fights === 1 ? 'They fought once' : `They fought ${count(best.record.fights)} times`}, and went home after it.`);
-  return { title, text: out, facts: [['Matches won', `${won} of ${c.chapters.length}`], ['Towns of yours', String(mine.length)], ['Towns you took', String(taken.length)], ['Ruins on the land', String(c.ruins.length)], ['Buried towns under yours', String(mine.reduce((n, t) => n + t.layers.length, 0))]] };
+  return { title, text: out, facts: [['Matches won', `${won} of ${c.chapters.length}`], ['Towns of yours', String(mine.length)], ['Towns you took and kept', String(taken.length)], ['Ruins on the land', String(c.ruins.length)], ['Buried towns under yours', String(mine.reduce((n, t) => n + t.layers.length, 0))]] };
 }
 
 // ---------------------------------------------------------------- the first visit

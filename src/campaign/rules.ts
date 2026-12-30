@@ -138,6 +138,9 @@ const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(
 /** How many people a company takes from its town. */
 const menOf = (k: { kind: UnitKind; gear?: Age }): number => unitAt(k.kind, k.gear ?? 0).men;
 
+/** Wars lost since the last one that was won. */
+const lostInARow = (c: Chronicle): number => c.chapters.length - 1 - c.chapters.findLastIndex(ch => ch.won);
+
 function matchFor(chronicle: Chronicle, marchId: string): MatchConfig {
   const choice = chronicle.marches.findIndex(m => m.id === marchId), march = chronicle.marches[choice];
   if (!march) throw new Error('That march is not on offer');
@@ -146,12 +149,13 @@ function matchFor(chronicle: Chronicle, marchId: string): MatchConfig {
   // Above 1 when we are the stronger side. Whoever is weaker has more companies and fuller stores.
   // Towns count for more than their number, because each of them feeds and builds for the whole war.
   const odds = worth(ours) / worth(rivals), lead = clamp(odds * odds, 1 / RULES.help, RULES.help);
+  const gentle = RULES.gentle[c.difficulty], ease = gentle === undefined ? 1 : gentle * RULES.mercy ** Math.min(RULES.pities, lostInARow(c));
   const mine = c.veterans.slice(0, stage.companies), most = stage.companies, rank = mine.length ? mine.reduce((s, v) => s + v.rank, 0) / mine.length : 0;
   const armies = new Map<NationId, number>([[0, Math.max(mine.length, Math.round(most * clamp(1 / lead, 0.5, 1)))]]);
   for (const n of allies) armies.set(n, Math.round(most * 0.75));
   const total = [...armies.values()].reduce((a, b) => a + b, 0);
-  for (const n of rivals) armies.set(n, Math.max(stage.companies ? 1 : 0, Math.round((total * lead) / rivals.length)));
-  const purse = (n: NationId): number => (ours.includes(n) ? Math.max(1, 1 / lead) : Math.max(1, lead)) * (ours.includes(n) ? 1 : clamp(ours.length / rivals.length, 1, 2));
+  for (const n of rivals) armies.set(n, Math.max(stage.companies ? 1 : 0, Math.round((total * lead * ease) / rivals.length)));
+  const purse = (n: NationId): number => (ours.includes(n) ? Math.max(1, 1 / lead) : Math.max(1, lead)) * (ours.includes(n) ? 1 : clamp(ours.length / rivals.length, 1, 2) * ease);
 
   const setup = (n: NationId): Setup => {
     const inWar = armies.has(n), all = townsOf(c, n), led = active(c, n, march, inWar ? limit(stage, n, allies, rivals) : 99), rest = all.filter(t => !led.includes(t)), order = [...led, ...rest], at = (id: number): number => order.findIndex(t => t.id === id);
