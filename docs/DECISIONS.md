@@ -346,6 +346,8 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **E32. Lookouts far away are burned as soon as their side is near the Long view,** from four fifths of the land it asks for, and not only once the countdown runs. A dozen lookouts in empty land bring a side from far behind to a countdown in two minutes. Calm and steady, who keep no lookouts themselves, do this too, in matches of many ages or many sides.
 - **E33. The bell holds a square for three minutes.** With the enemy inside a broken wall it falls silent after that, and cannot ring again until the square is free. Before, five companies stood in a town for fifty minutes of a Chronicle, too few to take it while the bell rang, and the town was too weak to drive them out.
 - **E34. In a Chronicle the Long view falls to one part in a hundred, not five.** A later match is fought on the land of the whole story, and two small nations there owned 2.6 and 2.1 parts of it, so the ending that every match should come to never came. It is still only for whoever owns more than any rival.
+- **E35. In a match of seven ages fair leaves its second age after eight minutes, not thirteen.** Hard never waits, so it was ahead by an age for the whole match and won 90 to 94 of 100. Now it wins 86, and fair wins 77 against steady. Three ages stay as they were.
+- **E36. Oru stay a little ahead in seven ages, about 60 to 40.** Fuel at 80% more instead of 60% left them at 60 of 100 wins, and a tenth less metal at 59, where they had 61, so neither was kept. What helps them is not what they pay. In three ages they win about half.
 
 ## Later armies and ages four to seven
 
