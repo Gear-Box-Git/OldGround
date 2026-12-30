@@ -8,7 +8,7 @@ import { emptySeat, seatOf, viewShare } from '../src/sim/systems/victory.ts';
 import { AGES } from '../src/sim/data/ages.ts';
 import { addCompany, addTown } from '../src/sim/spawn.ts';
 import { hashWorld, loadWorld, makeContext, saveWorld, step, type Command, type CommandBody, type SimEvent, type World } from '../src/sim/index.ts';
-import { cellOf, moundFoot, WALL_SECTIONS } from '../src/sim/geometry.ts';
+import { cellOf, moundFoot, TOWN_SPACING, WALL_SECTIONS } from '../src/sim/geometry.ts';
 import { seesTown } from '../src/sim/view.ts';
 import { GIFT_KINDS, type Ruin, type Town } from '../src/sim/types.ts';
 
@@ -185,8 +185,8 @@ describe('computer opponents', () => {
     return { b, w, other, mound: emptySeat(w, 1)! };
   }
   /** Lets a bot play its seat for so many ticks, or until `done`. */
-  function play(b: Bench, seat: number, ticks: number, done: () => boolean = () => false): CommandBody[] {
-    const bot = createBot(seat, 'hard'), said: CommandBody[] = [];
+  function play(b: Bench, seat: number, ticks: number, done: () => boolean = () => false, level: Difficulty = 'hard'): CommandBody[] {
+    const bot = createBot(seat, level), said: CommandBody[] = [];
     for (let i = 0; i < ticks && !b.world.outcome && !done(); i++) { const c = bot.think(b.world, b.ctx); said.push(...c); b.run(1, ...c.map(c => ({ ...c, player: seat }) as Command)); }
     return said;
   }
@@ -194,7 +194,10 @@ describe('computer opponents', () => {
   it('settle the mound of their own emptied capital before the conquest runs out', () => {
     const { b, w, other } = stripped();
     Object.assign(addCompany(w, b.ctx, other, 'spears', false, 0), { state: 'ready', timer: 0 });
-    play(b, 1, 1150, () => seatOf(w, 1) !== undefined);
+    // It has as many towns as it wants. That is no reason to let a countdown run out.
+    for (const k of [1, 2, 3]) addTown(w, 1, other.x + (other.x > 256 ? -1 : 1) * k * (TOWN_SPACING + 2), other.z, false, 30);
+    Object.assign(w.players[1].goods, { grain: 400, timber: 400, clay: 400, metal: 400 });
+    play(b, 1, 1150, () => seatOf(w, 1) !== undefined, 'steady');
     expect(seatOf(w, 1)?.owner).toBe(1); expect(w.outcome).toBeNull();
   });
 
@@ -218,6 +221,20 @@ describe('computer opponents', () => {
       const said = play(b, 2, 100), towards = said.some(c => (c.type === 'attack' && w.companies.some(f => f.id === c.targetId && f.owner === 1)) || (c.type === 'move' && c.companyIds.length > 1 && Math.hypot(c.x - ally.x, c.z - ally.z) < Math.min(from, 150)));
       expect(towards).toBe(men > 0);
     }
+  });
+
+  it('take the last town of a beaten rival instead of waiting for a countdown', () => {
+    const storms = (own: number): boolean => {
+      const { world: w, ctx } = versus(3, ['fair', 'fair']), [last, seat] = w.towns, bot = createBot(1, 'fair');
+      w.config.maxAge = 6; w.tick = 60 * 600; last.people = 20; last.walls = []; w.players[1].known.push(last.id); w.players[1].sight.fill(2);
+      Object.assign(seat, { age: 6, walls: Array(WALL_SECTIONS).fill(AGES[6].wall) });
+      w.clocks = [{ how: 'deep-roots', team: 1, townId: seat.id, since: w.tick }];
+      for (let i = 0; i < own; i++) Object.assign(addCompany(w, ctx, seat, i % 2 ? 'archers' : 'spears', false, 0), { state: 'ready', timer: 0 });
+      const said: CommandBody[] = [];
+      for (let i = 0; i < 100; i++) { w.tick++; said.push(...bot.think(w, ctx)); }
+      return said.some(c => c.type === 'attack' && c.targetId === last.id);
+    };
+    expect(storms(8)).toBe(true); expect(storms(1)).toBe(false);
   });
 
   it('burn lookouts far away once a rival is close to the Long view', () => {
