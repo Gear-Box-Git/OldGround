@@ -133,10 +133,13 @@ function setPriority(m: Mind, t: Town): void {
   if (priority !== t.priority) m.say({ type: 'set-priority', townId: t.id, priority });
 }
 
+/** Minutes before a level leaves its second age. With seven ages ahead, whoever means to grow waits less, or a level that never waits is ahead by an age for the whole match. */
+const lingers = (m: Mind): number => m.level.lingers * (m.world.config.maxAge > 2 && m.level.grows > 1 ? 0.6 : 1);
+
 /** Raises what the plan wants buried, then saves for the Turning and begins it when nobody is near enough to walk in. */
 function turn(m: Mind, t: Town, buy: (w: Want | null, keep?: boolean) => boolean): void {
   const { world } = m;
-  if (t.age >= world.config.maxAge || (t.age > 0 && world.tick < m.level.lingers * 600) || (!t.capital && t.age >= (m.capital?.age ?? 0))) return;
+  if (t.age >= world.config.maxAge || (t.age > 0 && world.tick < lingers(m) * 600) || (!t.capital && t.age >= (m.capital?.age ?? 0))) return;
   const plan = burialPlan(world, t, m.who), gifts = t.plots.filter(p => p && isGift(p.kind)).length;
   if (gifts < 3 || plan.some(k => have(t, k) < plan.filter(o => o === k).length)) {
     // Factories and airfields take plots, so in a long match a house may have to go to make room for the past.
