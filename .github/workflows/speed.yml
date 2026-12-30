@@ -18,3 +18,4 @@ jobs:
       - run: npm run build
       - run: npx playwright install chromium
       - run: npm run frames -- 40 --gpu
+      - run: npm run frames -- 40 --gpu --age 6

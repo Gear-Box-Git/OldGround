@@ -15,7 +15,7 @@ What the design leaves open, what we chose and why. Add to the end. To change on
 - **I1.** **Saves live in the browser engine's own database,** in the desktop game too. A write there happens whole or not at all, which files do not promise. The game saves every 15 seconds, and keeps a few older automatic saves in case the newest already holds the fault. It also saves when the window loses focus or closes. Going back to an older save starts a new branch, so nothing played since is lost.
 - **I2.** **When the simulation throws, that world is over.** It may be half changed, so it is not saved again, and the player picks a save to go on from. An error while drawing is only reported.
 - **I3.** **Error reports stay on the player's machine.** The desktop game writes them to a folder that the settings can open. Nothing is sent.
-- **I4.** **A release raises `WORLD_VERSION` when the world's shape has changed since the last one.** Older saves are then listed but cannot be opened. Before 1.0 we do not convert them.
+- **I4.** **A release raises `WORLD_VERSION` when the world's shape has changed since the last one.** Before 0.3.0 older saves were then listed but could not be opened. Since 0.3.0 every change comes with a step in `UPDATES` that brings an older world up to date, and from 1.0 on every save has to open. `tests/old-saves.test.ts` holds us to it, with a match and a Chronicle of each version.
 - **I5.** **The picture gets lighter by itself on a slow machine:** fewer pixels, then shadows drawn every other frame, then none. If that does not help, the picture was not what was slow, and it goes back to fine.
 
 ## Rules
