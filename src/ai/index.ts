@@ -44,7 +44,8 @@ export const lieOfTheLand = (w: World, player: PlayerId): string => [
 /** A war of a Chronicle that begins with armies in the field. Nobody there needs time to grow up first, and what stood ready comes on top of what a level calls up. */
 function atWar(level: Level, world: World, player: PlayerId): Level {
   const ready = world.config.players[player].setup?.companies?.length ?? 0;
-  return ready ? { ...level, companies: level.companies + ready, warFrom: level.warFrom * 0.5, patient: level.patient * 0.5 } : level;
+  const sooner = 1 - level.warlike * 0.5;
+  return ready ? { ...level, companies: level.companies + Math.round(ready * level.warlike), warFrom: level.warFrom * sooner, patient: level.patient * sooner } : level;
 }
 
 export function createBot(player: PlayerId, difficulty: Difficulty): Bot {
