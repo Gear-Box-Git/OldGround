@@ -23,6 +23,8 @@ const CAMP = 135;
 const LAST_CHANCE = 240;
 /** Metres a second of an army with rams and guns. */
 const PACE = 2.4;
+/** Metres at which whoever holds a rival's last capital goes for enemies still about. */
+const STRAY = 70;
 /** A garrison that is no garrison: some thirty people and no company. */
 const BARE = 1.4;
 const ids = (list: readonly Company[]): number[] => list.map(c => c.id);
@@ -40,6 +42,7 @@ export function runArmy(m: Mind): void {
   const eyes = explore(m), raiders = raid(m, eyes);
   for (const id of eyes) raiders.add(id);
   const busy = defend(m, m.army.filter(c => !raiders.has(c.id)));
+  helpPartner(m, m.army.filter(c => !raiders.has(c.id) && !busy.has(c.id))).forEach(id => busy.add(id));
   underFire(m, m.army.filter(c => !raiders.has(c.id) && !busy.has(c.id))).forEach(id => busy.add(id));
   const main = m.army.filter(c => !raiders.has(c.id) && !busy.has(c.id));
   if (!main.length || holdSeat(m, main) || holdLead(m, main)) return;
@@ -145,14 +148,26 @@ function holdSeat(m: Mind, main: Company[]): boolean {
   const { world } = m, clock = conquestClock(world);
   if (clock?.team !== world.players[m.player].team) return false;
   const seats = world.players.filter(p => p.alive && !allied(world, p.id, m.player)).map(p => seatOf(world, p.id)).filter(t => t?.owner === m.player) as Town[];
-  for (const c of main) { const seat = nearest(seats, c); if (seat && c.state !== 'fighting' && !hunting(m, c)) guard(m, [c], seat); }
+  for (const c of main) {
+    if (c.state === 'fighting' || hunting(m, c)) continue;
+    const seat = nearest(seats, c), about = near(m.foes, c, STRAY), prey = nearest(about.filter(f => !m.marks.some(t => !gatesOpen(world, t) && dist(t.x, t.z, f.x, f.z) < 32)), c);
+    // A capital that was stripped leaves nothing to guard. Whoever of its people is still about could win it back, so nobody stands and looks at them.
+    if (prey && powerOf(near(main, c, 60)) >= powerOf(about) * m.level.odds) strike(m, [c], prey, about);
+    else if (seat) guard(m, [c], seat);
+  }
   return true;
+}
+
+/** Whether all that is left of the rivals, as far as we know, is one town that the army can take twice over. Waiting beside it for a countdown is no end to a war. */
+function lastStand(m: Mind, main: readonly Company[]): boolean {
+  if (!isLong(m) || m.marks.length !== 1 || severalLeft(m) || unseenStarts(m).length) return false;
+  return powerOf(main) > 2 * (powerOf(m.foes) + 1 + m.marks[0].people / 45);
 }
 
 /** While another clock runs for us, the army stays with the towns it stands on. */
 function holdLead(m: Mind, main: Company[]): boolean {
   const keys = toHold(m);
-  if (!keys?.length) return false;
+  if (!keys?.length || lastStand(m, main)) return false;
   for (const c of main) { const t = nearest(keys, c)!; if (c.state !== 'fighting' && !hunting(m, c)) guard(m, [c], t); }
   return true;
 }
@@ -189,6 +204,28 @@ function defend(m: Mind, main: Company[]): Set<number> {
     } else if (!world.towns.some(o => attacks(help[0], o.id) && allied(world, o.owner, m.player))) shelter(m, help, t);
   }
   return busy;
+}
+
+/** Metres that an army walks to a partner's capital. */
+const RESCUE = 450;
+/** Whether a partner's capital holds is worth as much as our own: together we lose by it. Nobody goes who could change nothing. Returns who is on it. */
+function helpPartner(m: Mind, main: Company[]): number[] {
+  const { world, player } = m, out: number[] = [];
+  if (!m.level.returns) return out;
+  for (const t of world.towns.filter(t => t.capital && !t.free && t.owner !== player && world.players[t.owner].team === world.players[player].team)) {
+    const enemies = besiegers(m, t), danger = powerOf(enemies), theirs = powerOf(near(world.companies.filter(c => c.owner === t.owner && !c.scouts && c.state !== 'broken' && c.state !== 'mustering'), t, BESET));
+    if (danger < 0.8 || theirs > danger * 1.3) continue;
+    const free = main.filter(c => !out.includes(c.id) && c.kind !== 'siege' && c.state !== 'fighting' && dist(c.x, c.z, t.x, t.z) < RESCUE && (fresh(c) || hunting(m, c))).sort((a, b) => dist(a.x, a.z, t.x, t.z) - dist(b.x, b.z, t.x, t.z)), help: Company[] = [];
+    for (const c of free) { if (powerOf(help) + theirs > danger * 1.6 + 0.3) break; help.push(c); }
+    if (!help.length || powerOf(help) + theirs < danger * 0.7) continue;
+    for (const c of help) out.push(c.id);
+    const there = help.filter(c => hunting(m, c) || dist(c.x, c.z, t.x, t.z) < CAMP + 20);
+    // They come in a body, unless the enemy is on the square already.
+    if (there.length && (t.storm || powerOf(there) + theirs >= danger * m.level.odds)) strike(m, there.filter(c => !hunting(m, c)), enemies.find(c => c.kind === 'siege') ?? nearest(enemies, t)!, enemies);
+    const late = help.filter(c => !there.includes(c));
+    if (late.length) { const from = middleOf(late), at = towards(t, from, Math.min(CAMP, dist(t.x, t.z, from.x, from.z))); move(m, late.filter(c => !goingTo(c, at, 25)), { x: Math.round(at.x), z: Math.round(at.z) }, t); }
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- abroad
