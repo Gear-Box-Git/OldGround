@@ -208,9 +208,9 @@ function shell(world: World, ctx: SimContext, t: Town, c: Company): void {
 function batter(world: World, ctx: SimContext, t: Town, c: Company): void {
   const at = sectionFacing(t, c.x, c.z);
   // Sections by how far round they are, the near ones first.
-  const round = [0, 1, -1, 2, -2, 3, -3, 4].map(k => (at + k + WALL_SECTIONS) % WALL_SECTIONS), use = round.filter(i => leadsIn(world, t, i)), least = (of: number[]): number => of.reduce((a, b) => (t.walls[b] < t.walls[a] ? b : a));
+  const round = [0, 1, -1, 2, -2, 3, -3, 4].map(k => (at + k + WALL_SECTIONS) % WALL_SECTIONS), leading = (of: number[]): number[] => of.filter(i => leadsIn(world, t, i)), least = (of: number[]): number => of.reduce((a, b) => (t.walls[b] < t.walls[a] ? b : a));
   // Whoever circles above sees where the wall is weakest.
-  const beside = round.slice(0, 3).filter(i => use.includes(i)), s = flies(c) ? least(use) : beside.length ? least(beside) : use[0];
+  const beside = flies(c) ? [] : leading(round.slice(0, 3)), s = flies(c) ? least(leading(round)) : beside.length ? least(beside) : round.find(i => leadsIn(world, t, i))!;
   if (t.walls[s] <= 0) return;
   t.walls[s] = Math.max(0, t.walls[s] - (c.men * unitOf(c).siege * boost(world, c.owner, 'siege') * boost(world, t.owner, 'wall-damage')) / TICKS_PER_SECOND);
   if (every(world, 10, c.id)) ctx.events.push({ type: 'wall-hit', townId: t.id, section: s, health: t.walls[s] });
