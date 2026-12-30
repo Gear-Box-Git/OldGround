@@ -252,13 +252,15 @@ function after(chronicle: Chronicle, world: World, now: number): Chronicle {
   let seat = towns.find(t => t.id === seatId);
   if (!seat || seat.nation !== 0) {
     const holder = seat?.nation, ruin = ruins.find(r => r.id === seatId), before = c.towns.find(t => t.id === seatId)!;
-    if (!seat) towns.push(seat = { ...before, ...(ruin && { x: ruin.x, z: ruin.z, layers: ruin.layers }) });
+    // A town that turned in this match has turned, though it stands no more.
+    const under = ruin?.layers ?? left.burned ?? before.layers;
+    if (!seat) towns.push(seat = { ...before, ...(ruin && { x: ruin.x, z: ruin.z }), layers: under, age: Math.max(before.age, ...under.map(l => l.age + 1)) as Age });
     if (ruin) ruins.splice(ruins.indexOf(ruin), 1);
     seat.nation = 0; delete seat.free; delete seat.taken;
     seat.plots = (seat.plots ?? []).map((p, i) => (i % 2 ? null : p));
     const top = [...seat.layers].reverse().flatMap(l => l.buried).find(b => !b.broken);
     if (top) top.broken = true;
-    tell(10, `${name(holder ?? rivals[0])} emptied ${seat.name} and went home. Your people came back to the mound${top ? `, but the newest ${top.kind} below it is broken` : ''}.`);
+    tell(10, `${name(holder ?? rivals[0])} emptied ${seat.name} and went home. Your people came back ${ruin || holder !== undefined || !left.burned ? 'to the mound' : 'with new wagons'}${top ? `, but the newest ${top.kind} below it is broken` : ''}.`);
   }
   for (const t of towns) if (t.nation === 0) t.capital = t === seat;
 

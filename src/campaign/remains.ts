@@ -9,6 +9,8 @@ export interface Remains {
   towns: (TownSetup & { owner: PlayerId; capital: boolean; was?: PlayerId })[];
   /** `a` and `b` count along `towns`, and so does the `home` of a company. */
   roads: (RoadSetup & { owner: PlayerId })[];
+  /** What the wagons of the player's capital carried, when they were burned. */
+  burned?: Town['layers'];
   ruins: Pick<Ruin, 'name' | 'x' | 'z' | 'baseHeight' | 'layers' | 'was'>[];
   companies: (NonNullable<Setup['companies']>[number] & { owner: PlayerId })[];
 }
@@ -22,6 +24,7 @@ export function remains(match: World): Remains {
     // Wagons on the move have taken up their roads, to lay them again on arrival.
     roads: [...world.roads, ...world.towns.flatMap(t => (t.trek?.roads ?? []).map(r => ({ ...r, owner: t.owner })))]
       .filter(r => at.has(r.a) && at.has(r.b)).map(r => ({ a: at.get(r.a)!, b: at.get(r.b)!, way: r.way, lanes: r.lanes, owner: r.owner })),
+    burned: world.players[0].burned?.layers,
     ruins: world.ruins.map(({ name, x, z, baseHeight, layers, was }) => ({ name, x, z, baseHeight, layers, was })),
     companies: world.companies.filter(c => !c.scouts && (c.state !== 'mustering' || c.refit !== undefined)).map(c => ({ kind: c.kind, name: c.name, rank: c.rank, record: c.record, gear: c.gear, standing: c.standing, home: at.get(c.homeId), owner: c.owner })),
   });

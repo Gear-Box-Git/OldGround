@@ -4,7 +4,7 @@ import { BALANCE } from '../data/balance.ts';
 import { boost } from '../effects.ts';
 import { capitalOf, findTown, seconds } from '../geometry.ts';
 import { giftCount } from '../town.ts';
-import type { Age, Clock, Town, Victory, World } from '../types.ts';
+import type { Age, Clock, PlayerId, Ruin, Town, Victory, World } from '../types.ts';
 import { ALL, every, type SimContext, type System } from './system.ts';
 
 export const victory: System = {
@@ -32,9 +32,17 @@ export const seatOf = (world: World, player: number): Town | undefined => {
   return world.towns.find(t => t.seat === player || (t.seat === undefined && dist(t.x, t.z, s.x, s.z) < 1));
 };
 
+/** The mound of a capital that was emptied. Its own side may settle it at once, whoever claims the land, and then the capital stands again. */
+export const emptySeat = (world: World, player: PlayerId): Ruin | undefined => {
+  const s = world.map.starts[player];
+  return seatOf(world, player) ? undefined : world.ruins.find(r => dist(r.x, r.z, s.x, s.z) < 1);
+};
+/** Whether this is the mound of an emptied capital of this side. */
+export const ownSeat = (world: World, player: PlayerId, r: Ruin): boolean => world.players.some(p => p.alive && p.team === world.players[player].team && emptySeat(world, p.id) === r);
+
 /**
  * The team that holds the seat of every rival still in the match, or -1. A seat
- * that was stripped to a ruin stands in nobody's way. When two teams hold each
+ * that was stripped to a ruin stands in nobody's way until its people settle it again. When two teams hold each
  * other's seats, neither has won.
  */
 function conqueror(world: World): number {

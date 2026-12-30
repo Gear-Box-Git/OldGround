@@ -137,7 +137,7 @@ const begun = (w: World, e: { how: Clock['how']; team: number }, c: Clock | unde
   const who = sideName(w, e.team), town = c && keysOf(w, c)[0]?.name;
   return e.how === 'conquest' ? `${who} held every rival capital` : e.how === 'deep-roots' ? `${who} had all eighteen gifts whole${town ? ` under ${town}` : ''}` : `${who} held the land it takes for the Long view`;
 };
-const WON: Record<Victory, string> = { conquest: 'nobody was left to take a capital back', 'deep-roots': 'the eighteen gifts stayed whole to the end', 'long-view': 'nobody took enough of the land away', 'last-standing': 'nobody else was left' };
+const WON: Record<Victory, string> = { conquest: 'nobody took a capital back in time', 'deep-roots': 'the eighteen gifts stayed whole to the end', 'long-view': 'nobody took enough of the land away', 'last-standing': 'nobody else was left' };
 const STOPPED: Record<Clock['how'], string> = { conquest: 'lost hold of a rival capital', 'deep-roots': 'lost what Deep roots stood on', 'long-view': 'lost sight of too much of the land' };
 
 /** How the match ended: the title and a sentence, for whoever won and for everyone else. */
