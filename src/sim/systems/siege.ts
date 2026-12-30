@@ -73,7 +73,7 @@ export const siege: System = {
       run(world, c) { const t = findTown(world, c.townId)!; pay(world.players[c.player].goods, repairCost(t)); t.repairs = missing(t); },
     },
     'ring-bell': {
-      check: (world, c) => owned(world, c.townId, c.player) ?? (findTown(world, c.townId)!.age < 3 ? `Needs the ${AGES[3].name}` : null),
+      check: (world, c) => owned(world, c.townId, c.player) ?? (findTown(world, c.townId)!.age < 3 ? `Needs the ${AGES[3].name}` : wornOut(findTown(world, c.townId)!) ? 'The people have held out for as long as they can. Drive the enemy out of the square first' : null),
       run(world, c, ctx) { const t = findTown(world, c.townId)!; bell(ctx, t, !t.sheltering); },
     },
     crack: {
@@ -132,6 +132,9 @@ export const siege: System = {
       } else if (t.storm && --t.storm.ticks <= 0) t.storm = null;
 
       if (t.crack && !shelled) { t.crack -= (LATER.crack.heals * boost(world, t.owner, 'mend')) / TICKS_PER_SECOND; if (t.crack <= 0) delete t.crack; }
+      // Without an end to it, an army too small to take the square and a town too weak to clear it would stand there for the rest of the match.
+      if (!inside.length) delete t.held;
+      else if (t.sheltering) { t.held = (t.held ?? 0) + 1; if (wornOut(t)) bell(ctx, t, false); }
       if (t.sheltering) {
         t.calm = enemyWithin(world, t, LATER.bell.near, true) ? 0 : (t.calm ?? 0) + 1;
         if (t.calm >= seconds(LATER.bell.calm)) bell(ctx, t, false);
@@ -141,7 +144,7 @@ export const siege: System = {
     for (const c of world.companies) if (walks(c) && c.state !== 'broken' && c.state !== 'mustering') stopAtWalls(world, c);
   },
   onTurned(_world, _ctx, t) { t.repairs = 0; },
-  onCapture(_world, _ctx, t) { delete t.crack; delete t.calm; },
+  onCapture(_world, _ctx, t) { delete t.crack; delete t.calm; delete t.held; },
 };
 
 /** Ticks that a town resists its new owner. Never less than the time to choose what becomes of it. */
@@ -185,6 +188,8 @@ function strongest(world: World, t: Town, inside: Company[], defenders: number):
   }
   return best;
 }
+
+const wornOut = (t: Town): boolean => (t.held ?? 0) >= seconds(LATER.bell.holds);
 
 function bell(ctx: SimContext, t: Town, ringing: boolean): void {
   t.sheltering = ringing;

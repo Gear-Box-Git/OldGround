@@ -1,5 +1,6 @@
 /** What ages four to seven change: the bell, pay, guns, rails, factories, aircraft, radar and new gear for old companies. */
 import { expect, test } from 'vitest';
+import { BATTLE } from '../src/sim/data/battle.ts';
 import { LATER } from '../src/sim/data/later.ts';
 import { flies, unitAt, unitOf } from '../src/sim/data/units.ts';
 import { dist } from '../src/sim/core/dmath.ts';
@@ -39,6 +40,27 @@ test('the bell empties the fields, mans the wall, and falls silent when nobody i
   expect(t.sheltering).toBe(false);
   const early = at(2);
   no(early, { type: 'ring-bell', player: 0, townId: early.town.id }, /Bell Age/);
+});
+
+test('the bell cannot hold a square for ever', () => {
+  const b = at(3), t = b.town, ring = { type: 'ring-bell', player: 0, townId: t.id } as const;
+  // Four companies are too few against 100 people while the bell rings, and enough when it does not.
+  t.people = 100; t.walls = t.walls.map(() => 0);
+  const foes = [-6, -2, 2, 6].map(dx => place(b, 1, 'spears', 3, t.x + dx, t.z + 4)), men = foes.reduce((n, f) => n + f.men, 0);
+  expect(men).toBeGreaterThan((100 / BATTLE.siege.townsfolk) * BATTLE.siege.odds); expect(men).toBeLessThan((100 / LATER.bell.townsfolk) * BATTLE.siege.odds);
+  b.run(1, ring, { type: 'attack', player: 1, companyIds: foes.map(f => f.id), targetId: t.id, queue: false });
+  b.run(LATER.bell.holds * 10 - 20);
+  expect(t).toMatchObject({ sheltering: true, storm: null });
+  b.run(30);
+  expect(t.sheltering).toBe(false); no(b, ring, /Drive the enemy out/);
+  b.run(BATTLE.siege.storm * 10);
+  expect(t.owner).toBe(1); expect(t.held).toBeUndefined();
+  // Once the square is free the bell can ring again.
+  const c = at(3), foe = place(c, 1, 'spears', 3, c.town.x, c.town.z + 4);
+  c.town.walls = c.town.walls.map(() => 0); c.town.held = LATER.bell.holds * 10; c.town.people = 200; foe.order = { type: 'attack', targetId: c.town.id };
+  no(c, { ...ring, townId: c.town.id }, /Drive the enemy out/);
+  c.world.companies = []; c.run(1);
+  expect(c.run(1, { ...ring, townId: c.town.id })).toContainEqual({ type: 'bell', townId: c.town.id, ringing: true });
 });
 
 test('more stones fly from a wall while the bell rings', () => {
