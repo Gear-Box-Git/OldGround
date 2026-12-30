@@ -191,3 +191,11 @@ test('a Turning finished in a lost match stays, though the wagons of the capital
   expect(now.age).toBeGreaterThan(top); expect(now.layers.find(l => l.age === top)!.buried.map(b => b.kind)).toEqual(['well', 'kiln', 'shrine']);
   expect(n.chapters[1].lines.join(' ')).toContain('came back with new wagons'); expect(faultsOf(n)).toEqual([]);
 });
+
+test('below fair, rivals bring less, and less again after wars lost in a row', () => {
+  const army = (c: Chronicle): number => rules.matchFor(c, c.marches[0].id).players.reduce((n, p) => n + (p.team === 1 && !p.role ? p.setup?.companies?.length ?? 0 : 0), 0);
+  const at = (difficulty: 'fair' | 'calm', ends: ((w: World) => void)[]): number => { let c = begin(7); ends.forEach((end, i) => { c = rules.after(c, played(c, 0, end), i + 1); }); return army({ ...c, difficulty }); };
+  expect(at('calm', [win, win])).toBeLessThan(at('fair', [win, win]));
+  const ratio = (ends: ((w: World) => void)[]): number => at('calm', ends) / at('fair', ends);
+  expect(ratio([win, lose, lose, lose])).toBeLessThan(ratio([win, lose, lose, win]));
+});

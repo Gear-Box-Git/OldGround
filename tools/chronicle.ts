@@ -1,8 +1,8 @@
 /**
  * Plays whole Chronicles between computers and says how they go.
- * npm run chronicle -- [stories] [--from seed] [--difficulty fair] [--people oru] [--minutes 70] [--until 7] [--part 1/3] [--json file] [--read folder] [--tell]
+ * npm run chronicle -- [stories] [--from seed] [--difficulty fair] [--seat steady] [--people oru] [--minutes 70] [--until 7] [--part 1/3] [--json file] [--read folder] [--tell]
  *
- * The player's seat is a computer as good as its rivals, so it should win about half of its matches. --tell prints each story.
+ * The player's seat is a computer as good as its rivals, so it should win about half of its matches. --seat gives it a level of its own. --tell prints each story.
  * It ends with an error when a match throws, a story does not get to its end, or the map between two matches makes no sense.
  */
 import { fork } from 'node:child_process';
@@ -36,16 +36,16 @@ interface Played {
   seatFell: boolean; milliseconds: number;
 }
 interface Report { seed: number; people: PeopleKind; map: string; played: Played[]; end: { towns: number; free: number; ruins: number; from: number; veterans: number; oldest: number; gifts: number; nations: number; gone: number }; faults: string[]; story: string[] }
-interface Job { seed: number; difficulty: Difficulty; people: PeopleKind; minutes: number; until: number }
+interface Job { seed: number; difficulty: Difficulty; seat?: Difficulty; people: PeopleKind; minutes: number; until: number }
 
-function tell({ seed, difficulty, people, minutes, until }: Job): Report {
+function tell({ seed, difficulty, seat = difficulty, people, minutes, until }: Job): Report {
   let c = rules.begin({ people, difficulty, seed }, `s${seed}`, 0);
   const r: Report = { seed, people, map: c.land.map, played: [], end: null as never, faults: [], story: [] };
   const check = (when: string): void => { for (const f of faultsOf(c)) r.faults.push(`${when}: ${f}`); };
   check('at the beginning');
   while (c.chapters.length < until && c.marches.length) {
     const no = c.chapters.length + 1, march = c.marches[Math.floor(hash2(seed, no, 3) * c.marches.length)], sides = sidesOf(c, march.id), config = rules.matchFor(c, march.id);
-    config.players[0].controller = 'computer';
+    config.players[0].controller = 'computer'; config.players[0].difficulty = seat;
     r.story.push(`Match ${no}. ${c.marches.map(m => `${m === march ? '>' : ' '} ${m.title}: ${m.text}`).join('\n           ')}`);
     const began = performance.now(), m = new Match(config), w = m.world, ours = [0, ...sides.allies], early = new Set<string>();
     const men = (side: readonly number[]): number => w.companies.filter(k => side.includes(k.owner) && !k.scouts).reduce((n, k) => n + 1 + k.rank * 0.15, 0), led = (side: readonly number[]): number => w.towns.filter(t => side.includes(t.owner) && !t.free).length;
@@ -100,10 +100,10 @@ function summary(all: Report[]): string {
 
 if (process.send) process.on('message', (job: Job) => { process.send!(tell(job)); });
 else if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { values: o, positionals } = parseArgs({ allowPositionals: true, options: { from: { type: 'string', default: '1' }, difficulty: { type: 'string', default: 'fair' }, people: { type: 'string' }, minutes: { type: 'string', default: '70' }, until: { type: 'string', default: '7' }, part: { type: 'string', default: '1/1' }, json: { type: 'string' }, read: { type: 'string' }, tell: { type: 'boolean', default: false } } });
-  if (!(DIFFICULTIES as readonly string[]).includes(o.difficulty)) throw new Error(`The strengths are ${DIFFICULTIES.join(', ')}`);
+  const { values: o, positionals } = parseArgs({ allowPositionals: true, options: { from: { type: 'string', default: '1' }, difficulty: { type: 'string', default: 'fair' }, seat: { type: 'string' }, people: { type: 'string' }, minutes: { type: 'string', default: '70' }, until: { type: 'string', default: '7' }, part: { type: 'string', default: '1/1' }, json: { type: 'string' }, read: { type: 'string' }, tell: { type: 'boolean', default: false } } });
+  if (![o.difficulty, o.seat ?? o.difficulty].every(d => (DIFFICULTIES as readonly string[]).includes(d))) throw new Error(`The strengths are ${DIFFICULTIES.join(', ')}`);
   const [part, parts] = o.part.split('/').map(Number), folk: PeopleKind[] = o.people ? [o.people as PeopleKind] : ['oru', 'keth', 'tamsi', 'veyle'], done: Report[] = [], began = performance.now();
-  const jobs: Job[] = Array.from({ length: Number(positionals[0] ?? 4) }, (_, i) => ({ seed: Number(o.from) + i, difficulty: o.difficulty as Difficulty, people: folk[i % folk.length], minutes: Number(o.minutes), until: Number(o.until) })).filter((_, i) => i % parts === part - 1);
+  const jobs: Job[] = Array.from({ length: Number(positionals[0] ?? 4) }, (_, i) => ({ seed: Number(o.from) + i, difficulty: o.difficulty as Difficulty, seat: (o.seat ?? o.difficulty) as Difficulty, people: folk[i % folk.length], minutes: Number(o.minutes), until: Number(o.until) })).filter((_, i) => i % parts === part - 1);
   if (o.read) for (const f of readdirSync(o.read).filter(f => f.endsWith('.json'))) done.push(...(JSON.parse(readFileSync(join(o.read, f), 'utf8')) as Report[]));
   else await Promise.all(Array.from({ length: Math.min(jobs.length, availableParallelism()) }, () => new Promise<void>((resolve, reject) => {
     const child = fork(fileURLToPath(import.meta.url)), next = (): void => { const job = jobs.shift(); if (job) child.send(job); else { child.disconnect(); resolve(); } };

@@ -1,5 +1,5 @@
 /** The seven matches: how long each is, and what a nation brings to it. The numbers a Chronicle is balanced with. */
-import type { Age, Goods } from '../sim/types.ts';
+import type { Age, Difficulty, Goods } from '../sim/types.ts';
 
 export interface Stage {
   /** The age in which everyone begins, and the last one that can be reached. */
@@ -36,6 +36,8 @@ export const STAGES: readonly Stage[] = [
 export const RULES = {
   /** The weaker side of a war is made up for with companies and goods, by at most this much. */
   help: 2.6,
+  /** Below fair, rivals bring less than their share of companies and goods: this much, and again that much less for each war lost in a row, up to so many. */
+  gentle: { easy: 0.7, calm: 0.7, steady: 0.85 } as Partial<Record<Difficulty, number>>, mercy: 0.85, pities: 3,
   /** Share of a town's homes that are filled when a match begins. */
   filled: { capital: 0.75, other: 0.6 },
   /** Of an army that was lost with the last town, this share finds its way back. */
