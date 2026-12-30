@@ -6,7 +6,7 @@ import { dist } from '../sim/core/dmath.ts';
 import { laneCost, roadCapacity } from '../sim/systems/roads.ts';
 import { handsShort, nearestTown } from '../sim/town.ts';
 import { sparePlot } from '../sim/systems/plans.ts';
-import { foundCost, turningNeeds } from '../sim/systems/towns.ts';
+import { foundCost, townsFull, turningNeeds } from '../sim/systems/towns.ts';
 import { GOODS, type Company, type Goods, type Road, type Town, type Work } from '../sim/types.ts';
 import { NOT_YET, type CommandBody } from '../sim/index.ts';
 import { WORK } from '../sim/validate.ts';
@@ -95,7 +95,7 @@ export function deed(game: Game, action: Action, later = false): Deed | null {
     case 'found': {
       const home = myCapital(game); if (!home) return null;
       const f = foundCost(world, me), short = GOODS.filter(g => world.players[me].goods[g] < (f[g] ?? 0)), many = BALANCE.town.settlers + 6;
-      return { label: 'Found a town', about: `Costs ${price(f)}, and ${BALANCE.town.settlers} people move there${short.length ? `. Needs ${price(Object.fromEntries(short.map(g => [g, f[g]])))}. You can plan it now` : home.people < many ? `. ${handsShort(world, home, BALANCE.town.settlers, 6)}. You can plan it now` : ''}`, why: null, run() { game.menu = 'none'; if (game.burying) stopTurning(game); game.cutTown = null; game.placing = 'town'; game.renderer.zoomTo(300); } };
+      return { label: 'Found a town', about: `Costs ${price(f)}, and ${BALANCE.town.settlers} people move there${short.length ? `. Needs ${price(Object.fromEntries(short.map(g => [g, f[g]])))}. You can plan it now` : home.people < many ? `. ${handsShort(world, home, BALANCE.town.settlers, 6)}. You can plan it now` : ''}`, why: townsFull(world, me), run() { game.menu = 'none'; if (game.burying) stopTurning(game); game.cutTown = null; game.placing = 'town'; game.renderer.zoomTo(300); } };
     }
     case 'lane': {
       const road = pickedRoad(game) ?? world.roads.find(r => r.a === town?.id && r.owner === me && r.way !== 'sea'); if (!road || road.way === 'sea') return null;

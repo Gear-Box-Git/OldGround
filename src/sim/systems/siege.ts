@@ -321,6 +321,7 @@ function decide(world: World, ctx: SimContext, t: Town, choice: 'keep' | 'strip'
       if (t.steps) shapeMound(world.map, t.x, t.z, baseHeight, t.layers.length);
       world.ruins.push({ id: ruinId, name: t.name, was: t.was ?? null, x: t.x, z: t.z, baseHeight, layers: t.layers, until: world.tick + resists(world, by) });
     }
+    if (t.wagons && t.seat !== undefined) world.players[t.seat].burned = { name: t.name, x: t.x, z: t.z, layers: t.layers };
     world.towns = world.towns.filter(o => o !== t);
     // Half its people come along. The rest are gone.
     const refuge = nearestTown(world, by, t.x, t.z);

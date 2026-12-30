@@ -178,3 +178,16 @@ test('a story says which towns take orders in the next match', () => {
   const w = played(c, 0, () => {}, 0);
   expect(w.towns.filter(t => t.owner === 0 && t.free).map(t => t.name)).toEqual(['Lowmere']);
 });
+
+test('a Turning finished in a lost match stays, though the wagons of the capital were burned', () => {
+  let c = begin(5, 'tamsi'); c = rules.after(c, played(c, 0, win), 1);
+  const seat = c.towns.find(t => t.nation === 0 && t.capital)!, top = seat.age;
+  const burn = (w: World): void => {
+    const t = w.towns.find(t => t.owner === 0 && t.capital)!, gift = (kind: 'well' | 'kiln' | 'shrine') => ({ kind, broken: false, studied: false });
+    w.players[0].burned = { name: t.name, x: t.x, z: t.z, layers: [...t.layers.filter(l => l.age !== top), { age: top, buried: [gift('well'), gift('kiln'), gift('shrine')] }] };
+    w.towns = w.towns.filter(o => o !== t); w.companies = []; w.roads = []; lose(w);
+  };
+  const n = rules.after(c, played(c, 0, burn), 2), now = n.towns.find(t => t.id === seat.id)!;
+  expect(now.age).toBeGreaterThan(top); expect(now.layers.find(l => l.age === top)!.buried.map(b => b.kind)).toEqual(['well', 'kiln', 'shrine']);
+  expect(n.chapters[1].lines.join(' ')).toContain('came back with new wagons'); expect(faultsOf(n)).toEqual([]);
+});

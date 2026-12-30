@@ -5,9 +5,9 @@ import { BALANCE } from '../sim/data/balance.ts';
 import { BATTLE } from '../sim/data/battle.ts';
 import { seconds } from '../sim/geometry.ts';
 import { choiceEnds } from '../sim/systems/siege.ts';
-import { clocksOf, keysOf, landShare, seatOf, viewFallsFrom, viewKeeps } from '../sim/systems/victory.ts';
+import { clocksOf, emptySeat, keysOf, landShare, seatOf, viewFallsFrom, viewKeeps } from '../sim/systems/victory.ts';
 import { giftCount } from '../sim/town.ts';
-import type { Clock, Offer, Pact, Town, World } from '../sim/types.ts';
+import type { Clock, Offer, Pact, Ruin, Town, World } from '../sim/types.ts';
 import { button, clock, count, el, setClass, setText, tip } from './dom.ts';
 import { pactAbout, pactName, reasonIn, sideName } from './pacts.ts';
 import type { Game } from './panel.ts';
@@ -114,7 +114,13 @@ export class DecidePanel {
 export function raceText(world: World, me: number, c: Clock & { ticksLeft: number }): string {
   const ours = c.team === world.players[me].team, left = clock(c.ticksLeft), keeps = viewKeeps(world), share = `${Math.round(keeps * 100)}%`, name = prizeOf(world, me, c)?.name ?? 'the capital', them = sideName(world, c.team);
   switch (c.how) {
-    case 'conquest': return ours ? `Hold ${name} for ${left} more and you win` : `${them} will win in ${left}. Take ${name} back`;
+    case 'conquest': {
+      const mound = keysOf(world, c).length ? undefined : moundOf(world, me, c), burned = world.players.filter(p => p.alive && p.team !== c.team && p.burned && !seatOf(world, p.id)), mine = burned.find(p => p.id === me);
+      if (keysOf(world, c).length) return ours ? `Hold ${name} for ${left} more and you win` : `${them} will win in ${left}. Take ${name} back`;
+      // Every capital was emptied. Only a town in the place of one stops it now.
+      if (ours) return `Every rival capital is empty. Let nobody settle ${mound ? `the mound of ${mound.name}` : 'in their place'} for ${left} more and you win`;
+      return `${them} will win in ${left}. ${mine ? `Found a new town in place of ${mine.burned!.name}${mound ? `, or settle the mound of ${mound.name}` : ''}` : mound ? `Get a company to the mound of ${mound.name} and settle it` : `Only a new town of ${burned[0]?.name ?? 'your friends'} can stop it`}`;
+    }
     case 'deep-roots': return ours ? `Keep all eighteen gifts ${prizeOf(world, me, c)?.wagons ? 'on the wagons of' : 'under'} ${name} whole for ${left} more and you win` : `${them} will win in ${left}. Take ${name}, or ${prizeOf(world, me, c)?.wagons ? 'rob its wagons on the road' : 'break one gift below it'}`;
     case 'long-view': {
       if (ours) return `Keep ${share} of the land for ${left} more and you win`;
@@ -125,6 +131,8 @@ export function raceText(world: World, me: number, c: Clock & { ticksLeft: numbe
   }
 }
 
+/** The mound of an emptied capital whose settling stops the countdown: ours before a friend's. */
+const moundOf = (world: World, me: number, c: Pick<Clock, 'team'>): Ruin | undefined => [...world.players].sort((a, b) => Number(b.id === me) - Number(a.id === me)).filter(p => p.alive && p.team !== c.team).map(p => emptySeat(world, p.id)).find(r => r);
 /** Where to look for it: a capital that decides it, or the nearest town of theirs. */
 function prizeOf(world: World, me: number, c: Pick<Clock, 'how' | 'team' | 'townId'>): Town | undefined {
   const seat = seatOf(world, me), keys = keysOf(world, c);
@@ -133,4 +141,4 @@ function prizeOf(world: World, me: number, c: Pick<Clock, 'how' | 'team' | 'town
   const home = seat ?? world.towns.find(t => t.owner === me);
   return home ? [...keys].sort((a, b) => dist(a.x, a.z, home.x, home.z) - dist(b.x, b.z, home.x, home.z))[0] : keys[0];
 }
-const prize = (game: Game, c: Pick<Clock, 'how' | 'team' | 'townId'>): Town | undefined => prizeOf(game.world, game.me, c);
+const prize = (game: Game, c: Pick<Clock, 'how' | 'team' | 'townId'>): { x: number; z: number } | undefined => prizeOf(game.world, game.me, c) ?? (c.how === 'conquest' ? moundOf(game.world, game.me, c) ?? game.world.players[game.me].burned : undefined);

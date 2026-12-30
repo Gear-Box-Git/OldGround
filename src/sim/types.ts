@@ -111,6 +111,8 @@ export interface Player {
   /** Rare goods this nation has now, each at most once, in the order of RARES. Worked out every second from who works where (systems/economy.ts). */
   rares: Rare[];
   ideas: IdeaKind[];
+  /** What the wagons of its first capital carried when somebody burned them. They leave no mound, so the next town it founds is its seat (systems/victory.ts). */
+  burned?: { name: string; x: number; z: number; layers: Layer[] };
   /** Finished studies that wait for a choice between two ideas, the oldest first. */
   pendingIdeas: { townId: EntityId; options: [IdeaKind, IdeaKind] }[];
   /** Work to start as soon as it can be, the most urgent first (systems/plans.ts). */
