@@ -341,6 +341,9 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **E27. The level comes before the character.** Easy is never the Hammer or the Wolf, and calm never the Hammer, because the setup screen promises an opponent in no hurry. In matches of many ages these levels also leave towns and capitals in peace for longer: half as long again on easy, a quarter on calm.
 - **E28. In a Chronicle, companies that stand ready come on top of what a level calls up,** and nobody waits to grow up first. A calm rival began the later matches with as many companies as it would ever have, and so never called up one more, and neither did an ally.
 - **E29. The last three Turnings cost 900, 1700 and 2700 metal,** about a fifth less than before. From the Engine Age on metal alone set the pace, with thousands of timber lying unused.
+- **E30. Computers see to what is left when a war seems decided.** They settle the mound of their own emptied capital before a conquest runs out on it (not on easy). An army that has stripped the last capital goes for whoever of its people is still within 70 metres, because one of them could win it back. In matches of many ages or many sides, an army that could take a rival's only town twice over does so, instead of standing beside its own towns until a countdown ends.
+- **E31. A partner's besieged capital is helped,** by whoever is within 450 metres and enough to make a difference together with those inside. Not on easy.
+- **E32. Lookouts far away are burned as soon as their side is near the Long view,** from four fifths of the land it asks for, and not only once the countdown runs. A dozen lookouts in empty land bring a side from far behind to a countdown in two minutes. Calm and steady, who keep no lookouts themselves, do this too, in matches of many ages or many sides.
 
 ## Later armies and ages four to seven
 

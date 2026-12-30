@@ -20,7 +20,7 @@ import { ruinProblem, settleCost } from '../sim/systems/ruins.ts';
 import { seatOf } from '../sim/systems/victory.ts';
 import { isLong, raceAgainst, severalLeft } from './rivals.ts';
 import { armyMix, burialPlan, type FieldKind } from './characters.ts';
-import { occupied, wantedRuin } from './land.ts';
+import { lostSeat, occupied, wantedRuin } from './land.ts';
 import { near, nearest, power, powerOf, type Mind, type Spot } from './mind.ts';
 
 const isGift = (k: BuildingKind): k is GiftKind => (GIFT_KINDS as readonly string[]).includes(k);
@@ -49,6 +49,12 @@ export function runNation(m: Mind): void {
     return enough;
   };
 
+  // Nothing else is worth a thing if a conquest runs out on the mound of our own capital.
+  const seat = lostSeat(m);
+  if (seat && capital && occupied(m, seat)) {
+    const from = [...mine].sort((a, b) => b.people - a.people)[0];
+    if (ruinProblem(world, m.ctx, player, seat, OPEN) === OPEN) buy({ cost: settleCost(world, player), body: { type: 'settle-ruin', fromId: from.id, ruinId: seat.id } });
+  }
   for (const t of mine) {
     const choice = captureChoice(m, t);
     if (t.captor === player && m.say({ type: 'capture-choice', townId: t.id, choice }) && choice !== 'keep') { m.mine = m.mine.filter(o => o !== t); continue; }

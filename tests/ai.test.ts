@@ -3,12 +3,14 @@ import { burialPlan, characterOf, CHARACTERS } from '../src/ai/characters.ts';
 import { createBot, lieOfTheLand } from '../src/ai/index.ts';
 import type { Difficulty } from '../src/ai/levels.ts';
 import { Match, quickMatch } from '../src/app/match.ts';
+import { Bench } from './helpers.ts';
+import { emptySeat, seatOf, viewShare } from '../src/sim/systems/victory.ts';
 import { AGES } from '../src/sim/data/ages.ts';
-import { addCompany } from '../src/sim/spawn.ts';
-import { hashWorld, loadWorld, makeContext, saveWorld, step, type CommandBody, type SimEvent, type World } from '../src/sim/index.ts';
+import { addCompany, addTown } from '../src/sim/spawn.ts';
+import { hashWorld, loadWorld, makeContext, saveWorld, step, type Command, type CommandBody, type SimEvent, type World } from '../src/sim/index.ts';
 import { cellOf, moundFoot, WALL_SECTIONS } from '../src/sim/geometry.ts';
 import { seesTown } from '../src/sim/view.ts';
-import { GIFT_KINDS } from '../src/sim/types.ts';
+import { GIFT_KINDS, type Ruin, type Town } from '../src/sim/types.ts';
 
 function versus(seed: number, levels: [Difficulty, Difficulty], world?: World): Match {
   const config = quickMatch(seed);
@@ -172,6 +174,66 @@ describe('computer opponents', () => {
       gun = g.id;
     });
     expect(said).toContainEqual(expect.objectContaining({ type: 'attack', targetId: gun }));
+  });
+
+  /** Seat 0 has emptied the capital of seat 1, who has another town and a company there, and holds the only countdown. */
+  function stripped(): { b: Bench; w: World; other: Town; mound: Ruin } {
+    const b = new Bench(3).rich().rich(1), w = b.world, foe = w.towns[1], start = w.map.starts[1];
+    const other = addTown(w, 1, start.x, start.z + (start.z > 256 ? -120 : 120), false, 40);
+    foe.owner = 0; foe.capital = false; foe.captor = 0; foe.chooseBy = w.tick + 200; other.capital = true;
+    b.run(1, { type: 'capture-choice', player: 0, townId: foe.id, choice: 'strip' }); b.run(20);
+    return { b, w, other, mound: emptySeat(w, 1)! };
+  }
+  /** Lets a bot play its seat for so many ticks, or until `done`. */
+  function play(b: Bench, seat: number, ticks: number, done: () => boolean = () => false): CommandBody[] {
+    const bot = createBot(seat, 'hard'), said: CommandBody[] = [];
+    for (let i = 0; i < ticks && !b.world.outcome && !done(); i++) { const c = bot.think(b.world, b.ctx); said.push(...c); b.run(1, ...c.map(c => ({ ...c, player: seat }) as Command)); }
+    return said;
+  }
+
+  it('settle the mound of their own emptied capital before the conquest runs out', () => {
+    const { b, w, other } = stripped();
+    Object.assign(addCompany(w, b.ctx, other, 'spears', false, 0), { state: 'ready', timer: 0 });
+    play(b, 1, 1150, () => seatOf(w, 1) !== undefined);
+    expect(seatOf(w, 1)?.owner).toBe(1); expect(w.outcome).toBeNull();
+  });
+
+  it('go for whoever is still about once a capital is stripped', () => {
+    const { b, w, mound } = stripped(), prey = addCompany(w, b.ctx, b.town, 'spears', false, 0);
+    Object.assign(prey, { owner: 1, state: 'ready', timer: 0, x: mound.x + 30, z: mound.z, nerve: 40 });
+    for (let i = 0; i < 4; i++) Object.assign(addCompany(w, b.ctx, b.town, 'spears', false, 0), { state: 'ready', timer: 0, x: mound.x - 10 + i * 5, z: mound.z });
+    expect(play(b, 0, 60)).toContainEqual(expect.objectContaining({ type: 'attack', targetId: prey.id }));
+  });
+
+  it('come to help when the capital of their partner is besieged, but not for a town that needs no help', () => {
+    for (const men of [3, 0]) {
+      const c = quickMatch(3); c.players.push({ ...c.players[1], name: 'Partner', team: 0 });
+      const b = new Bench(3, c), w = b.world, [ally, foe] = w.towns, mine = w.towns.find(t => t.owner === 2)!;
+      // They stand within a march of each other, whatever the map says.
+      const at = { x: ally.x + (mine.x - ally.x) * 0.6, z: ally.z + (mine.z - ally.z) * 0.6 };
+      const helpers = Array.from({ length: 5 }, (_, i) => Object.assign(addCompany(w, b.ctx, mine, 'spears', false, 0), { state: 'ready', timer: 0, x: at.x + i * 4, z: at.z }));
+      for (let i = 0; i < men; i++) Object.assign(addCompany(w, b.ctx, foe, 'spears', false, 0), { state: 'ready', timer: 0, x: ally.x + 40 + i * 5, z: ally.z });
+      b.run(10);
+      const from = Math.hypot(helpers[2].x - ally.x, helpers[2].z - ally.z);
+      const said = play(b, 2, 100), towards = said.some(c => (c.type === 'attack' && w.companies.some(f => f.id === c.targetId && f.owner === 1)) || (c.type === 'move' && c.companyIds.length > 1 && Math.hypot(c.x - ally.x, c.z - ally.z) < Math.min(from, 150)));
+      expect(towards).toBe(men > 0);
+    }
+  });
+
+  it('burn lookouts far away once a rival is close to the Long view', () => {
+    const goes = (share: number): boolean => {
+      const { world: w, ctx } = versus(3, ['fair', 'fair']), [seat, home] = w.towns, bot = createBot(1, 'fair');
+      w.config.maxAge = 6; w.tick = 45 * 600; seat.age = 6;
+      for (let i = 0; i < 3; i++) Object.assign(addCompany(w, ctx, home, 'spears', false, 0), { state: 'ready', timer: 0 });
+      const at = { x: Math.round(seat.x + (home.x > seat.x ? 90 : -90)), z: Math.round(seat.z) };
+      w.lookouts.push({ id: w.nextId++, owner: 0, ...at, progress: 1, health: 100 });
+      w.players[1].sight.fill(2); w.land.forEach((_, i) => { w.land[i] = i < share * w.land.length ? 1 : 2; });
+      const said: CommandBody[] = [];
+      for (let i = 0; i < 100; i++) { w.tick++; said.push(...bot.think(w, ctx)); }
+      return said.some(c => c.type === 'move' && Math.hypot(c.x - at.x, c.z - at.z) < 3);
+    };
+    const enough = viewShare(versus(3, ['fair', 'fair']).world);
+    expect(goes(enough * 0.6)).toBe(false); expect(goes(enough * 0.95)).toBe(true);
   });
 
   it('do not think for a player who is out', () => {
