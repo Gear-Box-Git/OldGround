@@ -8,7 +8,7 @@ import { CELL, inside } from '../sim/geometry.ts';
 import type { CommandBody, World } from '../sim/index.ts';
 import { canStand, Finder } from '../sim/path.ts';
 import { canWork, PIT } from '../sim/spawn.ts';
-import { groundProblem } from '../sim/systems/towns.ts';
+import { groundProblem, mayFound } from '../sim/systems/towns.ts';
 import { campGround } from '../sim/systems/trek.ts';
 import type { Deposit, Rare, Town } from '../sim/types.ts';
 import { knowsDeposit, knowsTown, landFor } from '../sim/view.ts';
@@ -52,7 +52,7 @@ function survey(game: Pick<Game, 'world' | 'ctx' | 'me'>, self?: Town): Sites {
   if (home && from) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const x = (i + 0.5) * step, z = (j + 0.5) * step;
     if (!inside(map, x, z, 44)) continue;
-    if (self ? campGround(world, self, x, z, lands) !== null || !canStand(world, ctx, x, z) : world.land[Math.floor(z / CELL) * map.size + Math.floor(x / CELL)] !== me + 1 || groundProblem(world, me, x, z, undefined, true) !== null) continue;
+    if (self ? campGround(world, self, x, z, lands) !== null || !canStand(world, ctx, x, z) : !mayFound(world, me, Math.floor(z / CELL) * map.size + Math.floor(x / CELL)) || groundProblem(world, me, x, z, undefined, true) !== null) continue;
     if (joins && !finder.joined(grid!, x, z, home.x, home.z)) continue;
     free[j * n + i] = 1;
     const { works, covers } = pits(world, me, { x, z }, self);

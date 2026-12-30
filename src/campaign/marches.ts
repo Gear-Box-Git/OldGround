@@ -91,7 +91,8 @@ export function deal(c: Chronicle, rng: RngState): March[] {
     const by = [...rivals].sort((a, b) => weight(c, b) - weight(c, a)).slice(0, stage.rivals), top = seatOf(c, by[0])!;
     // Eighteen whole gifts win a war, and by now it is plain whether Turnings alone can still bring that many together.
     const own = wholeGifts(seatOf(c, 0)!.layers), short = own + 3 * (stage.ends - stage.opens) < 18 ? ` Your capital has ${number(own)} whole ${own === 1 ? 'gift' : 'gifts'}, too few to reach eighteen by Turnings alone. Strip the towns you take, and their gifts come home.` : '';
-    if (by.length > 1) add(20, { id: `last-${by.join('-')}`, title: 'One land', text: `${capital(listed(by.map(name)))} ${by.length > 2 ? 'have all' : 'have'} joined against you. Whoever wins this war keeps everything that lies under it.${short}`, x: top.x, z: top.z, against: by });
+    // Whoever lost more wars than they won is shown the single rival first. The first card is the one that most people take.
+    if (by.length > 1) add(c.chapters.filter(ch => ch.won).length * 2 < c.chapters.length ? 18 : 20, { id: `last-${by.join('-')}`, title: 'One land', text: `${capital(listed(by.map(name)))} ${by.length > 2 ? 'have all' : 'have'} joined against you. Whoever wins this war keeps everything that lies under it.${short}`, x: top.x, z: top.z, against: by });
     add(19, { id: `last-${by[0]}`, title: `The last war with ${name(by[0])}`, text: `${towered(top)}. No other rival is as strong, and one of you will write the end of this story.${short}`, x: top.x, z: top.z, against: [by[0]] });
     if (by.length > 1) return cards.filter(k => kindOf(k) === 'last').sort((a, b) => b.score - a.score).map(({ score: _, ...m }) => m);
   }
