@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { burialPlan, characterOf, CHARACTERS } from '../src/ai/characters.ts';
-import { createBot } from '../src/ai/index.ts';
+import { createBot, lieOfTheLand } from '../src/ai/index.ts';
 import type { Difficulty } from '../src/ai/levels.ts';
 import { Match, quickMatch } from '../src/app/match.ts';
 import { AGES } from '../src/sim/data/ages.ts';
@@ -188,4 +188,15 @@ it('a town is found when any side of its mound is in sight', () => {
   expect(seesTown(w, 0, t)).toBe(false);
   w.players[0].sight[cellOf(w.map, t.x + moundFoot(t.layers.length) - 4, t.z)] = 2;
   expect(seesTown(w, 0, t)).toBe(true);
+});
+
+it('looks for its ways again when a town, a road or an ally changes', () => {
+  // Ways found before are not in a save. One that is kept too long makes a match and its opened save go apart.
+  const w = new Match(quickMatch(1)).world, seen = new Set([lieOfTheLand(w, 0)]), t = w.towns[0];
+  const changed = (what: string): void => { const now = lieOfTheLand(w, 0); expect(seen.has(now), what).toBe(false); seen.add(now); };
+  w.pacts.push({ a: 0, b: 1, kind: 'ally', since: 0, brokenBy: null }); changed('an ally');
+  t.x += 0.2; changed('a town on wagons that rolls a little');
+  t.walls = [300, 300, 300, 300, 300, 300, 300, 300]; changed('walls');
+  t.walls[2] = 0; changed('a breach');
+  t.owner = 1; changed('another owner');
 });
