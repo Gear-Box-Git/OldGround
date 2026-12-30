@@ -55,6 +55,8 @@ export interface Lesson {
   title: string;
   /** Read by the book too, so it speaks of the matter and not of this match. */
   text: string | (() => string);
+  /** The town it is about now, for the card. */
+  named?(l: Look): string | null;
   /** When it first matters. Asked once a second. */
   when(l: Look): boolean;
   /** The player knows. Without this it is a thing to read, and goes after a while. */
@@ -140,7 +142,7 @@ export const LESSONS: readonly Lesson[] = [
     spot: s => { const n = under(s); return !n || digger(s) ? null : chosen(s, c => guards(s).includes(c)) ? right({ x: n.mouthX, z: n.mouthZ }) : go(s, guards(s)[0] ?? home(s)); }, waits: l => !digger(l) && !guards(l).length && ['spears', 'workshop', 'barracks'].some(k => coming(l, k)) },
   { id: 'port-shut', urgent: true, title: 'Your port is shut', text: 'Enemy warships lie before it. No trade ship, merchant or gift gets in or out while they are there. Build war boats at a dock, more than the enemy has, and send them at the enemy ships. When those are gone, trade starts again by itself.', when: l => mine(l).some(t => piersOf(l.world.map, t).length > 0 && isShut(t)), waits: l => !troops(l).some(isShip) && coming(l, 'ships'),
     spot: s => (troops(s).some(isShip) ? chosen(s, isShip) ? right(nearest(s, intruders(s))) : go(s, troops(s).find(isShip)) : go(s, mine(s).find(isShut))), point: s => (troops(s).some(isShip) ? null : calling('ships')(s)) },
-  { id: 'shelled', urgent: true, title: 'Guns shell your mound', text: 'Heavy guns break what lies buried under a town, the newest gift first. What is only cracked heals when they stop, but a gift that broke is gone for good. So make them stop. Guns are weak when anyone comes close. Riders and aircraft reach them soonest.', when: l => mine(l).some(t => (t.crack ?? 0) > 0) },
+  { id: 'shelled', urgent: true, title: 'Guns shell your mound', named: l => mine(l).find(t => (t.crack ?? 0) > 0)?.name ?? null, text: 'Heavy guns break what lies buried under a town, the newest gift first. What is only cracked heals when they stop, but a gift that broke is gone for good. So make them stop. Guns are weak when anyone comes close. Riders and aircraft reach them soonest.', spot: s => { const t = mine(s).find(t => (t.crack ?? 0) > 0); return t ? { x: t.x, z: t.z, what: 'This town' } : null; }, when: l => mine(l).some(t => (t.crack ?? 0) > 0) },
   { id: 'clock', urgent: true, title: 'A rival is about to win', text: 'A countdown at the top of the screen says who, how, and what would stop it. Click it to go there. A lost capital can be taken back. All eighteen gifts whole is broken by breaking one of them, with miners or guns, but the Tamsi carry theirs on wagons, so there you must take the town. Too much land is cut down by taking a town or burning lookouts. Others want to stop it too, so ask them for a pact.', when: ({ world, me }) => world.clocks.some(c => c.team !== world.players[me].team) },
   { id: 'bell', urgent: true, title: 'Ring the bell', text: () => `A town that has reached the ${AGES[3].name} has a bell. Ring it when enemies come close. Everyone runs behind the walls, throws stones from them and holds the square twice as well, but nobody works. It stops by itself when the enemy has gone. The key is ${keyOf('bell')}.`,
     when: l => mine(l).some(t => t.age >= 3 && !t.turning && !t.sheltering && near(l, t, 110)), done: l => mine(l).some(t => t.sheltering), spot: s => go(s, mine(s).find(t => t.age >= 3 && !t.sheltering && near(s, t, 110))), point: () => '[data-act=bell]' },
@@ -194,13 +196,13 @@ export const LESSONS: readonly Lesson[] = [
   { id: 'towns', title: 'Keep an eye on your towns', text: () => `With nothing picked, the bar shows how many towns you have. Click it for a list of them all, and what each is busy with. It turns red when one of them needs you. The key is ${keyOf('towns')}.`, when: l => mine(l).length >= 3, done: l => l.did.has('towns'), point: () => '.dock [data-act=towns]' },
 
   // A match of a Chronicle.
-  { id: 'chapter', title: 'One match of seven', text: 'This land is kept. What stands when the match ends still stands in the next one: towns, roads, what lies buried, and the soldiers who live. Losing does not end the story, but what has fallen stays fallen.', when: ({ world }) => world.config.chronicle !== undefined },
+  { id: 'chapter', title: 'One match of seven', text: 'This land is kept. What stands when the match ends still stands in the next one: towns, roads, what lies buried, and your best companies. Landmarks are raised anew. Losing does not end the story, but what has fallen stays fallen.', when: ({ world }) => world.config.chronicle !== undefined },
   { id: 'aside', title: 'They stay out of it', text: 'Some nations on this land have no part in this war. They do not attack, and nobody can attack them. Rivals at the top right shows who you are up against.', when: ({ world, me }) => world.towns.some(t => world.players[t.owner].role === 'aside' && knowsTown(world, me, t)) },
 
   // The others.
   { id: 'pacts', title: 'Talk to your rivals', text: () => `With more than one rival, you need not fight them all. Open Rivals at the top right. Trade brings a cart of what you lack every ${PACTS.every} seconds. Shared sight shows you what they see. An alliance opens gates. All three are peace. You promise to keep it for ${minutes(PACTS.promise)}. Break it sooner and they never trade with you again. The key is ${keyOf('rivals')}.`,
     when: ({ world, me }) => new Set(world.players.filter(p => p.alive).map(p => p.team)).size > 2 && world.players.some(p => p.alive && p.team !== world.players[me].team && hasMet(world, me, p.id) && !pactOf(world, me, p.id)), done: l => l.did.has('pact') || l.world.offers.some(o => o.from === l.me), point: s => (s.rivals ? '.rivals [data-pact=trade]' : '[data-act=rivals]') },
-  { id: 'ways', title: 'Ways to win', text: () => `Taking every rival capital is one way. In a match of seven ages there are two more. Deep roots: reach the ${AGES[6].name} with all eighteen gifts whole under your capital, and keep them whole for ${minutes(BALANCE.victory.deepRootsSeconds)}. Long view: in the ${AGES[BALANCE.victory.longViewAge].name}, own ${viewShares()} for ${minutes(BALANCE.victory.longViewSeconds)}. Rivals at the top right shows how far everyone is.`, when: l => l.world.config.maxAge === 6 && ageOf(l) >= 2, done: l => l.did.has('rivals'), point: () => '[data-act=rivals]' },
+  { id: 'ways', title: 'Ways to win', text: () => `Taking every rival capital is one way. In a match of seven ages there are two more. Deep roots: reach the ${AGES[6].name} with all eighteen gifts whole under your capital, and keep them whole for ${minutes(BALANCE.victory.deepRootsSeconds)}. Long view: in the ${AGES[BALANCE.victory.longViewAge].name}, own ${viewShares()} for ${minutes(BALANCE.victory.longViewSeconds)}. In a match of the Chronicle it takes a good deal more at first, and less with every minute. In any long match it falls late on. Rivals at the top right shows what it takes now, and how far everyone is.`, when: l => l.world.config.maxAge === 6 && ageOf(l) >= 2, done: l => l.did.has('rivals'), point: () => '[data-act=rivals]' },
 
   // The later ages.
   { id: 'refit', title: 'Give them new weapons', text: () => `A company called up in an older age still has its old weapons. Bring it home, pick it, and choose Refit. It costs half as much as a new one, takes ${LATER.refit.seconds} seconds, fills the gaps in its ranks, and it keeps its name and rank. The key is ${keyOf('refit')}.`, when: l => !!stale(l) && l.world.players[l.me].goods.metal >= 60, done: l => l.did.has('refitted') || l.world.companies.some(c => c.owner === l.me && c.refit !== undefined), spot: s => (troops(s).some(c => s.selected.has(c.id) && outdated(c, ageOf(s))) ? null : go(s, stale(s))), point: () => '[data-act=refit]' },
@@ -335,19 +337,23 @@ export class LessonPanel implements Panel {
     if (game.menu === 'towns') teacher.did.add('towns');
     if (this.kept.on()) {
       const look = { world, me, selected: game.selected, did: teacher.did, groups: game.groups.size };
-      const calm = !rivals && game.menu === 'none' && !game.burying && !game.placing && !world.towns.some(t => t.captor === me || (t.owner === me && t.trek)) && !mine(look).some(t => near(look, t, moundFoot(stepsOf(t)) + 90));
+      // Two ideas to choose from lie where the card would. The lesson about them is the one that may come.
+      const choice = world.players[me].pendingIdeas.length > 0 && teacher.learned.has('idea'), fight = world.companies.some(c => c.owner === me && c.state === 'fighting') || world.towns.some(t => t.owner === me && t.storm);
+      const calm = !rivals && game.menu === 'none' && !game.burying && !game.placing && !choice && (game.cutTown === null || !teacher.learned.has('idea')) && !fight && !world.towns.some(t => t.captor === me || (t.owner === me && t.trek)) && !mine(look).some(t => near(look, t, moundFoot(stepsOf(t)) + 90));
       if (teacher.update(look, calm, this.kept.guide())) this.save();
     }
-    const s = this.kept.on() ? teacher.now : null;
+    const s = this.kept.on() ? teacher.now : null, named = s?.named?.(this.screen(game)), titleNow = s ? `${s.title}${named ? `: ${named}` : ''}` : '';
     if (s !== this.shown) {
       this.shown = s;
       // Danger does not wait behind another card.
       if (s?.urgent) document.querySelector<HTMLElement>('.rivals:not(.hidden) .shut')?.click();
       setClass(this.card, 'hidden', !s); setClass(this.card, 'urgent', !!s?.urgent);
-      if (s) { this.card.dataset.lesson = s.id; setText(this.title, s.title); setText(this.text, lessonText(s)); this.card.classList.remove('fresh'); void this.card.offsetWidth; this.card.classList.add('fresh'); }
+      if (s) { this.card.dataset.lesson = s.id; setText(this.title, titleNow); setText(this.text, lessonText(s)); this.card.classList.remove('fresh'); void this.card.offsetWidth; this.card.classList.add('fresh'); }
     }
     // While a list is open, the lesson keeps out of its way.
     setClass(this.card, 'small', game.menu !== 'none' && !s?.urgent);
+    // The ideas to choose from need the room more than any lesson but their own.
+    if (s && s.id !== 'idea') setClass(this.card, 'hidden', !s.urgent && world.players[me].pendingIdeas.length > 0 && document.querySelector('[data-act^=idea-]') !== null);
     const screen = this.screen(game), waits = !!s?.waits?.(screen), spot = this.at = this.where(game);
     const small = game.menu !== 'none' && !s?.urgent;
     setClass(this.wait, 'hidden', !waits && !small); setText(this.wait, small ? 'Close the list to read this' : 'It is on its way. There is nothing to do but wait.');

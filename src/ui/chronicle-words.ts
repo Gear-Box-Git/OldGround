@@ -37,11 +37,13 @@ function tally(words: readonly string[]): string {
 }
 
 /** A few sentences about a town, for whoever clicks its name. */
-export function aboutTown(c: Chronicle, t: ChronicleTown): string[] {
+export function aboutTown(c: Chronicle, t: ChronicleTown, /** The towns that take orders in the match that is picked. */ led?: readonly string[]): string[] {
   const n = c.nations[t.nation], who = t.nation === 0 ? 'you' : n.name, built = t.folk ?? n.people, out: string[] = [];
   out.push(`${t.nation === 0 ? (t.capital ? 'Your capital' : 'Your town') : t.capital ? `The seat of ${n.name}` : `A town of ${n.name}`}, in the ${AGES[t.age].name}. ${PEOPLES[built].name} built it.`);
   if (t.taken) out.push(`${capital(who)} took it from ${t.taken.from === 0 ? 'you' : c.nations[t.taken.from]?.name ?? 'someone'} in match ${t.taken.match}.`);
+  else if (t.since > c.chapters.length && c.chapters.length) out.push('It was founded after the last match.');
   else if (t.since > 1) out.push(`It has stood here since match ${t.since}.`);
+  if (t.nation === 0 && led?.length && !over(c)) out.push(t.free ? 'You set it free. It is a friend with open eyes, and takes no orders.' : led.includes(t.name) ? 'It takes your orders in the next match.' : `It looks after itself in the next match: it is a friend with open eyes, and sends no goods. You can lead only ${count(led.length)} ${led.length === 1 ? 'town' : 'towns'} this time: your seat, and those with the most gifts.`);
   if (n.stance === 'ally' && t.nation !== 0) out.push('They fight beside you.');
   const old = c.veterans.filter(v => v.home === t.id);
   if (t.nation === 0 && old.length) out.push(`${listed(old.map(v => v.name))} ${old.length > 1 ? 'live' : 'lives'} here between the wars.`);
@@ -52,6 +54,8 @@ export function aboutRuin(c: Chronicle, r: ChronicleRuin): string[] {
   return [whose, left.length ? `Still buried here: ${tally(left)}. Whoever settles on it has them.` : 'Nothing whole is left in it.'];
 }
 
+/** Which towns take orders in a match, when not all of them do. */
+export const whoObeys = ({ led, alone }: { led: readonly string[]; alone: readonly string[] }): string => (alone.length ? `You lead ${listed(led)}. ${listed(alone)} ${alone.length > 1 ? 'look after themselves' : 'looks after itself'}` : '');
 /** "Next match: the ruin by the river" */
 export const nextTitle = (m: March): string => `Next match: ${/^(The|A|An) /.test(m.title) ? m.title.charAt(0).toLowerCase() + m.title.slice(1) : m.title}`;
 export const against = (c: Chronicle, ids: readonly number[]): string => (ids.length ? `Against ${listed(ids.map(i => c.nations[i]?.name ?? 'a stranger'))}` : '');
@@ -67,7 +71,7 @@ const CAME: Record<PeopleKind, string> = {
 export function opening(c: Chronicle): string[] {
   return [CAME[c.nations[0].people],
     'They were not the first. There are hills on this land that are too round to be hills, and after rain the children find bits of pots in them.',
-    `${capital(count(MATCHES))} times you will fight here, from the days of reeds to the days of radio. What you build stays standing. What falls lies where it fell, until someone digs it up.`];
+    `${capital(count(MATCHES))} times you will fight here, from the days of reeds to the days of radio. Your towns stay standing. What falls lies where it fell, until someone digs it up.`];
 }
 
 // ---------------------------------------------------------------- the chapters
@@ -89,13 +93,14 @@ const minutes = (ticks: number): string => { const m = Math.max(1, Math.round(ti
 /** "You won it by holding every rival capital, after 38 minutes, in the Road Age." */
 export const result = (ch: Chapter): string => `${ch.won ? WON[ch.how] : 'You lost it'}, after ${minutes(ch.ticks)}, in the ${AGES[ch.age].name}.`;
 
-const RANKS = ['New', 'Trained', 'Veterans', 'Famous'];
+const RANKS = ['New', 'Trained', 'Veterans', 'Famous'], DRILLED = ['New', 'Well drilled', 'Very well drilled', 'Drilled to perfection'];
 export function aboutVeteran(v: Veteran): string {
-  const rank = RANKS[Math.min(RANKS.length - 1, v.rank)], { fights, felled } = v.record;
-  return `${unitAt(v.kind, v.gear).name}. ${rank}, with you since match ${v.since}. ${fights ? `${capital(count(fights))} ${fights === 1 ? 'fight' : 'fights'}, ${felled} felled.` : 'No fight yet.'}`;
+  const { fights, felled } = v.record, rank = (fights ? RANKS : DRILLED)[Math.min(RANKS.length - 1, v.rank)], form = unitAt(v.kind, v.gear).name;
+  // Their name says what they are, unless they have changed their weapons since.
+  return `${v.name.endsWith(form) ? '' : `${form}. `}${rank}, with you since match ${v.since}. ${fights ? `${capital(count(fights))} ${fights === 1 ? 'fight' : 'fights'}, ${felled} felled.` : 'No fight yet.'}`;
 }
-/** The best first: whoever has the highest rank, then the most fights. */
-export const bestFirst = (all: readonly Veteran[]): Veteran[] => [...all].sort((a, b) => b.rank - a.rank || b.record.fights - a.record.fights || b.record.felled - a.record.felled);
+/** The best first: whoever has fought, then the highest rank, then the most fights. */
+export const bestFirst = (all: readonly Veteran[]): Veteran[] => [...all].sort((a, b) => Number(b.record.fights > 0) - Number(a.record.fights > 0) || b.rank - a.rank || b.record.fights - a.record.fights || b.record.felled - a.record.felled);
 
 // ---------------------------------------------------------------- the ending
 
@@ -109,7 +114,7 @@ const ENDS: readonly { from: number; title: string; text: string }[] = [
 export interface Ending { title: string; text: string[]; facts: [string, string][] }
 /** The last page. Every sentence after the first tells of something that is there on this very map. */
 export function ending(c: Chronicle): Ending {
-  const won = c.chapters.filter(ch => ch.won).length, mine = c.towns.filter(t => t.nation === 0), fallen = c.ruins.filter(r => r.was === 0 && r.fell !== null), taken = mine.filter(t => t.taken);
+  const won = c.chapters.filter(ch => ch.won).length, mine = c.towns.filter(t => t.nation === 0), fallen = c.ruins.filter(r => r.was === 0 && r.fell !== null), taken = mine.filter(t => t.taken), lost = c.towns.filter(t => t.nation !== 0 && t.taken?.from === 0);
   const { title, text } = ENDS.find(e => won >= e.from)!, out = [text], old = [...mine].sort((a, b) => b.layers.length - a.layers.length || a.since - b.since)[0], best = bestFirst(c.veterans)[0];
   if (!mine.length && ENDS.at(-1)!.text === text) out[0] = 'You lost every war that was fought here, and the last of your towns with them. The grass is already growing over it. It will make a good round hill.';
   if (old?.layers.length) {
@@ -117,6 +122,7 @@ export function ending(c: Chronicle): Ending {
     out.push(`${old.name} stands on ${old.layers.length === 1 ? 'an older town' : `${count(old.layers.length)} older towns`}.${first ? ` At the very bottom there is still the first ${first}, and it still does its work.` : ''}`);
   }
   if (fallen.length) out.push(`${listed(fallen.map(r => r.name))} ${fallen.length > 1 ? 'lie' : 'lies'} under the grass. One day somebody will want to know why the hill there is so round.`);
+  if (lost.length) out.push(`${listed(lost.map(t => t.name))} ${lost.length > 1 ? 'were' : 'was'} yours once. The street names there still are.`);
   if (taken.length) out.push(`${listed(taken.map(t => t.name))} once had other masters. The grandchildren of both sides share the wells there.`);
   if (best && best.record.fights > 0) out.push(`The ${best.name.replace(/^The /, '')} marched with you from match ${best.since}. ${best.record.fights === 1 ? 'They fought once' : `They fought ${count(best.record.fights)} times`}, and went home after it.`);
   return { title, text: out, facts: [['Matches won', `${won} of ${c.chapters.length}`], ['Towns of yours', String(mine.length)], ['Towns you took', String(taken.length)], ['Ruins on the land', String(c.ruins.length)], ['Buried towns under yours', String(mine.reduce((n, t) => n + t.layers.length, 0))]] };
@@ -126,7 +132,7 @@ export function ending(c: Chronicle): Ending {
 
 export interface Step { title: string; text: string; /** What it points at. */ at: string | null }
 export const VISIT: readonly Step[] = [
-  { title: 'One land, seven matches', text: 'This is the land you will fight on, all seven times. What you build in one match still stands in the next. Drag the land to look round, and turn the wheel to come closer.', at: null },
-  { title: 'Names tell what happened', text: 'Land inside a turquoise border is yours. Rivals have their names in their own colour. Click any name to see what lies buried there.', at: '.tag.mine' },
+  { title: 'One land, seven matches', text: 'This is the land you will fight on, all seven times. Your towns, and what lies under them, are still there in the next match. Landmarks are raised anew each time. Drag the land to look round, and turn the wheel to come closer.', at: null },
+  { title: 'Names tell what happened', text: 'Land inside a turquoise border is yours. Rivals have their names in their own colour. Click any name to see what lies buried there, and whether a town of yours takes orders in the next match.', at: '.tag.mine' },
   { title: 'Choose where to march', text: 'Each march is one match. The arrow on the land shows where it leads. Pick one, then press March. Win or lose, the story goes on.', at: '.marches' },
 ];

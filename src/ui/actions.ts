@@ -1,16 +1,16 @@
 /** Everything a button or a key can do, in one place, so that both always agree. */
 import { BALANCE } from '../sim/data/balance.ts';
 import { GIFTS } from '../sim/data/buildings.ts';
-import { unitOf, walks } from '../sim/data/units.ts';
+import { flies, unitOf, walks } from '../sim/data/units.ts';
 import { dist } from '../sim/core/dmath.ts';
 import { laneCost, roadCapacity } from '../sim/systems/roads.ts';
-import { handsShort } from '../sim/town.ts';
+import { handsShort, nearestTown } from '../sim/town.ts';
 import { sparePlot } from '../sim/systems/plans.ts';
 import { foundCost, turningNeeds } from '../sim/systems/towns.ts';
 import { GOODS, type Company, type Goods, type Road, type Town, type Work } from '../sim/types.ts';
 import { NOT_YET, type CommandBody } from '../sim/index.ts';
 import { WORK } from '../sim/validate.ts';
-import { listed } from './dom.ts';
+import { count, listed } from './dom.ts';
 import type { Action } from './keys.ts';
 import type { Game } from './panel.ts';
 
@@ -45,6 +45,17 @@ export const shownTown = (game: Game): Town | undefined => game.world.towns.find
 export const myCapital = (game: Game): Town | undefined => game.world.towns.find(t => t.owner === game.me && t.capital);
 export const picked = (game: Game): Company[] => game.world.companies.filter(c => c.owner === game.me && game.selected.has(c.id));
 export const pickedRoad = (game: Game): Road | undefined => game.world.roads.find(r => r.owner === game.me && game.selected.has(r.id));
+
+/** Every company that marches on land. Ships and aircraft have places of their own, and scouts are nobody's army. */
+export const landArmy = ({ world, me }: Pick<Game, 'world' | 'me'>): Company[] => world.companies.filter(c => c.owner === me && !c.scouts && walks(c) && c.state !== 'broken' && c.state !== 'mustering');
+/** Why there is no army to pick. */
+export function noArmy({ world, me }: Pick<Game, 'world' | 'me'>): string {
+  const mine = world.companies.filter(c => c.owner === me);
+  if (mine.some(c => walks(c) && !c.scouts && c.state === 'mustering')) return 'Your soldiers are still getting ready';
+  if (mine.some(c => walks(c) && !c.scouts)) return 'All your soldiers are on the run';
+  if (mine.some(c => !walks(c))) return 'You have ships or aircraft, but no soldiers on land. Click those one by one';
+  return mine.length ? 'You have only scouts. Call up soldiers in a town with a barracks' : 'You have no soldiers yet';
+}
 
 /** What a company is called, by the gear it carries. */
 export const kindName = (c: Company): string => (c.scouts ? 'Scouts' : unitOf(c).name);
@@ -84,7 +95,7 @@ export function deed(game: Game, action: Action, later = false): Deed | null {
     case 'found': {
       const home = myCapital(game); if (!home) return null;
       const f = foundCost(world, me), short = GOODS.filter(g => world.players[me].goods[g] < (f[g] ?? 0)), many = BALANCE.town.settlers + 6;
-      return { label: 'Found a town', about: `Costs ${price(f)}, and ${BALANCE.town.settlers} people move there${short.length ? `. Needs ${price(Object.fromEntries(short.map(g => [g, f[g]])))}. You can plan it now` : home.people < many ? `. ${handsShort(world, home, BALANCE.town.settlers, 6)}. You can plan it now` : ''}`, why: null, run() { game.menu = 'none'; if (game.burying) stopTurning(game); game.placing = 'town'; game.renderer.zoomTo(300); } };
+      return { label: 'Found a town', about: `Costs ${price(f)}, and ${BALANCE.town.settlers} people move there${short.length ? `. Needs ${price(Object.fromEntries(short.map(g => [g, f[g]])))}. You can plan it now` : home.people < many ? `. ${handsShort(world, home, BALANCE.town.settlers, 6)}. You can plan it now` : ''}`, why: null, run() { game.menu = 'none'; if (game.burying) stopTurning(game); game.cutTown = null; game.placing = 'town'; game.renderer.zoomTo(300); } };
     }
     case 'lane': {
       const road = pickedRoad(game) ?? world.roads.find(r => r.a === town?.id && r.owner === me && r.way !== 'sea'); if (!road || road.way === 'sea') return null;
@@ -92,7 +103,16 @@ export function deed(game: Game, action: Action, later = false): Deed | null {
     }
     case 'charge': return companies.some(walks) ? order('Charge', 'Run at the enemy and hit hard. It tires them', { type: 'charge', companyIds }) : null;
     case 'halt': return companies.length ? order('Halt', 'Stop and hold this ground', { type: 'halt', companyIds }) : null;
-    case 'dismiss': return companies.length ? order('Send home', 'They walk home and go back to the fields', { type: 'send-home', companyIds, queue: later }) : null;
+    case 'dismiss': {
+      if (!companies.length) return null;
+      // Aircraft are never sent to the fields: to land them is what is meant.
+      const wings = companies.filter(flies).map(c => c.id), rest = companies.filter(c => !flies(c)), land: CommandBody = { type: 'halt', companyIds: wings };
+      if (!rest.length) return order('Back to the airfield', 'They land, fill up and wait for orders', land);
+      const home: CommandBody = { type: 'send-home', companyIds: rest.map(c => c.id), queue: later }, towns = [...new Set(rest.map(c => (world.towns.find(t => t.id === c.homeId && t.owner === me) ?? nearestTown(world, me, c.x, c.z))?.name).filter((n): n is string => !!n))];
+      const one = rest.length === 1, famed = rest.filter(c => c.rank > 0).length;
+      return { label: 'Send home', about: `${one ? 'This company' : `These ${count(rest.length)} companies`} ${one ? 'is' : 'are'} dissolved, and the people go back to work in ${towns.length > 3 ? 'the towns they came from' : listed(towns)}, or in the first of your towns they come to${famed ? `. ${one ? 'Its rank is' : `The rank of ${famed === rest.length ? 'all of them' : count(famed)} is`} lost` : ''}${wings.length ? '. The aircraft only go back to their airfield' : ''}`,
+        why: game.why(home), run: () => { game.send(home); if (wings.length && !game.why(land)) game.send(land); } };
+    }
     case 'drop': return companies.some(c => c.queue.length) ? order('Drop last order', 'Takes back the last order that still waits. Hold Shift to give more', { type: 'drop-order', companyIds }) : null;
     case 'shape': return companies.length ? { label: 'Formation', about: 'How wide each company stands', why: null, run: () => setShape(game, companies, (shapeOf(companies[0]) + 1) % SHAPES.length) } : null;
     case 'guard': {

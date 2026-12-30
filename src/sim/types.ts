@@ -312,6 +312,8 @@ export interface March {
   x: number; z: number;
   /** Metres to the right of the middle of the group while it marches. */
   lane: number;
+  /** Ticks for which it has stood before a town and waited for the rest. */
+  waited?: number;
 }
 
 export type Order =

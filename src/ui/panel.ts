@@ -17,13 +17,15 @@ export interface Placement {
   over?(at: Spot): void;
   /** What to say when the mouse is over nothing that would do. */
   none?: string;
+  /** The wagons that would go there. Then the land shows where a town may stand. */
+  town?: number;
   /** Places that would do, shown on the land while the player looks for one. */
   spots?: readonly Spot[];
   /** The order a click there would give, or null when the spot means nothing. */
   body(at: Spot, game: Game): CommandBody | null;
 }
 /** Something the player should hear about. With `at`, a click or the alarm key goes there. */
-export interface Tell { bad?: boolean; at?: Spot; /** Runs after the view has gone there. */ then?: () => void }
+export interface Tell { bad?: boolean; at?: Spot; /** Seconds it stays on the screen, when it must not be missed. */ stays?: number; /** Runs after the view has gone there. */ then?: () => void }
 
 export interface Game {
   readonly world: World;

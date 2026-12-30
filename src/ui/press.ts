@@ -12,7 +12,7 @@ export const OFFER_KEYS: Readonly<Record<string, Action>> = { study: 'study', la
 /** Gives the order, asks for a place, or whatever else the offer does. `later` puts work at the end of the list. */
 export function take(game: Game, { does, never }: Offer, later = false): void {
   if (typeof does === 'function') does();
-  else if (isPlacement(does)) { if (never) game.tell(never, { bad: true }); else game.placing = does; }
+  else if (isPlacement(does)) { if (never) game.tell(never, { bad: true }); else { game.placing = does; if (does.town !== undefined) game.renderer.zoomTo(300); } }
   else if (isWork(does)) arrange(game, does, later);
   else { const why = game.why(does); if (why) game.tell(why, { bad: true }); else game.send(does); }
 }

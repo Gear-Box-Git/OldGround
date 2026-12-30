@@ -110,7 +110,7 @@ describe('Tamsi', () => {
 
   it('cannot go where no town could stand, nor with the enemy at hand, nor at all when they live on a mound', () => {
     const b = plain(), t = b.town, [, keth] = b.world.towns, to = goal(b, t);
-    expect(why(b, t, 10, 10)).toMatch(/edge/); expect(why(b, t, t.x + 20, t.z)).toMatch(/same grass/); expect(why(b, t, keth.x - Math.sign(keth.x - 256) * 70, keth.z)).toMatch(/Too close to another town|land of|near the water/);
+    expect(why(b, t, 10, 10)).toMatch(/edge/); expect(why(b, t, t.x + 20, t.z)).toMatch(/same grass/); expect(why(b, t, keth.x - Math.sign(keth.x - 256) * 70, keth.z)).toMatch(/Too close to another town|land of|near the water|been there/);
     b.world.players[0].sight.fill(0); expect(why(b, t, to.x, to.z)).toBe('Nobody has been there yet'); b.run(5);
     foe(b, 'spears', t.x + 60, t.z); expect(why(b, t, to.x, to.z)).toBe('The enemy is too near to pack');
     const old = addTown(b.world, 0, 256, 256, false, 10, undefined, { id: 9999, name: 'Old', was: null, x: 256, z: 256, baseHeight: 9, layers: [layer()] });

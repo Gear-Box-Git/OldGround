@@ -26,11 +26,10 @@ function freshName(world: World, names: string[]): string | undefined {
  * With `as`, it stood before the match: on what ground, and whether on an old mound.
  */
 export function addTown(world: World, owner: number, x: number, z: number, capital: boolean, people: number, folk: PeopleKind = world.players[owner].people, on?: Ruin, as?: { baseHeight?: number; mound?: boolean; steps?: number }): Town {
-  const used = world.towns.filter(t => t.folk === folk).length, names = PEOPLES[folk].towns;
-  // On a land with a past, a name that still stands on the map is not given twice.
-  const fresh = world.config.land && freshName(world, names);
+  // A name that still stands on the map is not given twice, or an alarm could mean either town.
+  const names = PEOPLES[folk].towns;
   const town: Town = {
-    id: newId(world), owner, folk, name: on?.name ?? fresh ?? names[used % names.length], x, z, baseHeight: on?.baseHeight ?? as?.baseHeight ?? heightAt(world.map, x, z), capital, age: 0,
+    id: newId(world), owner, folk, name: on?.name ?? freshName(world, names) ?? names[0], x, z, baseHeight: on?.baseHeight ?? as?.baseHeight ?? heightAt(world.map, x, z), capital, age: 0,
     layers: on?.layers ?? [], plots: Array(PLOTS).fill(null), worksites: [], people, priority: 'building',
     waiting: noGoods(), walls: [], repairs: 0, free: false, turning: null, resistsUntil: 0, storm: null, hungry: false, studies: [], captor: null,
   };
@@ -45,15 +44,25 @@ export function addTown(world: World, owner: number, x: number, z: number, capit
   return town;
 }
 
+/**
+ * Whether a town at `at` could work a deposit: near enough, not buried under this or another town, and nobody else's.
+ * `self` is a town that means to move there, and `towns` are those to reckon with. The screen promises pits by the same rule.
+ */
+export const canWork = (world: World, d: { x: number; z: number }, at: { x: number; z: number }, self?: Town, towns: readonly Town[] = world.towns): boolean =>
+  dist(d.x, d.z, at.x, at.z) < PIT.reach && dist(d.x, d.z, at.x, at.z) >= PIT.clear && !byLandmark(world, d.x, d.z, 8) &&
+  !towns.some(t => t !== self && (dist(t.x, t.z, d.x, d.z) < PIT.clear || t.worksites.some(s => dist(s.x, s.z, d.x, d.z) < 6)));
+/** Metres from the middle of a town within which its people work a pit, and within which its houses cover one. */
+export const PIT = { reach: 82, clear: 42 } as const;
+
 /** Lays out four fields, two timber camps, and pits at the clay and metal in reach. */
 export function addWorksites(world: World, town: Town): void {
   const map = world.map;
   const taken = (x: number, z: number, gap: number): boolean =>
-    byLandmark(world, x, z, 8) || world.towns.some(t => dist(t.x, t.z, x, z) < 42 || t.worksites.some(s => dist(s.x, s.z, x, z) < gap));
+    byLandmark(world, x, z, 8) || world.towns.some(t => dist(t.x, t.z, x, z) < PIT.clear || t.worksites.some(s => dist(s.x, s.z, x, z) < gap));
   const add = (good: Town['worksites'][number]['good'], x: number, z: number, maxWorkers: number): void => {
     town.worksites.push({ id: newId(world), good, x, z, workers: 0, maxWorkers });
   };
-  for (const d of map.deposits) if (dist(d.x, d.z, town.x, town.z) < 82 && !taken(d.x, d.z, 6)) add(d.good, d.x, d.z, d.good in BALANCE.places ? BALANCE.places[d.good as Good] : BALANCE.places.rare);
+  for (const d of map.deposits) if (canWork(world, d, town, town) && !town.worksites.some(s => dist(s.x, s.z, d.x, d.z) < 6)) add(d.good, d.x, d.z, d.good in BALANCE.places ? BALANCE.places[d.good as Good] : BALANCE.places.rare);
 
   for (let camps = 0; camps < 2; camps++) {
     let camp = -1, campAt = 110;

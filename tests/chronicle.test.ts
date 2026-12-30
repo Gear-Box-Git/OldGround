@@ -2,11 +2,12 @@ import { expect, test } from 'vitest';
 import { Match } from '../src/app/match.ts';
 import { wholeGifts } from '../src/campaign/growth.ts';
 import { chronicleRules as rules } from '../src/campaign/rules.ts';
-import { STAGES } from '../src/campaign/stages.ts';
+import { RULES, STAGES } from '../src/campaign/stages.ts';
 import { MATCHES, type Chronicle } from '../src/campaign/types.ts';
 import { faultsOf } from '../src/campaign/faults.ts';
 import { dist } from '../src/sim/core/dmath.ts';
 import { landShare, viewShare } from '../src/sim/systems/victory.ts';
+import { homesIn, peopleOf } from '../src/sim/town.ts';
 import type { World } from '../src/sim/types.ts';
 
 const begin = (seed: number, people: Parameters<typeof rules.begin>[0]['people'] = 'oru'): Chronicle => rules.begin({ people, difficulty: 'fair', seed }, `story ${seed}`, 5);
@@ -119,4 +120,61 @@ test('the best companies come along, with their names and records', () => {
   const w = played(c, 0, () => {}, 0), old = w.companies.find(k => k.name === 'The Old Guard')!;
   expect(old).toMatchObject({ owner: 0, rank: 3 });
   expect(w.towns.some(t => t.owner === 0 && dist(t.x, t.z, old.x, old.z) < 120)).toBe(true);
+});
+
+test('a chapter says who founded a town, what was lost and who did not come through', () => {
+  let c = begin(8); c = rules.after(c, played(c, 0, win), 1);
+  const foe = c.marches[0].against[0];
+  c.towns.push({ ...structuredClone(c.towns.find(t => t.nation === 0)!), id: c.nextId++, name: 'Lowmere', capital: false, x: 300, z: 300 });
+  c.veterans = c.veterans.map((v, i) => ({ ...v, record: { ...v.record, fights: i ? 0 : 3, felled: 50 } }));
+  const gone = c.veterans[0]?.name, w = played(c, 0, w => {
+    const t = structuredClone(w.towns[0]); Object.assign(t, { id: w.nextId++, name: 'Thole', owner: 0, was: foe, capital: false, x: 620, z: 420 }); w.towns.push(t);
+    w.towns = w.towns.filter(t => t.name !== 'Lowmere'); w.roads = []; w.companies = w.companies.filter(k => k.name !== gone);
+    win(w);
+  }), n = rules.after(c, w, 2), told = n.chapters[1].lines.join(' ');
+  expect(n.towns.find(t => t.name === 'Thole')).toMatchObject({ nation: 0, taken: { from: foe, match: 2 } });
+  expect(told).toMatch(/You took .*Thole/); expect(told).not.toContain('founded Thole');
+  expect(told).toMatch(/You lost Lowmere\. .* left nothing standing/);
+  if (gone) expect(told).toContain('did not come through it');
+});
+
+test('a town that nobody filled has room to build, and there are homes for its people and its soldiers', () => {
+  let c = begin(9);
+  for (let n = 1; n <= 5; n++) c = rules.after(c, played(c, 0, win), n);
+  const w = played(c, 0, () => {}, 0);
+  for (const t of w.towns.filter(t => !w.players[t.owner].role)) {
+    expect(t.plots.filter(p => p === null).length, t.name).toBeGreaterThanOrEqual(RULES.free);
+    expect(peopleOf(w, t), t.name).toBeLessThanOrEqual(homesIn(t) * 1.15);
+  }
+});
+
+test('what the player built still stands in the next match, a Turning that was paid for is finished, and gifts on their way arrive', () => {
+  let c = rules.after(begin(9), played(begin(9), 0, win), 1);
+  const w = played(c, 0, w => {
+    const t = w.towns.find(t => t.owner === 0 && t.capital)!;
+    t.age = 2; t.layers = [{ age: 0, buried: [{ kind: 'well', broken: false, studied: false }] }, { age: 1, buried: [] }];
+    t.plots = (['kiln', 'granary', 'market', 'house', 'house', 'house', 'house', 'house', 'house', 'dock', 'workshop', 'barracks'] as const).map(kind => ({ kind, progress: 1, health: 100 }));
+    w.carts.push({ id: w.nextId++, owner: 0, cargo: 'gift', load: { grain: 0, timber: 0, clay: 0, metal: 0 }, gift: { kind: 'shrine', broken: false, studied: false }, roadId: null, toId: t.id, line: [0, 0, 1, 1], at: 0, health: 1, x: 0, z: 0 });
+    win(w);
+  }), seat = w.towns.find(t => t.owner === 0 && t.capital)!;
+  const kinds = (c: Chronicle): (string | undefined)[] => (c.towns.find(t => t.name === seat.name)!.plots ?? []).map(p => (typeof p === 'string' ? p : p?.kind));
+  const still = rules.after(c, w, 2);
+  expect(kinds(still).slice(0, 12)).toEqual(['kiln', 'granary', 'market', 'house', 'house', 'house', 'house', 'house', 'house', 'dock', 'workshop', 'barracks']);
+  expect(still.towns.find(t => t.name === seat.name)!.layers.flatMap(l => l.buried.map(b => b.kind))).toContain('shrine');
+  seat.turning = { to: 3, bury: [0, 1, 2], ticks: 400, ticksLeft: 30 };
+  c = rules.after(c, w, 2);
+  const now = c.towns.find(t => t.name === seat.name)!;
+  expect(now.age).toBe(3);
+  expect(now.layers.find(l => l.age === 2)!.buried.map(b => b.kind)).toEqual(['kiln', 'granary', 'market']);
+  expect(kinds(c)).toContain('dock');
+  expect(w.towns.find(t => t.id === seat.id)!.turning).not.toBeNull();
+});
+
+test('a story says which towns take orders in the next match', () => {
+  const c = begin(9), seat = c.towns.find(t => t.nation === 0)!, id = c.marches[0].id;
+  expect(rules.leads(c, id)).toEqual({ led: [seat.name], alone: [] });
+  c.towns.push({ ...structuredClone(seat), id: c.nextId++, name: 'Lowmere', capital: false, x: 300, z: 300 });
+  expect(rules.leads(c, id)).toEqual({ led: [seat.name], alone: ['Lowmere'] });
+  const w = played(c, 0, () => {}, 0);
+  expect(w.towns.filter(t => t.owner === 0 && t.free).map(t => t.name)).toEqual(['Lowmere']);
 });

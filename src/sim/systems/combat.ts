@@ -190,7 +190,7 @@ export function credit(world: World, ctx: SimContext, c: Company, fallen: number
 
 /** The town whose shut walls a company stands behind, or 0. */
 function shelterOf(world: World, c: Company): number {
-  for (const t of world.towns) if (!gatesOpen(t) && dist(t.x, t.z, c.x, c.z) < TOWN_RADIUS && allied(world, t.owner, c.owner)) return t.id;
+  for (const t of world.towns) if (!gatesOpen(world, t) && dist(t.x, t.z, c.x, c.z) < TOWN_RADIUS && allied(world, t.owner, c.owner)) return t.id;
   return 0;
 }
 
@@ -209,7 +209,7 @@ function choose(world: World, ctx: SimContext, i: number, friend: boolean[], she
   const post = ward ?? c.post, hunts = meets > 0 && c.kind === 'riders' && o.type === 'hold';
   const far = Math.max(B.contact, hunts ? B.hunt : meets, u.reach > 0 ? u.reach + B.highReachMax : 0);
   // Guns sent against a town leave its soldiers to others while there is a wall or a mound to hit.
-  const town = c.kind === 'siege' && target > 0 ? findTown(world, target) : undefined, shells = town !== undefined && ((o.type === 'attack' && o.mound === true) || !gatesOpen(town));
+  const town = c.kind === 'siege' && target > 0 ? findTown(world, target) : undefined, shells = town !== undefined && ((o.type === 'attack' && o.mound === true) || !gatesOpen(world, town));
   let strike = -1, strikeScore = Infinity, shoot = -1, shootScore = Infinity, meet = -1, meetD = Infinity;
   for (let j = 0; j < all.length; j++) {
     const e = all[j];

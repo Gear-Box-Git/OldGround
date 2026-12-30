@@ -49,7 +49,8 @@ export function turningNeeds(world: World, town: Town): { to: Age; reason: strin
 export function siteProblem(world: World, ctx: SimContext, player: number, x: number, z: number, short: string | null = null): string | null {
   if (Number.isFinite(x) && Number.isFinite(z) && inside(world.map, x, z, 44) && world.land[cellOf(world.map, x, z)] !== player + 1) return 'You can only settle land your towns can see';
   const bad = groundProblem(world, player, x, z);
-  if (bad) return bad;
+  // The place looked free to them, so they are told why it is not.
+  if (bad) return groundProblem(world, player, x, z, undefined, true) ?? 'Somebody you have not found yet lives too near';
   // What is short comes before the search for a way, which takes longest.
   if (short) return short;
   // A town whose goods can never arrive would be money thrown away: river islands have no ford.

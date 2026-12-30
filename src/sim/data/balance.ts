@@ -35,7 +35,7 @@ export const BALANCE = {
     /** A town is ringed when enemies this near have this many times the soldiers of its friends there. Metres. */
     reach: 145, odds: 1.2,
     /** Fewer men than this ring nothing, and nor do soldiers this near a town of their own. Metres. */
-    fewest: 30, home: 60,
+    fewest: 30, home: 100,
     /** Seconds until a ringed town is cut off, and then between people who slip away, down to this many. */
     after: 20, leaves: 2, least: 4,
   },

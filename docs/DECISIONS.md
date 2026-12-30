@@ -420,3 +420,15 @@ These carry a letter, so that areas writing at the same time do not fight over n
 - **H27. Whoever closes the game is brought back to where they were.** "Go on" at the title opens the newest of the two: the match or the map. On the map, a match half played comes before choosing another.
 - **H28. The story is told in two voices.** The rules say what happened, one sentence for each thing. Round them stand an opening for each people, one line for each of the seven matches that lets the land grow older, and an ending that depends on how many were won and names the oldest town, what fell and the best company. It says only what the map can show.
 - **H29. Three steps teach the map,** on the first visit only. "Teach me again" in the settings brings them back.
+
+## What playing the whole game turned up
+
+- **P1. A fallen wall counts only where somebody can walk in** (`sim/breach.ts`). Capitals of Oru stand above rivers, and half their wall leads nowhere. Guns now choose a section with a way in, and a section that fell above the water leaves the town as shut as before. Where no section has a way, all count.
+- **P2. An army sent against a town gathers 110 metres before it.** The first wait for those up to 200 metres of way behind, for 25 seconds at most, and the land says for how many. Before, companies from several towns arrived and were beaten one at a time. Nobody waits once there is a fight nearby or their nerve is going, so guns cannot shoot at men who only stand there. Whoever is more than 60 metres of way behind the next keeps a pace of their own, so nobody crawls for recruits two rivers back.
+- **P3. The sign of a town that holds out gives the numbers:** how many men stand in the square and how many it takes. The people of a town count too, more of them while the bell rings, and nothing said so.
+- **P4. No two towns on the map are called the same,** in every match and not only in the Chronicle. An alarm has to mean one place.
+- **P5. An army nearer than 100 metres to a town of its own rings nobody.** Two towns can stand close together, and the guards of one starved the other without an order from anybody.
+- **P6. Marches keep away from the shut walls of an enemy** they are not sent against, where there is another way. They used to walk along the foot of the wall under its stones.
+- **P7. What the player built in the first town stays from match to match of a Chronicle.** The land grows around it. A Turning that was paid for is finished when the match ends, and gifts on the road arrive. Docks are never pulled down, because a sea road may need them.
+- **P8. In a later match of a Chronicle the player leads the seat and the towns with the most gifts.** Before, a town they had built up for an hour could be handed to nobody while a village was kept.
+- **P9. On easy a rival may win a town.** Only the towns it founds are kept to two. It attacks from minute 13, and now that armies gather, an attack on somebody who has no soldiers can succeed.

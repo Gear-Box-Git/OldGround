@@ -119,7 +119,7 @@ export function nearestStand(world: World, ctx: SimContext, x: number, z: number
 // ---------------------------------------------------------------- one player's view of the land
 
 /** Shut to this player: an enemy town whose walls all stand. */
-const shutTo = (world: World, t: Town, player: number): boolean => !gatesOpen(t) && !allied(world, t.owner, player);
+const shutTo = (world: World, t: Town, player: number): boolean => !gatesOpen(world, t) && !allied(world, t.owner, player);
 
 /** The wall ring is built of this many straight parts. Part 0 faces south, and they count towards the east. */
 export const WALL_PARTS = 24;
@@ -238,6 +238,10 @@ export class Finder {
       const dx = r.line[i + 2] - r.line[i], dz = r.line[i + 3] - r.line[i + 1], steps = Math.ceil(len(dx, dz) / 2);
       for (let s = 0; s <= steps; s++) { const c = cellOf(map, r.line[i] + (dx * s) / (steps || 1), r.line[i + 1] + (dz * s) / (steps || 1)); const rail = r.way === 'rail'; if (base[c] > 0 && (rail || road![c] !== 2)) { road![c] = rail ? 2 : 1; cost[c] = base[c] / (rail ? MARCH.railSpeed : MARCH.roadSpeed); } }
     }
+    // Whoever only passes by keeps out of reach of the stones and guns of a shut enemy town, where there is another way.
+    const reach = WALL_RADIUS + MARCH.berth;
+    for (const { t, how } of walls) if (how === 'shut' && t !== into) for (let z = Math.max(0, Math.floor((t.z - reach) / CELL)); z <= Math.min(n - 1, (t.z + reach) / CELL); z++) for (let x = Math.max(0, Math.floor((t.x - reach) / CELL)); x <= Math.min(n - 1, (t.x + reach) / CELL); x++)
+      if (len((x + 0.5) * CELL - t.x, (z + 0.5) * CELL - t.z) < reach) cost[z * n + x] *= MARCH.shun;
     for (const w of walls) if (w.t !== into) for (const c of this.closed(w)) cost[c] = 0;
     return { cost, road, rail: roads.some(r => r.way === 'rail'), fields: new Map(), parts: null, key, used: world.tick };
   }

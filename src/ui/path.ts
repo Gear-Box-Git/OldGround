@@ -42,8 +42,8 @@ export function endedAs(w: World, me: number, first: boolean): Ended {
 
 /** The stops this match adds to those behind the player. */
 export const passed = (done: readonly string[], m: Ended): string[] => STOPS.filter(s => !done.includes(s.id) && s.is(m)).map(s => s.id);
-/** The first stop still ahead, or null when the player has seen it all. */
-export const nextStop = (done: readonly string[]): Stop | null => STOPS.find(s => !done.includes(s.id)) ?? null;
+/** The first stop still ahead, or null when the player has seen it all. Whoever has won anything else has no more need of the first match. */
+export const nextStop = (done: readonly string[]): Stop | null => STOPS.find(s => !done.includes(s.id) && !(s.id === 'first' && done.length)) ?? null;
 
 /** The card that offers it. */
 export function nextCard(stop: Stop, go: (s: Stop) => void): HTMLElement {

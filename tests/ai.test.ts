@@ -69,10 +69,12 @@ describe('computer opponents', () => {
   }, 60_000);
 
   it('stay small and peaceful on easy', () => {
-    const match = versus(7, ['easy', 'easy']), w = match.world;
-    run(match, 20, () => {
+    const match = versus(7, ['easy', 'easy']), w = match.world, won = [0, 0];
+    run(match, 20, events => {
+      for (const e of events) if (e.type === 'town-captured') { won[e.by]++; expect(w.tick).toBeGreaterThan(13 * 600); }
       for (const p of w.players) {
-        expect(w.towns.filter(t => t.owner === p.id).length).toBeLessThanOrEqual(2);
+        // What it wins from the other in a war comes on top.
+        expect(w.towns.filter(t => t.owner === p.id).length - won[p.id]).toBeLessThanOrEqual(2);
         // From minute 13 on it dares to come, with a company more every few minutes.
         expect(w.companies.filter(c => c.owner === p.id && c.state !== 'broken').length).toBeLessThanOrEqual(w.tick < 13 * 600 ? 3 : 5);
       }

@@ -103,6 +103,8 @@ export interface ChronicleRules {
   begin(choice: { people: PeopleKind; difficulty: Difficulty; seed: number }, id: string, now: number): Chronicle;
   /** The match that a march leads to. `config.chronicle` says which it is. The player is always player 0. */
   matchFor(chronicle: Chronicle, marchId: string): MatchConfig;
+  /** The player's towns by name in that match: those that take orders, and those that look after themselves because a nation leads only so many. */
+  leads(chronicle: Chronicle, marchId: string): { led: string[]; alone: string[] };
   /** The story after a match, won or lost, with the next marches. Asked again with a match that is told already, it changes nothing. */
   after(chronicle: Chronicle, world: World, now: number): Chronicle;
 }

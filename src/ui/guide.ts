@@ -59,7 +59,7 @@ const rival = (w: World, me: number): Town | undefined => w.players.filter(p => 
 const atTown = (s: Screen): Spot | null => { const t = home(s.world, s.me); return t && !s.selected.has(t.id) ? t : null; };
 
 /** What to say while too few people are at home. */
-const hands = (w: World, t: Town | undefined, need: number): string => (t && t.people < need ? `People at home ${Math.floor(t.people)} of ${need}${peopleOf(w, t) >= homesIn(t) ? ', and every home is full, so build a house' : ''}` : '');
+const hands = (w: World, t: Town | undefined, need: number): string => (t && t.people < need ? `People at home ${Math.floor(t.people)} of ${need}${peopleOf(w, t) >= homesIn(t) ? `, and every home is full, so ${t.plots.includes(null) ? 'build a house' : 'pull something down for a house'}` : ''}` : '');
 let site: { tick: number; at: Spot | null } = { tick: -1e9, at: null };
 /** A good place for the second town, near the first and in the open middle of the screen when there is one there. Looked for once a second, because it asks about many places. */
 function goodSite(s: Screen): Spot | null {
@@ -194,6 +194,10 @@ export function watch(l: Lesson): void {
 export function clear(game: Pick<Game, 'renderer' | 'world'>, t: Spot): boolean { const p = game.renderer.project(t.x, groundAt(game.world.map, t.x, t.z), t.z); return !!p && p.x > 0.1 && p.x < 0.75 && p.y > 0.24 && p.y < 0.72 && !covered(p); }
 /** Whether a card or a button of the interface lies over this place on the screen, given in 0..1. */
 export const covered = (p: { x: number; y: number }): boolean => typeof document === 'undefined' ? false : document.elementFromPoint(p.x * innerWidth, p.y * innerHeight)?.closest('.card, #ui button:not(.tag)') != null;
+/** Metres above the ground at which the sign over a town hangs. */
+const TALL = 18;
+/** Whether the sign that says where to click has room there. Under a card nobody would see it. */
+const signFits = (p: { x: number; y: number }, tall: boolean): boolean => !covered(p) && !covered({ x: p.x, y: p.y - (tall ? 62 : 28) * scale() / innerHeight });
 
 export class GuidePanel implements Panel {
   readonly root = el('div');
@@ -265,9 +269,9 @@ export class GuidePanel implements Panel {
     if (foe && !knowsTown(l.world, l.me, foe) && now - this.rang > 6000) { this.rang = now; this.ring({ x: foe.x, z: foe.z }); }
     const wait = s.wait?.(l) ?? '', hint = s.hint?.(l) ?? '';
     // The next click is on the capital, but the player is looking elsewhere, or a panel lies over it.
-    const t = home(game.world, game.me), away = t && s.spot?.(game) === t && game.cutTown === null && !clear(game, t);
+    const t = home(game.world, game.me), away = t && s.spot?.(game) === t && game.cutTown === null && !clear(game, t), at = away && r.project(t.x, groundAt(game.world.map, t.x, t.z) + TALL, t.z), gone = away && !(at && at.x > 0.03 && at.x < 0.97 && at.y > 0.08 && at.y < 0.92 && signFits(at, true));
     const p = t && r.project(t.x, groundAt(game.world.map, t.x, t.z), t.z), under = away && game.menu !== 'none' && !!p && p.x > 0.1 && p.x < 0.75 && p.y > 0.1 && p.y < 0.8;
-    setText(this.wait, under ? 'Your capital lies behind this list. Press Esc to close it' : away ? `Your capital is out of view. Press ${keyOf('home')} to go back to it` : wait ? `Waiting for more. ${wait}. Press ${keyOf('faster')} to let time run faster` : hint); setClass(this.wait, 'hidden', !wait && !away && !hint);
+    setText(this.wait, under ? 'Your capital lies behind this list. Press Esc to close it' : gone ? `Your capital is out of view. Press ${keyOf('home')} to go back to it` : wait ? `Waiting for more. ${wait}. Press ${keyOf('faster')} to let time run faster` : hint); setClass(this.wait, 'hidden', !wait && !gone && !under && !hint);
     const sel = s.spot?.(game) ? null : s.point?.(game);
     this.point(sel ? [...document.querySelectorAll(sel)].find(e => e.getClientRects().length > 0) ?? null : null);
   }
@@ -276,9 +280,9 @@ export class GuidePanel implements Panel {
 
   frame(game: Game): void {
     const used = new Set<string>(), s = current({ world: game.world, me: game.me, selected: game.selected, seen: this.state.seen }, this.state.step), spot = game.cutTown === null && !this.quiet ? s?.spot?.(game) : null;
-    const tall = spot && game.world.towns.includes(spot as Town), y = spot ? groundAt(game.world.map, spot.x, spot.z) + (tall ? 18 : 6) : 0, p = spot && game.renderer.project(spot.x, y, spot.z);
+    const tall = spot && game.world.towns.includes(spot as Town), y = spot ? groundAt(game.world.map, spot.x, spot.z) + (tall ? TALL : 6) : 0, p = spot && game.renderer.project(spot.x, y, spot.z);
     // The sign must not lie over a card, least of all over a choice that has to be made in time.
-    if (s && spot && p && !covered(p) && !covered({ x: p.x, y: p.y - (tall ? 62 : 28) * scale() / innerHeight })) pinTo(this.root, this.pins, used, game, 'here', s.id === 'win' ? (prize(game.world, game.me) ? 'Hold this' : 'Take this') : s.id === 'found' && game.placing ? 'A good place' : s.id === 'scouts' && !game.world.companies.includes(spot as Company) ? 'Right-click here' : 'Click here', spot.x, y, spot.z, tall ? 'here high' : 'here');
+    if (s && spot && p && signFits(p, !!tall)) pinTo(this.root, this.pins, used, game, 'here', s.id === 'win' ? (prize(game.world, game.me) ? 'Hold this' : 'Take this') : s.id === 'found' && game.placing ? 'A good place' : s.id === 'scouts' && !game.world.companies.includes(spot as Company) ? 'Right-click here' : 'Click here', spot.x, y, spot.z, tall ? 'here high' : 'here');
     for (const [k, e] of this.pins) if (!used.has(k)) { e.remove(); this.pins.delete(k); }
   }
 }

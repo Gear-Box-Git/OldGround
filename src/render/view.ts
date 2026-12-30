@@ -2,6 +2,8 @@
 import type * as THREE from 'three';
 import type { SimEvent, World } from '../sim/index.ts';
 
+/** Ground where something may stand, in squares of `step` metres, `n` to a side: 1 where it may. */
+export interface Area { n: number; step: number; free: Uint8Array }
 /** `go` and `attack` flash when an order is given, `order` stays while it is carried out, `plot` is a free plot to build on. */
 export interface Mark { kind: 'go' | 'attack' | 'good' | 'bad' | 'order' | 'plot'; x: number; z: number; /** Facing, or 0, 0 for none. */ fx: number; fz: number; age: number; size: number; /** Draws a line from here: the order before this one. */ from?: { x: number; z: number } }
 
@@ -24,6 +26,8 @@ export interface View {
   cutTown: number | null;
   /** Set while the player chooses what to bury: the town, and up to three plot numbers so far. The cutaway shows three glowing places in the next layer. */
   burying: { townId: number; plots: readonly number[] } | null;
+  /** Set while the player looks for a place for a town: where one may stand. */
+  area?: Area | null;
   camera: THREE.PerspectiveCamera;
   /** Point on the ground in the middle of the screen, and how far the camera is from it. */
   focus: { x: number; z: number };

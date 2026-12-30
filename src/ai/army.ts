@@ -85,7 +85,7 @@ const waits = isLong;
 /** Towns to gather at. Where nobody has thought about it, or nowhere is safe, any will do. */
 const havens = (m: Mind): Town[] => { const safe = waits(m) ? m.mine.filter(t => isSafe(m, t)) : []; return safe.length ? safe : m.mine; };
 /** Where people of a town in danger wait for each other, or undefined when they have to stand where they are. The seat is held whatever happens. */
-const refuge = (m: Mind, t: Town): Town | undefined => (!waits(m) ? undefined : !gatesOpen(t) ? t : t.capital ? undefined : nearest(m.mine.filter(o => !gatesOpen(o)), t));
+const refuge = (m: Mind, t: Town): Town | undefined => (!waits(m) ? undefined : !gatesOpen(m.world, t) ? t : t.capital ? undefined : nearest(m.mine.filter(o => !gatesOpen(m.world, o)), t));
 /**
  * The weaker side waits behind its walls until enough have come together. One company after another
  * walking up to an army only feeds it. A town without a whole wall is no shelter, so they gather in the nearest that has one.
@@ -295,7 +295,7 @@ function watchField(m: Mind, main: Company[], target: Town, desperate: boolean):
     if (!enemies.length || c.state === 'fighting' || c.kind === 'siege' || hunting(m, c) || (c.order.type === 'move' && c.queue.length)) continue;
     const prey = nearest(enemies, c)!;
     // Friends in a fight are joined at once. Those behind a shut wall are for later.
-    if ((dist(prey.x, prey.z, c.x, c.z) > 45 && !beside.some(f => f !== c && f.state === 'fighting')) || (!(canSeeTown(m, target) && gatesOpen(target)) && dist(prey.x, prey.z, target.x, target.z) < 32)) continue;
+    if ((dist(prey.x, prey.z, c.x, c.z) > 45 && !beside.some(f => f !== c && f.state === 'fighting')) || (!(canSeeTown(m, target) && gatesOpen(m.world, target)) && dist(prey.x, prey.z, target.x, target.z) < 32)) continue;
     const storms = attacks(c, target.id);
     strike(m, [c], prey, enemies);
     if (storms) m.say({ type: 'attack', companyIds: [c.id], targetId: target.id, queue: true });
@@ -312,7 +312,7 @@ function lastChance(m: Mind, race: Race | null, main: readonly Company[], target
 
 /** Gathers, marches out in a body, draws up near the enemy and storms. */
 function advance(m: Mind, main: Company[], target: Town, race: Race | null): void {
-  const { level } = m, seen = canSeeTown(m, target), open = target.walls.length === 0 || (seen && gatesOpen(target));
+  const { level } = m, seen = canSeeTown(m, target), open = target.walls.length === 0 || (seen && gatesOpen(m.world, target));
   const camp = camping(m, target), rams = (list: readonly Company[]): boolean => now || list.some(c => unitOf(c).siege >= 0.5);
   // What waits inside: the companies in sight and the people on the wall, or a guess.
   const garrison = Math.max(seen ? 0.5 : 2, powerOf(near(m.foes, target, 85))) * 1.25 + (seen ? target.people / 45 : 1);
