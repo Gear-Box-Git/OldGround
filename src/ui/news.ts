@@ -10,7 +10,7 @@ import { giftCount } from '../sim/town.ts';
 import type { SimEvent, World } from '../sim/index.ts';
 import type { Rare, Town } from '../sim/types.ts';
 import { isRaided } from '../sim/systems/economy.ts';
-import { visibleCompanies } from '../sim/view.ts';
+import { canSee, visibleCompanies } from '../sim/view.ts';
 import { DecidePanel } from './decide.ts';
 import { el, listed, setText } from './dom.ts';
 import { keyOf } from './keys.ts';
@@ -155,7 +155,7 @@ export class NewsPanel implements Panel {
       case 'storming': if (ours(e.townId)) this.say(game, `${name(e.townId)} is falling. Get soldiers into the square`, { bad, at: at(e.townId) }); break;
       case 'cut-off': if (ours(e.townId)) this.say(game, `${name(e.townId)} is cut off and starving. Drive the enemy away`, { bad, at: at(e.townId) }); else if (world.players[me].sight[cellOf(world.map, at(e.townId)?.x ?? 0, at(e.townId)?.z ?? 0)] === 2) this.say(game, `${name(e.townId)} is cut off. Its people are starving`, { at: at(e.townId) }); break;
       case 'breach': if (ours(e.townId)) this.say(game, `The wall of ${name(e.townId)} is broken`, { bad, at: at(e.townId) }); break;
-      case 'stones': { const c = world.companies.find(c => c.id === e.targetId); if (c?.owner === me && world.tick - this.stoned > 600) { this.stoned = world.tick; this.say(game, `Stones rain from the wall of ${name(e.townId)}. Break it quickly, or draw back`, { bad, at: { x: c.x, z: c.z } }); } break; }
+      case 'stones': { const c = world.companies.find(c => c.id === e.targetId); if (c?.owner === me && world.tick - this.stoned > 600) { this.stoned = world.tick; this.say(game, `Stones rain from the wall of ${name(e.townId)}. Break the wall quickly, or call them back`, { bad, at: { x: c.x, z: c.z } }); } break; }
       case 'capture-decided': {
         if (e.by === me) this.say(game, e.choice === 'keep' ? `You keep ${name(e.townId)}. Its people resist for a while` : e.choice === 'free' ? `${name(e.townId)} is free, and shares its sight with you` : this.prize ? 'The town is stripped. Its gifts are yours now' : 'The town is gone. There was no gift to take home', { at: at(e.townId) });
         else if (e.choice === 'strip') { const r = world.ruins.find(r => r.id === e.ruinId); if (r && world.players[me].sight[cellOf(world.map, r.x, r.z)]) this.say(game, `${world.players[e.by].name} left ${r.name} in ruins`, { at: { x: r.x, z: r.z } }); }
@@ -185,7 +185,7 @@ export class NewsPanel implements Panel {
       case 'refitted': { const c = world.companies.find(c => c.id === e.companyId); if (c?.owner === me) this.say(game, `${c.name} are ${unitOf(c).name.toLowerCase()} now`, { at: { x: c.x, z: c.z }, then: () => game.select([c.id]) }, n => `${n} companies have new weapons`); break; }
       case 'unpaid': if (e.owner === me) { const c = world.companies.find(c => c.id === e.companyId); this.say(game, 'There is no pay for a standing company. It will leave within a minute', { bad, at: c && { x: c.x, z: c.z }, then: () => game.select([e.companyId]) }, n => `There is no pay for ${n} standing companies. They will leave within a minute`); } break;
       case 'bell': if (ours(e.townId)) this.say(game, e.ringing ? `The bell of ${name(e.townId)} rings. Everyone is behind the walls` : `The bell of ${name(e.townId)} is silent. Everyone goes back to work`, { at: at(e.townId) }); break;
-      case 'mound-hit': if (ours(e.townId) && world.tick - this.shelled > 300) { this.shelled = world.tick; this.say(game, `Heavy guns are cracking the mound of ${name(e.townId)}. Drive them off before a gift is lost`, { bad, at: at(e.townId), then: () => { game.cutTown = e.townId; } }); } break;
+      case 'mound-hit': if (ours(e.townId) && world.tick - this.shelled > 300) { this.shelled = world.tick; const g = world.companies.find(c => c.id === e.companyId), seen = g && canSee(world, me, g); this.say(game, `Heavy guns are cracking the mound of ${name(e.townId)}. Drive them off before a gift is lost`, { bad, ...(seen ? { at: { x: g.x, z: g.z } } : { at: at(e.townId), then: () => { game.cutTown = e.townId; } }) }); } break;
       case 'lane-finished': { const r = world.roads.find(r => r.id === e.roadId); if (r?.owner === me) this.say(game, 'A new lane is open'); break; }
       case 'ranked': { const c = world.companies.find(c => c.id === e.companyId); if (c?.owner === me && e.rank >= 2) this.say(game, `${c.name} are ${e.rank === 2 ? 'veterans' : 'famous'} now`, { at: { x: c.x, z: c.z } }); break; }
       case 'gift-lost': if (ours(e.townId)) this.say(game, `The ${gift(world, e)} under ${name(e.townId)} is lost`, { bad, at: at(e.townId), then: below(e.townId) }); else if (e.by === me) this.say(game, `The ${gift(world, e)} under ${name(e.townId)} is broken`, { at: at(e.townId), then: below(e.townId) }); break;

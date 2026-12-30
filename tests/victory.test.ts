@@ -1,10 +1,12 @@
 /** The three ways to win: each ends a match, and each can be stopped. */
 import { expect, test } from 'vitest';
 import { BALANCE } from '../src/sim/data/balance.ts';
-import { loadWorld, makeContext, saveWorld, step } from '../src/sim/index.ts';
-import { addTown } from '../src/sim/spawn.ts';
-import { clocksOf, victory, viewShare, waysOf } from '../src/sim/systems/victory.ts';
+import { checkCommand, loadWorld, makeContext, saveWorld, step, type Command } from '../src/sim/index.ts';
+import { addCompany, addTown } from '../src/sim/spawn.ts';
+import { clocksOf, emptySeat, seatOf, victory, viewShare, waysOf } from '../src/sim/systems/victory.ts';
 import { GIFT_KINDS, type Age } from '../src/sim/types.ts';
+import { quickMatch } from '../src/app/match.ts';
+import { raceText } from '../src/ui/decide.ts';
 import { Bench } from './helpers.ts';
 
 const V = BALANCE.victory;
@@ -151,4 +153,41 @@ test('the longer a war of a Chronicle lasts, the less land settles it', () => {
   expect(own(0.5, 0.4)).toEqual([0]); expect(own(0.4, 0.5)).toEqual([1]); expect(own(W.least - 0.03, 0.01)).toEqual([]); expect(own(0.25, 0.25)).toEqual([]);
   // A count that runs outlasts a short moment in which the other owns a little more, but not a real loss.
   expect(own(0.3, 0.2)).toEqual([0]); expect(own(0.3, 0.3 + V.longViewSlack / 2)).toEqual([0, 1]); expect(own(0.3, 0.32 + V.longViewSlack)).toEqual([1]);
+});
+
+test('a countdown that runs on emptied capitals can still be stopped, by settling the mound', () => {
+  const b = new Bench(3).rich(), w = b.world, foe = w.towns[1], at = { x: foe.x, z: foe.z };
+  // Seat 1 has another town, so it is not out.
+  const other = addTown(w, 1, w.map.starts[1].x, w.map.starts[1].z + (w.map.starts[1].z > 256 ? -120 : 120), false, 40);
+  foe.owner = 0; foe.capital = false; foe.captor = 0; foe.chooseBy = w.tick + 200; other.capital = true;
+  b.run(1, { type: 'capture-choice', player: 0, townId: foe.id, choice: 'strip' }); b.run(20);
+  const mound = emptySeat(w, 1)!, clock = clocksOf(w).find(c => c.how === 'conquest')!;
+  expect(mound).toMatchObject(at); expect(clock.team).toBe(0);
+  expect(raceText(w, 1, clock)).toContain(`the mound of ${mound.name} and settle it`); expect(raceText(w, 0, clock)).toContain('Let nobody settle');
+  const back: Command = { type: 'settle-ruin', player: 1, fromId: other.id, ruinId: mound.id };
+  w.players[1].goods = { grain: 900, timber: 900, clay: 900, metal: 900 };
+  Object.assign(addCompany(w, b.ctx, other, 'spears', false, 0), { ...at, state: 'ready', timer: 0, bread: 1e6 });
+  // Those who emptied it still have to wait for its people to leave.
+  Object.assign(addCompany(w, b.ctx, b.town, 'spears', false, 0), { ...at, state: 'ready', timer: 0, bread: 1e6 });
+  expect(checkCommand(w, back, b.ctx)).toContain('Rivals stand on the old mound');
+  w.companies = w.companies.filter(c => c.owner === 1);
+  expect(checkCommand(w, back, b.ctx)).toBeNull();
+  b.run(1, back); b.run(20);
+  expect(seatOf(w, 1)?.owner).toBe(1); expect(clocksOf(w)).toEqual([]);
+});
+
+test('a nation on wagons that lost its capital has a seat again in the next town it founds', () => {
+  const c = quickMatch(3, { peoples: true }); c.players[0].people = 'tamsi'; c.players[1].people = 'keth';
+  const b = new Bench(3, c).rich(), w = b.world, seat = b.town, x = seat.x, z = seat.z;
+  const other = addTown(w, 0, x, z + (z > 256 ? -120 : 120), false, 60);
+  seat.owner = 1; seat.capital = false; seat.captor = 1; seat.chooseBy = w.tick + 200; other.capital = true;
+  b.run(1, { type: 'capture-choice', player: 1, townId: seat.id, choice: 'strip' }); b.run(20);
+  const clock = clocksOf(w).find(c => c.how === 'conquest')!;
+  expect(seatOf(w, 0)).toBeUndefined(); expect(w.players[0].burned?.name).toBe(seat.name);
+  expect(raceText(w, 0, clock)).toContain(`Found a new town in place of ${seat.name}`);
+  const found: Command = { type: 'found-town', player: 0, fromId: other.id, x, z };
+  w.companies = []; w.players[0].sight.fill(2); w.players[0].goods = { grain: 900, timber: 900, clay: 900, metal: 900 };
+  expect(checkCommand(w, found, b.ctx)).toBeNull();
+  b.run(1, found); b.run(20);
+  expect(seatOf(w, 0)?.owner).toBe(0); expect(clocksOf(w)).toEqual([]);
 });

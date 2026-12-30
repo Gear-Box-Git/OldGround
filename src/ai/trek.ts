@@ -8,6 +8,7 @@ import { dist } from '../sim/core/dmath.ts';
 import { atPeace, TOWN_SPACING } from '../sim/geometry.ts';
 import { turningNeeds } from '../sim/systems/towns.ts';
 import { campGround, stepCost } from '../sim/systems/trek.ts';
+import { landFor } from '../sim/view.ts';
 import { pasture } from '../sim/town.ts';
 import type { Town } from '../sim/types.ts';
 import { knowsDeposit } from '../sim/view.ts';
@@ -45,10 +46,10 @@ export function runTrek(m: Mind): void {
 
 /** Sends a town to the best place in reach: pits and rare goods near it, not far from the capital, and well away from rivals. */
 function go(m: Mind, t: Town, from: readonly Spot[]): boolean {
-  const { world, player } = m, places: (Spot & { score: number })[] = [];
+  const { world, player } = m, places: (Spot & { score: number })[] = [], lands = landFor(world, player);
   for (const far of [80, 110, 145]) for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2 + far, x = Math.round(t.x + Math.sin(a) * far), z = Math.round(t.z + Math.cos(a) * far);
-    if (campGround(world, t, x, z)) continue;
+    if (campGround(world, t, x, z, lands)) continue;
     const pits = { clay: 0, metal: 0, rare: 0 };
     for (const d of world.map.deposits) if (dist(d.x, d.z, x, z) < 78 && knowsDeposit(world, player, d) && !m.mine.some(o => o !== t && o.worksites.some(s => dist(s.x, s.z, d.x, d.z) < 6))) pits[d.good in RARES_DATA ? 'rare' : d.good as 'clay' | 'metal']++;
     let score = Math.min(2, pits.clay) + Math.min(2, pits.metal) * 1.2 + (pits.clay && pits.metal ? 2 : 0) + Math.min(2, pits.rare) * 1.5;

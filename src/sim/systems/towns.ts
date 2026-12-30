@@ -1,4 +1,5 @@
 /** Building, growth, burying and founding. */
+import { seatOf } from './victory.ts';
 import { RARES_DATA } from '../data/rares.ts';
 import { knowsDeposit, knowsRuin, knowsTown } from '../view.ts';
 import { AGES } from '../data/ages.ts';
@@ -11,7 +12,7 @@ import { hasPath } from '../path.ts';
 import { addTown, joinRoad, fullWalls } from '../spawn.ts';
 import { dockProblem } from '../water.ts';
 import { byLandmark, countBuildings, giftLevel, handsShort, homesIn, peopleOf } from '../town.ts';
-import { GIFT_KINDS, Ground, type Age, type BuildingKind, type GiftKind, type Goods, type Rare, type Town, type World } from '../types.ts';
+import { GIFT_KINDS, Ground, type Age, type BuildingKind, type GiftKind, type Goods, type PlayerId, type Rare, type Town, type World } from '../types.ts';
 import { landmarkGap } from './landmarks.ts';
 import { ALL, lacks, NOT_YET, pay, priced, type SimContext, type System } from './system.ts';
 
@@ -70,6 +71,10 @@ export function groundProblem(world: World, player: number, x: number, z: number
   return world.ruins.some(r => dist(r.x, r.z, x, z) < (self ? moundFoot(r.layers.length) + TOWN_RADIUS + 4 : TOWN_SPACING) && (!asked || knowsRuin(world, player, r))) ? `Too close to an old mound${self ? '' : '. Settle that instead'}` : null;
 }
 
+/** Why this nation may found no town anywhere, or null. Whoever lost the wagons of the capital may always make new ones. */
+export const townsFull = (world: World, player: PlayerId): string | null =>
+  world.towns.filter(t => t.owner === player && !t.free).length >= BALANCE.town.max && (!world.players[player].burned || seatOf(world, player)) ? 'A nation holds six towns at most' : null;
+
 export const towns: System = {
   name: 'towns',
   handlers: {
@@ -122,8 +127,8 @@ export const towns: System = {
       check(world, c, ctx) {
         const bad = owned(world, c.fromId, c.player);
         if (bad) return bad;
-        const mine = world.towns.filter(t => t.owner === c.player && !t.free);
-        if (mine.length >= BALANCE.town.max) return 'A nation holds six towns at most';
+        const full = townsFull(world, c.player);
+        if (full) return full;
         const people = handsShort(world, findTown(world, c.fromId)!, BALANCE.town.settlers, 6);
         return siteProblem(world, ctx, c.player, c.x, c.z, people ?? lacks(world.players[c.player].goods, foundCost(world, c.player)));
       },
@@ -131,7 +136,8 @@ export const towns: System = {
         const from = findTown(world, c.fromId)!;
         pay(world.players[c.player].goods, foundCost(world, c.player));
         from.people -= BALANCE.town.settlers;
-        const town = addTown(world, c.player, c.x, c.z, false, BALANCE.town.settlers);
+        const town = addTown(world, c.player, c.x, c.z, false, BALANCE.town.settlers), p = world.players[c.player];
+        if (p.burned && town.wagons && !seatOf(world, c.player)) town.seat = c.player;
         const capital = world.towns.find(t => t.owner === c.player && t.capital)!;
         joinRoad(world, ctx, town, capital);
         ctx.events.push({ type: 'town-founded', townId: town.id }, { type: 'terrain-changed', x: town.x, z: town.z, radius: moundFoot(0) + 12 });

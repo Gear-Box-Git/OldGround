@@ -7,7 +7,7 @@ import { PACT_REASONS, PACTS } from '../sim/data/pacts.ts';
 import { capitalOf, pactOf, TICKS_PER_SECOND } from '../sim/geometry.ts';
 import type { CommandBody, SimEvent, World } from '../sim/index.ts';
 import { hasMet, isEarly, PACT_KINDS, promisedUntil, tradeLost, type PactKind } from '../sim/systems/pacts.ts';
-import { ALL_GIFTS, keysOf, viewKeeps, viewOpens, waysOf, type Ways } from '../sim/systems/victory.ts';
+import { ALL_GIFTS, keysOf, landShare, viewKeeps, viewOpens, viewShare, waysOf, type Ways } from '../sim/systems/victory.ts';
 import { giftCount } from '../sim/town.ts';
 import type { Clock, Player, Why } from '../sim/types.ts';
 import { button, clock, el, listed, setClass, setText, tip } from './dom.ts';
@@ -196,6 +196,6 @@ export class RivalsPanel implements Panel {
   private countdown(game: Game, e: { how: Clock['how']; team: number; running: boolean }): void {
     const { world, me } = game, ours = e.team === world.players[me].team, c = world.clocks.find(k => k.how === e.how && k.team === e.team), at = c && keysOf(world, c)[0];
     if (e.running) game.tell(ours ? 'Your countdown to victory has begun. Everyone has been told' : `${sideName(world, e.team)} will win soon unless someone stops them`, { bad: !ours, at });
-    else if (!world.outcome) game.tell(ours ? 'Your countdown to victory has stopped' : `The countdown of ${sideName(world, e.team)} has stopped`, { bad: ours, at: ours ? world.towns.find(t => t.owner === me && t.capital) : undefined });
+    else if (!world.outcome) game.tell(ours ? `Your countdown to victory has stopped${e.how === 'long-view' ? `. You hold ${Math.floor(landShare(world, e.team) * 100)}% of the land and it takes ${Math.ceil(viewShare(world) * 100)}%` : e.how === 'conquest' ? '. A rival capital stands again without you' : '. It takes all eighteen gifts whole'}` : `The countdown of ${sideName(world, e.team)} has stopped`, { bad: ours, at: ours ? world.towns.find(t => t.owner === me && t.capital) : undefined });
   }
 }

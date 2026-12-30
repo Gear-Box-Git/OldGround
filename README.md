@@ -4,7 +4,7 @@ A real-time strategy game on a land that remembers every town you ever built on 
 
 Build a nation from reed huts, push your border, and lead companies that march on bread. Each new age is built on top of the last one: choose three buildings to bury, and they keep working for you from under the ground.
 
-**[Download 0.4.1 for Windows](https://github.com/Gear-Box-Git/OldGround/releases/tag/v0.4.1)**, the latest finished version: the `.exe` runs on its own, and the `.zip` holds the same game in a folder.
+**[Download 0.4.2 for Windows](https://github.com/Gear-Box-Git/OldGround/releases/tag/v0.4.2)**, the latest finished version: the `.exe` runs on its own, and the `.zip` holds the same game in a folder.
 
 Windows may warn you that the publisher is unknown, because the game is not signed. Choose *More info*, then *Run anyway*.
 
@@ -14,7 +14,7 @@ Two of three stages are done. You can play a match of three ages (Reed, Bronze a
 
 Working: gathering and growth, twelve building plots, burying and gifts, sight and borders, second towns, roads that fill up, companies with bread and nerve, flanking, walls and capture, the cutaway view, tunnels and counter-tunnels, scholars who learn from what you buried, a race for the landmarks, docks, trade ships, war boats and blockades, two peoples who live by the sea (Oru and Veyle), one that builds up a mountainside (Keth), one whose town rides in wagons (Tamsi), old mounds to settle, lookouts and rare goods, pacts, three ways to win, the armies, rails and aircraft of the later ages, sound, and music with a tune for each age.
 
-There is also the Chronicle, a campaign of seven matches on one land where what you build and lose stays. New in this version: music for every age and mood, homes in the fields, and an easier first hour. [docs/PLAN.md](docs/PLAN.md) has the whole plan.
+There is also the Chronicle, a campaign of seven matches on one land where what you build and lose stays. New in this version: six levels of opponents, and fixes from a full playthrough. [docs/PLAN.md](docs/PLAN.md) has the whole plan.
 
 ## How to play
 
