@@ -1,6 +1,6 @@
 # Plan
 
-Three stages. `main` always plays, and each stage ends with a release.
+Three stages. `main` always plays, and each stage ends with a release. All three are built, and [1.0](releases/v1.0.0.md) is the end of the third. How each line of "done when" was checked, and what is still open, stands in [#78](https://github.com/Gear-Box-Git/OldGround/issues/78).
 
 1. **A small, fun match:** three ages, one computer opponent, and roads, bread and burying that feel good. Release 0.2.
 2. **The whole game on one machine:** seven ages, four peoples, armies, sieges, tunnels, study, landmarks and all three ways to win. Release 0.3.
